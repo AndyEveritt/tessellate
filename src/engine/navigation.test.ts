@@ -146,3 +146,14 @@ describe("property: directional focus", () => {
         );
     });
 });
+
+describe("directional focus from a selection", () => {
+    it("walks from the selected group, not the focused window inside it (F15)", () => {
+        // From b alone, Down measures from b's bottom centre and picks d; from
+        // the selected row it measures from the row's bottom centre and picks c.
+        const plain = scenario("column[row[a, b*], row[c, d]]");
+        expect(plain.engine.focusTarget(plain.key, "down")).toEqual(win("d"));
+        const selected = scenario("column[row[a, b*]*, row[c, d]]");
+        expect(selected.engine.focusTarget(selected.key, "down")).toEqual(win("c"));
+    });
+});
