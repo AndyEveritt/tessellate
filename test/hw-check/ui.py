@@ -5,8 +5,9 @@
 When stdin is not a terminal, each prompt prints "HW_CHECK_ASK <id>",
 "HW_CHECK_PAUSE <id>" or "HW_CHECK_CONFIRM <id>" and reads one line:
 "ok|problem|skip [note]" for an answer, anything for a pause, "y" to
-confirm (anything else declines: `yes ok | run.py` answers every check "ok"
-and leaves the terminal as it is), and tabs switch without delays. test/integration/hw-check.itest.ts drives it that way.
+confirm (anything else declines: `yes ok | run.py` answers every check
+"ok" and leaves the terminal as it is), and tabs switch without delays.
+test/integration/hw-check.itest.ts drives it that way.
 """
 
 import sys
