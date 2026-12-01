@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src",
     "lint": "eslint .",
     "build": "esbuild src/main.ts --bundle --format=esm --platform=neutral --target=es2016 --outfile=build/main.mjs",
     "test": "vitest run --config vitest.config.ts",

@@ -22,7 +22,7 @@ Without it KWin finds no render device and quits at startup.
 
 | Command | What | Time |
 | --- | --- | --- |
-| `make typecheck` | `tsc --noEmit` | seconds |
+| `make typecheck` | `tsc` for the Node side and, against the ES2016 library KWin supports, for `src/` | seconds |
 | `make lint` | ESLint, including the layer-boundary rules, and `reuse lint` (SPDX headers) | seconds |
 | `make build` | Bundles `src/main.ts` into `build/main.mjs` with esbuild | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |

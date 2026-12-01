@@ -1,0 +1,19 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The shipped script runs in KWin's QJSEngine, which implements ECMAScript 7
+// (ES2016). esbuild (`make build`) lowers newer syntax but adds no polyfills,
+// so src/ is type-checked against the ES2016 library only: a post-ES2016
+// built-in (Array.prototype.at, Object.fromEntries, ...) fails `make
+// typecheck` instead of failing inside KWin. No Node types either.
+// Unit tests next to the code (*.test.ts) run in Node and are checked by the
+// root tsconfig.json instead.
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2016"],
+    "types": []
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["**/*.test.ts"]
+}
