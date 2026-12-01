@@ -4,9 +4,10 @@
 // Test probe. Reports KWin's state as one line on stderr:
 //   TESSELLATE_PROBE {"seq":..,"reason":..,"screens":..,"windows":..,"tiles":..}
 // after any change (debounced) and when the "TessellateProbe Dump" shortcut
-// is invoked. Also exposes a few raw tile-API actions for Phase 0 spike S1.
+// is invoked. Also runs parameterised tile-API commands (see "Commands").
 // Schema: test/harness/probe.ts (ProbeState). Keep the two in sync.
 
+import QtCore
 import QtQuick
 import org.kde.kwin as KWin
 
@@ -28,6 +29,10 @@ Item {
         return d === dirHorizontal ? "h" : d === dirVertical ? "v" : "f";
     }
 
+    function dirValue(d) {
+        return d === "h" ? dirHorizontal : d === "v" ? dirVertical : dirFloating;
+    }
+
     function toArray(list) {
         const out = [];
         if (!list) {
@@ -39,27 +44,32 @@ Item {
         return out;
     }
 
-    function rootTileFor(screen) {
-        const ws = KWin.Workspace;
-        if (typeof ws.rootTile === "function") {
-            return ws.rootTile(screen, ws.currentDesktop);
-        }
-        const manager = ws.tilingForScreen(screen);
-        return manager ? manager.rootTile : null;
-    }
-
     function tileToJson(tile) {
         if (!tile) {
             return null;
         }
+        hookTile(tile);
         return {
             dir: dirName(tile.layoutDirection),
             rel: rect(tile.relativeGeometry),
             abs: rect(tile.absoluteGeometry),
             padding: tile.padding,
+            min: { width: tile.minimumSize.width, height: tile.minimumSize.height },
             windows: toArray(tile.windows).map(w => String(w.internalId)),
             children: toArray(tile.tiles).map(t => tileToJson(t)),
         };
+    }
+
+    // Child-index path from the root tile; null if not in a tile.
+    function pathOf(t) {
+        if (!t) {
+            return null;
+        }
+        const path = [];
+        for (; t.parent; t = t.parent) {
+            path.unshift(t.positionInLayout);
+        }
+        return path;
     }
 
     function windowToJson(w) {
@@ -75,8 +85,10 @@ Item {
             fullScreen: w.fullScreen,
             output: w.output ? w.output.name : null,
             desktops: toArray(w.desktops).map(d => d.id),
+            activities: toArray(w.activities),
             frame: rect(w.frameGeometry),
             tiled: !!w.tile,
+            tile: pathOf(w.tile),
         };
     }
 
@@ -85,20 +97,28 @@ Item {
         const screens = toArray(ws.screens);
         const tiles = {};
         for (const s of screens) {
-            tiles[s.name] = tileToJson(rootTileFor(s));
+            tiles[s.name] = tileToJson(ws.rootTile(s, ws.currentDesktop));
         }
-        return {
+        const state = {
             seq: root.seq,
             reason: reason,
             screens: screens.map(s => ({ name: s.name, geometry: rect(s.geometry), scale: s.devicePixelRatio })),
             activeScreen: ws.activeScreen ? ws.activeScreen.name : null,
             currentDesktop: ws.currentDesktop ? ws.currentDesktop.id : null,
             desktops: toArray(ws.desktops).map(d => ({ id: d.id, name: d.name })),
+            currentActivity: ws.currentActivity,
+            activities: toArray(ws.activities),
             activeWindow: ws.activeWindow ? String(ws.activeWindow.internalId) : null,
             cursor: { x: ws.cursorPos.x, y: ws.cursorPos.y },
             windows: toArray(ws.windows).filter(w => !w.deleted).map(w => windowToJson(w)),
+            stackingOrder: toArray(ws.stackingOrder).filter(w => !w.deleted).map(w => String(w.internalId)),
             tiles: tiles,
+            events: root.events,
         };
+        if (root.result) {
+            state.result = root.result;
+        }
+        return state;
     }
 
     function report(reason) {
@@ -112,53 +132,140 @@ Item {
     }
 
     function watch(w) {
-        w.frameGeometryChanged.connect(() => schedule("geometry"));
-        w.tileChanged.connect(() => schedule("tile"));
+        w.frameGeometryChanged.connect(() => { count("window.frameGeometryChanged"); schedule("geometry"); });
+        w.tileChanged.connect(() => { count("window.tileChanged"); schedule("tile"); });
         w.outputChanged.connect(() => schedule("output"));
         w.desktopsChanged.connect(() => schedule("desktops"));
+        w.activitiesChanged.connect(() => schedule("activities"));
         w.minimizedChanged.connect(() => schedule("minimized"));
         w.captionChanged.connect(() => schedule("caption"));
     }
 
-    // ---- Raw tile-API actions for spikes ---------------------------------
+    // ---- Signal counters ---------------------------------------------------
+    // Counts of tile and window signals since the last "clearEvents", keyed
+    // "sync:<signal>" when emitted while a probe command runs, else
+    // "async:<signal>". Spike S1 uses them to see which echoes a write causes.
+    // Tiles are hooked when first reported or addressed, and new children as
+    // soon as they are added.
 
-    function activeRoot() {
-        return rootTileFor(KWin.Workspace.activeScreen);
+    property var events: ({})
+    property bool running: false
+    property var hooked: new Set()
+
+    function count(name) {
+        const key = (running ? "sync:" : "async:") + name;
+        events[key] = (events[key] || 0) + 1;
     }
 
-    function splitRoot(direction) {
-        const r = activeRoot();
-        if (r && r.tiles.length === 0) {
-            r.split(direction);
+    function hookTile(t) {
+        if (!t || hooked.has(t)) {
+            return;
         }
-        // Tile changes fire no window or workspace signal; report them here.
-        schedule("tiles");
+        hooked.add(t);
+        const on = (signal, after) => {
+            if (t[signal]) {
+                t[signal].connect(() => { count("tile." + signal); if (after) after(); schedule("tiles"); });
+            }
+        };
+        on("relativeGeometryChanged");
+        on("windowsChanged");
+        on("layoutDirectionChanged");
+        on("layoutModified");
+        on("childTilesChanged", () => toArray(t.tiles).forEach(hookTile));
+        toArray(t.tiles).forEach(hookTile);
     }
 
-    function firstLeaf(tile) {
-        if (!tile || tile.tiles.length === 0) {
-            return tile;
+    // ---- Commands ----------------------------------------------------------
+    // A shortcut can't carry parameters, so the harness writes
+    // {"id", "action", "args"} to <XDG_RUNTIME_DIR>/<commandFile> and invokes
+    // "TessellateProbe Run". The probe runs it and at once reports a state
+    // with reason "result" and result {id, ok, value | error}. Tiles are
+    // addressed by {output?, desktop?, at: child-index path from the root};
+    // output and desktop default to the active screen and current desktop.
+
+    readonly property string commandFile: "tessellate-probe-command.json"
+    property var result: null
+
+    function rootOf(a) {
+        const ws = KWin.Workspace;
+        const output = a.output ? toArray(ws.screens).find(s => s.name === a.output) : ws.activeScreen;
+        const desktop = a.desktop ? toArray(ws.desktops).find(d => d.id === a.desktop) : ws.currentDesktop;
+        const r = output && desktop ? ws.rootTile(output, desktop) : null;
+        if (!r) {
+            throw new Error("no root tile for " + JSON.stringify(a));
         }
-        return firstLeaf(tile.tiles[0]);
+        hookTile(r);
+        return r;
     }
 
-    function manageActiveInFirstLeaf() {
-        const w = KWin.Workspace.activeWindow;
-        const leaf = firstLeaf(activeRoot());
-        if (w && leaf) {
-            leaf.manage(w);
+    function tileAt(a) {
+        let t = rootOf(a);
+        for (const i of a.at || []) {
+            t = t.tiles[i];
+            if (!t) {
+                throw new Error("no tile at " + JSON.stringify(a.at));
+            }
         }
-        schedule("tiles");
+        return t;
     }
 
-    function resetRoot() {
-        const r = activeRoot();
-        // Remove a snapshot of the children, never loop on r.tiles: if
-        // remove() did not shrink the list, a while loop would hang KWin.
-        for (const t of toArray(r ? r.tiles : null).reverse()) {
-            t.remove();
+    function windowByCaption(caption) {
+        const w = toArray(KWin.Workspace.windows).find(x => x.caption === caption && !x.deleted);
+        if (!w) {
+            throw new Error("no window " + caption);
         }
-        schedule("tiles");
+        return w;
+    }
+
+    readonly property var edges: ({ left: Qt.LeftEdge, top: Qt.TopEdge, right: Qt.RightEdge, bottom: Qt.BottomEdge })
+
+    readonly property var actions: ({
+        tree: a => tileToJson(rootOf(a)),
+        split: a => toArray(tileAt(a).split(dirValue(a.dir))).map(pathOf),
+        remove: a => tileAt(a).remove(),
+        // Removes a snapshot of the children: looping on tiles.length would
+        // hang KWin if remove() ever failed to shrink the list.
+        reset: a => toArray(rootOf(a).tiles).reverse().forEach(t => t.remove()),
+        setGeometry: a => { tileAt(a).relativeGeometry = Qt.rect(a.rel.x, a.rel.y, a.rel.width, a.rel.height); },
+        resizeByPixels: a => tileAt(a).resizeByPixels(a.delta, edges[a.edge]),
+        setDirection: a => { tileAt(a).layoutDirection = dirValue(a.dir); },
+        setPadding: a => { tileAt(a).padding = a.padding; },
+        setMinimumSize: a => { tileAt(a).minimumSize = Qt.size(a.width, a.height); },
+        manage: a => tileAt(a).manage(windowByCaption(a.caption)),
+        unmanage: a => tileAt(a).unmanage(windowByCaption(a.caption)),
+        activate: a => { KWin.Workspace.activeWindow = windowByCaption(a.caption); },
+        raise: a => KWin.Workspace.raiseWindow(windowByCaption(a.caption)),
+        createDesktop: a => KWin.Workspace.createDesktop(a.position, a.name),
+        setDesktop: a => { KWin.Workspace.currentDesktop = toArray(KWin.Workspace.desktops).find(d => d.id === a.desktop); },
+        setActivity: a => { KWin.Workspace.currentActivity = a.activity; },
+        clearEvents: () => { root.events = {}; },
+    })
+
+    function run() {
+        let cmd = null;
+        try {
+            const xhr = new XMLHttpRequest();
+            const dir = StandardPaths.writableLocation(StandardPaths.RuntimeLocation);
+            const url = dir + "/" + commandFile;
+            xhr.open("GET", url, false);
+            xhr.send();
+            if (xhr.status !== 200 && xhr.status !== 0 || !xhr.responseText) {
+                throw new Error("cannot read " + url + " (status " + xhr.status + ")");
+            }
+            cmd = JSON.parse(xhr.responseText);
+            const action = actions[cmd.action];
+            if (!action) {
+                throw new Error("unknown action " + cmd.action);
+            }
+            root.running = true;
+            const value = action(cmd.args || {});
+            root.result = { id: cmd.id, ok: true, value: value === undefined ? null : value };
+        } catch (e) {
+            root.result = { id: cmd ? cmd.id : null, ok: false, error: String(e) };
+        }
+        root.running = false;
+        report("result");
+        root.result = null;
     }
 
     // ---- Wiring ------------------------------------------------------------
@@ -178,6 +285,8 @@ Item {
         function onWindowActivated(window) { root.schedule("windowActivated"); }
         function onCurrentDesktopChanged() { root.schedule("currentDesktopChanged"); }
         function onDesktopsChanged() { root.schedule("desktopsChanged"); }
+        function onCurrentActivityChanged() { root.schedule("currentActivityChanged"); }
+        function onActivitiesChanged() { root.schedule("activitiesChanged"); }
         function onScreensChanged() { root.schedule("screensChanged"); }
     }
 
@@ -189,31 +298,10 @@ Item {
     }
 
     KWin.ShortcutHandler {
-        name: "TessellateProbe Split Root Horizontal"
-        text: "Tessellate probe: split root tile side by side"
+        name: "TessellateProbe Run"
+        text: "Tessellate probe: run the pending command"
         sequence: ""
-        onActivated: root.splitRoot(root.dirHorizontal)
-    }
-
-    KWin.ShortcutHandler {
-        name: "TessellateProbe Split Root Vertical"
-        text: "Tessellate probe: split root tile top and bottom"
-        sequence: ""
-        onActivated: root.splitRoot(root.dirVertical)
-    }
-
-    KWin.ShortcutHandler {
-        name: "TessellateProbe Manage Active In First Leaf"
-        text: "Tessellate probe: put the active window in the first leaf tile"
-        sequence: ""
-        onActivated: root.manageActiveInFirstLeaf()
-    }
-
-    KWin.ShortcutHandler {
-        name: "TessellateProbe Reset Root"
-        text: "Tessellate probe: remove all child tiles"
-        sequence: ""
-        onActivated: root.resetRoot()
+        onActivated: root.run()
     }
 
     // Bound to a real key combination, so tests can check that emulated key
