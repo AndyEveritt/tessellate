@@ -9,7 +9,6 @@
   "remoteUser": "dev",
   "workspaceFolder": "/workspaces/tessellate",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/tessellate,type=bind",
-
   // No privileges needed: the virtual backend uses no DRM, logind or input devices.
   // QtQuick and Mesa use shared memory, so give /dev/shm some room.
   "runArgs": [
@@ -17,9 +16,10 @@
     // Optional GPU acceleration on Linux hosts (otherwise llvmpipe is used):
     // , "--device=/dev/dri"
   ],
-
   "postCreateCommand": ".devcontainer/post-create.sh",
-
+  "postStartCommand": {
+    "claude": ".devcontainer/claude-persist.sh"
+  },
   "customizations": {
     "vscode": {
       "extensions": [
