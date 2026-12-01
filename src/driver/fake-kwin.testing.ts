@@ -1008,6 +1008,11 @@ export class FakeKWin {
         tile.split(direction);
     }
 
+    /** The user drops a window in a custom tile with Shift held (KWIN-NOTES.md 8). */
+    dropInTile(tile: Tile, window: Window): void {
+        tile.manage(window);
+    }
+
     /** @internal A destroyed tile: windows' QPointers to it become null. */
     forgetTile(t: FakeTile): void {
         for (const w of this.fakeWindows) {

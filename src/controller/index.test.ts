@@ -5,9 +5,10 @@
 // focus, workspaces on and off screen. What counts is the tile tree KWin
 // ends up with.
 
+import { LayoutDirection } from "kwin-api";
 import { describe, expect, it, vi } from "vitest";
 import { wsKey } from "../engine/index.js";
-import { setup } from "./setup.testing.js";
+import { setup, treeOf } from "./setup.testing.js";
 
 const DESKTOP = { activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" };
 
@@ -140,6 +141,31 @@ describe("Controller: batching and workspaces on screen", () => {
         t.kwin.setOutput(b, t.kwin.outputs[1]!);
         t.settle();
         expect(apply.mock.calls.flat(2).filter((c) => c.kind === "add")).toEqual([]);
+    });
+});
+
+describe("Controller: stopping", () => {
+    it("puts back the user's own layout on dispose, with every window visible: the user's in their tiles, the rest at their own size", () => {
+        let userTiles = "";
+        const t = setup({}, (kwin) => {
+            const root = kwin.rootTile(kwin.outputs[0]!, kwin.currentDesktop);
+            kwin.editSplit(root, LayoutDirection.Horizontal);
+            const a = kwin.addWindow({ caption: "a", desktops: [kwin.currentDesktop] });
+            kwin.dropInTile(root.tiles[1]!, a);
+            kwin.flush();
+            userTiles = treeOf(root);
+        });
+        const b = t.open("b");
+        const c = t.open("c");
+        c.minimized = true;
+        t.settle();
+        expect(t.tree()).toBe("row[a, b]");
+        t.controller.dispose();
+        t.kwin.flush();
+        expect(userTiles).toBe("row[_, a]");
+        expect(t.tree()).toBe(userTiles);
+        expect([b.tile, b.frameGeometry, c.minimized]).toEqual([null, { x: 100, y: 100, width: 300, height: 200 }, true]);
+        expect(t.ui.focus.shown).toBe(null);
     });
 });
 

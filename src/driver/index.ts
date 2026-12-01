@@ -13,12 +13,15 @@ import type { LayoutNode, NodeId, Rect, ResizedCommand, WinRef, WorkspaceKey } f
 import type {} from "./kwin.js";
 import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, type Mirror } from "./reconcile.js";
 import { rootShape, type Slot } from "./shape.js";
+import { minimumsOf, takeSnapshot, type Snapshot } from "./snapshot.js";
 
 export interface DriverOptions {
     /** The KWin window a WinRef names, or null if it has gone. The controller decides what a WinRef is. */
     window(ref: WinRef): Window | null;
     /** A stack's tab-bar height in logical px (default 32, spike S4). */
     headerHeight?: number;
+    /** The WinRef of a KWin window, or null if it isn't one of the controller's (default: none is). */
+    ref?(window: Window): WinRef | null;
 }
 
 /** What the driver built in one root tile. */
@@ -43,6 +46,8 @@ export class Driver {
     private readonly built = new Map<string, Built>();
     /** Where the driver last put each window, and the rootKey of that tile. */
     private readonly assigned = new Map<WinRef, { tile: Tile; root: string }>();
+    /** The user's layout of each root the driver has written, as it was before (snapshot.ts), by rootKey. */
+    private readonly snapshots = new Map<string, { ws: WorkspaceKey; snapshot: Snapshot }>();
 
     constructor(
         readonly workspace: Workspace,
@@ -105,6 +110,62 @@ export class Driver {
     }
 
     /**
+     * Puts back the user's own layout (snapshot.ts) in every root the
+     * driver has written, with the user's windows in their tiles; every
+     * other window it had tiled goes back to its pre-tile frame. A
+     * maximised, fullscreen or minimised window is left as it is. Then the
+     * driver forgets everything, as if it had never applied a layout. A
+     * root holding a floating layout before can't be rebuilt: its windows
+     * are only untiled. Errors don't stop the other roots; the first one is
+     * thrown at the end.
+     */
+    restore(): void {
+        let error: unknown = null;
+        this.snapshots.forEach(({ ws, snapshot }) => {
+            try {
+                this.restoreRoot(ws, snapshot);
+            } catch (err) {
+                error = error ?? err;
+            }
+        });
+        this.snapshots.clear();
+        this.built.clear();
+        this.assigned.clear();
+        if (error) throw error;
+    }
+
+    private restoreRoot(ws: WorkspaceKey, snapshot: Snapshot): void {
+        const root = this.rootTile(ws);
+        if (!root) return;
+        const free = (ref: WinRef) => {
+            const w = this.options.window(ref);
+            return !!w && !w.minimized && !w.fullScreen && w.maximizeMode === 0;
+        };
+        const keep = (node: LayoutNode): LayoutNode => node.kind === "split"
+            ? { ...node, children: node.children.map(keep) }
+            : { ...node, windows: node.windows.filter(free) };
+        if (snapshot.layout === undefined) {
+            this.applyingNow = true;
+            try {
+                forEachTile(root, (t) => t.windows.forEach((w) => t.unmanage(w)));
+            } finally {
+                this.applyingNow = false;
+            }
+            return;
+        }
+        this.apply(ws, snapshot.layout && keep(snapshot.layout));
+        this.applyingNow = true;
+        try {
+            for (const { tile, size } of minimumsOf(root, snapshot.minimums)) {
+                const min = tile.minimumSize;
+                if (min.width !== size.width || min.height !== size.height) tile.minimumSize = size;
+            }
+        } finally {
+            this.applyingNow = false;
+        }
+    }
+
+    /**
      * Hook for showing one member of a slot with several windows (a stack or
      * monocle) and hiding the others, called once every window of the root
      * is in its tile. Does nothing yet: the stack ticket minimises hidden
@@ -127,6 +188,10 @@ export class Driver {
     /** What the driver built in ws's root, after clearing the root if that can't be reused. */
     private prepare(ws: WorkspaceKey, root: Tile): Built {
         let built = this.intact(ws, root);
+        const key = rootKey(ws);
+        if (!built && !this.built.has(key) && !this.snapshots.has(key)) {
+            this.snapshots.set(key, { ws, snapshot: takeSnapshot(root, (w) => this.options.ref?.(w) ?? null) });
+        }
         if (!built) {
             const tiles = root.tiles;
             for (let i = tiles.length - 1; i >= 0; i--) removeTile(tiles[i] as Tile);

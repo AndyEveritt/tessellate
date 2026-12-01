@@ -91,7 +91,10 @@ export class Controller {
     constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI, private readonly options: ControllerOptions) {
         this.guard = new Guard(options.log ?? ((m) => console.warn(m)));
         this.places = new Places(workspace);
-        this.driver = new Driver(workspace, { window: (ref) => this.tracked.get(ref)?.window ?? null });
+        this.driver = new Driver(workspace, {
+            window: (ref) => this.tracked.get(ref)?.window ?? null,
+            ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
+        });
         this.wire();
         this.guard.run("adopting windows", () => this.adopt());
         this.request();
@@ -107,14 +110,21 @@ export class Controller {
         this.expected.set(win, wsKey(ws));
     }
 
-    /** Called when KWin unloads the script: disconnects everything; later ticks do nothing. */
+    /**
+     * Called when KWin unloads the script: disconnects everything (later
+     * ticks do nothing), then puts back the user's own tile layouts, with
+     * the user's windows in their tiles and every other window Tessellate
+     * tiled back at its own size; parked windows stay as they are (PLAN.md,
+     * UX principles 4 and 5).
+     */
     dispose(): void {
         this.disposed = true;
         this.connections.disconnectAll();
         this.tracked.forEach((t) => t.connections.disconnectAll());
-        this.tracked.clear();
         this.roots.forEach((r) => r.connections.disconnectAll());
         this.roots.clear();
+        this.guard.run("restoring the user's layouts", () => this.driver.restore());
+        this.tracked.clear();
         this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
         this.queue = [];
         console.info(STOPPED);
