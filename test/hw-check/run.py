@@ -73,8 +73,8 @@ def system_info(probe: Probe) -> list[str]:
         return found[1] if found else "unknown"
 
     try:
-        plasma = subprocess.run(["plasmashell", "--version"], capture_output=True, text=True, check=False).stdout.strip()
-    except OSError:
+        plasma = subprocess.run(["plasmashell", "--version"], capture_output=True, text=True, timeout=15, check=False).stdout.strip()
+    except OSError, subprocess.TimeoutExpired:
         plasma = "plasmashell not found"
     try:
         os_name = platform.freedesktop_os_release().get("PRETTY_NAME", "unknown")
@@ -123,7 +123,7 @@ def keep_terminal(check: Check) -> tuple[str, dict[str, Json]] | None:
     if active is None:
         return None
     window = obj(active)
-    if not check.ui.confirm(f"Keep this terminal ({window.get('caption')}) on top and on every desktop until the end?"):
+    if not check.ui.confirm("terminal", f"Keep this terminal ({window.get('caption')}) on top and on every desktop until the end?"):
         check.ui.say("Then move it to the new desktop yourself (window menu, Move to Desktop).")
         return None
     terminal = str(window.get("id"))

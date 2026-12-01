@@ -22,6 +22,8 @@ const RUN = path.join(REPO_ROOT, "test/hw-check/run.py");
 const FOREIGN = "hw-foreign-app";
 /** Stands in for the terminal the script runs in: the active window when it starts. */
 const TERMINAL = "hw-terminal";
+/** The terminal as the script keeps it, once confirmed: above, on all desktops. */
+const kept = (s: ProbeState) => windowByCaption(s, TERMINAL)?.keepAbove === true && windowByCaption(s, TERMINAL)?.desktops.length === 0;
 const BAR = `${OVERLAY_PREFIX}bar`;
 
 const hwDesktop = (s: ProbeState) => s.desktops.find((d) => d.name === "Tessellate hw-check")?.id;
@@ -91,15 +93,20 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
 
     it("probe.py loads the probe, passes any text, reports errors and unloads it", async () => {
         const script = [
-            "import json, sys", "sys.path.insert(0, 'test/hw-check')", "from probe import Probe, ProbeError",
+            "import json, os, sys", "sys.path.insert(0, 'test/hw-check')", "from probe import Probe, ProbeError, kwin_shortcut",
             "p = Probe()", "p.load()", "print(json.dumps(p.invoke('tree'))[:20])",
             "try:", "    p.invoke('activate', {'caption': 'no \"such\", \\\\window; x=1 [\u00e9]'})",
             "except ProbeError as e:", "    print(e)",
             "p.unload()", "p.remove_files()",
+            // A tool that can't run is a ProbeError too, which cleanup relies on.
+            "os.environ['PATH'] = ''",
+            "try:", "    kwin_shortcut('x')",
+            "except ProbeError as e:", "    print('ProbeError', e)",
         ].join("\n");
         const { stdout } = await promisify(execFile)("python3", ["-c", script], { env: session.clientEnv, cwd: REPO_ROOT });
         expect(stdout.split("\n")[0]).toMatch(/^\{"dir": "[hvf]", "rel"/);
         expect(stdout).toContain('failed: Error: no window no "such", \\window; x=1 [\u00e9]\n');
+        expect(stdout).toContain("ProbeError org.kde.kglobalaccel.Component.invokeShortcut: [Errno 2]");
         expect(await probeLoaded()).toBe(false);
     });
 
@@ -115,6 +122,7 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         child.stdin.on("error", () => { /* the script may exit before reading everything */ });
         const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
         const asked: string[] = [];
+        const confirmed: string[] = [];
         for await (const line of createInterface({ input: child.stdout })) {
             const [marker, id = ""] = line.split(" ");
             if (marker === "HW_CHECK_PAUSE" && id === "s3-real-apps" && !foreign) {
@@ -124,18 +132,19 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
             if (marker === "HW_CHECK_ASK") {
                 asked.push(id);
                 expect(SCENARIOS[id], id).toBeDefined();
-                await stream.waitFor(SCENARIOS[id]!, { description: `scenario ${id}` });
+                await stream.waitFor((s) => SCENARIOS[id]!(s) && kept(s), { description: `scenario ${id}, terminal kept` });
             }
-            if (marker === "HW_CHECK_CONFIRM" && id === "terminal") {
+            if (marker === "HW_CHECK_CONFIRM") {
+                confirmed.push(id);
                 child.stdin.write("y\n");
-                // Shown on the check's desktop: on all desktops.
-                await stream.waitFor((s) => windowByCaption(s, TERMINAL)?.desktops.length === 0, { description: "terminal on all desktops" });
+                await stream.waitFor(kept, { description: "terminal kept above, on all desktops" });
             } else if (marker?.startsWith("HW_CHECK_")) {
                 child.stdin.write(`${(marker === "HW_CHECK_ASK" && ANSWERS[id]) || "ok"}\n`);
             }
         }
         expect(await exit).toBe(0);
         expect(asked).toEqual(Object.keys(SCENARIOS));
+        expect(confirmed).toEqual(["terminal"]);
 
         const text = readFileSync(report, "utf8");
         expect(text).toMatch(/^- KWin 6\.\d+\.\d+ \(Qt 6\./m);
@@ -156,8 +165,7 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         expect(s.currentDesktop).toBe(s.desktops[0]!.id);
         expect(s.windows.map((w) => w.caption)).toEqual([TERMINAL, FOREIGN]);
         expect(windowByCaption(s, FOREIGN)).toMatchObject({ minimized: false, tiled: false, opacity: 1 });
-        expect(windowByCaption(s, TERMINAL)!.desktops).toEqual([s.desktops[0]!.id]);
-        await probe.invoke("activate", { caption: TERMINAL });
-        expect(await probe.invoke("activeWindow")).toMatchObject({ caption: TERMINAL, keepAbove: false, onAllDesktops: false });
+        // Restored: on its own desktop only, not kept above.
+        expect(windowByCaption(s, TERMINAL)).toMatchObject({ desktops: [s.desktops[0]!.id], keepAbove: false });
     });
 });

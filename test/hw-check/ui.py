@@ -5,8 +5,9 @@
 When stdin is not a terminal, each prompt prints "HW_CHECK_ASK <id>",
 "HW_CHECK_PAUSE <id>" or "HW_CHECK_CONFIRM <id>" and reads one line:
 "ok|problem|skip [note]" for an answer, anything for a pause, "y" to
-confirm (`yes ok | run.py` answers everything), and tabs switch without
-delays. test/integration/hw-check.itest.ts drives it that way.
+confirm (anything else declines: `yes ok | run.py` answers every check
+"ok" and leaves the terminal as it is), and tabs switch without delays.
+test/integration/hw-check.itest.ts drives it that way.
 """
 
 import sys
@@ -33,18 +34,18 @@ class Ui:
         for line in lines:
             print(f"  {line}", flush=True)
 
-    def _line(self, marker: str, prompt: str) -> str:
+    def _line(self, marker: str, prompt_id: str, prompt: str) -> str:
         if self.interactive:
             return input(prompt)
-        print(f"{marker} {self.step}", flush=True)
+        print(f"{marker} {prompt_id}", flush=True)
         return sys.stdin.readline().removesuffix("\n")
 
     def pause(self, prompt: str) -> None:
-        self._line("HW_CHECK_PAUSE", f"  >> {prompt} [Enter] ")
+        self._line("HW_CHECK_PAUSE", self.step, f"  >> {prompt} [Enter] ")
 
-    def confirm(self, question: str) -> bool:
+    def confirm(self, confirm_id: str, question: str) -> bool:
         """Yes unless the answer starts with n (interactive), or only if it starts with y (stdin)."""
-        reply = self._line("HW_CHECK_CONFIRM", f"  >> {question} [Y/n] ").strip().lower()
+        reply = self._line("HW_CHECK_CONFIRM", confirm_id, f"  >> {question} [Y/n] ").strip().lower()
         return not reply.startswith("n") if self.interactive else reply.startswith("y")
 
     def ask(self, check_id: str, title: str, auto: str = "") -> None:

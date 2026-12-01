@@ -90,6 +90,7 @@ Item {
             frame: rect(w.frameGeometry),
             tiled: !!w.tile,
             tile: pathOf(w.tile),
+            keepAbove: w.keepAbove,
         }, hidingFields(w));
     }
 
@@ -148,6 +149,7 @@ Item {
         w.desktopsChanged.connect(() => schedule("desktops"));
         w.activitiesChanged.connect(() => schedule("activities"));
         w.minimizedChanged.connect(() => schedule("minimized"));
+        w.keepAboveChanged.connect(() => schedule("keepAbove"));
         w.captionChanged.connect(() => schedule("caption"));
         w.stackingOrderChanged.connect(() => schedule("stacking"));
         w.interactiveMoveResizeStarted.connect(() => onMove("start", w));
