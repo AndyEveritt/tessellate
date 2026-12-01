@@ -22,6 +22,10 @@ const TYPE_PREFIXES = new Set([
     "double", "handle", "objectpath", "signature",
 ]);
 
+const SIMPLE_ESCAPES: Record<string, string> = {
+    n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v",
+};
+
 class GVariantParser {
     private i = 0;
     constructor(private readonly s: string) {}
@@ -61,10 +65,13 @@ class GVariantParser {
             this.i += word.length;
             return this.value();
         }
-        const num = /^[-+]?(?:0x[0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)/.exec(rest)?.[0];
-        if (num !== undefined) {
-            this.i += num.length;
-            return Number(num);
+        const num = /^([-+]?)(?:(0x[0-9a-fA-F]+)|(inf|nan)|(\d+(?:\.\d*)?(?:[eE][-+]?\d+)?))/.exec(rest);
+        if (num) {
+            this.i += num[0].length;
+            const sign = num[1] === "-" ? -1 : 1;
+            if (num[2] !== undefined) return sign * parseInt(num[2], 16);
+            if (num[3] !== undefined) return num[3] === "nan" ? NaN : sign * Infinity;
+            return sign * Number(num[4]);
         }
         throw this.error("unexpected token");
     }
@@ -89,14 +96,33 @@ class GVariantParser {
         while (this.i < this.s.length) {
             const c = this.s[this.i++]!;
             if (c === "\\") {
-                const n = this.s[this.i++] ?? "";
-                out += n === "n" ? "\n" : n === "t" ? "\t" : n;
+                out += this.escape();
                 continue;
             }
             if (c === quote) return out;
             out += c;
         }
         throw this.error("unterminated string");
+    }
+
+    /** One escape sequence after a backslash, as GLib's parser reads them. */
+    private escape(): string {
+        const n = this.s[this.i++] ?? "";
+        const simple = SIMPLE_ESCAPES[n];
+        if (simple !== undefined) return simple;
+        const hexLen = n === "u" ? 4 : n === "U" ? 8 : n === "x" ? 2 : 0;
+        if (hexLen > 0) {
+            const hex = this.s.slice(this.i, this.i + hexLen);
+            if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length !== hexLen) throw this.error(`bad \\${n} escape`);
+            this.i += hexLen;
+            return String.fromCodePoint(parseInt(hex, 16));
+        }
+        if (/[0-7]/.test(n)) {
+            const oct = n + (/^[0-7]{0,2}/.exec(this.s.slice(this.i))?.[0] ?? "");
+            this.i += oct.length - 1;
+            return String.fromCharCode(parseInt(oct, 8));
+        }
+        return n;
     }
 }
 

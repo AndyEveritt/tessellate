@@ -27,6 +27,18 @@ describe("parseGVariant", () => {
         expect(parseGVariant("('a\\'b\\\\c',)")).toEqual(["a'b\\c"]);
     });
 
+    it("decodes GLib escape sequences", () => {
+        expect(parseGVariant("('caf\\u00e9',)")).toEqual(["café"]);
+        expect(parseGVariant("('\\U0001f600',)")).toEqual(["\u{1f600}"]);
+        expect(parseGVariant("('a\\r\\n\\tb',)")).toEqual(["a\r\n\tb"]);
+        expect(parseGVariant("('\\x41\\101\\0',)")).toEqual(["AA\0"]);
+    });
+
+    it("parses signed hex, inf and nan", () => {
+        expect(parseGVariant("(-0x1f, 0x10, inf, -inf)")).toEqual([-31, 16, Infinity, -Infinity]);
+        expect(parseGVariant("(nan,)")).toEqual([NaN]);
+    });
+
     it("rejects garbage", () => {
         expect(() => parseGVariant("(5,) junk")).toThrow(/trailing/);
         expect(() => parseGVariant("('open")).toThrow(/unterminated/);
