@@ -24,7 +24,8 @@ export class Controller {
     readonly driver: Driver;
 
     constructor(readonly workspace: Workspace) {
-        this.driver = new Driver(workspace, this.engine);
+        // Placeholder WinRef: the window's internal id.
+        this.driver = new Driver(workspace, { window: (ref) => workspace.windowList().find((w) => String(w.internalId) === ref) ?? null });
         // info, not log: a Plasma session shows only info and above.
         console.info(STARTED);
     }
