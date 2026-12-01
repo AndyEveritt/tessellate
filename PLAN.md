@@ -160,7 +160,7 @@ interface Leaf   { kind: "leaf";   id: NodeId; window: WinRef; }
 interface Stack  { kind: "stack";  id: NodeId; windows: WinRef[]; active: number; }
 type Node = Group | Leaf | Stack;
 
-interface Workspace {                 // one per (output, virtual desktop)
+interface Workspace {                 // one per (activity, output, virtual desktop)
   tiling: boolean;                    // default true
   monocle: boolean;                   // view mode; the tree below is untouched
   root: Node | null;
@@ -176,14 +176,16 @@ interface Selection {                 // at most one, on the active workspace
 interface RestoreHint { parent: NodeId; index: number; axis: Axis; weights: number[]; }
 ```
 
+**Activities:** the engine keys workspaces by activity as well as output and desktop, so a window that belongs only to another activity never takes up a tile on this one. If KWin's root tiles turn out to be shared across activities (spike S1), the driver rebuilds the root from the current activity's engine tree on `currentActivityChanged`. The weights are stored in the engine, so sizes survive the switch. A window on several activities sits in each activity's tree.
+
 Naming note: COSMIC calls a side-by-side split `Orientation::Vertical` (the divider is vertical), while KWin calls the same thing `LayoutDirection::Horizontal`. The engine uses `row` / `column` so neither convention leaks through.
 
 **Placement (new window)**, matching `map_to_tree` in cosmic-comp:
 
 1. If the user dropped or moved it in a direction, insert next to the root in that direction.
-2. Else, if a tiled window on this workspace was last focused, wrap that leaf (or stack) in a new two-child group. Use `row` if the target is wider than tall, otherwise `column`. The new window goes second.
-3. Else, wrap the root the same way, using the output's aspect ratio. An empty workspace just gets the window as its root.
-4. If the focused node is a stack and the setting "new windows join the active stack" is on, append to the stack instead.
+2. Else, if the last-focused node on this workspace is a stack and the setting "new windows join the active stack" is on, append the window to that stack and make it the active member.
+3. Else, if a tiled window on this workspace was last focused, wrap that leaf (or stack) in a new two-child group. Use `row` if the target is wider than tall, otherwise `column`. The new window goes second, and the two children split the old slot equally.
+4. Else, wrap the root the same way, using the output's aspect ratio. An empty workspace just gets the window as its root.
 
 COSMIC only nests on auto-placement; groups with more than two children come from moves and group-edge drops. We keep this nesting exactly (decided), so moves, flips and selection steps behave as in COSMIC.
 
@@ -197,7 +199,7 @@ COSMIC only nests on auto-placement; groups with more than two children come fro
 
 **Selection:** the selection is always one node: the focused window or one of its ancestors. Meta+U moves it one level up (focused window → its group → that group's parent … → root), and Meta+Shift+U moves it one level back down the same path. With no selection, commands act on the focused window, so single-window behaviour is unchanged. Focusing another window, Esc, or completing a move to another desktop clears it. Every command that takes a node accepts the selected one:
 
-- **Move within the screen** (Meta+Shift+arrows): detach the subtree and reinsert it next to the neighbour in that direction, using the same rules as a single window.
+- **Move within the screen** (Meta+Shift+arrows): detach the subtree and reinsert it next to the neighbour in that direction, using the same rules as a single window. This line is a simplification. COSMIC treats a move along the parent group's axis differently from a move out of the group, and a move into a group differently from a move into a leaf. The first Phase 1 move ticket turns cosmic-comp's move logic (`tiling/mod.rs`) into test cases, and they are reviewed before the move code is written.
 - **Move to another screen** (Meta+Shift+arrows past the screen edge, or Meta+Ctrl+Alt+arrows from any position): insert the subtree on the target screen's tree on the side facing the source, keeping its internal axes and weights.
 - **Move to another desktop** (Meta+Ctrl+Shift+arrows): same, into the adjacent desktop's tree for this screen. Adjacent follows Plasma's desktop grid, as KWin's own "Window to Desktop Left/Right/Up/Down" does.
 - **Stack** (Meta+S) puts every selected window into one stack; **float** (Meta+G), **flip** (Meta+O) and **resize** (Meta+Shift+Alt+arrows) also apply to the selection.
@@ -205,6 +207,33 @@ COSMIC only nests on auto-placement; groups with more than two children come fro
 Moving several windows to another screen or desktop must not trigger auto-placement for each window as it arrives. The controller records them as *expected arrivals*: the engine inserts the subtree first, then the driver sets each window's output (`workspace.sendClientToScreen`) or `desktops`, and the arrival handler skips placement for windows it was expecting.
 
 **Monocle:** a per-workspace flag, not a tree change. While it's on, the driver puts every tiled window on that screen into one full-area tile and shows only the active one, using the same hiding mechanism as stacks. Cycling (Meta+/, Meta+Shift+/, Meta+arrows) walks windows in tree order, entering stacks member by member. Any activation (click on the taskbar, Alt+Tab) shows that window. New windows are placed in the tree as normal and become the visible one. Turning monocle off rebuilds the layout from the untouched tree, so sizes come back exactly.
+
+**Engine interface:** the controller and driver talk to the engine only through commands in and layouts out. The engine never knows about tiles, and the driver never knows about stacks or monocle.
+
+```typescript
+interface WorkspaceKey { activity: string; output: string; desktop: string; }
+
+type Command =                        // one variant per user action or KWin event
+  | { kind: "add"; ws: WorkspaceKey; win: WinRef; hint?: Direction }
+  | { kind: "remove"; win: WinRef }
+  | { kind: "focus"; win: WinRef }
+  | { kind: "move"; dir: Direction }  // acts on the selection, else the focused window
+  | { kind: "resized"; ws: WorkspaceKey; weights: Map<NodeId, number[]> }  // read back from KWin
+  | { kind: "setArea"; ws: WorkspaceKey; area: Rect }                      // output work area
+  | /* park, unpark, float, flip, stack, grow, shrink, monocle, toTab, … */;
+
+type LayoutNode =                     // what the driver reconciles into one root tile
+  | { kind: "split"; axis: Axis; weights: number[]; children: LayoutNode[] }
+  | { kind: "slot"; windows: WinRef[]; visible: WinRef; header: boolean };  // header = stack tab bar
+
+interface Engine {
+  apply(batch: Command[]): Set<WorkspaceKey>;   // returns the workspaces whose layout changed
+  layout(ws: WorkspaceKey): LayoutNode | null;  // monocle and stacks are already resolved here
+  rects(ws: WorkspaceKey): Map<WinRef, Rect>;   // for directional queries and the UI
+}
+```
+
+The controller supplies each output's work area (`workspace.clientArea`) through `setArea`, so the engine can compute the rectangles that directional queries and the UI need. The exact command list grows ticket by ticket. The shape is fixed: all state is inside the engine, `apply` is the only way to change it, and `layout` output is a pure function of that state.
 
 ## Window stacks
 
@@ -355,7 +384,7 @@ Two regression sources get dedicated tests. First, anything that changes a tile'
 
 ## Development environment
 
-Everyone, agents and humans alike, works in one devcontainer, and CI runs the same image. Inside it, a real KWin runs headless, so integration tests exercise actual KWin behaviour with no GPU, display or root access. The container files and test harness are written; the first Phase 0 task is running them on a machine with Docker.
+Everyone, agents and humans alike, works in one devcontainer, and CI runs the same image. Inside it, a real KWin runs headless, so integration tests exercise actual KWin behaviour with no GPU, display or root access. The container and test harness are done and pass in the devcontainer (spike S6).
 
 **The container** (`.devcontainer/`): an Arch Linux image, pinned by digest, because it ships each Plasma release within days. It contains KWin 6.8+, Breeze, Qt 6 (Wayland plugin, `qml` runtime, `qdbus6`), Xwayland, Mesa software rendering, D-Bus, `kpackagetool6`, Spectacle and libei, plus Node, npm, git and make. It runs as a non-root `dev` user with no extra privileges; `/dev/dri` can be passed in for GPU speed. A second image built from KWin master is added in Phase 0 for early warning of API changes.
 
@@ -370,7 +399,7 @@ Everyone, agents and humans alike, works in one devcontainer, and CI runs the sa
 | `probe.waitFor(predicate)` | Waits for a matching state instead of sleeping; on timeout the error shows the last state |
 | `openTestWindow` | Opens a real Wayland window via Qt's `qml` runtime: size, minimum size, fixed size, or with a transient dialog |
 | `screenshot` | Saves a PNG of all outputs through Spectacle, for PR review and image diffs |
-| `pointerDrag` | Stub until the libei client from spike S6 exists; fails loudly so no drag test is silently skipped |
+| `pointerDrag` | Real pointer and keyboard input through KWin's EIS interface (`org.kde.KWin.EIS.RemoteDesktop.connectToEIS`) and a small libei client |
 | `npm run session` | Starts a long-running headless session for manual spikes and prints the environment to attach clients and `gdbus` |
 
 **Commands:** `make test` runs unit tests (quick, no KWin), `make itest` runs integration tests (slower), and `make ci` runs both plus the type check, which is exactly what CI runs. Logs and screenshots land in `test-artifacts/<session>/` and are uploaded from every CI run for reviewers.
@@ -379,13 +408,13 @@ Everyone, agents and humans alike, works in one devcontainer, and CI runs the sa
 
 ## Roadmap
 
-Eight phases, each ending in a gate a human signs off. Stacks and monocle come after the core is daily-drivable, and Phase 0 is a hard gate: no stack or monocle code until spikes S3 and S4 have chosen the hide/show and tab-bar approach. Rough total: 3–4 months, set by review capacity rather than coding.
+Eight phases, each ending in a gate a human signs off. Stacks and monocle come after the core is daily-drivable. Phase 1 (the engine) runs in parallel with Phase 0, because the engine imports nothing from KWin and its `Stack` node doesn't depend on how members are hidden. Phase 0 is a hard gate for everything that touches KWin: no driver code until S1 is complete, and no stack or monocle driver or UI code until spikes S3 and S4 have chosen the hide/show and tab-bar approach. Rough total: 3–4 months, set by review capacity rather than coding.
 
 **Stacks and monocle follow a daily-drivable core; humans sign off every gate.** AI agents implement and a human reviews every PR. Sizes are relative; about 3–4 months in total.
 
 ```mermaid
 flowchart TB
-    p0["<b>Phase 0 · Spikes and setup</b> (size S)<br/>Agent-written spikes run by a human on real hardware: tile API, drag,<br/>stack and monocle hiding, tab-bar stacking, shortcuts, headless CI"]
+    p0["<b>Phase 0 · Spikes and setup</b> (size S)<br/>Spikes run headless by agents, real-hardware checks by a human: tile API, drag,<br/>stack and monocle hiding, tab-bar stacking, shortcuts, headless CI"]
     g0{{"Gate: stack approach chosen, API notes recorded"}}
     p1["<b>Phase 1 · Engine</b> (size M)<br/>n-ary tree, placement, removal, parking, selection, directional queries,<br/>drop zones; unit and property tests"]
     g1{{"Gate: property tests green"}}
@@ -401,7 +430,9 @@ flowchart TB
     g7{{"Gate: 1.0 release"}}
     up["<b>Optional upstream contributions</b> · never on the critical path<br/>Offered to KWin when review time allows; the script feature-detects<br/>anything that lands and works the same either way"]
 
-    p0 --> g0 --> p1 --> g1 --> p2 --> g2 --> p3 --> p4 --> g4 --> p5 --> p6 --> g6 --> p7 --> g7
+    p0 --> g0 --> p2
+    p1 --> g1 --> p2
+    p2 --> g2 --> p3 --> p4 --> g4 --> p5 --> p6 --> g6 --> p7 --> g7
     p2 -.-> up
 
     classDef focus stroke-width:3px
@@ -410,14 +441,22 @@ flowchart TB
     class up optional
 ```
 
-**Phase 0 spikes** (each a throwaway script plus written findings):
+**Phase 0 set-up:** one scaffolding PR before the first engine PR:
+- `src/` with `engine/`, `driver/` and `controller/`
+- `fast-check` for the property tests
+- `esbuild` and `kwin-api` (6.8.x) for the bundle
+- ESLint, with an import rule that enforces "the engine imports nothing from KWin"
+- `reuse lint` in `make ci`
+- `INVARIANTS.md`
 
-1. **S1 Tile API:** split ordering, adding siblings, changing direction with children, several windows in one tile, per-desktop root tiles, padding maths.
+**Phase 0 spikes** (each a spike test in `test/integration/` plus written findings in `KWIN-NOTES.md`). Agents run them in the devcontainer, using real input through libei and plasmashell, KRunner and Spectacle running inside the headless session. A human then checks on real hardware what a container can't show: screencasting apps, Orca, multi-monitor hotplug and how it feels:
+
+1. **S1 Tile API** (in progress: splitting the root and `manage()` are covered): splitting a child along its parent's direction (where the new sibling lands, and whether it can go at any index), removing a middle child, setting `relativeGeometry` on N siblings, changing direction with children, several windows in one tile, root tiles per desktop and per activity, padding maths.
 2. **S2 Drag:** `interactiveMoveResize*` timing, `showOutline` during a move, what KWin does to a tiled window on drag start, edge snap and Shift.
 3. **S3 Stack and monocle hiding:** opacity vs minimise, checked in Overview, Alt+Tab, task manager, screencast and screen reader.
 4. **S4 Tab bar:** internal QML window stacking relative to its stack and to floating windows; input handling; scale factors.
 5. **S5 Shortcuts:** full Plasma 6.8 default map, including plasmashell, KRunner and Spectacle.
-6. **S6 CI harness:** headless `kwin_wayland --virtual` with the script loaded and a test client.
+6. **S6 CI harness** (done): headless `kwin_wayland --virtual` with the script loaded and a test client.
 
 Each later phase ends with its integration tests in CI, a short screen recording from real hardware, and a human sign-off.
 
@@ -437,7 +476,7 @@ AI agents write the code; humans review every change and own anything that needs
 
 | Responsibility | When |
 | --- | --- |
-| Run the Phase 0 spikes on a real Plasma 6.8 machine (multi-monitor, Overview, Alt+Tab, screencast) and record the findings; agents write the spike scripts and checklists | Phase 0 |
+| Check the parts of the Phase 0 spikes that need a real Plasma 6.8 machine (screencast, screen reader, hotplug, feel), using the checklists agents write; agents run everything else headless | Phase 0 |
 | Review every PR, focusing on boundary violations, tests that only mirror the implementation, swallowed errors in signal handlers, and unproven KWin assumptions | Continuous |
 | Try every UX-affecting PR on real hardware: latency, flicker, animation feel, highlight visibility | Each UI PR |
 | Approve anything that changes user configuration (shortcut preset, loading Dim Inactive) | When touched |
@@ -472,7 +511,7 @@ The biggest risk is the hide/show mechanism: stacks and monocle both depend on i
 | KWin tile tree misbehaves under rapid changes (direction changes, deep nesting, multi-window moves) | Driver fuzz tests in Phase 2 | Rebuild affected subtrees instead of mutating; batch per tick; expected-arrival bookkeeping |
 | KWin's own drag behaviour fights ours (untile, edge snap, Shift) | Phase 3 integration tests | Re-assert on drop; hide KWin's outline while our zone is active |
 | Scripting API changes in a Plasma release | Plasma beta each cycle (\~4 months) | CI against the KWin beta and master; `kwin-api` typings pinned per release |
-| Agents build on wrong assumptions about KWin | Reviewer can't find the evidence in `KWIN-NOTES.md` | Evidence-or-reject rule; spikes run by humans on real hardware |
+| Agents build on wrong assumptions about KWin | Reviewer can't find the evidence in `KWIN-NOTES.md` | Evidence-or-reject rule; spikes run against real KWin in CI, plus human checks on real hardware |
 | Tests pass but the feel is wrong (flicker, lag, ugly overlays) | Real-hardware review of UI PRs | Screenshots and short screen recordings in every UI PR; a human gate per phase |
 | Shortcut preset annoys users or clashes with distro defaults | Beta feedback | Opt-in, with a one-click restore |
 | Review capacity becomes the bottleneck | PR queue older than a week | Smaller PRs, agents pre-review each other's PRs against `AGENTS.md`, reviewers focus on UX and boundaries |
@@ -493,6 +532,9 @@ No open questions remain. Each design question raised in this plan is settled be
 | Floating stacks | v1.1 |
 | Upstream dependency | None; upstream work is optional |
 | Team | AI agents implement, humans review |
+| Phase 0 and Phase 1 order | In parallel; Phase 0 gates the driver (Phase 2) and stack/monocle code, not the engine |
+| Activities | Engine trees are per (activity, output, desktop); the driver rebuilds the KWin root on activity switch if KWin's roots are shared |
+| New window with a stack focused | Joining the active stack (when enabled) takes precedence over wrapping the focused node |
 
 ## Sources
 
