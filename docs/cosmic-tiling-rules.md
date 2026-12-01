@@ -728,12 +728,150 @@ just skips configuring maximised windows,
 [mod.rs L3110–L3120](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L3110-L3120)).
 **Unconfirmed:** the full maximise path was not traced.
 
+## 10. Drop zones (dragging a tiled window)
+
+Sources: `TargetZone`
+[mod.rs L96–L112](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L96-L112),
+the zone under the pointer `update_pointer_position`
+[mod.rs L3377–L3777](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L3377-L3777),
+the drop `drop_window`
+[mod.rs L2657–L2815](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2657-L2815),
+the drag's geometry `geometries_for_groupview`
+[mod.rs L4242–L4545](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L4242-L4545)
+with `GAP_MOUSE`
+[mod.rs L4209–L4211](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L4209-L4211),
+the grabbed window's placeholder `unmap_as_placeholder`
+[mod.rs L1383–L1414](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1383-L1414),
+the start of a move `Shell::move_request`
+[shell/mod.rs L4003–L4036](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4003-L4036),
+[L4083–L4090](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4083-L4090),
+[L4171–L4197](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4171-L4197),
+and the grab `MoveGrab::update_location` and its drop
+[grabs/moving.rs L386–L410](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/grabs/moving.rs#L386-L410),
+[L902–L960](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/grabs/moving.rs#L902-L960).
+
+**During the drag.** Moving a tiled window starts the tiling overview with
+a pointer trigger. The window's node becomes a *grabbed placeholder* that
+keeps its slot. A tab dragged out of a stack instead leaves the stack at once
+and gets no placeholder; the stack keeps its other members. A floating window
+never gets tiling zones (it uses the floating snap zones). In the overview,
+the tree is laid out as a *group view*, computed fresh from the work area:
+
+- each group keeps a **32 px band inside its edges** (`GAP_MOUSE`), and its
+  children share what is left by their sizes;
+- a child with a sibling on a side loses **16 px on that side**, so siblings
+  are 32 px apart (8 px apart beside a placeholder, which is not traced
+  further here);
+- the root has no siblings, so it is the whole work area.
+
+Windows are drawn in that layout, so the bands are visible gaps.
+
+**Z-1. The node under the pointer.** Start at the root; while the node under
+the pointer is a group, go to the child whose group-view rectangle contains
+the pointer. The walk stops at a window or stack, at a placeholder, or at a
+group where no child contains the pointer (its band or a gap between
+children). Outside the root: nothing changes.
+
+**Z-2. At a group** (the pointer is in its band or between children):
+
+- the four bands are tested **Left, Up, Right, Down**, each 32 px thick and
+  each taking its strip off the rectangle before the next is tested, so a
+  corner goes to Left (top-left, bottom-left), Up (top-right) or Right
+  (bottom-right): **`GroupEdge(group, dir)`**;
+- otherwise the pointer is between two children: **`GroupInterior(group,
+  i)`**, where child `i` is the one before the gap (the last child starting
+  before the pointer, along the group's axis).
+- A band that is already the zone is **80 px** thick instead of 32 (a little
+  hysteresis). The walk only stops at a group when the pointer is outside
+  every child, so this only widens the zone over the gaps between children.
+
+**Z-3. At a window or stack** with group-view rectangle `r`:
+
+- the **middle third in both axes** joins it: **`WindowStack(node)`**. The
+  thirds are `round(w / 3)` and `round(h / 3)` px, and the region is
+  half-open, from `r.x + w3` to `r.x + 2·w3`;
+- otherwise the **nearest edge, as a fraction of the size**, not in pixels:
+  `min(dx / w, 1 - dx / w)` against `min(dy / h, 1 - dy / h)`; a tie goes to
+  Up or Down: **`WindowSplit(node, dir)`**.
+
+**Z-4. The own slot.** Over the grabbed placeholder the zone is
+**`InitialPlaceholder`**: it is also the zone when the drag starts, so a drop
+without leaving it puts the window back. An empty workspace gets a placeholder
+as its root on the first motion over it, and the zone over it is
+`InitialPlaceholder` too.
+
+**Z-5. Timing.** A new zone takes effect on a motion event at least **150 ms**
+after the pointer first left the current zone (**500 ms** when leaving the own
+slot); the drop uses the last zone that took effect. When the zone leaves the
+own slot, **the placeholder is removed and the tree closes up** as after a
+removal, so from then on the zones are those of the tree without the window.
+Moving the pointer to another output also removes it (`cleanup_drag`), and the
+zones there start from `Initial`.
+
+**Z-6. Preview.** A `WindowSplit` inserts a placeholder into the tree, so the
+layout makes room where the window will go; a `WindowStack` draws a stacking
+indicator over the target; group zones draw a pill on the edge or between the
+children.
+
+**Z-7. The drop** goes to the active workspace of the output under the
+pointer, with the last zone that took effect there. A zone whose node no
+longer exists counts as no zone. A workspace with tiling off gets a floating
+drop.
+
+- `WindowStack(node)`: a window becomes a stack in place (same slot and
+  weight); the dragged windows (every member, if a stack was dragged) are
+  appended, and the last one is active.
+- `WindowSplit(node, dir)`: `new_group(node, dragged, axis of dir)`, 0.5/0.5
+  in the node's slot, the dragged window first for Left and Up. It always
+  nests, even inside a group along the same axis.
+- `GroupEdge(group, dir)`: along the group's axis, `add_window` at the start
+  (Left, Up) or the end, a `1/(n+1)` share; across it, `new_group(group,
+  dragged, axis of dir)` wraps the whole group, 0.5/0.5, the dragged window
+  first for Left and Up.
+- `GroupInterior(group, i)`: `add_window(min(i + 1, n))`, between children `i`
+  and `i + 1`, a `1/(n+1)` share.
+- `InitialPlaceholder(p)`: the window takes the placeholder's slot (back in
+  place, or the root of an empty workspace).
+- `Initial`, or no zone: placed like a new window (§1).
+
+The cases use the defaults (1920×1080 work area). Positions are in the group
+view; "x from another screen" means the dragged window comes from another
+output, so the tree below is not changed by its leaving.
+
+```
+Z1   row[a, b], x from another screen over the middle third of b   →  row[a, stack[b, +x]]
+Z2   row[a, stack[+b, c]], x over the middle third of the stack     →  row[a, stack[b, c, +x]]
+Z3   row[a, b], x over b nearer its right edge                       →  row[a, row[b, x]]          nests
+Z4   row[a, b], x over b nearer its top edge                         →  row[a, column[x, b]]
+Z5   x over a 1920×1080 window y at (100, 80) from its top-left     →  row[x, y]                  0.052 < 0.074: Left, though Up is nearer in px
+Z6   x over a 1920×1080 window y at (480, 270): a tie               →  column[x, y]               Up
+Z7   row[a:0.6, b:0.4], x in the root's right band                   →  row[a:0.4, b:4/15, x:1/3]
+Z8   row[a:0.6, b:0.4], x in the root's left band                    →  row[x:1/3, a:0.4, b:4/15]
+Z9   row[a, b], x in the root's top band                             →  column[x, row[a, b]]
+Z10  row[a, b], x in the root's top-left / top-right / bottom-right / bottom-left corner
+                                                                      →  Left / Up / Right / Left
+Z11  row[a, b, c], x between b and c                                  →  row[a, b, x, c]            1/4 each
+Z12  row[a, column[b, c]], x 0–32 px from the screen's right edge    →  row[a, column[b, c], x]    the root's band
+Z13  Z12, x 32–64 px from the screen's right edge                    →  row[a, row[column[b, c], x]]  the column's band
+Z14  row[a, column[b, c]], x in the column's top band                →  row[a, column[x, b, c]]
+Z15  row[a, column[b, c]], x between a and the column                →  row[a, x, column[b, c]]
+Z16  row[a, x], x dragged and dropped over its own slot              →  row[a, x]                  unchanged
+Z17  (empty), x from another screen                                   →  x
+Z18  row[a, x, b], x dragged; after the slot closed, over a's middle →  row[stack[a, +x], b]       0.5/0.5
+Z19  row[a, stack[b, +c]], tab c dragged out over its stack's middle →  row[a, stack[b, +c]]       rejoins as the last tab
+Z20  row[a, stack[b, +c]], tab c dragged out over a's left part     →  row[row[c, a], stack[b]]
+Z21  the zone's node is gone by the drop                              →  placed as a new window (§1)
+Z22  x dragged within 150 ms of entering a new zone, then dropped    →  the previous zone applies
+```
+
+**Unconfirmed:** Z22 and the 500 ms delay are read from the code, not run;
+the 80 px band was not traced past `update_pointer_position`.
+
 ## Not covered
 
-Drag and drop (`update_pointer_position`, `drop_window`, the
-`TargetZone` rules), swap mode (Super+X, `swap_trees`) and move to another
-workspace with Super+Ctrl+Shift+arrows were not read in detail. They need
-their own pass before those features are built.
+Swap mode (Super+X, `swap_trees`) and move to another workspace with
+Super+Ctrl+Shift+arrows were not read in detail. They need their own pass
+before those features are built.
 
 ## Differences from PLAN.md
 
@@ -890,5 +1028,62 @@ selection).
 17. **Sizes are integer pixels in COSMIC.** The engine's float weights will
     not reproduce COSMIC's rounding (remainders go to the last child).
     *Recommendation:* keep weights; test with a tolerance (see Notation).
+
+18. **Drop zones: what PLAN.md's summary gets right and wrong** (§10). The
+    middle third joins or makes a stack (Z1, Z2), as the plan says, and the
+    rest of a window splits it (Z3, Z4), but by the nearest edge *as a
+    fraction of the size*, ties going Up or Down (Z5, Z6), and a split always
+    nests. "Within a few pixels of a group's outer edge → insert into the
+    group" is two zones in COSMIC: a 32 px band inside each group's edges
+    (nested groups' bands lie inside their parents', Z12, Z13), which inserts
+    at the start or end along the group's axis (Z7, Z8, Z14) but *wraps the
+    whole group* across it (Z9, Z13); and the gaps between children, which
+    insert at that index (Z11, Z15). "Another output → initial placement" is
+    not what COSMIC does: the zones work on every output's tree, and initial
+    placement is only for an empty workspace (Z17), a drop before any zone
+    took effect, or a stale zone (Z21). *Recommendation:* copy every zone and
+    drop rule exactly, and reword the plan's summary.
+
+19. **COSMIC draws the drag in a group view; Tessellate keeps the layout.**
+    COSMIC lays the windows out with 32 px bands and gaps while dragging, so
+    the group zones are visible gaps. KWin can't do that cheaply, and PLAN.md
+    keeps the tiles where they are and previews with the outline.
+    *Recommendation (done in the engine):* carve the same bands out of the
+    on-screen rectangles instead: each group's band is the 32 px inside its
+    rectangle that its ancestors' bands left, and siblings lose 16 px each
+    side of the edge between them. The zone rules are COSMIC's applied to
+    those rectangles. The outline shows where the window will end up (the
+    drop run on a copy), for every zone; COSMIC shows a placeholder, a pill
+    or the stack's rectangle.
+
+20. **COSMIC closes the dragged window's slot once the pointer leaves it.**
+    PLAN.md keeps the slot for the whole drag (step 1), so the layout never
+    moves under the pointer. *Recommendation:* keep the plan. The engine
+    computes zones on the tree with the slot in place and applies the drop as
+    if the slot had closed first, which gives the same trees as COSMIC
+    (Z18). The gaps beside the own slot count as the slot (cancel), because
+    in COSMIC they disappear with it. A tab dragged out of a stack has no own
+    slot, as in COSMIC (Z19, Z20).
+
+21. **Timing and hysteresis.** COSMIC applies a new zone only after 150 ms
+    (500 ms from the own slot) and widens a hovered group band to 80 px
+    (Z22). The engine's query is stateless and answers at once. *Recommendation:*
+    leave both out of v1 and try them in the mouse phase; the delay belongs to
+    the controller, the hysteresis would be an optional "current zone"
+    argument to the query.
+
+22. **Only one window is dragged.** COSMIC can drag a whole stack by its tab
+    bar and drops every member (§10 Z-7); KWin moves one window, and PLAN.md's
+    tab drag-out is one window too. *Recommendation:* drag one window in v1
+    (a one-window stack moves as a stack), and drag whole stacks with the
+    tab-bar work in phase 4 if wanted.
+
+23. **Monocle has no COSMIC counterpart.** *Recommendation:* in monocle the
+    work area is one slot: a window from another workspace is placed as a new
+    one, and the workspace's own windows cancel.
+
+24. **A drop on a workspace with tiling off floats** (Z-7). The engine
+    doesn't read the tiling flag, so this is the controller's check before it
+    asks for a zone.
 
 Monocle has no COSMIC counterpart, so nothing here constrains it.
