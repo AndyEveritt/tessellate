@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The checklist: the human checks of spikes S3 and S4 (PLAN.md, Roadmap, Phase 0).
+"""The checklist: the human checks of spikes S3, S4 and S7 (PLAN.md, Roadmap, Phase 0).
 
 Each step sets up its scenario on the check's own desktop with the probe, as
-spike-s3-hiding.itest.ts and spike-s4-tab-bar.itest.ts do, tells the person
-what to do and what to look for, and asks. Check.reset() puts the desktop
-back between steps.
+spike-s3-hiding.itest.ts, spike-s4-tab-bar.itest.ts and
+spike-s7-switchers.itest.ts do, tells the person what to do and what to look
+for, and asks. Check.reset() puts the desktop back between steps.
 """
 
 import time
@@ -108,28 +108,29 @@ class Check:
                 self.show(member)
                 time.sleep(self.ui.delay)
 
-    def bar(self, overlay: str, x: int, y: int, width: int, height: int) -> None:
-        """A tab bar as Tessellate makes it, in the normal layer (PLAN.md, Tab-bar window)."""
+    def bar(self, overlay: str, x: int, y: int, width: int, height: int, tabs: list[Json] | None = None) -> None:
+        """A tab bar as Tessellate makes it, in the normal layer (PLAN.md, Tab-bar window);
+        `tabs` makes it a list of accessible tabs, the first one selected."""
         box: dict[str, Json] = {"x": x, "y": y, "width": width, "height": height}
-        self.invoke("createOverlay", id=overlay, rect=box, flags=BAR_FLAGS, normalLayer=True)
+        self.invoke("createOverlay", id=overlay, rect=box, flags=BAR_FLAGS, normalLayer=True, tabs=tabs or [])
         if overlay not in self.overlays:
             self.overlays.append(overlay)
         wait_for(f"tab bar {overlay}", lambda: self.invoke("window", caption=f"tessellate-overlay-{overlay}"))
 
-    def place_bar(self) -> None:
+    def place_bar(self, tabs: list[Json] | None = None) -> None:
         """The bar over the tiled window's top 32 px, constrained to stay right above it."""
         x, y, w, _ = self.frame(f"{PREFIX}-tiled")
-        self.bar("bar", x, y, w, 32)
+        self.bar("bar", x, y, w, 32, tabs)
         self.invoke("constrain", below=f"{PREFIX}-tiled", above=BAR)
 
-    def tab_bar_stack(self, floating: bool = False) -> None:
+    def tab_bar_stack(self, floating: bool = False, tabs: list[Json] | None = None) -> None:
         """A window tiled in the left half with its tab bar; with `floating`, also a
         floating window over the bar's right half."""
         self.invoke("split", **self.on_desktop(dir="h"))
         self.open(f"{PREFIX}-tiled")
         self.invoke("manage", **self.on_desktop(at=[0], caption=f"{PREFIX}-tiled"))
         wait_for("the window to fill its tile", lambda: self.same_frames(f"{PREFIX}-tiled"))
-        self.place_bar()
+        self.place_bar(tabs)
         if floating:
             x, y, w, h = self.frame(f"{PREFIX}-tiled")
             self.open(f"{PREFIX}-floating", "--tw-color=#27ae60")
@@ -298,10 +299,12 @@ def s4_scale_runtime(c: Check) -> None:
 
 def s4_overview(c: Check) -> None:
     c.tab_bar_stack()
+    # Internal windows start on all desktops (KWIN-NOTES 39); Tessellate puts each
+    # bar on its stack's desktop (spike S7).
+    c.invoke("setWindowDesktops", caption=BAR, desktops=[c.desktop])
     c.ui.say(
-        "Open Overview (Meta+W). In the desktop bar at the top, does the red bar show on",
-        "every desktop's thumbnail, or only on this one? (Internal windows are on all",
-        "desktops, KWIN-NOTES 39.)",
+        "Open Overview (Meta+W). In the desktop bar at the top, the red bar should show",
+        "on this desktop's thumbnail only, no longer on every desktop's.",
     )
     c.ui.ask("s4-overview", "Bar in Overview's desktop bar")
 
@@ -334,10 +337,14 @@ def s4_pointer(c: Check) -> None:
 
 
 def s4_orca(c: Check) -> None:
-    c.tab_bar_stack()
+    c.tab_bar_stack(tabs=["Firefox", "Terminal"])
     c.ui.say(
-        "With Orca running (Meta+Alt+S), hover and click the bar: does Orca say anything",
-        "odd, and does keyboard focus stay in the window you were in?",
+        "The bar now has two accessible tabs, Firefox (left half, selected) and Terminal,",
+        "as Tessellate's will (page tabs on the accessibility bus, spike S7). It never takes",
+        "keyboard focus, so Orca reads it only by mouse review or flat review. Start Orca",
+        "(Meta+Alt+S), turn on its mouse review (Speak object under mouse, in Orca's",
+        "preferences) and hover each half: Orca should say the tab's name and that it is a",
+        "page tab (and selected, for Firefox). Clicking does nothing here; focus stays put.",
     )
     c.ui.ask("s4-orca", "Orca and the bar")
 
