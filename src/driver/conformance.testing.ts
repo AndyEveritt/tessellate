@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Test data (not shipped): KWin tile-API scenarios with the state KWin
-// 6.8.3 reaches after each step, as recorded by spike S1 (KWIN-NOTES.md
-// 1-6, 21-26). The same table runs against the fake (fake-kwin.test.ts) and
-// against a headless KWin (test/integration/tile-conformance.itest.ts), so
-// a KWin change or a fake bug fails CI. Output 1600x900, default padding 4.
+// 6.8.3 reaches after each step, as recorded by spikes S1 and S8
+// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70). The same table runs against the
+// fake (fake-kwin.test.ts) and against a headless KWin
+// (test/integration/tile-conformance.itest.ts), so a KWin change or a fake
+// bug fails CI. Output 1600x900, default padding 4.
 //
 // Tiles are addressed by child-index path from the root ([] is the root,
 // [1, 0] the first child of the second child). Windows are named; each
@@ -112,6 +113,16 @@ export function showEvents(events: Record<string, number>): string[] {
 const col = (x: number, width: number): Rect => ({ x, y: 0, width, height: 1 });
 const row = (y: number, height: number): Rect => ({ x: 0, y, width: 1, height });
 const ROOT = "h 0,0 1x1 min 0.15x0.15 pad 4";
+
+/** row[a, row[b, c]] at 0.5/0.25/0.25, as the driver builds it (KWIN-NOTES.md 66), on a root with minimum size 0.01. */
+const MIRROR: Step[] = [
+    { op: "setMinimumSize", at: [], width: 0.01, height: 0.01 },
+    { op: "split", at: [], dir: "h" },
+    { op: "split", at: [1], dir: "v" },
+    { op: "setDirection", at: [1], dir: "h" },
+    { op: "setGeometry", at: [1, 0], rel: col(0.5, 0.25) },
+    { op: "setGeometry", at: [1, 1], rel: col(0.75, 0.25) },
+];
 
 export const SCENARIOS: Scenario[] = [
     {
@@ -233,6 +244,440 @@ export const SCENARIOS: Scenario[] = [
             { op: "setGeometry", at: [1], rel: row(0.3, 0.3) },
             { op: "setGeometry", at: [2], rel: row(0.6, 0.4) },
             { op: "expect", state: ["v 0,0 1x1 min 0.15x0.15 pad 4", "  h 0,0 1x0.3", "  h 0,0.3 1x0.3", "  h 0,0.6 1x0.4"] },
+        ],
+    },
+    {
+        name: "split() across the parent's direction nests; the tile's windows go to the new child under their centre",
+        notes: [2, 21],
+        windows: ["a"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [1], window: "a", returns: true },
+            { op: "split", at: [1], dir: "v", returns: [[1, 0], [1, 1]] },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.5x1",
+                "  v 0.5,0 0.5x1",
+                "    v 0.5,0 0.5x0.5 [a]",
+                "    v 0.5,0.5 0.5x0.5",
+                "a [1,0] 802,4 794x444",
+            ] },
+        ],
+    },
+    {
+        name: "a split shifts later siblings' indices; tiles keep their windows, which can then be reassigned",
+        notes: [21],
+        windows: ["a", "b"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [0], window: "a" },
+            { op: "manage", at: [1], window: "b" },
+            { op: "split", at: [0], dir: "h" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.25x1 [a]",
+                "  h 0.25,0 0.25x1",
+                "  h 0.5,0 0.5x1 [b]",
+                "a [0] 4,4 394x892",
+                "b [2] 802,4 794x892",
+            ] },
+            { op: "manage", at: [1], window: "a", returns: true },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.25x1",
+                "  h 0.25,0 0.25x1 [a]",
+                "  h 0.5,0 0.5x1 [b]",
+                "a [1] 402,4 396x892",
+                "b [2] 802,4 794x892",
+            ] },
+        ],
+    },
+    {
+        name: "remove() on a middle child splits its space at its centre; its windows go to the tile under their centre",
+        notes: [23],
+        windows: ["a"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "split", at: [1], dir: "h" },
+            { op: "setGeometry", at: [0], rel: col(0, 0.2) },
+            { op: "setGeometry", at: [1], rel: col(0.2, 0.3) },
+            { op: "manage", at: [1], window: "a" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.2x1",
+                "  h 0.2,0 0.3x1 [a]",
+                "  h 0.5,0 0.5x1",
+                "a [1] 322,4 476x892",
+            ] },
+            { op: "remove", at: [1] },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.35x1",
+                "  h 0.35,0 0.65x1 [a]",
+                "a [1] 562,4 1034x892",
+            ] },
+        ],
+    },
+    {
+        name: "a non-root group left with one leaf collapses: the group becomes a leaf and takes its windows",
+        notes: [23],
+        windows: ["a"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "split", at: [1], dir: "v" },
+            { op: "manage", at: [1, 1], window: "a" },
+            { op: "remove", at: [1, 0] },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.5x1",
+                "  v 0.5,0 0.5x1 [a]",
+                "a [1] 802,4 794x892",
+            ] },
+        ],
+    },
+    {
+        name: "the root never collapses; with no tile left, a removed tile's windows stay where they are, untiled",
+        notes: [23, 70],
+        windows: ["a"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [0], window: "a" },
+            { op: "remove", at: [1] },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 1x1 [a]",
+                "a [0] 4,4 1592x892",
+            ] },
+            { op: "remove", at: [0] },
+            { op: "expect", state: [
+                ROOT,
+                "a - 4,4 1592x892",
+            ] },
+        ],
+    },
+    {
+        name: "removing a group: once KWin deletes it, windows in its tiles go to the tile under their centre, else back to their pre-tile frame",
+        notes: [23, 70],
+        windows: ["a"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "split", at: [1], dir: "v" },
+            { op: "manage", at: [1, 0], window: "a" },
+            { op: "remove", at: [1] },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 1x1 [a]",
+                "a [0] 4,4 1592x892",
+            ] },
+            // A group as the root's only child, then removed.
+            { op: "split", at: [0], dir: "h" },
+            { op: "split", at: [0], dir: "v" },
+            { op: "remove", at: [1] },
+            { op: "remove", at: [0] },
+            { op: "expect", state: [
+                ROOT,
+                "a -",
+            ] },
+        ],
+    },
+    {
+        name: "a tile holds several windows at its geometry; manage() moves a window between tiles; unmanage() restores its frame",
+        notes: [1, 25],
+        windows: ["a", "b"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [1], window: "a" },
+            { op: "manage", at: [1], window: "b" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.5x1",
+                "  h 0.5,0 0.5x1 [a, b]",
+                "a [1] 802,4 794x892",
+                "b [1] 802,4 794x892",
+            ] },
+            { op: "manage", at: [0], window: "a", returns: true },
+            { op: "manage", at: [0], window: "a", returns: true },
+            { op: "unmanage", at: [1], window: "a", returns: false },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.5x1 [a]",
+                "  h 0.5,0 0.5x1 [b]",
+                "a [0] 4,4 794x892",
+                "b [1] 802,4 794x892",
+            ] },
+            { op: "unmanage", at: [0], window: "a", returns: true },
+            { op: "close", window: "b" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.5x1",
+                "  h 0.5,0 0.5x1",
+                "a -",
+            ] },
+        ],
+    },
+    {
+        name: "padding is full at the output's edges and half between tiles; the root's reaches every tile",
+        notes: [6],
+        windows: ["a", "b", "c"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [0], window: "a" },
+            { op: "manage", at: [1], window: "b" },
+            { op: "split", at: [1], dir: "h" },
+            { op: "manage", at: [2], window: "c" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.5x1 [a]",
+                "  h 0.5,0 0.25x1 [b]",
+                "  h 0.75,0 0.25x1 [c]",
+                "a [0] 4,4 794x892",
+                "b [1] 802,4 396x892",
+                "c [2] 1202,4 394x892",
+            ] },
+            { op: "setPadding", at: [], padding: 10 },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.15x0.15 pad 10",
+                "  h 0,0 0.5x1 [a]",
+                "  h 0.5,0 0.25x1 [b]",
+                "  h 0.75,0 0.25x1 [c]",
+                "a [0] 10,10 785x880",
+                "b [1] 805,10 390x880",
+                "c [2] 1205,10 385x880",
+            ] },
+        ],
+    },
+    {
+        name: "a minimised window stays in its tile but misses its changes until unmanaged and managed again",
+        notes: [51],
+        windows: ["a", "b"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [0], window: "a" },
+            { op: "manage", at: [0], window: "b" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.5x1 [a, b]",
+                "  h 0.5,0 0.5x1",
+                "a [0] 4,4 794x892",
+                "b [0] 4,4 794x892",
+            ] },
+            { op: "setMinimized", window: "a", minimized: true },
+            { op: "setGeometry", at: [0], rel: col(0, 0.4) },
+            // b is resized, a is not.
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.4x1 [a, b]",
+                "  h 0.4,0 0.6x1",
+                "a [0] 4,4 794x892 minimized",
+                "b [0] 4,4 634x892",
+            ] },
+            // Shown again, a keeps its old size; managing it into its own tile does nothing.
+            { op: "setMinimized", window: "a", minimized: false },
+            { op: "manage", at: [0], window: "a", returns: true },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.4x1 [a, b]",
+                "  h 0.4,0 0.6x1",
+                "a [0] 4,4 794x892",
+                "b [0] 4,4 634x892",
+            ] },
+            { op: "unmanage", at: [0], window: "a" },
+            { op: "manage", at: [0], window: "a" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.4x1 [b, a]",
+                "  h 0.4,0 0.6x1",
+                "a [0] 4,4 634x892",
+                "b [0] 4,4 634x892",
+            ] },
+        ],
+    },
+    {
+        name: "tile signals fire inside the write; Window.tileChanged and frameGeometryChanged come afterwards",
+        notes: [26],
+        windows: ["a"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "clearEvents" },
+            { op: "manage", at: [0], window: "a" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.5x1 [a]",
+                "  h 0.5,0 0.5x1",
+                "a [0] 4,4 794x892",
+            ], events: [
+                "async:window.frameGeometryChanged",
+                "async:window.tileChanged",
+                "sync:tile.windowsChanged 1",
+            ] },
+            { op: "clearEvents" },
+            { op: "setGeometry", at: [0], rel: col(0, 0.4) },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.4x1 [a]",
+                "  h 0.4,0 0.6x1",
+                "a [0] 4,4 634x892",
+            ], events: [
+                "async:window.frameGeometryChanged",
+                "sync:tile.layoutModified 3",
+                "sync:tile.relativeGeometryChanged 2",
+            ] },
+            { op: "clearEvents" },
+            { op: "split", at: [0], dir: "v" },
+            { op: "expect", state: [
+                ROOT,
+                "  v 0,0 0.4x1",
+                "    v 0,0 0.4x0.5 [a]",
+                "    v 0,0.5 0.4x0.5",
+                "  h 0.4,0 0.6x1",
+                "a [0,0] 4,4 634x444",
+            ], events: [
+                "async:window.frameGeometryChanged",
+                "async:window.tileChanged",
+                "sync:tile.childTilesChanged 2",
+                "sync:tile.layoutDirectionChanged 1",
+                "sync:tile.layoutModified 4",
+                "sync:tile.windowsChanged 1",
+            ] },
+        ],
+    },
+    // Spike S8: same-direction nesting, mirrored (KWIN-NOTES.md 66-68).
+    {
+        name: "a mirrored row[a, row[b, c]] holds, with the frames and padding of three columns",
+        notes: [66],
+        windows: ["a", "b", "c"],
+        steps: [
+            ...MIRROR,
+            { op: "manage", at: [0], window: "a" },
+            { op: "manage", at: [1, 0], window: "b" },
+            { op: "manage", at: [1, 1], window: "c" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.5x1 [a]",
+                "  h 0.5,0 0.5x1",
+                "    v 0.5,0 0.25x1 [b]",
+                "    v 0.75,0 0.25x1 [c]",
+                "a [0] 4,4 794x892",
+                "b [1,0] 802,4 396x892",
+                "c [1,1] 1202,4 394x892",
+            ] },
+        ],
+    },
+    {
+        name: "splits and removes around and inside a mirrored group keep it nested; it collapses only when one leaf is left",
+        notes: [66],
+        steps: [
+            ...MIRROR,
+            { op: "split", at: [0], dir: "h" },
+            { op: "remove", at: [1] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.375x1",
+                "  h 0.375,0 0.625x1",
+                "    v 0.375,0 0.375x1",
+                "    v 0.75,0 0.25x1",
+            ] },
+            { op: "split", at: [1, 1], dir: "v" },
+            { op: "remove", at: [1, 1, 1] },
+            { op: "split", at: [1, 0], dir: "h" },
+            { op: "remove", at: [1, 1] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.375x1",
+                "  h 0.375,0 0.625x1",
+                "    h 0.375,0 0.2813x1",
+                "    v 0.6563,0 0.3438x1",
+            ] },
+            // The root keeps the nested row as its only child.
+            { op: "remove", at: [0] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 1x1",
+                "    h 0,0 0.6563x1",
+                "    v 0.6563,0 0.3438x1",
+            ] },
+            { op: "remove", at: [0, 0] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 1x1",
+            ] },
+        ],
+    },
+    {
+        name: "mirrored: writes first to last give exact weights; b's outer edge moves a, the group and b",
+        notes: [24, 67],
+        steps: [
+            ...MIRROR,
+            { op: "setGeometry", at: [0], rel: col(0, 0.3) },
+            { op: "setGeometry", at: [1], rel: col(0.3, 0.7) },
+            { op: "setGeometry", at: [1, 0], rel: col(0.3, 0.2) },
+            { op: "setGeometry", at: [1, 1], rel: col(0.5, 0.5) },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.3x1",
+                "  h 0.3,0 0.7x1",
+                "    v 0.3,0 0.2x1",
+                "    v 0.5,0 0.5x1",
+            ] },
+            { op: "setGeometry", at: [1, 0], rel: col(0.2, 0.3) },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.2x1",
+                "  h 0.2,0 0.8x1",
+                "    v 0.2,0 0.3x1",
+                "    v 0.5,0 0.5x1",
+            ] },
+        ],
+    },
+    {
+        name: "mirrored: the a|b edge, from either side, is absorbed by b; the b|c edge moves only b and c",
+        notes: [67],
+        steps: [
+            ...MIRROR,
+            { op: "resizeByPixels", at: [0], delta: 80, edge: "right" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.55x1",
+                "  h 0.55,0 0.45x1",
+                "    v 0.55,0 0.2x1",
+                "    v 0.75,0 0.25x1",
+            ] },
+            { op: "resizeByPixels", at: [1, 0], delta: -160, edge: "left" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.45x1",
+                "  h 0.45,0 0.55x1",
+                "    v 0.45,0 0.3x1",
+                "    v 0.75,0 0.25x1",
+            ] },
+            { op: "resizeByPixels", at: [1, 0], delta: 80, edge: "right" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.45x1",
+                "  h 0.45,0 0.55x1",
+                "    v 0.45,0 0.35x1",
+                "    v 0.8,0 0.2x1",
+            ] },
+        ],
+    },
+    {
+        name: "mirrored: removing b collapses the group into c's place, and b's window joins c",
+        notes: [23, 68],
+        windows: ["a", "b", "c"],
+        steps: [
+            ...MIRROR,
+            { op: "manage", at: [0], window: "a" },
+            { op: "manage", at: [1, 0], window: "b" },
+            { op: "manage", at: [1, 1], window: "c" },
+            { op: "remove", at: [1, 0] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.5x1 [a]",
+                "  h 0.5,0 0.5x1 [c, b]",
+                "a [0] 4,4 794x892",
+                "b [1] 802,4 794x892",
+                "c [1] 802,4 794x892",
+            ] },
         ],
     },
 ];
