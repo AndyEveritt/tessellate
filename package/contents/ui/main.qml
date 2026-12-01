@@ -6,6 +6,8 @@
 // the controller with KWin's workspace and the UI the controller drives
 // (src/ui: the QML objects below, which own their internal windows). QML can
 // import an ECMAScript module directly (KWIN-NOTES.md 71).
+// The controller applies its commands once per event-loop tick, through
+// Qt.callLater (KWIN-NOTES.md 76).
 
 import QtQuick
 import org.kde.kwin as KWin
@@ -23,7 +25,9 @@ Item {
         selection: true
     }
 
-    Component.onCompleted: controller = new Tessellate.Controller(KWin.Workspace, { focus: focusFrame, selection: selectionFrame })
+    Component.onCompleted: controller = new Tessellate.Controller(KWin.Workspace, { focus: focusFrame, selection: selectionFrame }, {
+        callLater: f => Qt.callLater(f)
+    })
     Component.onDestruction: {
         if (controller) {
             controller.dispose();
