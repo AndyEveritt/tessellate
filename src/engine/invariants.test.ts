@@ -6,6 +6,7 @@ import type { Command } from "./commands.js";
 import { Engine } from "./index.js";
 import { checkInvariants, checkTiling } from "./invariants.js";
 import { checkRemoval } from "./postconditions.testing.js";
+import { selectedNode } from "./selection.js";
 import { forEachNode, nodeWindows } from "./tree.js";
 import { createState, group, leaf, stack, workspace, wsKey, type EngineState, type Node, type Rect } from "./types.js";
 
@@ -139,12 +140,12 @@ const commandArb: fc.Arbitrary<Command> = fc.oneof(
     { weight: 2, arbitrary: fc.record({ kind: fc.constant("remove" as const), win: winArb }) },
     { weight: 3, arbitrary: fc.record({ kind: fc.constant("focus" as const), win: winArb }) },
     { weight: 1, arbitrary: fc.record({ kind: fc.constant("setArea" as const), ws: wsArb, area: areaArb, output: areaArb }) },
-    { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const), ws: wsArb }) },
+    { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const), ws: wsArb }) },
     { weight: 1, arbitrary: fc.constant({ kind: "clearSelection" as const }) },
 );
 
 describe("property: commands keep the invariants", () => {
-    it("holds after every batch, reports every layout change, removal meets items 9-12, and flip twice changes nothing", () => {
+    it("holds after every batch, reports every layout change, removal meets items 9-12, and flip or stacking a window twice changes nothing", () => {
         const batches = fc.array(fc.array(commandArb, { minLength: 1, maxLength: 3 }), { maxLength: 100, size: "max" });
         fc.assert(
             fc.property(batches, fc.boolean(), (batches, joinActiveStack) => {
@@ -163,6 +164,14 @@ describe("property: commands keep the invariants", () => {
                     // Flip twice on every workspace: the same trees (ids, axes, order, weights) and selection.
                     const settled = [layouts(), engine.state.selection];
                     engine.state.workspaces.forEach((ws) => engine.apply([{ kind: "flip", ws: ws.key }, { kind: "flip", ws: ws.key }]));
+                    expect([layouts(), engine.state.selection]).toEqual(settled);
+                    // Stack and unstack each workspace's focused window (item 13): the same trees and selection.
+                    engine.state.workspaces.forEach((ws) => {
+                        if (selectedNode(engine.state, ws)?.node.kind !== "leaf") return;
+                        engine.apply([{ kind: "toggleStack", ws: ws.key }]);
+                        expect(checkInvariants(engine.state)).toEqual([]);
+                        engine.apply([{ kind: "toggleStack", ws: ws.key }]);
+                    });
                     expect([layouts(), engine.state.selection]).toEqual(settled);
                 }
             }),

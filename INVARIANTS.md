@@ -76,3 +76,10 @@ moving it away).
     removed like a leaf (and invariant 10 then applies to its parent).
 12. **Removing the last window empties the workspace.** If the removed window
     was the only tiled one, the workspace's root becomes `null`.
+
+## Stacks
+
+13. **Stacking a window and unstacking it leaves the tree unchanged.** With
+    no selection, toggling the stack of a focused window that is a plain leaf
+    twice gives back a tree deep-equal to the original (ids included: the
+    node keeps its id) and no selection.
