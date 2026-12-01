@@ -7,8 +7,8 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 The engine (`src/engine`) must keep these true after **every** command, not
 just at the end of a sequence. The property tests (fast-check, random
-sequences of 200 operations including selection moves across screens and
-desktops) check each one after each step, and debug builds assert invariants
+sequences of 200 operations including selection moves and drops across
+screens and desktops) check each one after each step, and debug builds assert invariants
 1–4 after normalisation. Sources: PLAN.md, "Testing strategy" (engine
 property row) and "Tiling engine design" (removal and normalisation).
 

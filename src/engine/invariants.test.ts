@@ -176,6 +176,20 @@ function readBack(engine: Engine, { ws, scale }: { ws: WorkspaceKey; scale: numb
     return { kind: "resized", ws, geometry };
 }
 
+/** A point's place across a work area, a little outside it too; unbiased, or nearly all would be edge zones. */
+const fraction = fc.noBias(fc.integer({ min: -100, max: 1100 })).map((k) => k / 1000);
+/**
+ * A drag of win to a point of ws's work area, dropped through dropTarget and
+ * then drop. A stale one is planned before its batch runs, so the batch's
+ * commands before it can change the tree under the zone.
+ */
+const dropArb = fc.record({ kind: fc.constant("dropAt" as const), ws: wsArb, win: winArb, fx: fraction, fy: fraction, stale: fc.boolean() });
+function dropAt(engine: Engine, { ws, win, fx, fy }: { ws: WorkspaceKey; win: string; fx: number; fy: number }): { cmd: Command; rect: Rect } | null {
+    const area = engine.state.workspaces.get(wsKey(ws))?.area;
+    const target = area && engine.dropTarget(ws, { x: area.x + fx * area.width, y: area.y + fy * area.height }, win);
+    return target ? { cmd: { kind: "drop", ws, win, zone: target.zone }, rect: target.rect } : null;
+}
+
 /** Every placed window (tiled, floating or parked) with its activity, sorted: what moves must keep. */
 function placed(s: EngineState): string[] {
     const out: string[] = [];
@@ -187,26 +201,37 @@ function placed(s: EngineState): string[] {
 }
 
 describe("property: commands keep the invariants", () => {
-    it("holds after every batch (resizes and read-backs included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing, moves lose and duplicate no window and do nothing exactly at the edge", () => {
-        const batches = fc.array(fc.array(fc.oneof({ weight: 12, arbitrary: commandArb }, { weight: 1, arbitrary: readBackArb }), { minLength: 1, maxLength: 3 }), {
-            maxLength: 100,
-            size: "max",
-        });
+    it("holds after every batch (resizes, read-backs and drops included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing, moves and drops lose and duplicate no window, moves do nothing exactly at the edge, and a dropped window lands in its preview", () => {
+        const batches = fc.array(
+            fc.array(fc.oneof({ weight: 12, arbitrary: commandArb }, { weight: 1, arbitrary: readBackArb }, { weight: 3, arbitrary: dropArb }), { minLength: 1, maxLength: 3 }),
+            { maxLength: 100, size: "max" },
+        );
         fc.assert(
-            fc.property(batches, fc.boolean(), (batches, joinActiveStack) => {
+            fc.property(batches, fc.boolean(), fc.array(fc.tuple(fraction, fraction), { minLength: 1, maxLength: 16 }), (batches, joinActiveStack, points) => {
                 const engine = new Engine({ joinActiveStack });
                 const layouts = () => new Map([...engine.state.workspaces.keys()].map((k) => [k, JSON.stringify(engine.layout(k))]));
                 for (const [n, items] of batches.entries()) {
-                    const batch = items.map((c) => (c.kind === "readBack" ? readBack(engine, c) : c));
                     const before = structuredClone(engine.state);
                     const layoutsBefore = layouts();
-                    const changed = engine.apply(batch);
+                    // Read-backs and stale drops are planned now, other drops just before they run (null: the drag cancels).
+                    const planned = items.map((c) => (c.kind === "readBack" ? readBack(engine, c) : c.kind === "dropAt" && c.stale ? (dropAt(engine, c)?.cmd ?? null) : c));
+                    const batch: Command[] = [];
+                    const changed = new Set<string>();
+                    for (const item of planned) {
+                        const fresh = item?.kind === "dropAt" ? dropAt(engine, item) : null;
+                        const cmd = item?.kind === "dropAt" ? fresh?.cmd : item;
+                        if (!cmd) continue;
+                        batch.push(cmd);
+                        engine.apply([cmd]).forEach((k) => changed.add(k));
+                        // The window lands in the rectangle the preview showed.
+                        if (fresh && cmd.kind === "drop") expect(engine.rects(cmd.ws).get(cmd.win)).toEqual(fresh.rect);
+                    }
                     expect(checkInvariants(engine.state)).toEqual([]);
                     layouts().forEach((layout, k) => {
                         if (layout !== (layoutsBefore.get(k) ?? "null")) expect(changed).toContain(k);
                     });
                     const [only] = batch;
-                    if (batch.every((cmd) => cmd.kind === "move" || cmd.kind === "moveTo")) expect(placed(engine.state)).toEqual(placed(before));
+                    if (batch.every((cmd) => cmd.kind === "move" || cmd.kind === "moveTo" || cmd.kind === "drop")) expect(placed(engine.state)).toEqual(placed(before));
                     if (batch.length === 1 && (only?.kind === "remove" || only?.kind === "park")) expect(checkRemoval(before, engine.state, only.win)).toEqual([]);
                     // Park then unpark each tiled window parked nowhere, on a copy: the same trees (axes, order,
                     // weights exactly, unequal ones from resizes included), with new ids, and a stack member
@@ -255,6 +280,19 @@ describe("property: commands keep the invariants", () => {
                         engine.apply([{ kind: "move", ws: ws.key, dir }]);
                         expect(checkInvariants(engine.state)).toEqual([]);
                         expect([placed(engine.state), tree() === was[1]]).toEqual([was[0], edge]);
+                    });
+                    // Drag a tiled window of its activity over each workspace (random drops rarely find
+                    // one): it lands in its preview, keeping every window.
+                    const [fx, fy] = points[n % points.length] as [number, number];
+                    engine.state.workspaces.forEach((ws, k) => {
+                        const wins = [...engine.state.workspaces.values()].filter((w) => w.key.activity === ws.key.activity).flatMap((w) => treeWindows(w.root));
+                        const win = wins[n % Math.max(wins.length, 1)];
+                        const was = placed(engine.state);
+                        const target = ws.area && win !== undefined && engine.dropTarget(k, { x: ws.area.x + fx * ws.area.width, y: ws.area.y + fy * ws.area.height }, win);
+                        if (!target || win === undefined) return;
+                        engine.apply([{ kind: "drop", ws: ws.key, win, zone: target.zone }]);
+                        expect(checkInvariants(engine.state)).toEqual([]);
+                        expect([placed(engine.state), engine.rects(k).get(win)]).toEqual([was, target.rect]);
                     });
                 }
             }),
