@@ -10,6 +10,7 @@
 //   move X Y      absolute pointer motion, global logical coordinates
 //   button CODE 1|0  press/release an evdev button (BTN_LEFT = 272)
 //   key CODE 1|0     press/release an evdev key (KEY_A = 30)
+//   scroll DX DY     discrete wheel scroll, 120 per notch (positive DY = down)
 //
 // and answers each with one line on stdout, in order: "ok" once KWin has
 // processed it (an ei ping/pong round trip: KWin replies only after handling
@@ -100,7 +101,7 @@ static void handle_ei_events(void)
             break;
         case EI_EVENT_SEAT_ADDED:
             ei_seat_bind_capabilities(ei_event_get_seat(event),
-                                      EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_BUTTON,
+                                      EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_BUTTON, EI_DEVICE_CAP_SCROLL,
                                       EI_DEVICE_CAP_KEYBOARD, NULL);
             break;
         case EI_EVENT_DEVICE_ADDED:
@@ -153,7 +154,7 @@ static const char *send_command(const char *line)
     char op[16];
     double x, y;
     unsigned code;
-    int press;
+    int press, dx, dy;
     struct ei_device *device;
 
     if (sscanf(line, "move %lf %lf", &x, &y) == 2) {
@@ -170,6 +171,10 @@ static const char *send_command(const char *line)
         device = keyboard;
         if (!keyboard_resumed) return "keyboard not available";
         ei_device_keyboard_key(device, code, press != 0);
+    } else if (sscanf(line, "scroll %d %d", &dx, &dy) == 2) {
+        device = pointer;
+        if (!pointer_resumed) return "pointer not available";
+        ei_device_scroll_discrete(device, dx, dy);
     } else {
         return "unknown command";
     }

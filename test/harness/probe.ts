@@ -76,6 +76,10 @@ export interface ProbeState {
     moves: ProbeMove[];
     /** Frame of KWin's outline (an internal window) while it is shown. */
     outline: Rect | null;
+    /** Overlays the probe created (createOverlay), by id. */
+    overlays: Record<string, ProbeOverlay>;
+    /** Pointer events that reached an overlay (at most 40), oldest first. */
+    overlayInput: ProbeOverlayInput[];
     /** Only on reason "result": the outcome of a command. */
     result?: { id: number; ok: true; value: unknown } | { id: number | null; ok: false; error: string };
 }
@@ -103,12 +107,70 @@ export interface ProbeMove {
 
 export type When = "now" | "later";
 
+// ---- Overlays (spike S4) ----
+
+/** An internal QML window created by the probe; its KWin caption is OVERLAY_PREFIX + id. */
+export interface ProbeOverlay {
+    /** QWindow geometry: global logical coordinates. */
+    rect: Rect;
+    /** QWindow.active: whether Qt thinks it has keyboard focus. */
+    active: boolean;
+    /** Screen.devicePixelRatio of the window. */
+    dpr: number;
+    /** KWin's Window for it (null until mapped). Frame and stacking are in `windows` and `stackingOrder`. */
+    kwin: {
+        id: string;
+        /** KWin::Layer: Normal 2, Overlay 9 (src/effect/globals.h). */
+        layer: number;
+        normal: boolean;
+        special: boolean;
+        popup: boolean;
+        outline: boolean;
+        wantsInput: boolean;
+        skipSwitcher: boolean;
+        skipTaskbar: boolean;
+        onAllDesktops: boolean;
+    } | null;
+}
+
+export interface ProbeOverlayInput {
+    /** Running count over the session. */
+    n: number;
+    id: string;
+    ev: "press" | "release" | "wheel";
+    /** Qt.MouseButton value: left 1, right 2, middle 4; 0 for wheel. */
+    button: number;
+    /** Position inside the overlay, logical pixels. */
+    x: number;
+    y: number;
+    /** Wheel angleDelta.y (120 per notch); 0 otherwise. */
+    angle: number;
+}
+
+export const OVERLAY_PREFIX = "tessellate-overlay-";
+
+/** Names of Qt.WindowType flags, OR'ed onto Qt.Window. */
+export type OverlayFlag = "FramelessWindowHint" | "WindowTransparentForInput" | "BypassWindowManagerHint"
+    | "WindowDoesNotAcceptFocus" | "ToolTip" | "Popup" | "Tool" | "WindowStaysOnTopHint";
+
+export interface OverlayActions {
+    createOverlay: { id: string; rect: Rect; flags?: OverlayFlag[]; normalLayer?: boolean };
+    moveOverlay: { id: string; rect: Rect };
+    destroyOverlay: { id: string };
+    /** workspace.constrain(below, above): keep `above` stacked over `below` (windows by caption). */
+    constrain: { below: string; above: string };
+    unconstrain: { below: string; above: string };
+    setFrame: { caption: string; rect: Rect };
+    /** Instantiate a QML snippet (a QtObject with a `value` property) inside KWin; returns String(value). */
+    evalQml: { qml: string };
+}
+
 /** Addresses a tile: child-index path from the root of (output, desktop); defaults are the active ones. */
 export interface TileRef { output?: string; desktop?: string; at?: number[]; }
 export type Dir = "h" | "v" | "f";
 
 /** Probe commands and their arguments; keep in sync with `actions` in main.qml. */
-export interface ProbeActions {
+export interface ProbeActions extends OverlayActions {
     tree: { output?: string; desktop?: string };
     split: TileRef & { dir: Dir };
     remove: TileRef;

@@ -9,6 +9,7 @@
 
 import QtCore
 import QtQuick
+import QtQuick.Window
 import org.kde.kwin as KWin
 
 Item {
@@ -116,6 +117,8 @@ Item {
             events: root.events,
             moves: root.moves,
             outline: outlineRect(),
+            overlays: overlaysToJson(),
+            overlayInput: root.overlayInput,
         };
         if (root.result) {
             state.result = root.result;
@@ -141,6 +144,7 @@ Item {
         w.activitiesChanged.connect(() => schedule("activities"));
         w.minimizedChanged.connect(() => schedule("minimized"));
         w.captionChanged.connect(() => schedule("caption"));
+        w.stackingOrderChanged.connect(() => schedule("stacking"));
         w.interactiveMoveResizeStarted.connect(() => onMove("start", w));
         w.interactiveMoveResizeStepped.connect(() => onMove("step", w));
         w.interactiveMoveResizeFinished.connect(() => onMove("finish", w));
@@ -260,7 +264,7 @@ Item {
                 throw new Error("cannot read " + url + " (status " + xhr.status + ")");
             }
             cmd = JSON.parse(xhr.responseText);
-            const action = actions[cmd.action];
+            const action = actions[cmd.action] || overlayActions[cmd.action];
             if (!action) {
                 throw new Error("unknown action " + cmd.action);
             }
@@ -351,8 +355,101 @@ Item {
 
     // KWin's outline is an internal window; its frame while shown.
     function outlineRect() {
-        const w = toArray(KWin.Workspace.windows).find(x => x.outline && !x.deleted && !x.hidden);
+        const w = toArray(KWin.Workspace.windows).find(x => x.outline && !x.deleted && !x.hidden && !x.caption.startsWith(overlayPrefix));
         return w ? rect(w.frameGeometry) : null;
+    }
+
+    // ---- Overlays (spike S4) -----------------------------------------------
+    // Internal QML windows like Tessellate's tab bar, focus frame and drop
+    // preview. createOverlay opens one titled "tessellate-overlay-<id>" at
+    // `rect` (global logical coordinates) with `flags` (names of Qt.WindowType
+    // values); `normalLayer` sets KWin's private outline marker, which moves
+    // it from the overlay layer to the normal one. Pointer events that reach
+    // an overlay are logged in `overlayInput` (last 40). `overlays` is each
+    // overlay's Qt-side view plus the KWin properties `windows` lacks.
+
+    readonly property string overlayPrefix: "tessellate-overlay-"
+    property var overlays: ({})
+    property var overlayInput: []
+    property int overlayInputCount: 0
+
+    function logOverlay(id, ev, button, x, y, angle) {
+        root.overlayInputCount += 1;
+        root.overlayInput = root.overlayInput.concat([{ n: root.overlayInputCount, id, ev, button, x, y, angle }]).slice(-40);
+        schedule("overlayInput");
+    }
+
+    function overlaysToJson() {
+        const out = {};
+        for (const id in overlays) {
+            const o = overlays[id];
+            const w = toArray(KWin.Workspace.windows).find(x => x.caption === o.title && !x.deleted);
+            out[id] = {
+                rect: { x: o.x, y: o.y, width: o.width, height: o.height }, active: o.active, dpr: o.dpr,
+                kwin: w ? {
+                    id: String(w.internalId), layer: w.layer, normal: w.normalWindow, special: w.specialWindow,
+                    popup: w.popupWindow, outline: w.outline, wantsInput: w.wantsInput,
+                    skipSwitcher: w.skipSwitcher, skipTaskbar: w.skipTaskbar, onAllDesktops: w.onAllDesktops,
+                } : null,
+            };
+        }
+        return out;
+    }
+
+    function overlayWindow(id) {
+        if (!overlays[id]) {
+            throw new Error("no overlay " + id);
+        }
+        return overlays[id];
+    }
+
+    // Commands, looked up after `actions`.
+    readonly property var overlayActions: ({
+        createOverlay: a => {
+            if (overlays[a.id]) {
+                overlays[a.id].destroy();
+            }
+            // No parent: a Window under an Item that has no window never
+            // shows. `overlays` keeps it referenced.
+            overlays[a.id] = overlayComponent.createObject(null, {
+                overlayId: a.id, x: a.rect.x, y: a.rect.y, width: a.rect.width, height: a.rect.height,
+                flags: (a.flags || []).reduce((f, name) => f | Qt[name], Qt.Window), __kwin_outline: !!a.normalLayer,
+            });
+        },
+        moveOverlay: a => { const o = overlayWindow(a.id); o.x = a.rect.x; o.y = a.rect.y; o.width = a.rect.width; o.height = a.rect.height; },
+        destroyOverlay: a => { overlayWindow(a.id).destroy(); delete overlays[a.id]; },
+        constrain: a => KWin.Workspace.constrain(windowByCaption(a.below), windowByCaption(a.above)),
+        unconstrain: a => KWin.Workspace.unconstrain(windowByCaption(a.below), windowByCaption(a.above)),
+        setFrame: a => { windowByCaption(a.caption).frameGeometry = Qt.rect(a.rect.x, a.rect.y, a.rect.width, a.rect.height); },
+        // Instantiates `qml` (a QtObject with a `value` property) to check
+        // what a script can import, and returns String(value).
+        evalQml: a => { const o = Qt.createQmlObject(a.qml, root); const v = String(o.value); o.destroy(); return v; },
+    })
+
+    Component {
+        id: overlayComponent
+
+        Window {
+            id: overlay
+            property string overlayId
+            property bool __kwin_outline: false
+            readonly property real dpr: Screen.devicePixelRatio
+            title: root.overlayPrefix + overlayId
+            color: "#da4453"
+            visible: true
+
+            // 1 px lines and small text show whether it renders crisply.
+            Rectangle { anchors.fill: parent; anchors.margins: 2; color: "transparent"; border.color: "white"; border.width: 1 }
+            Text { anchors.centerIn: parent; text: overlay.overlayId; color: "white"; font.pixelSize: 14 }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                onPressed: m => root.logOverlay(overlay.overlayId, "press", m.button, m.x, m.y, 0)
+                onReleased: m => root.logOverlay(overlay.overlayId, "release", m.button, m.x, m.y, 0)
+                onWheel: w => root.logOverlay(overlay.overlayId, "wheel", 0, w.x, w.y, w.angleDelta.y)
+            }
+        }
     }
 
     // ---- Wiring ------------------------------------------------------------

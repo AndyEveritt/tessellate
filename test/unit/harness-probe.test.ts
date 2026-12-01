@@ -26,6 +26,8 @@ function state(seq: number, reason = "change", captions: string[] = []): ProbeSt
         events: {},
         moves: [],
         outline: null,
+        overlays: {},
+        overlayInput: [],
     };
 }
 

@@ -50,7 +50,7 @@ opening a PR.
 - `screenshot(session, name)` saves a PNG under `test-artifacts/<session>/`.
   Attach screenshots of any visual change to the PR.
 - `inputFor(session)` gives the session's emulated input client: `move`,
-  `button`, `click`, `key`, `keyPress(key, modifiers)` and `drag`
+  `button`, `click`, `scroll`, `key`, `keyPress(key, modifiers)` and `drag`
   (`pointerDrag(session, from, to, { modifiers, steps })` is a shortcut).
   Coordinates are global logical compositor coordinates, as the probe reports
   them. Each call resolves once KWin has processed the input; then
