@@ -1,0 +1,412 @@
+# COSMIC-style tiling for KDE Plasma — implementation plan
+
+Dec 1, 2026 · @Andy
+
+## Summary
+
+Build a COSMIC-style auto-tiler (named **Tessellate**) as a KWin script. It drives KWin's own custom-tile tree instead of placing windows itself. It ships with window stacks, monocle mode and multi-window selection in v1, targets Plasma 6.8+ on Wayland only, and is a new TypeScript codebase that borrows Polonium's proven KWin-integration patterns. **Nothing in the plan depends on changes to KWin.** Every feature works on stock Plasma 6.8, and upstream contributions are optional extras.
+
+Decisions already made:
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Delivery | KWin script + companion JS effect + optional applet/service; no dependency on upstream | Installs from the KDE Store, survives Plasma upgrades, and ships without waiting on KWin reviews |
+| Stacks (tabbed windows) | Must-have in v1 | Core COSMIC workflow. The hardest feature, so it gets its own design section and early spikes |
+| Platform | Plasma 6.8+, Wayland only | 6.8 dropped the X11 session, so there's nothing to lose |
+| Codebase | Fresh, borrowing from Polonium | Its engine/driver/controller split and tile-tree reconciliation are sound; its layout engines are not what we want |
+| Licence | GPL-2.0-or-later | Matches KWin. Polonium-derived files keep their MIT notice, which is compatible |
+| Default | Tiling on for every desktop and screen | Toggle off per desktop from the applet or Meta+Y |
+| Title bars | Always kept, including in stacks | Familiar to Plasma users; Breeze's active/inactive colours also help show focus |
+| Team | AI agents implement; humans review | Review and real-hardware testing set the pace (see Delivery with AI agents) |
+
+The central design rule: **KWin's tile tree is the source of truth for geometry, and our engine tree is the source of truth for structure.** The driver keeps the two in sync. That's what makes the result feel native: KWin's own tile editor (Meta+T), resize handles, snapping outline, padding and square corners all keep working on our layout.
+
+Rough estimate: 3–4 months to 1.0 with one human reviewer giving about 10 hours a week. Coding speed is not the constraint; review and testing on real hardware are.
+
+## Goals, non-goals and UX principles
+
+The goal is COSMIC's tiling model and feel inside unmodified Plasma, with no visible seam between our tiling and KWin's.
+
+**Goals**
+
+- COSMIC behaviour parity for auto-placement, keyboard navigation, drag-and-drop rearranging, stacks, and per-desktop tiling on/off.
+- Beyond COSMIC: a monocle mode (one window fills the screen; cycle through the rest, like Krohnkite's monocle layout) and a visible active-window highlight.
+- Multi-window selection: grow or shrink a selection up and down the tree, then move it as a unit within a screen, to another screen, or to another desktop.
+- Reuse Plasma's own visuals wherever they exist (snap outline, tile editor, Breeze decorations, accent colour, OSD, Dim Inactive effect). Draw custom UI only where Plasma has none.
+- Robust under real use: multi-monitor hotplug, virtual desktops, Activities, fullscreen games, dialogs, apps that resize themselves, KWin restarts.
+- Zero setup: install, enable, and windows tile.
+- No dependency on KWin changes: every feature works on stock Plasma 6.8.
+
+**Non-goals (v1)**
+
+- X11 support. Plasma 6.8 no longer ships an X11 session.
+- dwm/master-stack or other alternative layouts. One model, done well. The engine interface leaves room for more later.
+- Exact replication of COSMIC's look (header bars, libcosmic styling). We match Plasma, not COSMIC.
+- Replacing KWin's floating-mode quick tiling on desktops where auto-tiling is off.
+
+**UX principles**
+
+1. **Tiling is on by default.** Every desktop and screen tiles as soon as the script is enabled. Floating stays available per desktop (applet or Meta+Y) and per window (Meta+G), and dialogs and other floating-type windows always float.
+2. **The mouse is first-class.** Dragging a tiled window rearranges the layout without holding a modifier, with a live preview of where it will land.
+3. **No modes to learn.** Like COSMIC (which dropped Pop!\_OS's adjustment mode), every action is a direct shortcut. Monocle is a per-screen view toggled with one key, not a mode you have to leave to do anything else.
+4. **Never lose a window.** Turning tiling off, leaving monocle, unloading the script or crashing it leaves every window visible and usable at a sensible size.
+5. **Respect the user's manual tiling.** When the script takes over a desktop, it snapshots that desktop's custom-tile layout and restores it when tiling is turned off there.
+
+## Feature spec
+
+Every v1 feature maps onto an existing KWin mechanism except three: stacks, drag-to-rearrange without a modifier, and layout animations. Those need our own UI layer and are the main sources of risk. The COSMIC behaviour column comes from reading the cosmic-comp tiling source (`src/shell/layout/tiling/mod.rs`) and System76's shortcut docs.
+
+| Feature | COSMIC behaviour | KDE implementation | Phase |
+| --- | --- | --- | --- |
+| Auto-placement | New window splits the focused window along its longer side; with nothing focused, splits the root along the screen's longer side | Engine places the window; driver calls `CustomTile.split()` then `Tile.manage(window)` | 2 |
+| n-ary groups | A group holds any number of children in one orientation | KWin layout tiles already hold N children; splitting a child along its parent's direction adds a sibling | 1–2 |
+| Removal / collapse | Closing a window removes its node; a group left with one child collapses into its parent | Engine normalises; driver diffs and calls `CustomTile.remove()` | 2 |
+| Focus navigation | Super+arrows / HJKL moves focus by direction across tiles and monitors | Geometry-based neighbour search in the engine; `workspace.activeWindow = w` | 2 |
+| Multi-window selection | Super+U selects more of the tree, Super+I selects less | Meta+U grows the selection to the parent group; Meta+Shift+U shrinks it back toward the focused window. Move, stack, float, flip and resize act on the whole selection | 2 |
+| Move within / across screens | Super+Shift+arrows moves the window or group, then on to the next display | Engine moves the selected node; at the screen edge it moves to the next screen, keeping its internal layout. Meta+Ctrl+Alt+arrows jumps straight to the screen in that direction from any position | 2 |
+| Move between desktops | Super+Ctrl+Shift+arrows | Meta+Ctrl+Shift+arrows moves the selection to the adjacent desktop (Plasma's desktop grid), keeping its layout | 2 |
+| Toggle orientation | Flip the focused group between horizontal and vertical | Engine flips; driver rebuilds that subtree (KWin misbehaves if a populated tile's direction changes in place) | 2 |
+| Float a window | Super+G toggles one window between tiled and floating | `Tile.unmanage()`, restore previous geometry, keep it raised | 2 |
+| Per-desktop tiling toggle | Tiling on/off per workspace, panel toggle | On by default everywhere; per (output, virtual desktop) toggle with Meta+Y or the applet | 2, 6 |
+| Floating exceptions | List of apps that always float | Rules by window class/role/type; transients, dialogs and fixed-size windows float automatically | 2 |
+| Drag to rearrange | Drag a tiled window over another: centre third = stack, edge = split; group edges = insert into group | Hook `interactiveMoveResize*`, compute target zone, preview with KWin's outline, apply on drop | 3 |
+| Resize | Drag the gap between windows, or Super+R resize mode | KWin's native tile-edge resize; keyboard Meta+Shift+Alt+arrows via `Tile.resizeByPixels()` | 3 |
+| Window stacks | Super+S makes a stack; drag windows in; tabs on top; Super+/ cycles; new windows from the launcher join the active stack | Our stack model plus a QML tab bar (see Window stacks) | 4 |
+| Monocle (not in COSMIC; Krohnkite-style) | — | Meta+M: the focused window fills its screen; Meta+/ or Meta+arrows cycle through every tiled window on that screen; the tree is untouched | 4 |
+| Active window highlight | Accent-coloured border on the focused tile | Accent frame in the gap, KWin's built-in Dim Inactive effect, or both (see Visual integration) | 2 (border), 5 (options) |
+| Swap mode | Hold Super+X, use arrows to choose a window to swap with | Shortcut plus a small QML overlay; may be cut to plain "swap with neighbour" | 5 |
+| Gaps | Inner and outer gaps | KWin tile padding: one value, equal inner and outer gaps | 2 |
+| Smooth animations | Layout changes animate | Companion JS effect that animates geometry changes | 5 |
+| Maximize / fullscreen | Temporarily lifts the window out; restores into the tree | Watch `maximizedChanged` / `fullScreenChanged`; keep the node as a placeholder | 2 |
+| Multi-monitor | Independent tree per output per workspace | KWin has a root tile per (output, desktop); engine mirrors that | 2 |
+
+## Architecture
+
+The tiler is four deliverables built from one TypeScript monorepo. Only the first is required; the rest add polish and degrade gracefully when missing.
+
+&#91;embedded content: architecture · script layers over unmodified KWin\]
+
+The accent box is the shared source of truth. The driver writes it, while KWin's own editor and resize handles edit it too, and the controller reads those edits back into the engine.
+
+| Package | Type | Installs from | Role |
+| --- | --- | --- | --- |
+| `tessellate` | Declarative KWin script (QML + bundled JS) | KDE Store, distro packages | Engine, driver, controller, shortcuts, stack tab bars, drop and focus overlays |
+| `tessellate-anim` | KWin JavaScript effect | KDE Store, distro packages | Animates window geometry changes during layout changes |
+| `tessellate-toggle` | Plasmoid (QML only) | KDE Store, distro packages | Panel toggle and menu, like COSMIC's tiling applet |
+| `tessellated` | Small D-Bus service (optional, phase 6) | Distro packages only | Saves layouts across logouts; reports state to the plasmoid |
+
+**Layers inside the script** (same split as Polonium, rewritten):
+
+1. **Engine** (`src/engine`): pure TypeScript with no KWin imports. Holds the n-ary tree of groups, windows and stacks per (output, desktop). All placement, removal, moves and drop-zone maths live here, so it can be unit-tested in Node.
+2. **Driver** (`src/driver`): reconciles the engine tree into KWin's tile tree. It diffs the shape (create, split, remove tiles; set relative sizes), then assigns windows to tiles with `Tile.manage()`. Reordering is done by reassigning windows to tile slots, not by moving tiles. The driver is the only code that writes to KWin tiles.
+3. **Controller** (`src/controller`): subscribes to KWin signals (`windowAdded`, `windowRemoved`, `windowActivated`, `currentDesktopChanged`, `screensChanged`, per-window `interactiveMoveResize*`, `tileChanged`, `maximizedChanged`, `fullScreenChanged`, `minimizedChanged`, `desktopsChanged`). It turns them into engine commands. All mutations go through one queue and are applied in a single batch per event-loop tick, which avoids configure storms and flicker.
+4. **UI** (`contents/ui`): QML for the tab bars, drop preview and focus frame, created as KWin internal windows. KWin treats internal windows with `Qt.WindowTransparentForInput` as click-through (verified in `src/internalwindow.cpp`), which is what the focus frame and drop preview need.
+
+**KWin API surface used** (verified against KWin master, 1 Dec 2026): `workspace.rootTile(output, desktop)`, `Tile.manage/unmanage/resizeByPixels`, `CustomTile.split/remove/layoutDirection`, `Tile.relativeGeometry/padding/minimumSize/windows/tiles`, `RootTile.pick(x, y)`, `Window.tile/opacity/frameGeometry/minimized/keepAbove/noBorder`, `workspace.showOutline/hideOutline/raiseWindow`, `registerShortcut`, `callDBus`. The official API page doesn't document `split()` or `manage()`, but both are scriptable (`Q_INVOKABLE`) in the headers.
+
+**Build:** TypeScript → esbuild single bundle, typed with the `kwin-api` npm package (6.8.x, which Polonium also uses), packaged with `kpackagetool6`. A `make dev` target reloads the script in a nested KWin.
+
+## Tiling engine design
+
+The engine copies COSMIC's tree semantics exactly. It never touches KWin, so every rule below is unit-testable with fake windows.
+
+```typescript
+type Axis = "row" | "column";            // row = children side by side (KWin Horizontal)
+
+interface Group  { kind: "group";  id: NodeId; axis: Axis; children: Node[]; weights: number[]; }
+interface Leaf   { kind: "leaf";   id: NodeId; window: WinRef; }
+interface Stack  { kind: "stack";  id: NodeId; windows: WinRef[]; active: number; }
+type Node = Group | Leaf | Stack;
+
+interface Workspace {                 // one per (output, virtual desktop)
+  tiling: boolean;                    // default true
+  monocle: boolean;                   // view mode; the tree below is untouched
+  root: Node | null;
+  floating: Set<WinRef>;
+  parked: Map<WinRef, RestoreHint>;    // maximised / fullscreen / minimised windows
+}
+
+interface Selection {                 // at most one, on the active workspace
+  focus: NodeId;                      // the focused leaf or stack it grew from
+  path: NodeId[];                     // focus → … → selected node; Meta+U pushes, Meta+Shift+U pops
+}
+
+interface RestoreHint { parent: NodeId; index: number; axis: Axis; weights: number[]; }
+```
+
+Naming note: COSMIC calls a side-by-side split `Orientation::Vertical` (the divider is vertical), while KWin calls the same thing `LayoutDirection::Horizontal`. The engine uses `row` / `column` so neither convention leaks through.
+
+**Placement (new window)**, matching `map_to_tree` in cosmic-comp:
+
+1. If the user dropped or moved it in a direction, insert next to the root in that direction.
+2. Else, if a tiled window on this workspace was last focused, wrap that leaf (or stack) in a new two-child group. Use `row` if the target is wider than tall, otherwise `column`. The new window goes second.
+3. Else, wrap the root the same way, using the output's aspect ratio. An empty workspace just gets the window as its root.
+4. If the focused node is a stack and the setting "new windows join the active stack" is on, append to the stack instead.
+
+COSMIC only nests on auto-placement; groups with more than two children come from moves and group-edge drops. We keep this nesting exactly (decided), so moves, flips and selection steps behave as in COSMIC.
+
+**Removal and normalisation:** remove the leaf; a group left with one child is replaced by that child, inheriting the group's weight; an empty stack disappears. Run normalisation after every command, and assert its invariants in debug builds: no empty groups, no single-child groups, weights sum to 1.
+
+**Parking:** when a tiled window is maximised, made fullscreen or minimised, store a `RestoreHint` (parent, index, axis, weights) and take it out of the tree. Restoring re-inserts it in the same place if that parent still exists, else uses normal placement. This mirrors COSMIC's `RestoreTilingState`.
+
+**Sizes:** each group keeps per-child weights. The driver converts them to `relativeGeometry`. When the user resizes through KWin (dragging a tile edge or using the Meta+T editor), the controller reads the new relative geometry back into the weights. The driver sets an `applying` flag so it ignores echoes of its own writes.
+
+**Directional queries** (focus, move, swap) use computed rectangles, not tree position, so they work across outputs and match what the user sees. Ties are broken by most-recently-focused, as in COSMIC.
+
+**Selection:** the selection is always one node: the focused window or one of its ancestors. Meta+U moves it one level up (focused window → its group → that group's parent … → root), and Meta+Shift+U moves it one level back down the same path. With no selection, commands act on the focused window, so single-window behaviour is unchanged. Focusing another window, Esc, or completing a move to another desktop clears it. Every command that takes a node accepts the selected one:
+
+- **Move within the screen** (Meta+Shift+arrows): detach the subtree and reinsert it next to the neighbour in that direction, using the same rules as a single window.
+- **Move to another screen** (Meta+Shift+arrows past the screen edge, or Meta+Ctrl+Alt+arrows from any position): insert the subtree on the target screen's tree on the side facing the source, keeping its internal axes and weights.
+- **Move to another desktop** (Meta+Ctrl+Shift+arrows): same, into the adjacent desktop's tree for this screen. Adjacent follows Plasma's desktop grid, as KWin's own "Window to Desktop Left/Right/Up/Down" does.
+- **Stack** (Meta+S) puts every selected window into one stack; **float** (Meta+G), **flip** (Meta+O) and **resize** (Meta+Shift+Alt+arrows) also apply to the selection.
+
+Moving several windows to another screen or desktop must not trigger auto-placement for each window as it arrives. The controller records them as *expected arrivals*: the engine inserts the subtree first, then the driver sets each window's output (`workspace.sendClientToScreen`) or `desktops`, and the arrival handler skips placement for windows it was expecting.
+
+**Monocle:** a per-workspace flag, not a tree change. While it's on, the driver puts every tiled window on that screen into one full-area tile and shows only the active one, using the same hiding mechanism as stacks. Cycling (Meta+/, Meta+Shift+/, Meta+arrows) walks windows in tree order, entering stacks member by member. Any activation (click on the taskbar, Alt+Tab) shows that window. New windows are placed in the tree as normal and become the visible one. Turning monocle off rebuilds the layout from the untouched tree, so sizes come back exactly.
+
+## Window stacks
+
+Stacks are feasible as a script because a KWin tile can manage several windows at once, each sized to the tile (`Tile.manage()`, `Tile.windows`). The open questions are how to hide the inactive members and how to keep a tab bar above them. Phase 0 spikes both before any stack code is written.
+
+**Model:** a `Stack` node in the engine maps to a KWin layout tile with `column` axis and two children:
+
+- a **header tile** whose relative height is recalculated on every geometry change, so it stays one tab-bar height in pixels;
+- a **body tile** that `manage()`s every member window, so KWin keeps them all the same size and resizing the stack's edges works natively.
+
+If the header tile turns out to be fragile (users dragging it in the Meta+T editor, rounding drift), the fallback is a single tile per stack: members are not KWin-managed, and the driver sets their `frameGeometry` to the tile's window geometry minus the header. The cost of the fallback is that we must forward window-edge resizes to `Tile.resizeByPixels()` ourselves.
+
+**Showing one member at a time:**
+
+| Approach | How | Upside | Risk to check in the spike |
+| --- | --- | --- | --- |
+| A. Opacity (preferred) | Active member raised with `workspace.raiseWindow`; others set to `opacity = 0` and kept underneath | Members stay "normal" windows: taskbar, Alt+Tab, Overview, KRunner all work; activating any member just switches the tab | Overview or the window switcher may show transparent thumbnails; screencasts; damage/performance with many hidden windows |
+| B. Minimise | Inactive members minimised | Simple, well-tested KWin state | Taskbar shows them as minimised; "show desktop" and the minimise animation interfere; restore-on-activate races |
+
+Either way, the controller treats **activation as tab selection**. If anything activates a hidden member (taskbar click, Alt+Tab, a notification, `xdg-activation`), that member becomes the active tab. That single rule makes stacks feel native.
+
+**Tab bar:** a QML internal window per stack, positioned over the header tile. It uses Plasma components and Kirigami, so it follows the colour scheme and accent colour automatically. Each tab shows the app icon and title; the active tab gets an accent underline (as COSMIC uses the accent for the selected tab). It supports click to select, middle-click to close, scroll to cycle, dragging to reorder, and a close button on hover. Dragging a tab out uses the same drop-zone logic as window drags (see Mouse interaction), but drawn as a ghost from the tab bar, so we never need to start a real KWin move from a script.
+
+**Title bars:** setting "Hide title bars in stacks" (default on) sets `noBorder` on members so the tab bar acts as the header, as in COSMIC. Apps that draw their own title bars (GTK/libadwaita) keep them; the tab bar sits above.
+
+**Keyboard:** Meta+S toggles the focused window between leaf and single-window stack (and unstacks a stack). Meta+/ and Meta+Shift+/ cycle tabs. Meta+Shift+arrow into a stack adds the window to it (check this against COSMIC's behaviour in Phase 0).
+
+**Out of scope for v1:** stacks of floating windows (COSMIC supports these; planned for v1.1), and stacks spanning outputs.
+
+**Long-term (optional):** native window groups in KWin core, with the decoration drawing the tabs, would let us retire the internal tab-bar window. Nothing in v1 waits for it (see Optional upstream contributions).
+
+## Mouse interaction
+
+Dragging a tiled window rearranges the layout with no modifier held, previewed by KWin's own snap outline. Resizing needs no custom code, because KWin already resizes a tile (and its neighbours) when you drag the edge of a window inside it (`m_tile->resizeFromGravity` in `window.cpp`).
+
+**Drag-and-drop flow:**
+
+1. `interactiveMoveResizeStarted` fires on a tiled window with `window.move === true` (not `resize`). The engine marks the node as *dragging*. Its slot stays in place, so the layout doesn't jump under the cursor.
+2. On each `interactiveMoveResizeStepped`, read `workspace.cursorPos`, find the tile under it with `RootTile.pick()`, and ask the engine for a target zone. The rules are cosmic-comp's `TargetZone` logic:
+   - inside the middle third of a window or stack (both axes) → **join or create a stack**;
+   - otherwise, the nearest edge of that window → **split** it in that direction;
+   - within a few pixels of a group's outer edge → **insert into the group** at that index (this is how users build groups of three or more);
+   - empty workspace or another output → **initial placement** on that output.
+3. Show the predicted rectangle with `workspace.showOutline(rect)`, the same outline KWin draws for Shift-drag and edge snapping. Throttle to changes of zone, not every pixel.
+4. On `interactiveMoveResizeFinished`: `hideOutline()`, apply the drop in the engine, run the driver. Holding Ctrl while releasing drops the window as floating. Releasing over its own slot cancels.
+
+**Conflicts with KWin's built-in drag behaviour:** KWin untiles a window when its move starts, may trigger edge or corner quick tiling, and tiles to a custom zone if Shift is held (that modifier is hard-coded; [bug 513081](https://bugs.kde.org/show_bug.cgi?id=513081)). The design doesn't need any of this changed. Whatever KWin did during the drag, the driver's `Tile.manage()` call on drop puts the window where the engine says, and the engine's zone (not KWin's) decides the outcome. The only visible side effect is a brief quick-tile outline if the user drags to a screen edge; Phase 0 spike S2 measures whether hiding it with `hideOutline()` on each step is enough.
+
+**Richer preview (phase 5, optional):** if the plain outline doesn't feel COSMIC enough, swap it for an input-transparent QML overlay that draws an accent-tinted target, plus a tab ghost for stack targets. The engine API stays the same.
+
+**Keyboard resize (Meta+Shift+Alt+arrows):** the arrow pushes an edge of the focused window, or of the selection, in that direction. Meta+Shift+Alt+Right moves the right edge right if there's a neighbour on the right (grow), otherwise it moves the left edge right (shrink). The other arrows work the same way. Each press calls `Tile.resizeByPixels(step, edge)` on the matching KWin tile; the step defaults to 48 px. Holding the keys repeats. The controller reads every resize back into the engine's weights. COSMIC uses Super+Shift+Alt+arrows to move windows between displays; here, Meta+Ctrl+Alt+arrows covers that instead (as does Meta+Shift+arrows past a screen edge).
+
+## Keyboard shortcuts
+
+COSMIC's bindings collide with several Plasma defaults. The plan is an opt-in "COSMIC key preset" that takes over those keys and falls back to the original Plasma action whenever tiling is off or there's nowhere to go. All actions are registered with `registerShortcut`, so they appear in System Settings → Shortcuts → KWin and can be rebound like any Plasma shortcut.
+
+**Fallback rule:** a shortcut taken from Plasma calls the original action when ours has nothing to do. For example, Meta+Left on a floating desktop calls `workspace.slotWindowQuickTileLeft()`, and Meta+Shift+Right at the right-most tile calls `slotWindowToNextScreen()`. Users lose nothing by applying the preset.
+
+| Action | Binding | Plasma 6.8 conflict (KWin source) | Fallback when not applicable |
+| --- | --- | --- | --- |
+| Toggle tiling on this desktop | Meta+Y | None in KWin | — |
+| Focus left/down/up/right | Meta+arrows (HJKL opt-in) | Meta+arrows = quick tile; Meta+L = lock screen | Quick tile |
+| Move window or selection | Meta+Shift+arrows | Meta+Shift+Left/Right = move to previous/next screen | Move to previous/next screen |
+| Move window or selection to the screen in that direction, from anywhere | Meta+Ctrl+Alt+arrows | None in KWin | Floating windows move to that screen too, keeping their relative position; no screen that way = no-op |
+| Move window or selection to adjacent desktop | Meta+Ctrl+Shift+arrows | Same keys = KWin's "Window to Desktop Left/Right/Up/Down" | KWin's own action (floating windows, tiling off) |
+| Resize window or selection | Meta+Shift+Alt+arrows | None in KWin | — |
+| Grow / shrink selection | Meta+U / Meta+Shift+U | None in KWin (Meta+Ctrl+U is the Invert effect) | — |
+| Monocle on/off for this screen | Meta+M | None in KWin | — |
+| Next / previous (stack tab, or window in monocle) | Meta+/ and Meta+Shift+/ | None in KWin | — |
+| Float / tile window or selection | Meta+G | Meta+G = Overview grid | None: user picks between them |
+| Toggle stack | Meta+S | None in KWin | — |
+| Toggle orientation | Meta+O | None in KWin | — |
+| Swap mode | Meta+X | None in KWin | — |
+
+The conflict column lists only what is in KWin's own defaults (`useractions.cpp`, `virtualdesktops.cpp`, task-switching settings). Plasma shell, Spectacle and KRunner defaults still need checking in Phase 0.
+
+**Applying the preset:** the keys with no conflict are bound as soon as the script is enabled: Meta+Y, Meta+Shift+Alt+arrows, Meta+Ctrl+Alt+arrows, Meta+U, Meta+Shift+U, Meta+M, Meta+/, Meta+S, Meta+O and Meta+X. The four groups that collide with Plasma (focus, move, move to desktop, float) need the preset. Because tiling is on by default, a first-run dialog recommends applying it. With the user's consent, it rebinds the conflicting KWin actions through KGlobalAccel's D-Bus interface and records the originals so "Restore Plasma shortcuts" can undo it.
+
+**Discoverability:** COSMIC's applet lists the tiling shortcuts; ours will too, with a "Show shortcuts" overlay (an input-transparent QML window) opened from the applet.
+
+## Visual integration
+
+Most of the native look comes for free once windows are genuinely KWin-tiled. Plasma 6.8 already gives tiled windows square corners so they fit together ([Phoronix](https://www.phoronix.com/news/KDE-Plasma-6.8-Tiled-Windows)). KWin's padding provides the gaps, and the snap outline is KWin's own. We only draw what Plasma lacks, and always in Plasma's theme colours.
+
+| Element | Source | Notes |
+| --- | --- | --- |
+| Gaps | KWin tile `padding` | One value; KWin applies it in full at screen edges and halves it between tiles, so inner and outer gaps are equal. Default 8 px |
+| Corners, shadows, title bars | Breeze / user's decoration, unchanged | Title bars always kept |
+| Drop preview | `workspace.showOutline()` | Native look; optional QML upgrade in phase 5 |
+| Active-window highlight | Accent frame, KWin's Dim Inactive effect, or both | See below |
+| Selection highlight | Same frame, drawn around the selected subtree | Thicker frame plus a translucent accent fill, so it can't be mistaken for focus |
+| Stack tab bar | QML internal window with Plasma components | Follows colour scheme, accent and font settings |
+| On-screen messages | Plasma's OSD service over D-Bus (`org.kde.osdService.showText`) | "Tiling on", "Monocle 2 of 5", "3 windows selected"; the same OSD as volume and brightness |
+| Layout animations | `tessellate-anim` JS effect | See below |
+
+**Active-window highlight** (setting: Border / Dim inactive / Both / Off; default Border):
+
+- **Border:** an input-transparent QML frame (`Qt.WindowTransparentForInput`, verified in `src/internalwindow.cpp`) in the Kirigami highlight (accent) colour, default 3 px. It is drawn inside the gap, so it never covers window content; the gap setting enforces a minimum of the border width plus 2 px. It follows the window during moves and is hidden for fullscreen windows and in monocle.
+- **Dim inactive:** loads KWin's built-in Dim Inactive effect through its D-Bus interface (`org.kde.kwin.Effects.loadEffect("diminactive")`), so users tune its strength in System Settings → Desktop Effects. It's global, so it also dims windows on floating desktops; the setting says so.
+- Breeze's active and inactive title-bar colours add a third cue for free, since title bars stay on.
+
+**Animations:** KWin animates maximising (the built-in `maximize` effect), but not other geometry changes, so tile layout changes snap instantly today. `tessellate-anim` is a small JavaScript effect (no C++, so no rebuild per release). It listens to `windowFrameGeometryChanged` and animates a transform from the old rectangle to the new one, the same technique as the maximise effect. It skips windows that the user is moving or resizing, fullscreen windows, and maximise changes (left to the built-in effect). Effects can't see script state, so it animates any non-interactive geometry change of a normal window, as community geometry-change effects do. That is good enough for v1 and needs nothing from KWin.
+
+**Theme compliance checklist** for every QML surface: Kirigami units for spacing and sizes, `Kirigami.Theme` colours only (no hard-coded hex), respects "Animation speed" (`Kirigami.Units.longDuration` scales with the global setting), RTL layout, scale factors 1.0 to 3.0, high-contrast colour schemes.
+
+## Settings, panel toggle and companion service
+
+Settings live where Plasma users expect them: the script's Configure button under System Settings → Window Management → KWin Scripts, plus a panel applet for the everyday toggle. Scripts can read their configuration but cannot write it, so anything changed at runtime (which desktops are tiled) needs the optional companion service to survive a logout.
+
+**Script settings** (KConfigXT `main.xml` + `config.ui`):
+
+- Tiling on by default: all desktops and outputs (default) / chosen desktops and outputs
+- Gap size (default 8 px)
+- Active-window highlight: Border (default) / Dim inactive / Both / Off; border width
+- New windows join the active stack (on/off)
+- Follow windows moved to another desktop (default on)
+- Keyboard resize step (default 48 px)
+- Floating exceptions: window classes, plus automatic rules (dialogs, transients, utility and splash windows, fixed-size windows, Plasma's own popups)
+- Drop-as-floating modifier (default Ctrl)
+- Debug logging
+
+**Panel applet (`tessellate-toggle`)**, modelled on COSMIC's tiling applet: a tile icon whose state shows whether the current desktop is tiled; a click toggles it; the popup has "Tile this desktop", "Tile all desktops", gap and hint quick settings, and the shortcut list. The applet talks to the script with no custom IPC: it calls KGlobalAccel's `invokeShortcut` over D-Bus for the script's registered actions. To *show* state, it asks the companion service (below). Without the service, it falls back to a stateless menu.
+
+**Companion service (`tessellated`, optional, phase 6):** a small Qt/C++ D-Bus service with a D-Bus activation file, so it starts on first call. It links nothing from KWin, so it doesn't break between Plasma releases. Polonium's `dbus-saver` shows the pattern works. Responsibilities:
+
+- store per-desktop tiling on/off, layout weights and stack membership by app id across logouts;
+- publish a `StateChanged` signal for the applet (QML D-Bus access through Plasma's workspace D-Bus QML module; confirm it's available to third-party applets);
+- hold the "original shortcuts" record for the key preset's undo.
+
+The script calls it with `callDBus`, and everything still works without it.
+
+## Testing strategy
+
+Robustness comes from testing the engine exhaustively in isolation and the KWin integration headlessly in CI. Manual testing is kept for app quirks that can't be automated.
+
+| Level | What | How | Runs |
+| --- | --- | --- | --- |
+| Engine unit | Placement, removal, moves, drop zones, stacks, parking, selection grow/shrink, monocle cycling order | Vitest on Node; fake windows | Every commit |
+| Engine property | Random sequences of 200 operations (including selection moves across screens and desktops) keep the invariants: leaf rectangles cover the work area exactly with no overlap, no empty or single-child groups, weights sum to 1, every window appears exactly once, a selection is always an ancestor-or-self of focus, toggling monocle twice leaves the tree unchanged | fast-check | Every commit |
+| Driver | Engine → KWin tile reconciliation, idempotence, own-echo suppression, expected-arrival handling | A fake tile tree that reproduces KWin's real `split`/`remove`/`manage` semantics as recorded in Phase 0 | Every commit |
+| Integration | Real KWin with the script loaded; scripted windows open, close, move, drop, stack, select, and move to other screens and desktops | Headless `kwin_wayland --virtual` with two virtual outputs in a KDE CI container; a small Qt test client opens windows with given sizes, minimum sizes and transients; the script dumps tree + geometries as JSON over D-Bus in test builds | Every PR |
+| Screenshots | Tab bar, focus and selection frames, drop preview, OSD | Screenshots from the headless session (KWin's screenshot D-Bus interface, with permission granted for the test session) attached to each UI PR for human review; image diffs against approved baselines | Every UI PR |
+| App matrix | Firefox, Chromium/Electron, GTK4/libadwaita, LibreOffice, Steam + a fullscreen game, a Java app, XWayland apps, Dolphin/Kate | Manual checklist by a human per release candidate | Each RC |
+| Environment matrix | Monitor hotplug, mixed scale factors (1.0/1.5/2.0), vertical monitor, 1–20 virtual desktops, Activities, lock/unlock, suspend/resume, KWin crash recovery | Manual by a human, scripted where possible | Each RC |
+| Performance | Window configures per operation (target: one per affected window), frame times with 20 tiled windows | KWin debug console + `WAYLAND_DEBUG` counts | Each phase |
+
+Two regression sources get dedicated tests. First, anything that changes a tile's `layoutDirection` while it has children (Polonium's driver notes this breaks KWin's tiling, so it removes the children first). Second, every Polonium bug about vertical monitors and screen changes.
+
+## Roadmap
+
+Eight phases, each ending in a gate a human signs off. Stacks and monocle come after the core is daily-drivable, and Phase 0 is a hard gate: no stack or monocle code until spikes S3 and S4 have chosen the hide/show and tab-bar approach. Rough total: 3–4 months, set by review capacity rather than coding.
+
+&#91;embedded content: roadmap · 8 phases, 6 human-signed gates, optional upstream work\]
+
+**Phase 0 spikes** (each a throwaway script plus written findings):
+
+1. **S1 Tile API:** split ordering, adding siblings, changing direction with children, several windows in one tile, per-desktop root tiles, padding maths.
+2. **S2 Drag:** `interactiveMoveResize*` timing, `showOutline` during a move, what KWin does to a tiled window on drag start, edge snap and Shift.
+3. **S3 Stack and monocle hiding:** opacity vs minimise, checked in Overview, Alt+Tab, task manager, screencast and screen reader.
+4. **S4 Tab bar:** internal QML window stacking relative to its stack and to floating windows; input handling; scale factors.
+5. **S5 Shortcuts:** full Plasma 6.8 default map, including plasmashell, KRunner and Spectacle.
+6. **S6 CI harness:** headless `kwin_wayland --virtual` with the script loaded and a test client.
+
+Each later phase ends with its integration tests in CI, a short screen recording from real hardware, and a human sign-off.
+
+## Delivery with AI agents
+
+AI agents write the code; humans review every change and own anything that needs eyes on a real desktop. The process is built so an agent can't merge something that breaks an invariant, and a reviewer spends their time on feel and design rather than syntax.
+
+**Repository set-up for agents** (written in Phase 0, kept current):
+
+- `AGENTS.md`: the architecture rules as hard constraints. The engine imports nothing from KWin; the driver is the only code that writes KWin tiles; every mutation goes through the per-tick queue; every signal connection is disconnected when its window goes away.
+- `KWIN-NOTES.md`: every KWin behaviour the code relies on, each with a link to the KWin source line or a Phase 0 spike note. Agents must add an entry, with evidence, before relying on new KWin behaviour.
+- `INVARIANTS.md`: the engine invariants that the property tests enforce.
+
+**Unit of work:** one ticket per row of the Feature spec (split further where needed); one PR per ticket, under about 400 changed lines, with the acceptance tests in the same PR. Merging needs green CI (typecheck, lint, unit, property and headless integration tests, screenshot diffs) **and** a human approval.
+
+**What humans do:**
+
+| Responsibility | When |
+| --- | --- |
+| Run the Phase 0 spikes on a real Plasma 6.8 machine (multi-monitor, Overview, Alt+Tab, screencast) and record the findings; agents write the spike scripts and checklists | Phase 0 |
+| Review every PR, focusing on boundary violations, tests that only mirror the implementation, swallowed errors in signal handlers, and unproven KWin assumptions | Continuous |
+| Try every UX-affecting PR on real hardware: latency, flicker, animation feel, highlight visibility | Each UI PR |
+| Approve anything that changes user configuration (shortcut preset, loading Dim Inactive) | When touched |
+| Run the app and environment matrices; sign off each roadmap gate | Each gate / RC |
+
+**Licensing hygiene:** every file carries an SPDX `GPL-2.0-or-later` header; files derived from Polonium also keep its MIT notice. Reviewers reject code that looks copied from a source with an incompatible licence.
+
+## Optional upstream contributions
+
+Nothing on the roadmap waits for KWin. Every row below already has a script-side solution in v1; an upstream change would only make that part simpler or nicer, and the script switches to it by feature detection if it ever lands. KWin developers have said they don't currently want window-manager-style auto-tiling in core ([bug 489095](https://bugs.kde.org/show_bug.cgi?id=489095)), while the auto-tiling wishlist bug citing COSMIC is still open ([bug 467583](https://bugs.kde.org/show_bug.cgi?id=467583)). These are offered when there's spare review time, never as a release dependency.
+
+| # | Possible merge request | v1 solution without it | What it would improve |
+| --- | --- | --- | --- |
+| 1 | Configurable or disableable custom-tile drag modifier ([bug 513081](https://bugs.kde.org/show_bug.cgi?id=513081)) | Re-assert the engine's placement on drop | No stray Shift behaviour |
+| 2 | Script API to insert or move child tiles and batch tile changes | Reorder by reassigning windows to tile slots; batch per tick | Simpler driver, fewer configure events |
+| 3 | Separate outer and inner gaps | Equal gaps | COSMIC-style gap options |
+| 4 | Let a script claim an interactive move | Override KWin's result on drop; hide its outline | No brief quick-tile outline at screen edges |
+| 5 | Mark geometry changes as layout changes for effects | Heuristic animation effect | Animations only where intended |
+| 6 | Native window groups with tabs drawn by the decoration | QML tab-bar window | Retire the internal tab bar |
+| 7 | Auto-tiling mode in core | The script itself | Full native integration |
+
+**If pursued:** introduce the project in `#kwin:kde.org` on Matrix with a demo video, start with #1, and use feature detection (`typeof tile.insertChild === "function"`) so the script runs identically whether or not a change has landed.
+
+## Risks and mitigations
+
+The biggest risk is the hide/show mechanism: stacks and monocle both depend on it, and on keeping the tab bar above its stack, which we haven't tested yet. Phase 0 settles this before anything is built on it. Every mitigation below is script-side; none waits on KWin.
+
+| Risk | Early signal | Mitigation |
+| --- | --- | --- |
+| Hidden stack or monocle windows misbehave in Overview, Alt+Tab or screencasts | Phase 0 spike S3 | Switch to the minimise approach; if both fail, monocle shows one window and minimises the rest with the animation suppressed |
+| Tab bar internal window can't be kept above its stack but below other windows | Phase 0 spike S4 | Re-raise on `stackingOrderChanged`; fallback: hide the tab bar while a floating window overlaps it |
+| KWin tile tree misbehaves under rapid changes (direction changes, deep nesting, multi-window moves) | Driver fuzz tests in Phase 2 | Rebuild affected subtrees instead of mutating; batch per tick; expected-arrival bookkeeping |
+| KWin's own drag behaviour fights ours (untile, edge snap, Shift) | Phase 3 integration tests | Re-assert on drop; hide KWin's outline while our zone is active |
+| Scripting API changes in a Plasma release | Plasma beta each cycle (\~4 months) | CI against the KWin beta and master; `kwin-api` typings pinned per release |
+| Agents build on wrong assumptions about KWin | Reviewer can't find the evidence in `KWIN-NOTES.md` | Evidence-or-reject rule; spikes run by humans on real hardware |
+| Tests pass but the feel is wrong (flicker, lag, ugly overlays) | Real-hardware review of UI PRs | Screenshots and short screen recordings in every UI PR; a human gate per phase |
+| Shortcut preset annoys users or clashes with distro defaults | Beta feedback | Opt-in, with a one-click restore |
+| Review capacity becomes the bottleneck | PR queue older than a week | Smaller PRs, agents pre-review each other's PRs against `AGENTS.md`, reviewers focus on UX and boundaries |
+
+## Decisions log
+
+No open questions remain. Each design question raised in this plan is settled below; new ones go here as they come up.
+
+| Question | Decision |
+| --- | --- |
+| Name | Tessellate |
+| Licence | GPL-2.0-or-later (Polonium-derived files keep their MIT notice) |
+| Same-axis nesting | Keep COSMIC's nesting; no flattening |
+| Default state | Tiling on for every desktop and screen |
+| Title bars | Always kept, including in stacks |
+| Monocle scope | Per screen |
+| Desktop moves | Meta+Ctrl+Shift+arrows switches to the target desktop with the moved windows (setting to stay put) |
+| Floating stacks | v1.1 |
+| Upstream dependency | None; upstream work is optional |
+| Team | AI agents implement, humans review |
+
+## Sources
+
+- [KWin source](https://github.com/KDE/kwin) at commit a5b76bc (1 Dec 2026): `src/tiles/`, `src/window.cpp`, `src/internalwindow.cpp`, `src/useractions.cpp`, `src/plugins/maximize`
+- [KWin scripting API](https://develop.kde.org/docs/plasma/kwin/api/)
+- [Polonium](https://github.com/zeroxoneafour/polonium) v1.2.2: `src/driver/buildlayout.ts`, `src/engine/`
+- [cosmic-comp](https://github.com/pop-os/cosmic-comp): `src/shell/layout/tiling/mod.rs`
+- [System76: COSMIC keyboard shortcuts](https://system76.com/support/pop-cosmic-keyboard-shortcuts)
+- [Phoronix: Plasma 6.8 released](https://phoronix.com/news/KDE-Plasma-6.8-Released); [Plasma 6.8 tiled-window corners](https://www.phoronix.com/news/KDE-Plasma-6.8-Tiled-Windows)
+- KDE bugs [467583](https://bugs.kde.org/show_bug.cgi?id=467583), [489095](https://bugs.kde.org/show_bug.cgi?id=489095), [513081](https://bugs.kde.org/show_bug.cgi?id=513081)
