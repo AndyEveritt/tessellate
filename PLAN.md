@@ -296,6 +296,7 @@ The single-tile fallback (members not KWin-managed, `frameGeometry` set to the t
 2. **Mark its own writes.** `minimizedChanged` fires inside the write, so the `applying` flag tells the driver's minimises apart from the user's (which park the window).
 3. **Re-fit on show.** If the shown member's frame doesn't match its tile, `unmanage()` then `manage()` it. Re-managing into the same tile does nothing, and doing it while minimised doesn't stick.
 4. **Pick the next tab.** When the visible member closes, KWin activates nothing in the stack (minimised windows are never focus candidates), so the controller shows the next member itself.
+5. **The user minimises the visible member (decided): the next member shows.** The controller tells it apart from the driver's own minimises by the `applying` flag (rule 2) and sends `park` for that window alone. The engine takes it out of the stack, and the stack's next member becomes active, as when a member closes, so the driver shows it. Restoring the window puts it back in the stack as the active tab.
 
 If the human check finds the minimise animation on tab switches unacceptable, the fallback is A plus `skipSwitcher` only: stacks then show as one entry in Alt+Tab and Overview, like browser tabs, and every member stays in the task manager. That fallback needs a handler that restores opacity when the script unloads.
 
@@ -590,6 +591,7 @@ No open questions remain. Each design question raised in this plan is settled be
 | Stack geometry (spike S4) | Header tile plus body tile; the driver rewrites the header's relative height on output and stack changes. Single-tile fallback only if the header proves fragile in use |
 | Tab-bar stacking (spike S4) | Frameless + bypass-WM internal window in the normal layer (`__kwin_outline`), kept over the visible member with `workspace.constrain`; no re-raising |
 | Hiding inactive stack and monocle members | Minimise them (spike S3: Overview, Alt+Tab and the task manager stay correct; opacity 0 gives empty thumbnails and click-through). Fallback if the minimise animation is unacceptable: opacity 0 plus `skipSwitcher` |
+| User minimises a stack's visible member | That member parks on its own and the next member shows; the stack stays in the layout |
 
 ## Sources
 
