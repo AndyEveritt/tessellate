@@ -182,6 +182,35 @@ export const SCENARIOS: Scenario[] = [
         ],
     },
     {
+        name: "split() on the root's only child adds a sibling in any direction and turns the root",
+        notes: [2, 23],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "remove", at: [1] },
+            { op: "split", at: [0], dir: "v", returns: [[0], [1]] },
+            { op: "expect", state: ["v 0,0 1x1 min 0.15x0.15 pad 4", "  v 0,0 1x0.5", "  v 0,0.5 1x0.5"] },
+        ],
+    },
+    {
+        name: "a minimum size of 0 is kept and copied, so tiles of any size split and nest cleanly",
+        notes: [2, 22],
+        steps: [
+            { op: "setMinimumSize", at: [], width: 0, height: 0 },
+            { op: "split", at: [], dir: "h" },
+            { op: "setGeometry", at: [0], rel: col(0, 0.001) },
+            { op: "split", at: [0], dir: "v" },
+            { op: "split", at: [0, 1], dir: "v" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0x0 pad 4",
+                "  v 0,0 0.001x1",
+                "    v 0,0 0.001x0.5",
+                "    v 0,0.5 0.001x0.25",
+                "    v 0,0.75 0.001x0.25",
+                "  h 0.001,0 0.999x1",
+            ] },
+        ],
+    },
+    {
         name: "relativeGeometry writes move only the shared edges, and KWin never renormalises",
         notes: [24],
         steps: [
