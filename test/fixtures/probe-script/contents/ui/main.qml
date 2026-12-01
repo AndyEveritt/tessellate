@@ -114,6 +114,8 @@ Item {
             stackingOrder: toArray(ws.stackingOrder).filter(w => !w.deleted).map(w => String(w.internalId)),
             tiles: tiles,
             events: root.events,
+            moves: root.moves,
+            outline: outlineRect(),
         };
         if (root.result) {
             state.result = root.result;
@@ -139,6 +141,9 @@ Item {
         w.activitiesChanged.connect(() => schedule("activities"));
         w.minimizedChanged.connect(() => schedule("minimized"));
         w.captionChanged.connect(() => schedule("caption"));
+        w.interactiveMoveResizeStarted.connect(() => onMove("start", w));
+        w.interactiveMoveResizeStepped.connect(() => onMove("step", w));
+        w.interactiveMoveResizeFinished.connect(() => onMove("finish", w));
     }
 
     // ---- Signal counters ---------------------------------------------------
@@ -238,7 +243,9 @@ Item {
         createDesktop: a => KWin.Workspace.createDesktop(a.position, a.name),
         setDesktop: a => { KWin.Workspace.currentDesktop = toArray(KWin.Workspace.desktops).find(d => d.id === a.desktop); },
         setActivity: a => { KWin.Workspace.currentActivity = a.activity; },
-        clearEvents: () => { root.events = {}; },
+        clearEvents: () => { root.events = {}; root.moves = []; },
+        hideOutline: () => KWin.Workspace.hideOutline(),
+        setMoveHooks: a => { root.moveHooks = a; },
     })
 
     function run() {
@@ -266,6 +273,86 @@ Item {
         root.running = false;
         report("result");
         root.result = null;
+    }
+
+    // ---- Interactive moves (spike S2) --------------------------------------
+    // Each interactiveMoveResize* signal is counted in `events` and logged,
+    // with what the handler saw, in `moves` (last 40, cleared by
+    // clearEvents). setMoveHooks makes the handlers act like a tiling script:
+    // {outline: when} shows the outline of the tile under the cursor on each
+    // step; {manage: {target, when}} manages the window on finish into the
+    // tile under the cursor ("pick") or the one it started in ("origin").
+    // when = "now" (in the handler) or "later" (Qt.callLater). A "drop"
+    // entry is logged after the manage.
+
+    property var moves: []
+    property int moveCount: 0
+    property var moveHooks: ({})
+    property var moveOrigin: ({})
+
+    // pathOf, or "quick" for a quick tile (outside the custom-tile tree).
+    function tileRef(t) {
+        let r = t;
+        while (r && r.parent) {
+            r = r.parent;
+        }
+        const ws = KWin.Workspace;
+        return !t ? null : toArray(ws.screens).some(s => ws.rootTile(s, ws.currentDesktop) === r) ? pathOf(t) : "quick";
+    }
+
+    function pickAtCursor() {
+        const ws = KWin.Workspace;
+        const screen = ws.screenAt(ws.cursorPos);
+        return screen ? ws.rootTile(screen, ws.currentDesktop).pick(ws.cursorPos.x, ws.cursorPos.y) : null;
+    }
+
+    function logMove(ev, w) {
+        const c = KWin.Workspace.cursorPos;
+        root.moveCount += 1;
+        root.moves = root.moves.concat([{
+            n: root.moveCount, ev: ev, id: String(w.internalId), move: w.move, resize: w.resize,
+            cursor: { x: c.x, y: c.y }, frame: rect(w.frameGeometry), tile: tileRef(w.tile), pick: tileRef(pickAtCursor()),
+        }]).slice(-40);
+    }
+
+    function hook(when, fn) {
+        if (when === "later") {
+            Qt.callLater(fn);
+        } else {
+            fn();
+        }
+    }
+
+    function onMove(ev, w) {
+        count("window.interactiveMoveResize" + { start: "Started", step: "Stepped", finish: "Finished" }[ev]);
+        logMove(ev, w);
+        const hooks = root.moveHooks;
+        if (ev === "start") {
+            root.moveOrigin[w.internalId] = w.tile;
+        } else if (ev === "step" && hooks.outline) {
+            hook(hooks.outline, () => {
+                const t = pickAtCursor();
+                if (t) {
+                    KWin.Workspace.showOutline(t.absoluteGeometry);
+                }
+            });
+        } else if (ev === "finish" && hooks.manage) {
+            const t = hooks.manage.target === "origin" ? root.moveOrigin[w.internalId] : pickAtCursor();
+            hook(hooks.manage.when, () => {
+                if (t) {
+                    t.manage(w);
+                }
+                logMove("drop", w);
+                schedule("drop");
+            });
+        }
+        schedule("move");
+    }
+
+    // KWin's outline is an internal window; its frame while shown.
+    function outlineRect() {
+        const w = toArray(KWin.Workspace.windows).find(x => x.outline && !x.deleted && !x.hidden);
+        return w ? rect(w.frameGeometry) : null;
     }
 
     // ---- Wiring ------------------------------------------------------------

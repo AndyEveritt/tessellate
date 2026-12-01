@@ -24,6 +24,8 @@ function state(seq: number, reason = "change", captions: string[] = []): ProbeSt
         stackingOrder: [],
         tiles: {},
         events: {},
+        moves: [],
+        outline: null,
     };
 }
 
