@@ -11,6 +11,7 @@
 // would hide the window the user just restored.
 
 import type { ParkCommand, UnparkCommand } from "./commands.js";
+import { showInMonocle } from "./focus.js";
 import { place, wrap } from "./placement.js";
 import { removeFromWorkspace } from "./removal.js";
 import { findNode, findWindow, insertChild } from "./tree.js";
@@ -47,6 +48,7 @@ export function unpark(state: EngineState, cmd: UnparkCommand): string[] {
         if (hint.reasons.length > 0) continue;
         ws.parked.delete(cmd.win);
         restore(state, ws, cmd.win, hint);
+        showInMonocle(ws, cmd.win);
         changed.push(key);
     }
     return changed;

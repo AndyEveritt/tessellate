@@ -59,7 +59,7 @@ export function nodeWindows(node: Node): WinRef[] {
 
 /**
  * Every window below root in tree order, stack members in tab order: what a
- * selection stacks (§8), and the order monocle will cycle through.
+ * selection stacks (§8), and the order monocle cycles through.
  */
 export function treeWindows(root: Node | null): WinRef[] {
     const out: WinRef[] = [];

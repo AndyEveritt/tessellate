@@ -98,7 +98,7 @@ describe("tab cycling (Meta+/, Meta+?)", () => {
         expect([engine.cycleTarget(key, "next"), engine.cycleTarget(key, "previous")]).toEqual(["a", "a"]);
         expect(new Engine().cycleTarget(key, "next")).toBeNull();
     });
-    it("cycle walks any list with wrap-around, as monocle will walk treeWindows", () => {
+    it("cycle walks any list with wrap-around, as monocle walks treeWindows", () => {
         const { ws } = scenario("row[a, column[stack[b, +c], d]]");
         const order = treeWindows(ws.root);
         expect(order).toEqual(["a", "b", "c", "d"]);

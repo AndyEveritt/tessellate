@@ -6,6 +6,7 @@
 // 2) is the controller's job: the engine doesn't model maximise.
 
 import type { AddCommand } from "./commands.js";
+import { showInMonocle } from "./focus.js";
 import { rects } from "./geometry.js";
 import { removeFromWorkspace } from "./removal.js";
 import { findWindow, replaceChild, type Location } from "./tree.js";
@@ -27,6 +28,7 @@ export function addWindow(state: EngineState, cmd: AddCommand): string[] {
     if (floating) ws.floating.add(cmd.win);
     else {
         if (cmd.side || !joinStack(state, ws, cmd)) place(state, ws, leaf(state, cmd.win), cmd.side);
+        showInMonocle(ws, cmd.win);
         changed.push(key);
     }
     return changed;
