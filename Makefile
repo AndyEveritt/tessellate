@@ -11,10 +11,14 @@ install:
 typecheck:
 	npm run typecheck
 
-# ESLint (including the layer-boundary rules) and SPDX headers (REUSE).
+# ESLint (including the layer-boundary rules), SPDX headers (REUSE), and
+# the Python scripts: mypy --strict and ruff (settings in pyproject.toml).
 lint:
 	npm run lint
 	reuse lint
+	mypy
+	ruff check
+	ruff format --check
 
 # Bundles the script into build/main.mjs (ES2016; tsconfig.json says why).
 build:

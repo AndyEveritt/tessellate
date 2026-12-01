@@ -93,6 +93,10 @@ Item {
         }, hidingFields(w));
     }
 
+    function screenToJson(s) {
+        return { name: s.name, geometry: rect(s.geometry), scale: s.devicePixelRatio };
+    }
+
     function snapshot(reason) {
         const ws = KWin.Workspace;
         const screens = toArray(ws.screens);
@@ -103,7 +107,7 @@ Item {
         const state = {
             seq: root.seq,
             reason: reason,
-            screens: screens.map(s => ({ name: s.name, geometry: rect(s.geometry), scale: s.devicePixelRatio })),
+            screens: screens.map(screenToJson),
             activeScreen: ws.activeScreen ? ws.activeScreen.name : null,
             currentDesktop: ws.currentDesktop ? ws.currentDesktop.id : null,
             desktops: toArray(ws.desktops).map(d => ({ id: d.id, name: d.name })),
@@ -194,11 +198,11 @@ Item {
     // and at once reports a state with reason "result" and result
     // {id, ok, value | error}; it also writes that result, as JSON, to
     // tessellate-probe-result.ini (key "result") for drivers that can't read
-    // KWin's output. Settings (QSettings) reads and writes
+    // KWin's output (test/hw-check). Settings (QSettings) reads and writes
     // files in any KWin, unlike XMLHttpRequest, which needs
     // QML_XHR_ALLOW_FILE_READ. QSettings re-reads a file only if its size or
     // millisecond mtime changed, so a driver never writes the same size
-    // twice in a row. Driver: test/harness/probe.ts.
+    // twice in a row. Drivers: test/harness/probe.ts, test/hw-check/probe.py.
     // Tiles are addressed by {output?, desktop?, at: child-index path from
     // the root}; output and desktop default to the active screen and current
     // desktop.
@@ -232,8 +236,9 @@ Item {
         return t;
     }
 
+    // By caption, or by internal id ("{uuid}") for windows whose caption changes.
     function windowByCaption(caption) {
-        const w = toArray(KWin.Workspace.windows).find(x => x.caption === caption && !x.deleted);
+        const w = toArray(KWin.Workspace.windows).find(x => (x.caption === caption || String(x.internalId) === caption) && !x.deleted);
         if (!w) {
             throw new Error("no window " + caption);
         }
@@ -258,7 +263,14 @@ Item {
         unmanage: a => tileAt(a).unmanage(windowByCaption(a.caption)),
         activate: a => { KWin.Workspace.activeWindow = windowByCaption(a.caption); },
         raise: a => KWin.Workspace.raiseWindow(windowByCaption(a.caption)),
-        createDesktop: a => KWin.Workspace.createDesktop(a.position, a.name),
+        // Returns the new desktop's id; position defaults to the end.
+        createDesktop: a => {
+            const ids = () => toArray(KWin.Workspace.desktops).map(d => d.id);
+            const before = ids();
+            KWin.Workspace.createDesktop(a.position === undefined ? before.length : a.position, a.name);
+            return ids().find(id => before.indexOf(id) < 0) || null;
+        },
+        removeDesktop: a => KWin.Workspace.removeDesktop(toArray(KWin.Workspace.desktops).find(d => d.id === a.desktop)),
         setDesktop: a => { KWin.Workspace.currentDesktop = toArray(KWin.Workspace.desktops).find(d => d.id === a.desktop); },
         setActivity: a => { KWin.Workspace.currentActivity = a.activity; },
         clearEvents: () => { root.events = {}; root.moves = []; root.hidingLog = []; },
@@ -268,6 +280,21 @@ Item {
         setMinimized: a => { windowByCaption(a.caption).minimized = a.minimized; },
         setSkip: a => { Object.assign(windowByCaption(a.caption), a.skip); },
         setStackHooks: a => { root.stackHooks = a; },
+        // Queries for drivers that can't read the reports (test/hw-check)
+        window: a => windowToJson(windowByCaption(a.caption)),
+        untile: a => { const w = windowByCaption(a.caption); if (w.tile) w.tile.unmanage(w); },
+        currentDesktop: () => KWin.Workspace.currentDesktop.id,
+        // Ids of the normal windows on `desktop` only (overlays are on all desktops).
+        desktopWindows: a => toArray(KWin.Workspace.windows)
+            .filter(w => !w.deleted && w.normalWindow && !w.onAllDesktops && toArray(w.desktops).some(d => d.id === a.desktop))
+            .map(w => String(w.internalId)),
+        screens: () => toArray(KWin.Workspace.screens).map(screenToJson),
+        overlayInput: () => root.overlayInput,
+        activeWindow: () => {
+            const w = KWin.Workspace.activeWindow;
+            return w ? { id: String(w.internalId), caption: w.caption, keepAbove: w.keepAbove, onAllDesktops: w.onAllDesktops } : null;
+        },
+        setProps: a => { Object.assign(windowByCaption(a.caption), a.props); },
     })
 
     function run() {
@@ -462,6 +489,7 @@ Item {
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.AllButtons
+                cursorShape: Qt.PointingHandCursor
                 onPressed: m => root.logOverlay(overlay.overlayId, "press", m.button, m.x, m.y, 0)
                 onReleased: m => root.logOverlay(overlay.overlayId, "release", m.button, m.x, m.y, 0)
                 onWheel: w => root.logOverlay(overlay.overlayId, "wheel", 0, w.x, w.y, w.angleDelta.y)
@@ -502,8 +530,10 @@ Item {
         }
     }
 
+    // Members are given by caption or internal id, like windowByCaption.
     function stackMembers() {
-        return toArray(KWin.Workspace.windows).filter(x => !x.deleted && (root.stackHooks.members || []).indexOf(x.caption) >= 0);
+        const members = root.stackHooks.members || [];
+        return toArray(KWin.Workspace.windows).filter(x => !x.deleted && (members.indexOf(x.caption) >= 0 || members.indexOf(String(x.internalId)) >= 0));
     }
 
     // Show `w` first, then hide the other members, so the previous one is

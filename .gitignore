@@ -7,3 +7,6 @@ dist/
 build/
 *.kwinscript
 .claude/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
