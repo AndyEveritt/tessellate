@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "tessellate-s7",
+        "Name": "Tessellate spike S7 effect",
+        "Description": "Hides stack members at paint level and tells the script when a switcher or full-screen effect is open. Test fixture for Tessellate's integration tests. Not for end users.",
+        "License": "GPL-2.0-or-later",
+        "Version": "0.1",
+        "Category": "Appearance",
+        "EnabledByDefault": false
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "KPackageStructure": "KWin/Effect"
+}

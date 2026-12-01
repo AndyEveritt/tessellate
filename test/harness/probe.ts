@@ -115,11 +115,14 @@ export interface ProbeMove {
     pick: TileRefPath | null;
 }
 
-/** One signal as its handler saw it (spike S3); "shown" is logged after the stack hooks showed a member. */
+/**
+ * One signal as its handler saw it (spikes S3, S7); "shown" is logged after the stack hooks showed a member,
+ * "switcherOn"/"switcherOff" when the S7 effect's bridge reports a switcher or full-screen effect.
+ */
 export interface ProbeHidingEvent {
     n: number;
     sig: "windowActivated" | "stackingOrderChanged" | "opacityChanged" | "minimizedChanged" | "activeChanged"
-        | "skipSwitcherChanged" | "skipTaskbarChanged" | "shown";
+        | "skipSwitcherChanged" | "skipTaskbarChanged" | "shown" | "windowAdded" | "windowRemoved" | "switcherOn" | "switcherOff";
     /** The window the signal is about. */
     caption: string | null;
     /** workspace.activeWindow's caption when the handler ran. */
@@ -128,8 +131,12 @@ export interface ProbeHidingEvent {
     opacity: number | null;
 }
 
-/** How hidden stack members are hidden: A, B, or C (A plus skip flags). */
-export type HideMode = "opacity" | "minimize" | "skip";
+/**
+ * How hidden stack members are hidden: A (opacity 0), B (minimise), C (A plus skip flags), D ("raise": not at
+ * all, only kept below the visible member), E ("paint": D, hidden at paint level by the S7 effect) or A'
+ * ("lift": A, with opacity 1 while the S7 effect reports a switcher or full-screen effect).
+ */
+export type HideMode = "opacity" | "minimize" | "skip" | "raise" | "paint" | "lift";
 
 export type When = "now" | "later";
 
@@ -157,6 +164,8 @@ export interface ProbeOverlay {
         skipTaskbar: boolean;
         onAllDesktops: boolean;
     } | null;
+    /** Only for a bridge overlay (spike S7): its shared properties with test/fixtures/s7-effect. */
+    bridge: { attached: boolean; switcherActive: boolean; paintHidden: string[] } | null;
 }
 
 export interface ProbeOverlayInput {
@@ -180,13 +189,16 @@ export type OverlayFlag = "FramelessWindowHint" | "WindowTransparentForInput" | 
     | "WindowDoesNotAcceptFocus" | "ToolTip" | "Popup" | "Tool" | "WindowStaysOnTopHint";
 
 export interface OverlayActions {
-    createOverlay: { id: string; rect: Rect; flags?: OverlayFlag[]; normalLayer?: boolean };
+    /** `bridge`: the overlay is the S7 effect's bridge (tessellateBridge). */
+    createOverlay: { id: string; rect: Rect; flags?: OverlayFlag[]; normalLayer?: boolean; bridge?: boolean };
     moveOverlay: { id: string; rect: Rect };
     destroyOverlay: { id: string };
     /** workspace.constrain(below, above): keep `above` stacked over `below` (windows by caption). */
     constrain: { below: string; above: string };
     unconstrain: { below: string; above: string };
     setFrame: { caption: string; rect: Rect };
+    /** Set the bridge overlay's paintHidden to these windows (by caption). */
+    setPaintHidden: { captions: string[] };
     /** Instantiate a QML snippet (a QtObject with a `value` property) inside KWin; returns String(value). */
     evalQml: { qml: string };
 }
@@ -229,6 +241,8 @@ export interface ProbeActions extends OverlayActions {
     setSkip: { caption: string; skip: { skipTaskbar?: boolean; skipSwitcher?: boolean; skipPager?: boolean } };
     /** Act like the controller: when a member (caption or window id) is activated, show it and hide the others; {} for none. */
     setStackHooks: { members?: string[]; mode?: HideMode };
+    /** Show a member as the hooks do when it is activated. */
+    showMember: { caption: string };
     // Queries for drivers that can't read the reports (test/hw-check); `caption` may also be a window id.
     window: { caption: string };
     /** Unmanage the window from its tile, if it has one. */

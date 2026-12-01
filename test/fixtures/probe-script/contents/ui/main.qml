@@ -289,7 +289,9 @@ Item {
         // Hiding stack members (spike S3)
         setMinimized: a => { windowByCaption(a.caption).minimized = a.minimized; },
         setSkip: a => { Object.assign(windowByCaption(a.caption), a.skip); },
-        setStackHooks: a => { root.stackHooks = a; },
+        setStackHooks: a => { root.stackHooks = a; root.shownMember = null; setPaintHidden([]); },
+        // Show a member as if it had been activated (for a member that already is active).
+        showMember: a => showMember(windowByCaption(a.caption)),
         // Queries for drivers that can't read the reports (test/hw-check)
         window: a => windowToJson(windowByCaption(a.caption)),
         untile: a => { const w = windowByCaption(a.caption); if (w.tile) w.tile.unmanage(w); },
@@ -446,6 +448,8 @@ Item {
                     popup: w.popupWindow, outline: w.outline, wantsInput: w.wantsInput,
                     skipSwitcher: w.skipSwitcher, skipTaskbar: w.skipTaskbar, onAllDesktops: w.onAllDesktops,
                 } : null,
+                bridge: o.tessellateBridge
+                    ? { attached: o.effectAttached, switcherActive: o.switcherActive, paintHidden: JSON.parse(o.paintHidden) } : null,
             };
         }
         return out;
@@ -469,10 +473,13 @@ Item {
             overlays[a.id] = overlayComponent.createObject(null, {
                 overlayId: a.id, x: a.rect.x, y: a.rect.y, width: a.rect.width, height: a.rect.height,
                 flags: (a.flags || []).reduce((f, name) => f | Qt[name], Qt.Window), __kwin_outline: !!a.normalLayer,
+                tessellateBridge: !!a.bridge,
             });
         },
         moveOverlay: a => { const o = overlayWindow(a.id); o.x = a.rect.x; o.y = a.rect.y; o.width = a.rect.width; o.height = a.rect.height; },
         destroyOverlay: a => { overlayWindow(a.id).destroy(); delete overlays[a.id]; },
+        // Writes a bridge overlay's paintHidden directly (the stack hooks do it in mode "paint").
+        setPaintHidden: a => setPaintHidden(a.captions.map(windowByCaption)),
         constrain: a => KWin.Workspace.constrain(windowByCaption(a.below), windowByCaption(a.above)),
         unconstrain: a => KWin.Workspace.unconstrain(windowByCaption(a.below), windowByCaption(a.above)),
         setFrame: a => { windowByCaption(a.caption).frameGeometry = Qt.rect(a.rect.x, a.rect.y, a.rect.width, a.rect.height); },
@@ -488,10 +495,18 @@ Item {
             id: overlay
             property string overlayId
             property bool __kwin_outline: false
+            // Spike S7: the bridge to test/fixtures/s7-effect (see there).
+            property bool tessellateBridge: false
+            property string paintHidden: "[]"
+            property bool switcherActive: false
+            property bool effectAttached: false
+            onSwitcherActiveChanged: if (tessellateBridge) root.onSwitcher(switcherActive)
+            onEffectAttachedChanged: root.schedule("bridge")
             readonly property real dpr: Screen.devicePixelRatio
             title: root.overlayPrefix + overlayId
             // Darker while pressed, so a person can see that input arrives (hw-check s4-pointer).
-            color: input.pressed ? "#a02c38" : "#da4453"
+            // A bridge is invisible.
+            color: tessellateBridge ? "transparent" : input.pressed ? "#a02c38" : "#da4453"
             visible: true
             property string lastEvent: ""
 
@@ -501,12 +516,16 @@ Item {
             }
 
             // 1 px lines and small text show whether it renders crisply.
-            Rectangle { anchors.fill: parent; anchors.margins: 2; color: "transparent"; border.color: "white"; border.width: 1 }
+            Rectangle {
+                anchors.fill: parent; anchors.margins: 2; color: "transparent"; border.color: "white"; border.width: 1
+                visible: !overlay.tessellateBridge
+            }
             Text {
                 anchors.centerIn: parent
                 text: overlay.overlayId + (overlay.lastEvent ? " · " + overlay.lastEvent : "")
                 color: "white"
                 font.pixelSize: 14
+                visible: !overlay.tessellateBridge
             }
 
             MouseArea {
@@ -521,18 +540,27 @@ Item {
         }
     }
 
-    // ---- Hiding stack members (spike S3) -----------------------------------
+    // ---- Hiding stack members (spikes S3 and S7) ---------------------------
     // Windows report opacity and their skip* flags. `hidingLog` (last 40,
     // cleared by clearEvents) lists, in order, the signals that tell a
-    // controller a hidden member was activated or changed. setStackHooks
+    // controller a hidden member was activated or changed, windows being
+    // added and removed (the task switcher is an internal window), and
+    // "switcherOn"/"switcherOff" from the S7 effect's bridge. setStackHooks
     // makes the probe act like the controller: {members: [captions], mode}
     // shows a member when it is activated and hides the others, with mode
     // "opacity" (approach A: opacity 0, kept below the visible member),
-    // "minimize" (B) or "skip" (C: A plus skipSwitcher/skipTaskbar/skipPager).
+    // "minimize" (B), "skip" (C: A plus skipSwitcher/skipTaskbar/skipPager),
+    // "raise" (D: only raised; the others stay as they are, below it),
+    // "paint" (E: D, plus the others listed in the bridge overlay's
+    // paintHidden for test/fixtures/s7-effect to hide at paint level) or
+    // "lift" (A': A, but opacity 1 while the effect reports a switcher or
+    // full-screen effect open).
 
     property var hidingLog: []
     property int hidingCount: 0
     property var stackHooks: ({})
+    property var shownMember: null
+    property bool switcherActive: false
 
     function hidingFields(w) {
         return { opacity: w.opacity, skipTaskbar: w.skipTaskbar, skipSwitcher: w.skipSwitcher, skipPager: w.skipPager };
@@ -560,20 +588,54 @@ Item {
         return toArray(KWin.Workspace.windows).filter(x => !x.deleted && (members.indexOf(x.caption) >= 0 || members.indexOf(String(x.internalId)) >= 0));
     }
 
+    function bridgeOverlay() {
+        for (const id in overlays) {
+            if (overlays[id].tessellateBridge) {
+                return overlays[id];
+            }
+        }
+        return null;
+    }
+
+    function setPaintHidden(windows) {
+        const bridge = bridgeOverlay();
+        if (bridge) {
+            bridge.paintHidden = JSON.stringify(windows.map(w => String(w.internalId)));
+        }
+    }
+
     // Show `w` first, then hide the other members, so the previous one is
     // still covered while it hides and KWin never has to pick another window.
     function showMember(w) {
         const mode = root.stackHooks.mode;
         Object.assign(w, { minimized: false, opacity: 1 }, mode === "skip" ? { skipSwitcher: false, skipTaskbar: false, skipPager: false } : {});
         KWin.Workspace.raiseWindow(w);
-        for (const m of stackMembers().filter(x => x !== w)) {
+        root.shownMember = w;
+        const others = stackMembers().filter(x => x !== w);
+        for (const m of others) {
             if (mode === "minimize") {
                 m.minimized = true;
-            } else {
+            } else if (mode === "opacity" || mode === "skip") {
                 Object.assign(m, { opacity: 0 }, mode === "skip" ? { skipSwitcher: true, skipTaskbar: true, skipPager: true } : {});
+            } else if (mode === "lift") {
+                m.opacity = root.switcherActive ? 1 : 0;
             }
         }
+        if (mode === "paint") {
+            setPaintHidden(others);
+        }
         logHiding("shown", w);
+    }
+
+    // From the bridge: a switcher or full-screen effect opened or closed.
+    function onSwitcher(active) {
+        root.switcherActive = active;
+        logHiding(active ? "switcherOn" : "switcherOff", null);
+        if (root.stackHooks.mode === "lift") {
+            for (const m of stackMembers().filter(x => x !== root.shownMember)) {
+                m.opacity = active ? 1 : 0;
+            }
+        }
     }
 
     Connections {
@@ -598,8 +660,8 @@ Item {
 
     Connections {
         target: KWin.Workspace
-        function onWindowAdded(window) { root.watch(window); root.schedule("windowAdded"); }
-        function onWindowRemoved(window) { root.schedule("windowRemoved"); }
+        function onWindowAdded(window) { root.watch(window); root.logHiding("windowAdded", window); }
+        function onWindowRemoved(window) { root.logHiding("windowRemoved", window); }
         function onWindowActivated(window) { root.schedule("windowActivated"); }
         function onCurrentDesktopChanged() { root.schedule("currentDesktopChanged"); }
         function onDesktopsChanged() { root.schedule("desktopsChanged"); }
