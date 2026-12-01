@@ -13,6 +13,16 @@ evidence, before relying on anything new.
 Spike tests are cited as a file link plus the test name. Status: **source** = read in KWin's code, not yet exercised by a test;
 **tested** = covered by a passing integration test.
 
+The driver's unit tests run against a fake tile tree,
+[`src/driver/fake-kwin.testing.ts`](src/driver/fake-kwin.testing.ts), a port
+of KWin 6.8.3's tile code that models rows 1-4, 6, 21-26, 51 and 66-70 (and
+33, 43 and 44 as far as the driver sees them).
+[`test/integration/tile-conformance.itest.ts`](test/integration/tile-conformance.itest.ts)
+runs its scenarios ([`src/driver/conformance.testing.ts`](src/driver/conformance.testing.ts))
+against a headless KWin, and the unit tests run the same scenarios against the
+fake, so a KWin change or a fake bug fails CI. Change the fake only together
+with a scenario that shows KWin doing the same.
+
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
 | 1 | `Tile.manage(window)` and `Tile.unmanage(window)` are callable from scripts; a tile can hold several windows, each resized to the tile. `manage()` returns false for a window not on the tile's desktop | `src/tiles/tile.h` (`Q_INVOKABLE manage/unmanage`), `src/tiles/tile.cpp` `Tile::manage`; [S1](test/integration/spike-s1-tile-api.itest.ts) "several windows in one tile…", "each virtual desktop has its own root tile…" | tested |
