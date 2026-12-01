@@ -3,11 +3,12 @@
 //
 // The installable package (`make package`): kpackagetool6 installs it, KWin
 // starts it when it is enabled in kwinrc and stops it when it is disabled,
-// as System Settings' KWin Scripts page does, and `make dev` reloads it over
-// D-Bus. The controller is a placeholder that only logs (src/controller).
+// as System Settings' KWin Scripts page does; `make dev`, and `load` and
+// `unload` on a desktop, (re)load it over D-Bus without a logout. The
+// controller is a placeholder that only logs (src/controller).
 
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -41,12 +42,17 @@ describeWithKWin("the installable KWin script", () => {
     const messagesFromPackage = (): string[] => session.lines.filter((l) => l.includes("/tessellate/contents/"));
     const scripting = async (method: string, ...args: string[]): Promise<unknown> =>
         (await session.bus.call("org.kde.KWin", "/Scripting", `org.kde.kwin.Scripting.${method}`, args.map(gvString)))[0];
-    /** Sets [Plugins] tessellateEnabled in the session's kwinrc and asks KWin to reread it. */
-    async function setEnabled(enabled: boolean): Promise<void> {
-        await run("kwriteconfig6", ["--file", "kwinrc", "--group", "Plugins", "--key", "tessellateEnabled", String(enabled)],
+    /** Sets [Plugins] tessellateEnabled in the session's kwinrc. */
+    const writeEnabled = (enabled: boolean): Promise<string> =>
+        run("kwriteconfig6", ["--file", "kwinrc", "--group", "Plugins", "--key", "tessellateEnabled", String(enabled)],
             { XDG_CONFIG_HOME: session.dirs.config });
+    /** Also asks KWin to reread it, as the KWin Scripts settings page does. */
+    async function setEnabled(enabled: boolean): Promise<void> {
+        await writeEnabled(enabled);
         await scripting("start");
     }
+    /** tools/kwinscript.py as on a desktop: no session file, the session's bus and folders from the environment. */
+    const hostTool = (command: "load" | "unload"): Promise<string> => run("python3", ["tools/kwinscript.py", command], session.clientEnv);
 
     beforeAll(async () => {
         await run("make", ["--no-print-directory", "package"]);
@@ -103,6 +109,41 @@ describeWithKWin("the installable KWin script", () => {
         expect(await scripting("isScriptLoaded", "tessellate")).toBe(true);
         expect(await scripting("unloadScript", "tessellate")).toBe(true);
         await until(STOPPED, () => count(STOPPED) === 3);
+        expect(messagesFromPackage()).toEqual([]);
+    });
+
+    it("`load` on a desktop loads the built package in place of the running one, picking up each new build", async () => {
+        const bundle = path.join(REPO_ROOT, "build/tessellate/contents/code/main.mjs");
+        const original = readFileSync(bundle, "utf8");
+        expect(original).toContain(`"${STARTED}"`);
+        await setEnabled(true);
+        await until("the installed copy to start", () => count(STARTED) === 4);
+        try {
+            for (const build of [1, 2]) {
+                writeFileSync(bundle, original.replace(`"${STARTED}"`, `"${STARTED} (build ${build})"`));
+                expect(await hostTool("load")).toContain("Loaded Tessellate");
+                await until(`build ${build} to start`, () => log.some((l) => l.endsWith(`${STARTED} (build ${build})`)));
+            }
+        } finally {
+            writeFileSync(bundle, original);
+        }
+        // The first load stopped the installed copy, the second the first.
+        expect(count(STOPPED)).toBe(5);
+        // Not setEnabled: KWin would unload a disabled script, whichever copy runs.
+        await writeEnabled(false);
+        expect(await scripting("isScriptLoaded", "tessellate")).toBe(true);
+        expect(messagesFromPackage()).toEqual([]);
+    });
+
+    it("`unload` unloads it and removes the copies, and warns if the installed copy will load at login", async () => {
+        await writeEnabled(true);
+        expect(await hostTool("unload")).toContain("loads it again at the next login");
+        await until(STOPPED, () => count(STOPPED) === 6);
+        expect(await scripting("isScriptLoaded", "tessellate")).toBe(false);
+        expect(readdirSync(session.dirs.runtime).filter((name) => name.startsWith("tessellate-dev-"))).toEqual([]);
+
+        await writeEnabled(false);
+        expect(await hostTool("unload")).not.toContain("next login");
         expect(messagesFromPackage()).toEqual([]);
     });
 });
