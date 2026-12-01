@@ -95,7 +95,7 @@ def system_info(probe: Probe) -> list[str]:
     ]
 
 
-def write_report(path: Path, system: list[str], answers: list[Answer], stopped: str) -> None:
+def write_report(path: Path, system: list[str], answers: list[Answer], notes: list[str], stopped: str) -> None:
     def cell(text: str) -> str:
         return text.replace("|", "\\|")
 
@@ -110,6 +110,7 @@ def write_report(path: Path, system: list[str], answers: list[Answer], stopped: 
         "| --- | --- | --- | --- |",
         *[f"| {a.id} | {cell(a.title)} | **{a.answer}** | {cell(a.note)} |" for a in answers],
     ]
+    lines += ["", *[f"Note: {note}" for note in notes]] if notes else []
     if stopped:
         lines += ["", f"**{stopped}**"]
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -130,6 +131,24 @@ def keep_terminal(check: Check) -> tuple[str, dict[str, Json]] | None:
     old: dict[str, Json] = {"keepAbove": window.get("keepAbove"), "onAllDesktops": window.get("onAllDesktops")}
     check.invoke("setProps", caption=terminal, props={"keepAbove": True, "onAllDesktops": True})
     return terminal, old
+
+
+def ensure_desktop(check: Check) -> str:
+    """Switches to the check's desktop, first making it, or a new one if it is gone.
+    Returns a note for the report when it was gone. Only the cleanup removes it, so
+    something outside the check did, such as Overview's desktop bar, the pager or the
+    Virtual Desktops settings (KWIN-NOTES 57 lists what can)."""
+    note = ""
+    if check.desktop not in items(check.invoke("desktops")):
+        if check.desktop:
+            note = f"the check's desktop was removed by something else before {check.ui.step}; made a new one"
+            print(f"  The desktop '{DESKTOP_NAME}' is gone ({note}).", flush=True)
+        desktop = check.invoke("createDesktop", name=DESKTOP_NAME)
+        if not isinstance(desktop, str):
+            raise ProbeError("KWin did not create a desktop")
+        check.desktop = desktop
+    check.invoke("setDesktop", **check.on_desktop())
+    return note
 
 
 def interrupt(signum: int, frame: FrameType | None) -> None:
@@ -161,24 +180,22 @@ def main() -> int:
     signal.signal(signal.SIGHUP, interrupt)
     status, stopped, home = 0, "", ""
     system: list[str] = []
+    notes: list[str] = []
     terminal: tuple[str, dict[str, Json]] | None = None
     try:
         probe.load()
         system = system_info(probe)
         home = str(probe.invoke("currentDesktop"))
-        desktop = probe.invoke("createDesktop", {"name": DESKTOP_NAME})
-        if not isinstance(desktop, str):
-            raise ProbeError("KWin did not create a desktop")
-        check.desktop = desktop
         terminal = keep_terminal(check)
-        probe.invoke("setDesktop", check.on_desktop())
+        ensure_desktop(check)
         print(f"Switched to the desktop '{DESKTOP_NAME}'. Stay on it; Ctrl+C stops and cleans up.", flush=True)
         for n, (step_id, title, run) in enumerate(steps, 1):
             ui.step = step_id
             print(f"\n[{n}/{len(steps)}] {title}", flush=True)
-            probe.invoke("setDesktop", check.on_desktop())
-            check.reset()
             try:
+                if note := ensure_desktop(check):
+                    notes.append(note)
+                check.reset()
                 run(check)
             except ProbeError as error:
                 print(f"  This step could not be set up: {error}", file=sys.stderr)
@@ -198,7 +215,7 @@ def main() -> int:
         print("Cleaning up...", flush=True)
         cleanup(check, home, terminal)
         if system:
-            write_report(report, system, ui.answers, stopped)
+            write_report(report, system, ui.answers, notes, stopped)
             print(f"Report: {report}")
     return status
 
@@ -213,8 +230,11 @@ def cleanup(check: Check, home: str, terminal: tuple[str, dict[str, Json]] | Non
             actions.append(("setDesktop", {"desktop": home}))
         if terminal:
             actions.append(("setProps", {"caption": terminal[0], "props": terminal[1]}))
-        if check.desktop:
-            actions.append(("removeDesktop", check.on_desktop()))
+        try:
+            if check.desktop in items(check.invoke("desktops")):
+                actions.append(("removeDesktop", check.on_desktop()))
+        except ProbeError as error:
+            print(f"  (cleanup: {error})", flush=True)
         for action, args in actions:
             try:
                 check.probe.invoke(action, args)

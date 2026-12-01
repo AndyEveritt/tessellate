@@ -319,13 +319,17 @@ def s4_screencast(c: Check) -> None:
 def s4_pointer(c: Check) -> None:
     c.tab_bar_stack(floating=True)
     c.ui.say(
-        "Hover the bar: the pointer should become a pointing hand (the bar asks for it).",
+        "The bar is a stand-in with no tabs: it only shows what reaches it. It turns",
+        "darker while pressed and writes the last event on itself (press/release 1 =",
+        "left button, 4 = middle; wheel 120 per notch). Nothing else happens; that's right.",
+        "Hover the bar: the pointer should become a pointing hand.",
         "Press on the bar, drag right and release outside it: no window should move.",
         "Scroll on it and middle-click it: nothing should be raised or activated.",
     )
     c.ui.pause("Then press Enter")
     events = Counter(str(obj(e).get("ev")) for e in items(c.invoke("overlayInput")))
     seen = ", ".join(f"{n} {ev}" for ev, n in sorted(events.items())) or "no events"
+    c.ui.say(f"The bar got {seen}.", "OK if the pointer was a hand, the bar reacted and nothing else moved or was raised.")
     c.ui.ask("s4-pointer", "Hover, cursor shape and dragging on the bar", f"the bar got {seen}")
 
 

@@ -247,6 +247,14 @@ Item {
         return w;
     }
 
+    function desktopById(id) {
+        const d = toArray(KWin.Workspace.desktops).find(x => x.id === id);
+        if (!d) {
+            throw new Error("no desktop " + id);
+        }
+        return d;
+    }
+
     readonly property var edges: ({ left: Qt.LeftEdge, top: Qt.TopEdge, right: Qt.RightEdge, bottom: Qt.BottomEdge })
 
     readonly property var actions: ({
@@ -272,8 +280,8 @@ Item {
             KWin.Workspace.createDesktop(a.position === undefined ? before.length : a.position, a.name);
             return ids().find(id => before.indexOf(id) < 0) || null;
         },
-        removeDesktop: a => KWin.Workspace.removeDesktop(toArray(KWin.Workspace.desktops).find(d => d.id === a.desktop)),
-        setDesktop: a => { KWin.Workspace.currentDesktop = toArray(KWin.Workspace.desktops).find(d => d.id === a.desktop); },
+        removeDesktop: a => KWin.Workspace.removeDesktop(desktopById(a.desktop)),
+        setDesktop: a => { KWin.Workspace.currentDesktop = desktopById(a.desktop); },
         setActivity: a => { KWin.Workspace.currentActivity = a.activity; },
         clearEvents: () => { root.events = {}; root.moves = []; root.hidingLog = []; },
         hideOutline: () => KWin.Workspace.hideOutline(),
@@ -286,6 +294,7 @@ Item {
         window: a => windowToJson(windowByCaption(a.caption)),
         untile: a => { const w = windowByCaption(a.caption); if (w.tile) w.tile.unmanage(w); },
         currentDesktop: () => KWin.Workspace.currentDesktop.id,
+        desktops: () => toArray(KWin.Workspace.desktops).map(d => d.id),
         // Ids of the normal windows on `desktop` only (overlays are on all desktops).
         desktopWindows: a => toArray(KWin.Workspace.windows)
             .filter(w => !w.deleted && w.normalWindow && !w.onAllDesktops && toArray(w.desktops).some(d => d.id === a.desktop))
@@ -481,20 +490,33 @@ Item {
             property bool __kwin_outline: false
             readonly property real dpr: Screen.devicePixelRatio
             title: root.overlayPrefix + overlayId
-            color: "#da4453"
+            // Darker while pressed, so a person can see that input arrives (hw-check s4-pointer).
+            color: input.pressed ? "#a02c38" : "#da4453"
             visible: true
+            property string lastEvent: ""
+
+            function logInput(ev, button, x, y, angle) {
+                lastEvent = ev + (button ? " " + button : "") + (angle ? " " + angle : "");
+                root.logOverlay(overlayId, ev, button, x, y, angle);
+            }
 
             // 1 px lines and small text show whether it renders crisply.
             Rectangle { anchors.fill: parent; anchors.margins: 2; color: "transparent"; border.color: "white"; border.width: 1 }
-            Text { anchors.centerIn: parent; text: overlay.overlayId; color: "white"; font.pixelSize: 14 }
+            Text {
+                anchors.centerIn: parent
+                text: overlay.overlayId + (overlay.lastEvent ? " · " + overlay.lastEvent : "")
+                color: "white"
+                font.pixelSize: 14
+            }
 
             MouseArea {
+                id: input
                 anchors.fill: parent
                 acceptedButtons: Qt.AllButtons
                 cursorShape: Qt.PointingHandCursor
-                onPressed: m => root.logOverlay(overlay.overlayId, "press", m.button, m.x, m.y, 0)
-                onReleased: m => root.logOverlay(overlay.overlayId, "release", m.button, m.x, m.y, 0)
-                onWheel: w => root.logOverlay(overlay.overlayId, "wheel", 0, w.x, w.y, w.angleDelta.y)
+                onPressed: m => overlay.logInput("press", m.button, m.x, m.y, 0)
+                onReleased: m => overlay.logInput("release", m.button, m.x, m.y, 0)
+                onWheel: w => overlay.logInput("wheel", 0, w.x, w.y, w.angleDelta.y)
             }
         }
     }
