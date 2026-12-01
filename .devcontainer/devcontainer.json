@@ -20,7 +20,7 @@
     // Optional GPU acceleration on Linux hosts (otherwise llvmpipe is used):
     // , "--device=/dev/dri"
   ],
-  "postCreateCommand": ".devcontainer/post-create.sh",
+  "postCreateCommand": "python3 .devcontainer/post_create.py",
   "postStartCommand": {
     // The node keeps the host's owner and mode (often root:kvm 0660), which
     // the dev user can't open.
