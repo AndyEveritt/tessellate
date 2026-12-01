@@ -34,6 +34,8 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 #   spectacle        - headless screenshots (authorised for KWin's screenshot API)
 #   libei            - emulated input for tests; test/fixtures/ei-client links it
 #                      and GIO, compiled with base-devel's gcc and pkgconf
+#   kactivitymanagerd - activities beyond the built-in one (spike S1 activity
+#                      test); started by the harness, as Plasma does
 #   ttf-dejavu       - fonts so screenshots are legible
 # Toolchain: nodejs/npm (TypeScript, Vitest), git, make.
 #   openssh          - ssh client for git; Arch's git only lists it as optional.
@@ -44,7 +46,7 @@ RUN pacman -Syu --noconfirm --needed \
         qt6-wayland qt6-declarative qt6-tools \
         xorg-xwayland mesa \
         dbus glib2 \
-        kpackage spectacle libei \
+        kpackage spectacle libei kactivitymanagerd \
         ttf-dejavu \
         nodejs npm git openssh make sudo reuse \
     && pacman -Scc --noconfirm \
