@@ -3,11 +3,26 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { checkInvariants, checkTiling } from "./invariants.js";
-import { forEachNode, insertChild, normalise, removeChild, replaceChild, type Location } from "./tree.js";
-import { createState, group, leaf, stack, workspace, type EngineState, type Node, type Rect } from "./types.js";
+import { forEachNode, insertChild, nodeWindows, normalise, removeChild, replaceChild, type Location } from "./tree.js";
+import { createState, group, leaf, stack, workspace, wsKey, type EngineState, type Node, type Rect } from "./types.js";
 
 const key = (desktop: string, activity = "a") => ({ activity, output: "o", desktop });
 const area = { x: 0, y: 0, width: 100, height: 100 };
+
+/** Registers each window where it is first found on its activity (as checkInvariants scans). */
+function registerAll(s: EngineState): void {
+    s.windows.clear();
+    s.workspaces.forEach((ws, k) => {
+        const register = (win: string, floating: boolean) => {
+            const ms = s.windows.get(win) ?? [];
+            const onActivity = ms.some((m) => s.workspaces.get(m.ws)?.key.activity === ws.key.activity);
+            if (!onActivity) s.windows.set(win, ms.concat([{ ws: k, floating }]));
+        };
+        forEachNode(ws.root, ({ node }) => nodeWindows(node).forEach((win) => register(win, false)));
+        ws.floating.forEach((win) => register(win, true));
+        ws.parked.forEach((_hint, win) => register(win, false));
+    });
+}
 
 function withRoot(build: (s: EngineState) => Node): EngineState {
     const s = createState();
@@ -16,13 +31,17 @@ function withRoot(build: (s: EngineState) => Node): EngineState {
     ws.area = area;
     return s;
 }
-const violated = (s: EngineState) => checkInvariants(s).map((v) => v.invariant);
+const violated = (s: EngineState) => {
+    registerAll(s);
+    return checkInvariants(s).map((v) => v.invariant);
+};
 
 describe("checkInvariants", () => {
     it("accepts a valid state", () => {
         const s = withRoot((s) => group(s, "row", [leaf(s, "a"), stack(s, ["b", "c"], 1)], [0.4, 0.6]));
         workspace(s, key("1")).floating.add("d");
         workspace(s, key("1", "other")).root = leaf(s, "a"); // same window, other activity
+        registerAll(s);
         expect(checkInvariants(s)).toEqual([]);
     });
     it.each<[number, (s: EngineState) => Node]>([
@@ -41,7 +60,22 @@ describe("checkInvariants", () => {
         const s = withRoot((s) => leaf(s, "a"));
         workspace(s, key("1")).floating.add("a");
         workspace(s, key("2")).parked.set("a", { parent: "n0", index: 0, axis: "row", weights: [] });
+        registerAll(s);
         expect(checkInvariants(s).filter((v) => v.invariant === 5)).toHaveLength(2);
+    });
+    it("reports windows the registry has elsewhere or not at all", () => {
+        const s = withRoot((s) => leaf(s, "a"));
+        workspace(s, key("1")).floating.add("f");
+        registerAll(s);
+        s.windows.set("f", [{ ws: wsKey(key("1")), floating: false }]); // floating, registered tiled
+        s.windows.delete("a"); // unregistered
+        s.windows.set("gone", [{ ws: wsKey(key("1")), floating: false }]); // registered, nowhere
+        expect(checkInvariants(s).map((v) => v.message)).toEqual([
+            expect.stringMatching(/"f".*registered but not there/),
+            expect.stringMatching(/"gone".*registered but not there/),
+            expect.stringMatching(/"a".*there but not registered/),
+            expect.stringMatching(/"f".*there but not registered/),
+        ]);
     });
     it("reports a reused node id", () => {
         const s = withRoot((s) => leaf(s, "a"));
@@ -105,6 +139,7 @@ describe("property: tree operations + normalise keep the invariants", () => {
                 for (const o of ops) {
                     edit(s, o, () => `w${n++}`);
                     ws.root = ws.root && normalise(ws.root);
+                    registerAll(s);
                     expect(checkInvariants(s)).toEqual([]);
                 }
             }),

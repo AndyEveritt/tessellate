@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The command API (PLAN.md, "Engine interface"): one variant per user action
+// or KWin event. Each kind has its own handler, which changes the state and
+// returns the wsKeys of the workspaces whose layout it changed. A new
+// command is a new variant plus a new entry in `handlers`.
+
+import { focusWindow } from "./focus.js";
+import { workspace, type EngineState, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
+
+/**
+ * The controller's per-output geometry for a workspace: the work area
+ * (`workspace.clientArea`, tiles fill it) and the output's full geometry
+ * (placement with no focused window splits by its shape, as COSMIC does).
+ * Sizes are not part of the layout, so this never reports a change.
+ */
+export interface SetAreaCommand {
+    kind: "setArea";
+    ws: WorkspaceKey;
+    area: Rect;
+    output: Rect;
+}
+
+/** KWin activated the window. */
+export interface FocusCommand {
+    kind: "focus";
+    win: WinRef;
+}
+
+export type Command = SetAreaCommand | FocusCommand;
+
+type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
+
+const handlers: Handlers = {
+    setArea: (state, cmd) => {
+        const ws = workspace(state, cmd.ws);
+        ws.area = cmd.area;
+        ws.outputGeometry = cmd.output;
+        return [];
+    },
+    focus: focusWindow,
+};
+
+/** Runs one command; returns the wsKeys of workspaces whose layout changed. */
+export function applyCommand(state: EngineState, cmd: Command): string[] {
+    return (handlers[cmd.kind] as (state: EngineState, cmd: Command) => string[])(state, cmd);
+}

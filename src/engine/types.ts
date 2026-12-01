@@ -11,6 +11,8 @@ export type WinRef = string;
 /** row = children side by side (KWin Horizontal); column = stacked vertically. */
 export type Axis = "row" | "column";
 
+export type Direction = "left" | "right" | "up" | "down";
+
 export interface Group {
     kind: "group";
     id: NodeId;
@@ -63,18 +65,41 @@ export interface Workspace {
     parked: Map<WinRef, RestoreHint>;
     /** Work area from the last setArea command; null until the first one. */
     area: Rect | null;
+    /** The output's full geometry from the last setArea; null until then. */
+    outputGeometry: Rect | null;
+    /**
+     * Windows of this workspace (tiled and floating) by last focus, most
+     * recent first, as COSMIC's focus stack: placement looks at it.
+     */
+    focusHistory: WinRef[];
 }
 
-/** All engine state. Commands (next ticket) change it; nothing else does. */
+/** Where a managed window is on one activity (a window has one per activity it is on). */
+export interface Membership {
+    /** wsKey of the workspace. */
+    ws: string;
+    /** In the workspace's floating set; else in its tree (or parked). */
+    floating: boolean;
+}
+
+export interface EngineOptions {
+    /** New windows join the most recently focused stack (PLAN.md D4). */
+    joinActiveStack: boolean;
+}
+
+/** All engine state. Commands change it; nothing else does. */
 export interface EngineState {
     /** Keyed by wsKey(key). */
     workspaces: Map<string, Workspace>;
+    /** Every managed window, with at most one membership per activity. */
+    windows: Map<WinRef, Membership[]>;
+    options: EngineOptions;
     /** Next node id number; see newId. */
     nextId: number;
 }
 
-export function createState(): EngineState {
-    return { workspaces: new Map(), nextId: 1 };
+export function createState(options: Partial<EngineOptions> = {}): EngineState {
+    return { workspaces: new Map(), windows: new Map(), options: { joinActiveStack: true, ...options }, nextId: 1 };
 }
 
 /** The one stable string encoding of a WorkspaceKey, for map keys. */
@@ -87,10 +112,30 @@ export function workspace(state: EngineState, key: WorkspaceKey): Workspace {
     const k = wsKey(key);
     let ws = state.workspaces.get(k);
     if (!ws) {
-        ws = { key, tiling: true, monocle: false, root: null, floating: new Set(), parked: new Map(), area: null };
+        ws = {
+            key,
+            tiling: true,
+            monocle: false,
+            root: null,
+            floating: new Set(),
+            parked: new Map(),
+            area: null,
+            outputGeometry: null,
+            focusHistory: [],
+        };
         state.workspaces.set(k, ws);
     }
     return ws;
+}
+
+/** The workspaces win is managed on (one per activity), with their wsKeys. */
+export function workspacesOf(state: EngineState, win: WinRef): [string, Workspace][] {
+    const out: [string, Workspace][] = [];
+    for (const m of state.windows.get(win) ?? []) {
+        const ws = state.workspaces.get(m.ws);
+        if (ws) out.push([m.ws, ws]);
+    }
+    return out;
 }
 
 /** Allocates a node id. Ids are never reused, so a stale id can't alias a new node. */

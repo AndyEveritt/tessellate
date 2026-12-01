@@ -5,11 +5,11 @@
 // debug assertions and property tests share it.
 //
 // Covered: 1-4 (tree shape), 5 (each window at most once per activity, node
-// ids unique), 6 (geometry, for workspaces with an area; checked on the
-// tree's rectangles even with monocle on, since monocle leaves the tree as
-// it is). Not yet:
-// - 5 "every managed window is somewhere": the engine has no registry of
-//   managed windows until the add/remove commands (next ticket);
+// ids unique, and the window registry matches where windows are: each
+// membership in its workspace's floating set if floating, else in its tree
+// or parked map, and nothing else placed), 6 (geometry, for workspaces with
+// an area; checked on the tree's rectangles even with monocle on, since
+// monocle leaves the tree as it is). Not here:
 // - 7 selection and 8 monocle: no selection or monocle commands yet;
 // - 9-12 are postconditions of removal, so they belong in the removal
 //   command's tests (they compare states before and after).
@@ -33,14 +33,20 @@ export function checkInvariants(state: EngineState): Violation[] {
     };
     const ids = new Set<string>();
     const placedByActivity = new Map<string, Map<WinRef, string>>();
+    // [window, wsKey, floating] of every window placed (first place only) and every membership.
+    const placements = new Set<string>();
+    const registered = new Set<string>();
 
     for (const [key, ws] of state.workspaces) {
         const placed = placedByActivity.get(ws.key.activity) ?? new Map<WinRef, string>();
         placedByActivity.set(ws.key.activity, placed);
-        const place = (win: WinRef, where: string): void => {
+        const place = (win: WinRef, where: string, floating = false): void => {
             const before = placed.get(win);
             if (before !== undefined) fail(5, `window ${win} is in ${before} and ${where}`);
-            else placed.set(win, where);
+            else {
+                placed.set(win, where);
+                placements.add(JSON.stringify([win, key, floating]));
+            }
         };
 
         forEachNode(ws.root, ({ node }) => {
@@ -62,11 +68,16 @@ export function checkInvariants(state: EngineState): Violation[] {
                 else if (Math.abs(sum - 1) > EPSILON) fail(3, `${at} weights sum to ${sum}`);
             }
         });
-        ws.floating.forEach((win) => place(win, `floating of ${key}`));
+        ws.floating.forEach((win) => place(win, `floating of ${key}`, true));
         ws.parked.forEach((_hint, win) => place(win, `parked of ${key}`));
 
         if (ws.area && ws.root) checkTiling(ws.area, Array.from(rects(ws.root, ws.area).values()), (m) => fail(6, `${key}: ${m}`));
     }
+    state.windows.forEach((memberships, win) =>
+        memberships.forEach((m) => registered.add(JSON.stringify([win, m.ws, m.floating]))),
+    );
+    registered.forEach((r) => placements.has(r) || fail(5, `[window, workspace, floating] ${r} is registered but not there`));
+    placements.forEach((p) => registered.has(p) || fail(5, `[window, workspace, floating] ${p} is there but not registered`));
     return out;
 }
 
