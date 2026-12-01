@@ -2,22 +2,86 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // test/hw-check (the real-hardware checklist) against a headless KWin: its
-// Python probe driver.
+// Python probe driver, then the whole script answered through stdin, checking
+// at each question that the step's scenario is set up (from the reports of
+// the script's own probe) and at the end that nothing is left behind.
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { KWinSession, REPO_ROOT } from "../harness/index.js";
+import {
+    KWinSession, openTestWindow, OVERLAY_PREFIX, parseProbeLine, Probe, REPO_ROOT, StateStream, windowByCaption,
+    type ProbeState, type TestWindow,
+} from "../harness/index.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
+
+const RUN = path.join(REPO_ROOT, "test/hw-check/run.py");
+const FOREIGN = "hw-foreign-app";
+/** Stands in for the terminal the script runs in: the active window when it starts. */
+const TERMINAL = "hw-terminal";
+const BAR = `${OVERLAY_PREFIX}bar`;
+
+const hwDesktop = (s: ProbeState) => s.desktops.find((d) => d.name === "Tessellate hw-check")?.id;
+const frameOf = (s: ProbeState, caption: string) => windowByCaption(s, caption)?.frame;
+
+/** `n` windows tessellate-hw-<name>-<i> on the check's desktop, only the first shown, hidden by `mode`. */
+function stack(s: ProbeState, name: string, n: number, mode: "minimize" | "opacity" = "minimize"): boolean {
+    const members = s.windows.filter((w) => w.caption.startsWith(`tessellate-hw-${name}-`));
+    const hidden = members.filter((w) => (mode === "minimize" ? w.minimized : w.opacity === 0));
+    return members.length === n && hidden.length === n - 1 && !hidden.some((w) => w.caption.endsWith("-1"))
+        && s.currentDesktop === hwDesktop(s) && members.every((w) => w.desktops.join() === hwDesktop(s));
+}
+
+/** The tab bar covers the top 32 px of the tiled window, in the normal layer. */
+function tabBar(s: ProbeState, floating = false): boolean {
+    const tiled = frameOf(s, "tessellate-hw-tiled");
+    return !!tiled && s.overlays.bar?.kwin?.layer === 2 && !!frameOf(s, "tessellate-hw-floating") === floating
+        && JSON.stringify(frameOf(s, BAR)) === JSON.stringify({ ...tiled, height: 32 });
+}
+
+/** What each question's scenario looks like to the probe. */
+const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
+    "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
+    "s3-anim-opacity": (s) => stack(s, "opacity", 3, "opacity"),
+    "s3-anim-monocle": (s) => stack(s, "monocle", 5) && frameOf(s, "tessellate-hw-monocle-1")!.width > 1200,
+    "s3-taskbar": (s) => stack(s, "tasks", 3),
+    "s3-screencast": (s) => stack(s, "cast", 3),
+    "s3-orca": (s) => stack(s, "orca", 3),
+    "s3-krunner": (s) => stack(s, "krunner", 3),
+    "s3-show-desktop": (s) => stack(s, "krunner", 3),
+    "s3-real-apps-size": (s) => windowByCaption(s, FOREIGN)?.minimized === false && windowByCaption(s, "tessellate-hw-refit")?.minimized === true,
+    "s3-real-apps-refit": (s) => windowByCaption(s, FOREIGN)?.tile?.join() === "0",
+    "s4-blink": (s) => tabBar(s, true),
+    "s4-scale-mixed": (s) => !!s.overlays["bar-Virtual-0"]?.kwin && !!s.overlays["bar-Virtual-1"]?.kwin,
+    "s4-scale-runtime-kept": (s) => tabBar(s),
+    "s4-scale-runtime-new": (s) => tabBar(s),
+    "s4-overview": (s) => tabBar(s),
+    "s4-screencast": (s) => tabBar(s),
+    "s4-pointer": (s) => tabBar(s, true),
+    "s4-orca": (s) => tabBar(s),
+};
+
+/** Answers; the others are "ok". */
+const ANSWERS: Record<string, string> = {
+    "s3-anim-half": "problem flickers | badly",
+    "s4-orca": "skip no Orca here",
+};
 
 describeWithKWin("hw-check: the real-hardware checklist", () => {
     let session: KWinSession;
+    let foreign: TestWindow | undefined;
+    let terminal: TestWindow | undefined;
 
     beforeAll(async () => {
         session = await KWinSession.start({ name: "hw-check-itest", outputs: 2, width: 1280, height: 800 });
     });
 
     afterAll(async () => {
+        await foreign?.close();
+        await terminal?.close();
         await session?.stop();
     });
 
@@ -37,5 +101,63 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         expect(stdout.split("\n")[0]).toMatch(/^\{"dir": "[hvf]", "rel"/);
         expect(stdout).toContain('failed: Error: no window no "such", \\window; x=1 [\u00e9]\n');
         expect(await probeLoaded()).toBe(false);
+    });
+
+    it("sets up every step's scenario, records the answers and cleans up", { timeout: 180_000 }, async () => {
+        const stream = new StateStream();
+        session.onLine((line) => {
+            const state = parseProbeLine(line);
+            if (state) stream.push(state);
+        });
+        terminal = await openTestWindow(session, { title: TERMINAL, width: 300, height: 200 });
+        const report = path.join(session.artifactsDir, "report.md");
+        const child = spawn("python3", [RUN, "--report", report], { env: session.clientEnv, stdio: ["pipe", "pipe", "inherit"] });
+        child.stdin.on("error", () => { /* the script may exit before reading everything */ });
+        const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
+        const asked: string[] = [];
+        for await (const line of createInterface({ input: child.stdout })) {
+            const [marker, id = ""] = line.split(" ");
+            if (marker === "HW_CHECK_PAUSE" && id === "s3-real-apps" && !foreign) {
+                foreign = await openTestWindow(session, { title: FOREIGN, width: 300, height: 200 });
+                await stream.waitFor((s) => !!windowByCaption(s, FOREIGN), { description: "the foreign window" });
+            }
+            if (marker === "HW_CHECK_ASK") {
+                asked.push(id);
+                expect(SCENARIOS[id], id).toBeDefined();
+                await stream.waitFor(SCENARIOS[id]!, { description: `scenario ${id}` });
+            }
+            if (marker === "HW_CHECK_CONFIRM" && id === "terminal") {
+                child.stdin.write("y\n");
+                // Shown on the check's desktop: on all desktops.
+                await stream.waitFor((s) => windowByCaption(s, TERMINAL)?.desktops.length === 0, { description: "terminal on all desktops" });
+            } else if (marker?.startsWith("HW_CHECK_")) {
+                child.stdin.write(`${(marker === "HW_CHECK_ASK" && ANSWERS[id]) || "ok"}\n`);
+            }
+        }
+        expect(await exit).toBe(0);
+        expect(asked).toEqual(Object.keys(SCENARIOS));
+
+        const text = readFileSync(report, "utf8");
+        expect(text).toMatch(/^- KWin 6\.\d+\.\d+ \(Qt 6\./m);
+        expect(text).toMatch(/^- Outputs \(logical size\): Virtual-0 1280x800\+0\+0 at scale 1; Virtual-1 1280x800\+1280\+0 at scale 1$/m);
+        expect(text).toContain("| s3-anim-half | Minimise animation on tab switches, half-screen stack | **problem** | flickers \\| badly |");
+        expect(text).toContain("| s4-orca | Orca and the bar | **skip** | no Orca here |");
+        expect(text).toMatch(/\| s4-pointer \| .* \| \*\*ok\*\* \| auto: the bar got no events \|/);
+        expect(text).not.toMatch(/\*\*error\*\*|Stopped|Interrupted/);
+
+        // Nothing left: the probe, its shortcuts, windows, overlays and the desktop.
+        expect(await probeLoaded()).toBe(false);
+        const shortcuts = await busCall("--dest", "org.kde.kglobalaccel", "--object-path", "/component/kwin",
+            "--method", "org.kde.kglobalaccel.Component.shortcutNames");
+        expect(shortcuts.stdout).not.toContain("TessellateProbe");
+        const probe = await Probe.load(session);
+        const s = await probe.dump();
+        expect(s.desktops).toHaveLength(1);
+        expect(s.currentDesktop).toBe(s.desktops[0]!.id);
+        expect(s.windows.map((w) => w.caption)).toEqual([TERMINAL, FOREIGN]);
+        expect(windowByCaption(s, FOREIGN)).toMatchObject({ minimized: false, tiled: false, opacity: 1 });
+        expect(windowByCaption(s, TERMINAL)!.desktops).toEqual([s.desktops[0]!.id]);
+        await probe.invoke("activate", { caption: TERMINAL });
+        expect(await probe.invoke("activeWindow")).toMatchObject({ caption: TERMINAL, keepAbove: false, onAllDesktops: false });
     });
 });
