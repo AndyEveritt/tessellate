@@ -52,6 +52,7 @@ class GVariantParser {
         const c = this.s[this.i];
         if (c === "(" || c === "[") return this.seq(c === "(" ? ")" : "]");
         if (c === "'" || c === '"') return this.str(c);
+        if (c === "<") return this.variant();
         if (c === "@") {
             // "@as []": explicit type annotation, skip it.
             while (this.i < this.s.length && !/\s/.test(this.s[this.i]!)) this.i++;
@@ -74,6 +75,15 @@ class GVariantParser {
             return sign * Number(num[4]);
         }
         throw this.error("unexpected token");
+    }
+
+    /** "<value>": a variant, unwrapped. */
+    private variant(): GValue {
+        this.i++; // "<"
+        const v = this.value();
+        this.ws();
+        if (this.s[this.i++] !== ">") throw this.error("expected '>'");
+        return v;
     }
 
     private seq(close: string): GValue[] {
@@ -153,6 +163,13 @@ export class SessionBus {
         );
         const v = parseGVariant(stdout);
         return Array.isArray(v) ? v : [v];
+    }
+
+    /** Read a D-Bus property. */
+    async property(dest: string, path: string, iface: string, name: string): Promise<GValue> {
+        const [v] = await this.call(dest, path, "org.freedesktop.DBus.Properties.Get", [gvString(iface), gvString(name)]);
+        if (v === undefined) throw new Error(`No value for ${iface}.${name} on ${path}`);
+        return v;
     }
 
     async nameHasOwner(name: string): Promise<boolean> {

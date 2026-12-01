@@ -7,3 +7,4 @@ export * from "./probe.js";
 export * from "./clients.js";
 export * from "./screenshot.js";
 export * from "./input.js";
+export * from "./shortcuts.js";

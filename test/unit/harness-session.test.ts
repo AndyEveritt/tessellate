@@ -22,6 +22,10 @@ describe("kwinArgs", () => {
         const args = kwinArgs({ outputs: 2, width: 1280, height: 800, scale: 1.5, xwayland: true }, "s");
         expect(args).toEqual(expect.arrayContaining(["--output-count", "2", "--width", "1280", "--height", "800", "--scale", "1.5", "--xwayland"]));
     });
+
+    it("keeps the screen locker only when asked", () => {
+        expect(kwinArgs({ lockscreen: true }, "s")).not.toContain("--no-lockscreen");
+    });
 });
 
 describe("sessionEnv", () => {

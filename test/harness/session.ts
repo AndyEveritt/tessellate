@@ -13,6 +13,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { SessionBus, gvString } from "./dbus.js";
+import { componentPath } from "./shortcuts.js";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -26,6 +27,11 @@ export interface SessionOptions {
     scale?: number;
     /** Start rootless Xwayland for X11 client tests. Default false. */
     xwayland?: boolean;
+    /**
+     * Run KWin's screen locker, which registers Lock Session (Meta+L).
+     * Default false: tests never want the screen to lock.
+     */
+    lockscreen?: boolean;
     /** Used for the socket and artifacts folder names. */
     name?: string;
     /** Where kwin.log and screenshots go. Default test-artifacts/<name>. */
@@ -51,7 +57,7 @@ export interface SessionDirs {
 export function kwinArgs(opts: SessionOptions, socket: string): string[] {
     const args = [
         "--virtual",
-        "--no-lockscreen",
+        ...(opts.lockscreen ? [] : ["--no-lockscreen"]),
         "--socket", socket,
         "--output-count", String(opts.outputs ?? 1),
         "--width", String(opts.width ?? 1920),
@@ -206,7 +212,7 @@ export class KWinSession {
      */
     async invokeShortcut(actionName: string, component = "kwin"): Promise<void> {
         await this.bus.call(
-            "org.kde.kglobalaccel", `/component/${component.replace(/[^A-Za-z0-9_]/g, "_")}`,
+            "org.kde.kglobalaccel", componentPath(component),
             "org.kde.kglobalaccel.Component.invokeShortcut", [gvString(actionName)],
         );
     }
