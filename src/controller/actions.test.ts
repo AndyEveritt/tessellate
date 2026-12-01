@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The keyboard actions against the fake KWin: what each one does to KWin's
-// tiles, windows, desktops and focus.
+// tiles, windows, desktops and focus, and when it falls back to Plasma's
+// own action instead (recorded by the fake as FakeKWin.plasma).
 
 import type { Window } from "kwin-api";
 import { describe, expect, it } from "vitest";
@@ -45,6 +46,110 @@ describe("shortcuts: triggering", () => {
         expect(t.ui.selection.shown?.rect).toEqual({ x: 8, y: 8, width: 1584, height: 884 });
         expect(t.log).toEqual([]);
     });
+});
+
+describe("shortcuts: focus", () => {
+    it("follows the tree walk; past its edge, the last-focused window on the screen that way; then nowhere", () => {
+        const t = keys();
+        const [, b] = t.openAll(["a", "b"]);
+        const [x] = t.openAll(["x", "y"], 1);
+        t.kwin.activate(x!);
+        t.kwin.activate(b!);
+        t.settle();
+        t.press("Tessellate Focus Left");
+        expect(t.active()).toBe("a");
+        t.press("Tessellate Focus Left");
+        expect(t.active()).toBe("a");
+        t.kwin.activate(b!);
+        t.press("Tessellate Focus Right");
+        expect(t.active()).toBe("x");
+        t.press("Tessellate Focus Right");
+        expect(t.active()).toBe("y");
+        t.press("Tessellate Focus Right");
+        expect([t.active(), t.kwin.plasma]).toEqual(["y", []]);
+    });
+
+    it("onto a screen with no window, switches to that screen (KWin's Switch to Screen)", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        t.press("Tessellate Focus Right");
+        expect(t.kwin.plasma).toEqual(["slotSwitchToRightScreen"]);
+    });
+
+    it("falls back to Plasma's quick tile for a floating window, and with tiling off", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        t.open("dialog", { type: { transient: true } });
+        t.settle();
+        t.press("Tessellate Focus Left");
+        t.kwin.activate(t.kwin.windows[0]!);
+        t.press("Tessellate Toggle Tiling");
+        t.press("Tessellate Focus Up");
+        expect(t.kwin.plasma).toEqual(["slotWindowQuickTileLeft", "slotWindowQuickTileTop"]);
+    });
+
+    it("in monocle, Next, Previous and the arrows cycle through the screen's windows", () => {
+        const t = keys();
+        t.openAll(["a", "b", "c"]);
+        t.press("Tessellate Toggle Monocle");
+        expect(t.tree()).toBe("a+b+c");
+        t.press("Tessellate Next");
+        expect(t.active()).toBe("a");
+        t.press("Tessellate Previous");
+        expect(t.active()).toBe("c");
+        t.press("Tessellate Focus Left");
+        expect(t.active()).toBe("b");
+        t.press("Tessellate Toggle Monocle");
+        expect(t.tree()).toBe("row[a, column[b, c]]");
+    });
+});
+
+describe("shortcuts: moving", () => {
+    it("moves within the tree, and past its edge to the screen that way, wrapping that screen's root on the near side, with no placement", () => {
+        const t = keys();
+        t.openAll(["a", "b"]);
+        t.openAll(["x"], 1);
+        const b = t.kwin.windows[1]!;
+        t.kwin.activate(b);
+        t.press("Tessellate Move Left");
+        expect(t.tree()).toBe("row[b, a]");
+        t.press("Tessellate Move Right");
+        expect(t.tree()).toBe("row[a, b]");
+        t.press("Tessellate Move Right");
+        expect([t.tree(), t.tree(1), b.output.name, t.active()]).toEqual(["a", "row[b, x]", "Virtual-1", "b"]);
+        expect(t.controller.engine.state.windows.get(String(b.internalId))).toEqual([{ ws: wsKey({ activity: "activity-1", output: "Virtual-1", desktop: "desktop-1" }), floating: false }]);
+        // Past every screen: Plasma's Window to Next Screen; Up has no Plasma action.
+        t.press("Tessellate Move Right");
+        t.press("Tessellate Move Right");
+        t.press("Tessellate Move Up");
+        expect(t.tree(1)).toBe("column[b, x]");
+        t.press("Tessellate Move Up");
+        expect([t.tree(1), t.kwin.plasma]).toEqual(["column[b, x]", ["slotWindowToNextScreen"]]);
+    });
+
+    it("moves the whole selection to another screen, keeping its shape, and keeps it selected there", () => {
+        const t = keys();
+        t.openAll(["a", "b", "c"]);
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Move to Screen Right");
+        expect([t.tree(), t.tree(1)]).toEqual(["a", "column[b, c]"]);
+        expect(t.kwin.windows.map((w) => w.output.name)).toEqual(["Virtual-0", "Virtual-1", "Virtual-1"]);
+        expect(t.ui.selection.shown?.above.map((w) => w.caption)).toEqual(["b", "c"]);
+        t.press("Tessellate Move to Screen Right");
+        expect(t.tree(1)).toBe("column[b, c]");
+    });
+
+    it("sends a floating window to the screen that way as KWin does, and falls back to Plasma's screen moves", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        const dialog = t.open("dialog", { type: { transient: true } });
+        t.settle();
+        t.press("Tessellate Move to Screen Right");
+        expect([dialog.output.name, t.tree(1)]).toEqual(["Virtual-1", "empty"]);
+        t.press("Tessellate Move Left");
+        expect(t.kwin.plasma).toEqual(["slotWindowToPrevScreen"]);
+    });
+
 });
 
 describe("shortcuts: selection, flip, resize, stack", () => {

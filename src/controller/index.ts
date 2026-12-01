@@ -108,6 +108,7 @@ export class Controller {
             workspace,
             places: this.places,
             run: (cmd) => this.run(cmd),
+            expectArrival: (win, ws) => this.expectArrival(win, ws),
             window: (ref) => this.tracked.get(ref)?.window ?? null,
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
         });

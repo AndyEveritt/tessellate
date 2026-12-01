@@ -786,7 +786,7 @@ class WorkspaceSignals {
 
 /** The scripting workspace: what the fake models of it. */
 class FakeWorkspace extends WorkspaceSignals {
-    constructor(private readonly kwin: FakeKWin) {
+    constructor(readonly kwin: FakeKWin) {
         super();
     }
 
@@ -800,9 +800,24 @@ class FakeWorkspace extends WorkspaceSignals {
     /** The active window's output, else the first. */
     get activeScreen(): Output { return this.kwin.active?.output ?? this.kwin.outputs[0]!; }
     currentDesktopForScreen(_output: Output): VirtualDesktop { return this.kwin.currentDesktop; }
+    sendClientToScreen(window: Window, output: Output): void { this.kwin.sendToOutput(window, output); }
     clientArea(option: number, output: Output, _desktop?: VirtualDesktop): QRect { return this.kwin.clientArea(option, output); }
     rootTile(output: Output, desktop: VirtualDesktop): RootTile { return this.kwin.rootTile(output, desktop); }
     get windows(): Window[] { return this.kwin.windows; }
+}
+
+/** KWin's own actions a script can call (workspace_wrapper.h slots): the fake only records the call, in FakeKWin.plasma. */
+const PLASMA_ACTIONS = [
+    "slotWindowQuickTileLeft", "slotWindowQuickTileRight", "slotWindowQuickTileTop", "slotWindowQuickTileBottom",
+    "slotWindowToPrevScreen", "slotWindowToNextScreen",
+    "slotSwitchToLeftScreen", "slotSwitchToRightScreen", "slotSwitchToAboveScreen", "slotSwitchToBelowScreen",
+] as const;
+for (const name of PLASMA_ACTIONS) {
+    Object.defineProperty(FakeWorkspace.prototype, name, {
+        value(this: { kwin: FakeKWin }) {
+            this.kwin.plasma.push(name);
+        },
+    });
 }
 
 /**
@@ -825,6 +840,8 @@ export class FakeKWin {
      * listed.
      */
     readonly writes: string[] = [];
+    /** KWin actions the script called (workspace.slot...), oldest first; the fake doesn't carry them out. */
+    readonly plasma: string[] = [];
     /** @internal Tiles removed since the last flush. */
     readonly removedTiles: FakeTile[] = [];
     private readonly fakeOutputs: FakeOutput[];
@@ -885,6 +902,24 @@ export class FakeKWin {
         const w = this.impl(window);
         w.outputValue = output;
         w.outputChanged.emit();
+    }
+
+    /**
+     * workspace.sendClientToScreen (Window::sendToOutput): a custom-tiled
+     * window is forgotten by its tiles (untiled where it is), then moved to
+     * the same place in the other output's work area, and its output
+     * changes.
+     */
+    sendToOutput(window: Window, output: Output): void {
+        const w = this.impl(window);
+        if (w.outputValue === output) return;
+        if (w.requested) this.forgetWindow(w);
+        const [from, to] = [RectF.of(this.clientArea(MAXIMIZE_AREA, w.outputValue)), RectF.of(this.clientArea(MAXIMIZE_AREA, output))];
+        const moved = w.pending.copy();
+        moved.moveLeft(moved.left - from.left + to.left);
+        moved.moveTop(moved.top - from.top + to.top);
+        w.moveResize(moved);
+        this.setOutput(window, output);
     }
 
     /** @internal */
