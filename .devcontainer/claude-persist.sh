@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Tessellate contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Redirect Claude Code's per-project state out of the container home and into the
 # workspace, which is a bind mount from the host and therefore survives a rebuild.
 #
