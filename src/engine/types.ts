@@ -41,12 +41,30 @@ export interface Rect {
     height: number;
 }
 
-/** Where a parked (maximised, fullscreen, minimised) window goes back. */
+/** Why a tiled window left its tree for a while (PLAN.md D5). */
+export type ParkReason = "maximised" | "fullscreen" | "minimised";
+
+/**
+ * Where a parked window goes back (COSMIC's RestoreTilingState, rules doc
+ * §9), recorded before it left the tree.
+ */
 export interface RestoreHint {
-    parent: NodeId;
+    /**
+     * The group it was a child of, or for a stack member its stack; null if
+     * it was the root or its group was about to collapse (then `sibling`).
+     */
+    parent: NodeId | null;
+    /** Its index in that group, stack or collapsing pair. */
     index: number;
+    /** The group's axis and weights then (row and [] for a stack member or a root). */
     axis: Axis;
     weights: number[];
+    /** The other child of a group that collapsed when the window left. */
+    sibling?: NodeId;
+    /** It was a one-window stack, and comes back as one. */
+    stack?: boolean;
+    /** Why it is parked; it is restored when the last reason ends. */
+    reasons: ParkReason[];
 }
 
 export interface WorkspaceKey {

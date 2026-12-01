@@ -7,11 +7,12 @@
 // command is a new variant plus a new entry in `handlers`.
 
 import { focusWindow } from "./focus.js";
+import { park, unpark } from "./parking.js";
 import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
 import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
 import { toggleStack } from "./stacks.js";
-import { workspace, type Direction, type EngineState, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
+import { workspace, type Direction, type EngineState, type ParkReason, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
  * The controller's per-output geometry for a workspace: the work area
@@ -96,6 +97,26 @@ export interface ToggleStackCommand {
     ws: WorkspaceKey;
 }
 
+/**
+ * KWin maximised, fullscreened or minimised a tiled window: it leaves the
+ * tree, remembering where it was (rules doc §9, PLAN.md D5). Reasons add up:
+ * a window parked for two is restored when both have ended. The controller
+ * must not send the driver's own minimises of stack and monocle members
+ * (PLAN.md, "Window stacks": it tells them apart by its applying flag).
+ */
+export interface ParkCommand {
+    kind: "park";
+    win: WinRef;
+    reason: ParkReason;
+}
+
+/** The reason ended (unmaximised, left fullscreen, unminimised); with none left, the window is restored. */
+export interface UnparkCommand {
+    kind: "unpark";
+    win: WinRef;
+    reason: ParkReason;
+}
+
 export type Command =
     | SetAreaCommand
     | AddCommand
@@ -105,7 +126,9 @@ export type Command =
     | SelectInCommand
     | ClearSelectionCommand
     | FlipCommand
-    | ToggleStackCommand;
+    | ToggleStackCommand
+    | ParkCommand
+    | UnparkCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -127,6 +150,8 @@ const handlers: Handlers = {
     },
     flip,
     toggleStack,
+    park,
+    unpark,
 };
 
 /**

@@ -9,7 +9,7 @@ import type { AddCommand } from "./commands.js";
 import { rects } from "./geometry.js";
 import { removeFromWorkspace } from "./removal.js";
 import { findWindow, replaceChild, type Location } from "./tree.js";
-import { group, leaf, workspace, wsKey, type Axis, type EngineState, type Group, type Leaf, type Node, type Rect, type Workspace } from "./types.js";
+import { group, leaf, workspace, wsKey, type Axis, type Direction, type EngineState, type Group, type Node, type Rect, type Workspace } from "./types.js";
 
 export function addWindow(state: EngineState, cmd: AddCommand): string[] {
     const key = wsKey(cmd.ws);
@@ -26,32 +26,34 @@ export function addWindow(state: EngineState, cmd: AddCommand): string[] {
     const ws = workspace(state, cmd.ws);
     if (floating) ws.floating.add(cmd.win);
     else {
-        place(state, ws, cmd);
+        if (cmd.side || !joinStack(state, ws, cmd)) place(state, ws, leaf(state, cmd.win), cmd.side);
         changed.push(key);
     }
     return changed;
 }
 
-/** §1 rules 1 and 3-6, in the order COSMIC checks them (a side first: PLAN.md, Placement). */
-function place(state: EngineState, ws: Workspace, cmd: AddCommand): void {
+/**
+ * The tiling layer's placement of n, §1 rules 3-6 in the order COSMIC checks
+ * them (a side first: PLAN.md, Placement). Joining a stack (rule 1) is the
+ * shell's, checked before this by addWindow only.
+ */
+export function place(state: EngineState, ws: Workspace, n: Node, side?: Direction): void {
     if (!ws.root) {
-        ws.root = leaf(state, cmd.win);
+        ws.root = n;
         return;
     }
     const root: Location = { node: ws.root, parent: null, index: -1 };
-    if (cmd.side) {
-        const axis = cmd.side === "left" || cmd.side === "right" ? "row" : "column";
-        wrap(state, ws, root, leaf(state, cmd.win), axis, cmd.side === "left" || cmd.side === "up");
+    if (side) {
+        wrap(state, ws, root, n, side === "left" || side === "right" ? "row" : "column", side === "left" || side === "up");
         return;
     }
-    if (joinStack(state, ws, cmd)) return;
     for (const win of ws.focusHistory) {
         const target = findWindow(ws.root, win);
         if (!target) continue; // floating: skipped (P7)
-        wrap(state, ws, target, leaf(state, cmd.win), splitAxis(ws, target.node), false);
+        wrap(state, ws, target, n, splitAxis(ws, target.node), false);
         return;
     }
-    wrap(state, ws, root, leaf(state, cmd.win), axisFor(ws.outputGeometry ?? ws.area), false);
+    wrap(state, ws, root, n, axisFor(ws.outputGeometry ?? ws.area), false);
 }
 
 /**
@@ -68,7 +70,7 @@ function joinStack(state: EngineState, ws: Workspace, cmd: AddCommand): boolean 
 }
 
 /** COSMIC's new_group: n and loc's node share loc's slot and weight, 0.5/0.5. Returns the new group. */
-export function wrap(state: EngineState, ws: Workspace, loc: Location, n: Leaf, axis: Axis, first: boolean): Group {
+export function wrap(state: EngineState, ws: Workspace, loc: Location, n: Node, axis: Axis, first: boolean): Group {
     const pair = group(state, axis, first ? [n, loc.node] : [loc.node, n], [0.5, 0.5]);
     put(ws, loc, pair);
     return pair;
