@@ -7,7 +7,9 @@
 //     except that its unit tests (*.test.ts) may import the test libraries;
 //   - only src/driver and src/controller may import kwin-api;
 //   - only src/driver may write KWin tiles (type-aware: any call of a
-//     mutating Tile method, assignment to a Tile property, or Window.tile).
+//     mutating Tile method, assignment to a Tile property, or Window.tile);
+//   - test helpers (*.testing.ts) are imported only by tests and other test
+//     helpers, so they never reach the shipped bundle.
 // test/unit/lint-boundaries.test.ts proves each rule fires.
 import path from "node:path";
 import { defineConfig } from "eslint/config";
@@ -44,6 +46,28 @@ const engineBoundary = {
             ImportExpression: (node) => check(node.source),
             TSImportType: (node) => check(node.source ?? node.argument?.literal),
             TSExternalModuleReference: (node) => check(node.expression),
+        };
+    },
+};
+
+const testingBoundary = {
+    meta: {
+        type: "problem",
+        messages: { testing: "Only tests and test helpers may import test helpers (found '{{spec}}')." },
+        schema: [],
+    },
+    create(context) {
+        const check = (source) => {
+            const spec = source?.type === "Literal" ? source.value : null;
+            if (typeof spec === "string" && /\.testing(\.[cm]?[jt]s)?$/.test(spec)) {
+                context.report({ node: source, messageId: "testing", data: { spec } });
+            }
+        };
+        return {
+            ImportDeclaration: (node) => check(node.source),
+            ExportNamedDeclaration: (node) => check(node.source),
+            ExportAllDeclaration: (node) => check(node.source),
+            ImportExpression: (node) => check(node.source),
         };
     },
 };
@@ -104,7 +128,14 @@ export default defineConfig(
     {
         files: ["src/**/*.ts"],
         languageOptions: { parserOptions: { projectService: true } },
-        plugins: { tessellate: { rules: { "engine-boundary": engineBoundary, "tile-writes": tileWritesInDriver } } },
+        plugins: {
+            tessellate: { rules: { "engine-boundary": engineBoundary, "tile-writes": tileWritesInDriver, "testing-boundary": testingBoundary } },
+        },
+    },
+    {
+        files: ["src/**/*.ts"],
+        ignores: ["src/**/*.test.ts", "src/**/*.testing.ts"],
+        rules: { "tessellate/testing-boundary": "error" },
     },
     {
         files: ["src/engine/**/*.ts"],

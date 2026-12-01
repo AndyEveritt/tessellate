@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2022 Marco Martin <mart@kde.org>
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //

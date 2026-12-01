@@ -78,6 +78,12 @@ describe("lint boundaries", { timeout: 60_000 }, () => {
         expect(await ruleIds("src/driver/fixture.ts", tileWrite)).toEqual([]);
     });
 
+    it("only tests and test helpers import test helpers (*.testing.ts)", async () => {
+        const code = `import { FakeKWin } from "./fake-kwin.testing.js";\nexport const k = FakeKWin;`;
+        expect(await ruleIds("src/driver/fixture.ts", code)).toContain("tessellate/testing-boundary");
+        expect(await ruleIds("src/driver/fixture.test.ts", code)).toEqual([]);
+    });
+
     it("reading tiles and calling non-tile methods is fine outside the driver", async () => {
         const code = `
 import type { Tile } from "kwin-api";
