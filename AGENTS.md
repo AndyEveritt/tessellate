@@ -25,6 +25,7 @@ Without it KWin finds no render device and quits at startup.
 | `make typecheck` | `tsc` for the Node side and, against the ES2016 library KWin supports, for `src/` | seconds |
 | `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), and mypy and ruff for Python | seconds |
 | `make build` | Bundles `src/main.ts` into `build/main.mjs` with esbuild | seconds |
+| `make package` | Builds the installable script, `build/tessellate.kwinscript` (below) | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
 | `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
 | `make ci` | All of the above; what CI runs | |
@@ -33,6 +34,37 @@ Without it KWin finds no render device and quits at startup.
 
 Run `make test` and `make lint` after every change and `make itest` before
 opening a PR.
+
+## The package
+
+`package/` holds the script's package: `metadata.json` (id `tessellate`;
+`make package` adds `KPlugin.Version` from `package.json`) and
+`contents/ui/main.qml`, which imports the bundle as an ECMAScript module and
+starts the controller (`KWIN-NOTES.md` 71). `make package`
+(`tools/kwinscript.py`) adds the bundle as `contents/code/main.mjs` and the
+licence, in `build/tessellate/` and zipped as `build/tessellate.kwinscript`.
+
+To install it on a Plasma desktop (outside the devcontainer), from a
+`make package` build:
+
+```sh
+kpackagetool6 --type=KWin/Script --install build/tessellate.kwinscript   # first time
+kpackagetool6 --type=KWin/Script --upgrade build/tessellate.kwinscript   # later builds
+```
+
+then enable it under System Settings → Window Management → KWin Scripts, or:
+
+```sh
+kwriteconfig6 --file kwinrc --group Plugins --key tessellateEnabled true
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start
+```
+
+After an upgrade, log out and in: until KWin restarts it keeps running the
+version it loaded first. The script logs `Tessellate started` to KWin's
+output, which a Plasma session sends to the journal
+(`journalctl --user -b -g Tessellate`). To remove it, disable it the same
+way (`false`, then `start` again) and run
+`kpackagetool6 --type=KWin/Script --remove tessellate`.
 
 ## How integration tests work
 
