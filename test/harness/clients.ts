@@ -42,7 +42,7 @@ export function testWindowArgs(o: TestWindowOptions): string[] {
 
 /**
  * The Qt 6 `qml` runtime: $TESSELLATE_QML_BIN, then qml6, qml-qt6 (Fedora) or
- * qml on PATH, then Qt's libexec dir. test/hw-check/run.sh mirrors this.
+ * qml on PATH, then Qt's libexec dir. test/hw-check/probe.py mirrors this.
  */
 export function resolveQmlRuntime(): string {
     const fromEnv = process.env.TESSELLATE_QML_BIN;

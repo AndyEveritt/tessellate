@@ -23,7 +23,7 @@ Without it KWin finds no render device and quits at startup.
 | Command | What | Time |
 | --- | --- | --- |
 | `make typecheck` | `tsc` for the Node side and, against the ES2016 library KWin supports, for `src/` | seconds |
-| `make lint` | ESLint, including the layer-boundary rules, and `reuse lint` (SPDX headers) | seconds |
+| `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), and mypy and ruff for Python | seconds |
 | `make build` | Bundles `src/main.ts` into `build/main.mjs` with esbuild | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
 | `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
@@ -71,5 +71,9 @@ Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
 - `make lint` enforces the import and tile-write rules above
   (`eslint.config.js`). Engine invariants are listed in `INVARIANTS.md`.
 - PRs stay under ~400 changed lines and include their tests.
+- Scripts (tools outside the TypeScript code and harness) are strictly typed
+  Python: clean under `mypy --strict` and ruff (`pyproject.toml`, run by
+  `make lint`). Anything that runs on the host uses the standard library
+  only, and external tools through `subprocess`.
 - Every file starts with an SPDX header (`GPL-2.0-or-later`). Formats with no
   comments (strict JSON) are listed in `REUSE.toml` instead.

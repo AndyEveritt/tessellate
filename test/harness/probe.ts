@@ -10,7 +10,8 @@
 // A KWin script can't host a D-Bus service, so stderr is the return channel
 // and global shortcuts (invoked over D-Bus) are the request channel. Command
 // arguments go through an INI file the probe reads with QSettings when its
-// "Run" shortcut fires ("Commands" in the probe says why).
+// "Run" shortcut fires ("Commands" in the probe says why). test/hw-check
+// drives the probe the same way from Python (probe.py).
 
 import { renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -208,7 +209,9 @@ export interface ProbeActions extends OverlayActions {
     unmanage: TileRef & { caption: string };
     activate: { caption: string };
     raise: { caption: string };
-    createDesktop: { position: number; name: string };
+    /** Returns the new desktop's id. Default position: the end. */
+    createDesktop: { position?: number; name: string };
+    removeDesktop: { desktop: string };
     setDesktop: { desktop: string };
     setActivity: { activity: string };
     clearEvents: Record<never, never>;
@@ -223,8 +226,21 @@ export interface ProbeActions extends OverlayActions {
     // Hiding stack members (spike S3).
     setMinimized: { caption: string; minimized: boolean };
     setSkip: { caption: string; skip: { skipTaskbar?: boolean; skipSwitcher?: boolean; skipPager?: boolean } };
-    /** Act like the controller: when a member is activated, show it and hide the others; {} for none. */
+    /** Act like the controller: when a member (caption or window id) is activated, show it and hide the others; {} for none. */
     setStackHooks: { members?: string[]; mode?: HideMode };
+    // Queries for drivers that can't read the reports (test/hw-check); `caption` may also be a window id.
+    window: { caption: string };
+    /** Unmanage the window from its tile, if it has one. */
+    untile: { caption: string };
+    currentDesktop: Record<never, never>;
+    /** Ids of the normal windows on `desktop` only. */
+    desktopWindows: { desktop: string };
+    screens: Record<never, never>;
+    overlayInput: Record<never, never>;
+    /** {id, caption, keepAbove, onAllDesktops} of the active window, or null. */
+    activeWindow: Record<never, never>;
+    /** Assign window properties, e.g. {keepAbove: true}. */
+    setProps: { caption: string; props: Record<string, unknown> };
 }
 
 export const PROBE_MARKER = "TESSELLATE_PROBE ";
