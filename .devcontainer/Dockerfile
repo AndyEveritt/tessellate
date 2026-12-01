@@ -37,6 +37,7 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 # Toolchain: nodejs/npm (TypeScript, Vitest), git, make.
 #   openssh          - ssh client for git; Arch's git only lists it as optional.
 #                      VS Code forwards the host ssh-agent via SSH_AUTH_SOCK.
+#   reuse            - `make lint` checks every file's SPDX licence header
 RUN pacman -Syu --noconfirm --needed \
         kwin breeze \
         qt6-wayland qt6-declarative qt6-tools \
@@ -44,7 +45,7 @@ RUN pacman -Syu --noconfirm --needed \
         dbus glib2 \
         kpackage spectacle libei \
         ttf-dejavu \
-        nodejs npm git openssh make sudo \
+        nodejs npm git openssh make sudo reuse \
     && pacman -Scc --noconfirm \
     && setcap -r /usr/bin/kwin_wayland
 

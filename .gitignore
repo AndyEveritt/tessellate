@@ -4,5 +4,6 @@
 node_modules/
 test-artifacts/
 dist/
+build/
 *.kwinscript
 .claude/

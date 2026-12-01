@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Proves the layer-boundary lint rules in eslint.config.js fire on violations
+// and stay quiet on allowed code, by linting fixture strings as if they were
+// files at the given paths.
+
+import path from "node:path";
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+const root = path.resolve(import.meta.dirname, "../..");
+// Fixture files don't exist on disk, so the type-aware rules get them from
+// typescript-eslint's default project, built from our tsconfig.json.
+const eslint = new ESLint({
+    cwd: root,
+    overrideConfig: {
+        languageOptions: {
+            parserOptions: {
+                projectService: {
+                    allowDefaultProject: ["src/fixture.ts", "src/*/fixture.ts", "src/*/*/fixture.ts"],
+                    defaultProject: "tsconfig.json",
+                },
+            },
+        },
+    },
+});
+
+async function ruleIds(file: string, code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: path.join(root, file) });
+    return (result?.messages ?? []).map((m) => m.ruleId ?? `fatal: ${m.message}`);
+}
+
+const tileWrite = `
+import type { Tile, Window } from "kwin-api";
+export function f(tile: Tile | null, w: Window): void {
+    tile?.split(1);
+    w.tile = null;
+}
+`;
+
+describe("lint boundaries", () => {
+    it.each([
+        ["kwin-api", `import type { Tile } from "kwin-api";\nexport type T = Tile;`],
+        ["the driver", `import { Driver } from "../driver/index.js";\nexport const d = Driver;`],
+        ["a package", `export * from "fast-check";`],
+        ["a type-only import()", `export type T = import("../controller/index.js").Controller;`],
+    ])("src/engine may not import %s", async (_what, code) => {
+        expect(await ruleIds("src/engine/fixture.ts", code)).toContain("tessellate/engine-boundary");
+    });
+
+    it("src/engine may import within src/engine", async () => {
+        expect(await ruleIds("src/engine/sub/fixture.ts", `export { Engine } from "../index.js";`)).toEqual([]);
+    });
+
+    it("kwin-api is restricted to src/driver and src/controller", async () => {
+        const code = `import type { Workspace } from "kwin-api";\nexport type W = Workspace;`;
+        expect(await ruleIds("src/fixture.ts", code)).toContain("no-restricted-imports");
+        expect(await ruleIds("src/controller/fixture.ts", code)).toEqual([]);
+        expect(await ruleIds("src/driver/fixture.ts", code)).toEqual([]);
+    });
+
+    it("only src/driver writes KWin tiles", async () => {
+        expect(await ruleIds("src/controller/fixture.ts", tileWrite)).toEqual([
+            "tessellate/tile-writes",
+            "tessellate/tile-writes",
+        ]);
+        expect(await ruleIds("src/driver/fixture.ts", tileWrite)).toEqual([]);
+    });
+
+    it("reading tiles and calling non-tile methods is fine outside the driver", async () => {
+        const code = `
+import type { Tile } from "kwin-api";
+export function f(tile: Tile, engine: { remove(id: string): void }): number {
+    engine.remove("a");
+    return tile.windows.length + tile.padding;
+}
+`;
+        expect(await ruleIds("src/controller/fixture.ts", code)).toEqual([]);
+    });
+});

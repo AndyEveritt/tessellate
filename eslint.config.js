@@ -1,0 +1,128 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// ESLint flat config. Besides typescript-eslint's recommended rules it
+// enforces the layer boundaries from AGENTS.md:
+//   - src/engine imports nothing outside src/engine (no KWin, no packages);
+//   - only src/driver and src/controller may import kwin-api;
+//   - only src/driver may write KWin tiles (type-aware: any call of a
+//     mutating Tile method, assignment to a Tile property, or Window.tile).
+// test/unit/lint-boundaries.test.ts proves each rule fires.
+import path from "node:path";
+import { defineConfig } from "eslint/config";
+import tseslint from "typescript-eslint";
+
+const engineDir = path.join(import.meta.dirname, "src", "engine");
+const isInside = (dir, file) => {
+    const rel = path.relative(dir, file);
+    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+};
+
+const engineBoundary = {
+    meta: {
+        type: "problem",
+        messages: { outside: "src/engine must import nothing outside src/engine (found '{{spec}}')." },
+        schema: [],
+    },
+    create(context) {
+        const check = (source) => {
+            if (!source) return;
+            const spec = source.type === "Literal" ? source.value : null;
+            const ok =
+                typeof spec === "string" &&
+                spec.startsWith(".") &&
+                isInside(engineDir, path.resolve(path.dirname(context.filename), spec));
+            if (!ok) context.report({ node: source, messageId: "outside", data: { spec: String(spec) } });
+        };
+        return {
+            ImportDeclaration: (node) => check(node.source),
+            ExportNamedDeclaration: (node) => check(node.source),
+            ExportAllDeclaration: (node) => check(node.source),
+            ImportExpression: (node) => check(node.source),
+            TSImportType: (node) => check(node.source ?? node.argument?.literal),
+            TSExternalModuleReference: (node) => check(node.expression),
+        };
+    },
+};
+
+// Members of kwin-api's Tile/RootTile that change KWin's tile tree.
+const tileMutators = new Set(["remove", "split", "manage", "unmanage", "resizeByPixels", "moveByPixels"]);
+
+const tileWritesInDriver = {
+    meta: {
+        type: "problem",
+        messages: { write: "Only src/driver may write KWin tiles ('{{member}}')." },
+        schema: [],
+    },
+    create(context) {
+        const services = context.sourceCode.parserServices;
+        const checker = services.program.getTypeChecker();
+        // The kwin-api interface (Tile, RootTile, Window) a node's type comes from.
+        const kwinType = (node) => {
+            const type = checker.getNonNullableType(services.getTypeAtLocation(node));
+            for (const t of type.isUnion() ? type.types : [type]) {
+                const decl = t.getSymbol()?.getDeclarations()?.[0];
+                const file = decl?.getSourceFile().fileName ?? "";
+                if (file.includes("/node_modules/kwin-api/")) return t.getSymbol().getName();
+            }
+            return null;
+        };
+        const name = (member) => (member.property.type === "Identifier" ? member.property.name : null);
+        const isTile = (member) => ["Tile", "RootTile"].includes(kwinType(member.object));
+        const report = (node, member) => context.report({ node, messageId: "write", data: { member } });
+        const checkTarget = (node, target) => {
+            if (target.type !== "MemberExpression") return;
+            if (isTile(target) || (name(target) === "tile" && kwinType(target.object) === "Window")) {
+                report(node, name(target) ?? "[computed]");
+            }
+        };
+        return {
+            CallExpression(node) {
+                const callee = node.callee;
+                if (callee.type === "MemberExpression" && tileMutators.has(name(callee)) && isTile(callee)) {
+                    report(node, name(callee));
+                }
+            },
+            AssignmentExpression: (node) => checkTarget(node, node.left),
+            UpdateExpression: (node) => checkTarget(node, node.argument),
+        };
+    },
+};
+
+const kwinOnly = "Only src/driver and src/controller may use kwin-api.";
+
+export default defineConfig(
+    { ignores: ["build/", "node_modules/", "test-artifacts/", ".claude/"] },
+    tseslint.configs.recommended,
+    {
+        // Leading underscore marks a deliberately unused parameter (stubs).
+        rules: { "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }] },
+    },
+    {
+        files: ["src/**/*.ts"],
+        languageOptions: { parserOptions: { projectService: true } },
+        plugins: { tessellate: { rules: { "engine-boundary": engineBoundary, "tile-writes": tileWritesInDriver } } },
+    },
+    {
+        files: ["src/engine/**/*.ts"],
+        rules: { "tessellate/engine-boundary": "error" },
+    },
+    {
+        files: ["src/**/*.ts"],
+        ignores: ["src/driver/**", "src/controller/**"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    paths: [{ name: "kwin-api", message: kwinOnly }],
+                    patterns: [{ group: ["kwin-api/*"], message: kwinOnly }],
+                },
+            ],
+        },
+    },
+    {
+        files: ["src/**/*.ts"],
+        ignores: ["src/driver/**"],
+        rules: { "tessellate/tile-writes": "error" },
+    },
+);

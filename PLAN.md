@@ -402,7 +402,7 @@ Everyone, agents and humans alike, works in one devcontainer, and CI runs the sa
 | `pointerDrag` | Real pointer and keyboard input through KWin's EIS interface (`org.kde.KWin.EIS.RemoteDesktop.connectToEIS`) and a small libei client |
 | `npm run session` | Starts a long-running headless session for manual spikes and prints the environment to attach clients and `gdbus` |
 
-**Commands:** `make test` runs unit tests (quick, no KWin), `make itest` runs integration tests (slower), and `make ci` runs both plus the type check, which is exactly what CI runs. Logs and screenshots land in `test-artifacts/<session>/` and are uploaded from every CI run for reviewers.
+**Commands:** `make test` runs unit tests (quick, no KWin), `make itest` runs integration tests (slower), `make lint` runs ESLint (with the layer-boundary rules) and `reuse lint`, and `make ci` runs all of these plus the type check and the bundle build, which is exactly what CI runs. Logs and screenshots land in `test-artifacts/<session>/` and are uploaded from every CI run for reviewers.
 
 **Limits of a container,** covered by humans on real hardware: timing and smoothness on a real GPU, monitors plugged in and out at runtime (the virtual setup fixes the outputs at start), Overview, Alt+Tab and screencasts with hidden stack windows, and overall feel.
 

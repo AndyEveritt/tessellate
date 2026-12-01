@@ -22,13 +22,16 @@ Without it KWin finds no render device and quits at startup.
 
 | Command | What | Time |
 | --- | --- | --- |
-| `make typecheck` | `tsc --noEmit` | seconds |
+| `make typecheck` | `tsc` for the Node side and, against the ES2016 library KWin supports, for `src/` | seconds |
+| `make lint` | ESLint, including the layer-boundary rules, and `reuse lint` (SPDX headers) | seconds |
+| `make build` | Bundles `src/main.ts` into `build/main.mjs` with esbuild | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
 | `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
 | `make ci` | All of the above; what CI runs | |
 | `make session` | Manual headless KWin with 2 outputs and the probe, for spikes | until Ctrl+C |
 
-Run `make test` after every change and `make itest` before opening a PR.
+Run `make test` and `make lint` after every change and `make itest` before
+opening a PR.
 
 ## How integration tests work
 
@@ -55,8 +58,11 @@ Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
 
 - Every KWin behaviour the code relies on needs an entry in `KWIN-NOTES.md`
   with evidence: a KWin source link or a passing spike test.
-- The engine (`src/engine`) imports nothing from KWin.
+- The engine (`src/engine`) imports nothing outside `src/engine`: no KWin, no
+  packages. Only `src/driver` and `src/controller` import `kwin-api`.
 - Only the driver writes to KWin tiles.
+- `make lint` enforces the import and tile-write rules above
+  (`eslint.config.js`). Engine invariants are listed in `INVARIANTS.md`.
 - PRs stay under ~400 changed lines and include their tests.
 - Every file starts with an SPDX header (`GPL-2.0-or-later`). Formats with no
   comments (strict JSON) are listed in `REUSE.toml` instead.

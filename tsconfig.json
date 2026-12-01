@@ -1,5 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Type checking only (noEmit) for the Node side: tests, harness and configs.
+// The script itself (src/) has its own src/tsconfig.json, restricted to what
+// KWin's JavaScript engine supports; `make typecheck` runs both.
 {
   "compilerOptions": {
     "target": "ES2022",
@@ -13,5 +17,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts", "vitest.integration.config.ts"]
+  "include": ["src/**/*.test.ts", "test/**/*.ts", "vitest.config.ts", "vitest.integration.config.ts"]
 }

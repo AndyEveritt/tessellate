@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-.PHONY: install typecheck test itest ci session clean
+.PHONY: install typecheck lint build test itest ci session clean
 
 # Installs exactly what package-lock.json pins. Use `npm install` yourself
 # when changing dependencies.
@@ -10,6 +10,15 @@ install:
 
 typecheck:
 	npm run typecheck
+
+# ESLint (including the layer-boundary rules) and SPDX headers (REUSE).
+lint:
+	npm run lint
+	reuse lint
+
+# Bundles the script into build/main.mjs (ES2016; tsconfig.json says why).
+build:
+	npm run build
 
 # Unit tests: no KWin needed.
 test:
@@ -21,11 +30,11 @@ itest:
 	npm run itest
 
 # What CI runs inside the devcontainer image.
-ci: typecheck test itest
+ci: typecheck lint build test itest
 
 # Manual session for spikes: prints the env to attach clients and gdbus.
 session:
 	npm run session -- --outputs 2 --probe
 
 clean:
-	rm -rf test-artifacts node_modules
+	rm -rf build test-artifacts node_modules
