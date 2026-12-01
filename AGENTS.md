@@ -148,7 +148,7 @@ a headless KWin, answering on stdin.
 - Every KWin behaviour the code relies on needs an entry in `KWIN-NOTES.md`
   with evidence: a KWin source link or a passing spike test.
 - The engine (`src/engine`) imports nothing outside `src/engine`: no KWin, no
-  packages. Only `src/driver` and `src/controller` import `kwin-api`.
+  packages. Only `src/driver`, `src/controller` and `src/ui` import `kwin-api`.
 - Only the driver writes to KWin tiles.
 - `make lint` enforces the import and tile-write rules above
   (`eslint.config.js`). Engine invariants are listed in `INVARIANTS.md`.

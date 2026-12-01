@@ -1,0 +1,200 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The active-window highlight and, with `selection`, the selection highlight
+// (PLAN.md, Visual integration). It owns one KWin internal window and draws
+// an accent border around a rectangle in global logical coordinates:
+//   - focus: a `borderWidth` band just outside the rectangle, so inside the
+//     gap and never over the window's content;
+//   - selection: a band twice as thick (the outer half in the gap, the inner
+//     half over the selection's edge) and a translucent accent fill.
+// The controller drives it through src/ui (Highlight): show(rect, desktops,
+// above) and hide(). The window (KWIN-NOTES.md 9, 38-41, 46, 65, 74):
+//   - frameless, placed exactly (BypassWindowManagerHint) and
+//     input-transparent, so clicks reach the windows under it;
+//   - never activated and not in Alt+Tab, Overview or the task manager;
+//   - in the normal layer (the outline marker) and kept by
+//     workspace.constrain directly above the windows it highlights, so a
+//     window raised over them covers it too;
+//   - on the given desktops only; KWin makes a new internal window, on all
+//     desktops and with no constraints, each time it is shown, so both are
+//     applied again whenever KWin adds it;
+//   - recreated when the largest output scale changes: an internal window
+//     renders at the scale it was created with.
+
+import QtQuick
+import QtQuick.Window
+import org.kde.kirigami as Kirigami
+import org.kde.kwin as KWin
+
+QtObject {
+    id: frame
+
+    /** The selection highlight instead of the focus frame. */
+    property bool selection: false
+    /** Border width in logical pixels (the setting; the gap must be at least this plus 2). */
+    property int borderWidth: 3
+    /** Caption of the internal window. */
+    property string title: selection ? "Tessellate selection" : "Tessellate focus frame"
+
+    /** Whether show() was called last (the window may still be fading out). */
+    property bool shown: false
+    /** The internal window: a Window, replaced after an output scale change. */
+    property var window: null
+
+    // KWin's Window for `window` while KWin has it, the desktops it goes on
+    // ([] = all) and the windows it is kept above, as last shown, and the
+    // windows it is constrained above now.
+    property var kwinWindow: null
+    property var desktops: []
+    property var above: []
+    property var constrained: []
+
+    function toArray(list) {
+        const out = [];
+        for (let i = 0; list && i < list.length; i++) {
+            out.push(list[i]);
+        }
+        return out;
+    }
+
+    /** The scale internal windows render at: the largest output scale (KWIN-NOTES.md 46). */
+    function renderScale() {
+        return Math.max(1, ...toArray(KWin.Workspace.screens).map(s => s.devicePixelRatio));
+    }
+
+    /**
+     * Shows the highlight around `rect` (x, y, width, height: global logical
+     * pixels), on `onDesktops` (VirtualDesktops; empty = all), directly above
+     * each of `aboveWindows` (KWin Windows). Call it again whenever any of
+     * them changes; it moves the window without fading.
+     */
+    function show(rect, onDesktops, aboveWindows) {
+        if (!window || window.renderScale !== renderScale()) {
+            recreate();
+        }
+        desktops = toArray(onDesktops);
+        above = toArray(aboveWindows);
+        // Whole logical pixels, rounded outwards, so the band never covers the rectangle.
+        const m = window.margin;
+        const x = Math.floor(rect.x) - m;
+        const y = Math.floor(rect.y) - m;
+        window.x = x;
+        window.y = y;
+        window.width = Math.ceil(rect.x + rect.width) + m - x;
+        window.height = Math.ceil(rect.y + rect.height) + m - y;
+        shown = true;
+        window.visible = true;
+        apply();
+    }
+
+    /** Hides the highlight (fading out at the global animation speed). */
+    function hide() {
+        shown = false;
+        if (window && Kirigami.Units.shortDuration <= 0) {
+            window.visible = false;
+        }
+    }
+
+    function recreate() {
+        const old = window;
+        // Hiding it removes its KWin window at once, and KWin drops its constraints (KWIN-NOTES.md 41).
+        if (old) {
+            old.visible = false;
+            old.destroy();
+        }
+        kwinWindow = null;
+        constrained = [];
+        window = windowComponent.createObject(null, { renderScale: renderScale() });
+    }
+
+    /** Puts KWin's window on `desktops` and above `above`, once KWin has it. */
+    function apply() {
+        const w = kwinWindow;
+        if (!w) {
+            return;
+        }
+        const ids = list => list.map(d => d.id).join();
+        if (ids(toArray(w.desktops)) !== ids(desktops)) {
+            w.desktops = desktops;
+        }
+        for (const b of constrained) {
+            if (above.indexOf(b) < 0) {
+                KWin.Workspace.unconstrain(b, w);
+            }
+        }
+        for (const b of above) {
+            if (constrained.indexOf(b) < 0) {
+                KWin.Workspace.constrain(b, w);
+            }
+        }
+        constrained = above.slice();
+    }
+
+    // KWin adds the internal window once it has drawn its first frame after
+    // being shown, and removes it when it is hidden (KWIN-NOTES.md 74). KWin
+    // drops the constraints of a window that goes away (41).
+    readonly property Connections workspaceSignals: Connections {
+        target: KWin.Workspace
+
+        function onWindowAdded(w) {
+            if (frame.window && frame.window.visible && !frame.kwinWindow && w.caption === frame.title && !w.deleted) {
+                frame.kwinWindow = w;
+                frame.apply();
+            }
+        }
+
+        function onWindowRemoved(w) {
+            if (w === frame.kwinWindow) {
+                frame.kwinWindow = null;
+                frame.constrained = [];
+            }
+            frame.above = frame.above.filter(x => x !== w);
+            frame.constrained = frame.constrained.filter(x => x !== w);
+        }
+    }
+
+    readonly property Component windowComponent: Component {
+        Window {
+            id: surface
+
+            /** The scale it renders at, fixed when it is created. */
+            required property real renderScale
+            /** The border band, whole device pixels so its edges stay sharp. */
+            readonly property real band: Math.max(1, Math.round(frame.borderWidth * renderScale)) / renderScale
+            /** How far the window reaches outside the rectangle: whole logical pixels. */
+            readonly property int margin: Math.ceil(band)
+            // KWin's outline marker: the normal layer, not the overlay one (KWIN-NOTES.md 40).
+            property bool __kwin_outline: true
+
+            title: frame.title
+            flags: Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowTransparentForInput
+            color: "transparent"
+            width: 1
+            height: 1
+            visible: false
+
+            Rectangle {
+                readonly property color accent: Kirigami.Theme.highlightColor
+
+                anchors.fill: parent
+                anchors.margins: surface.margin - surface.band
+                color: frame.selection ? Qt.rgba(accent.r, accent.g, accent.b, 0.2) : "transparent"
+                border.color: accent
+                border.width: frame.selection ? 2 * surface.band : surface.band
+                opacity: frame.shown ? 1 : 0
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Kirigami.Units.shortDuration
+                        onRunningChanged: if (!running && !frame.shown) surface.visible = false
+                    }
+                }
+            }
+        }
+    }
+
+    Component.onCompleted: recreate()
+    // Windows made with createObject(null) outlive the script (KWIN-NOTES.md 63).
+    Component.onDestruction: if (window) window.destroy()
+}

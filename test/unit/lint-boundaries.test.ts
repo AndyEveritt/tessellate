@@ -20,6 +20,8 @@ const eslint = new ESLint({
                 projectService: {
                     allowDefaultProject: ["src/fixture.ts", "src/*/fixture.ts", "src/*/*/fixture.ts", "src/*/fixture.test.ts", "src/*/fixture.testing.ts"],
                     defaultProject: "tsconfig.json",
+                    // One fixture path per layer, more than the default 8.
+                    maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 16,
                 },
             },
         },
@@ -64,11 +66,12 @@ describe("lint boundaries", { timeout: 60_000 }, () => {
         expect(await ruleIds("src/engine/fixture.test.ts", kwin)).toContain("tessellate/engine-boundary");
     });
 
-    it("kwin-api is restricted to src/driver and src/controller", async () => {
+    it("kwin-api is restricted to src/driver, src/controller and src/ui", async () => {
         const code = `import type { Workspace } from "kwin-api";\nexport type W = Workspace;`;
         expect(await ruleIds("src/fixture.ts", code)).toContain("no-restricted-imports");
         expect(await ruleIds("src/controller/fixture.ts", code)).toEqual([]);
         expect(await ruleIds("src/driver/fixture.ts", code)).toEqual([]);
+        expect(await ruleIds("src/ui/fixture.ts", code)).toEqual([]);
     });
 
     it("only src/driver writes KWin tiles", async () => {
