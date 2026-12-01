@@ -27,7 +27,7 @@ describeWithKWin("spike S1: KWin custom-tile API", () => {
     // Before, not after: a fresh KWin config may start with a default
     // custom-tile layout, and the first test needs an empty root too.
     beforeEach(async () => {
-        await probe.invoke("resetRoot");
+        await probe.invoke("reset");
         await probe.waitFor((s) => activeRoot(s)?.children.length === 0, { description: "root reset" });
     });
 
@@ -36,7 +36,7 @@ describeWithKWin("spike S1: KWin custom-tile API", () => {
     });
 
     it("split(Horizontal) on an empty root gives two side-by-side children", async () => {
-        await probe.invoke("splitRootHorizontal");
+        await probe.invoke("split", { at: [], dir: "h" });
         const state = await probe.waitFor((s) => (activeRoot(s)?.children.length ?? 0) === 2, { description: "root split" });
         const root = activeRoot(state)!;
         expect(root.dir).toBe("h");
@@ -46,7 +46,7 @@ describeWithKWin("spike S1: KWin custom-tile API", () => {
     });
 
     it("split(Vertical) on an empty root gives two stacked children", async () => {
-        await probe.invoke("splitRootVertical");
+        await probe.invoke("split", { at: [], dir: "v" });
         const state = await probe.waitFor((s) => (activeRoot(s)?.children.length ?? 0) === 2, { description: "root split" });
         const root = activeRoot(state)!;
         expect(root.dir).toBe("v");
@@ -55,13 +55,13 @@ describeWithKWin("spike S1: KWin custom-tile API", () => {
     });
 
     it("manage() resizes the window into the tile, inside its padding", async () => {
-        await probe.invoke("splitRootHorizontal");
+        await probe.invoke("split", { at: [], dir: "h" });
         await probe.waitFor((s) => (activeRoot(s)?.children.length ?? 0) === 2);
         const w = await openTestWindow(session, { title: "s1-managed", width: 300, height: 300 }, probe);
-        await probe.waitFor((s) => s.activeWindow === windowByCaption(s, "s1-managed")?.id);
 
-        await probe.invoke("manageActiveInFirstLeaf");
-        const state = await probe.waitFor((s) => windowByCaption(s, "s1-managed")?.tiled === true, { description: "window tiled" });
+        await probe.invoke("manage", { at: [0], caption: "s1-managed" });
+        // Window.tile changes before the configure with the new size lands.
+        const state = await probe.waitFor((s) => (windowByCaption(s, "s1-managed")?.frame.width ?? 0) > 700, { description: "window resized into the tile" });
 
         const leaf = leaves(activeRoot(state)!)[0]!;
         const win = windowByCaption(state, "s1-managed")!;

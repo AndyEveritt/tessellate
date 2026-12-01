@@ -8,8 +8,10 @@
 // not about what our code believes.
 //
 // A KWin script can't host a D-Bus service, so stderr is the return channel
-// and global shortcuts (invoked over D-Bus) are the request channel.
+// and global shortcuts (invoked over D-Bus) are the request channel. Command
+// arguments go through a file the probe reads when its "Run" shortcut fires.
 
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { KWinSession } from "./session.js";
@@ -17,11 +19,16 @@ import type { KWinSession } from "./session.js";
 export interface Rect { x: number; y: number; width: number; height: number; }
 
 export interface ProbeTile {
-    /** Layout direction: h = children side by side, v = stacked, f = floating/leaf. */
+    /**
+     * Layout direction: h = children side by side, v = stacked, f = floating.
+     * Leaves have one too: split() sets it on the tile it splits.
+     */
     dir: "h" | "v" | "f";
     rel: Rect;
     abs: Rect;
     padding: number;
+    /** Minimum size, relative to the output. Children copy it from their parent when created. */
+    min: { width: number; height: number };
     /** Ids of windows KWin has assigned to this tile. */
     windows: string[];
     children: ProbeTile[];
@@ -39,8 +46,11 @@ export interface ProbeWindow {
     fullScreen: boolean;
     output: string | null;
     desktops: string[];
+    activities: string[];
     frame: Rect;
     tiled: boolean;
+    /** Window.tile as a child-index path from its root tile; null if untiled. */
+    tile: number[] | null;
 }
 
 export interface ProbeState {
@@ -50,12 +60,45 @@ export interface ProbeState {
     activeScreen: string | null;
     currentDesktop: string | null;
     desktops: { id: string; name: string }[];
+    currentActivity: string;
+    activities: string[];
     activeWindow: string | null;
     /** Pointer position, global logical coordinates. Only reported, not watched: use dump(). */
     cursor: { x: number; y: number };
     windows: ProbeWindow[];
+    /** Window ids, bottom to top. */
+    stackingOrder: string[];
     /** Root tile of the current desktop, per output name. */
     tiles: Record<string, ProbeTile | null>;
+    /** Signal counts since the last clearEvents, keyed "sync:<signal>" or "async:<signal>". */
+    events: Record<string, number>;
+    /** Only on reason "result": the outcome of a command. */
+    result?: { id: number; ok: true; value: unknown } | { id: number | null; ok: false; error: string };
+}
+
+/** Addresses a tile: child-index path from the root of (output, desktop); defaults are the active ones. */
+export interface TileRef { output?: string; desktop?: string; at?: number[]; }
+export type Dir = "h" | "v" | "f";
+
+/** Probe commands and their arguments; keep in sync with `actions` in main.qml. */
+export interface ProbeActions {
+    tree: { output?: string; desktop?: string };
+    split: TileRef & { dir: Dir };
+    remove: TileRef;
+    reset: { output?: string; desktop?: string };
+    setGeometry: TileRef & { rel: Rect };
+    resizeByPixels: TileRef & { delta: number; edge: "left" | "top" | "right" | "bottom" };
+    setDirection: TileRef & { dir: Dir };
+    setPadding: TileRef & { padding: number };
+    setMinimumSize: TileRef & { width: number; height: number };
+    manage: TileRef & { caption: string };
+    unmanage: TileRef & { caption: string };
+    activate: { caption: string };
+    raise: { caption: string };
+    createDesktop: { position: number; name: string };
+    setDesktop: { desktop: string };
+    setActivity: { activity: string };
+    clearEvents: Record<string, never>;
 }
 
 export const PROBE_MARKER = "TESSELLATE_PROBE ";
@@ -63,13 +106,13 @@ export const PROBE_MARKER = "TESSELLATE_PROBE ";
 /** Action names registered by the probe; keep in sync with main.qml. */
 export const PROBE_SHORTCUTS = {
     dump: "TessellateProbe Dump",
-    splitRootHorizontal: "TessellateProbe Split Root Horizontal",
-    splitRootVertical: "TessellateProbe Split Root Vertical",
-    manageActiveInFirstLeaf: "TessellateProbe Manage Active In First Leaf",
-    resetRoot: "TessellateProbe Reset Root",
+    run: "TessellateProbe Run",
     /** Bound to Meta+Ctrl+Alt+K; reports with reason "keyCheck". */
     keyCheck: "TessellateProbe Key Check",
 } as const;
+
+/** Where the probe reads its pending command, inside the session's XDG_RUNTIME_DIR. */
+export const PROBE_COMMAND_FILE = "tessellate-probe-command.json";
 
 export const PROBE_MAIN_QML = fileURLToPath(new URL("../fixtures/probe-script/contents/ui/main.qml", import.meta.url));
 
@@ -135,6 +178,8 @@ export class StateStream {
 }
 
 export class Probe {
+    private commandId = 0;
+
     private constructor(readonly session: KWinSession, readonly stream: StateStream) {}
 
     static readonly pluginName = "tessellate-probe";
@@ -165,12 +210,33 @@ export class Probe {
     /** Ask for a fresh report and return it. */
     async dump(): Promise<ProbeState> {
         const before = this.stream.latest()?.seq ?? -1;
-        await this.session.invokeShortcut(PROBE_SHORTCUTS.dump);
-        return this.waitFor((s) => s.reason === "request" && s.seq > before, { description: "requested dump" });
+        return this.request(PROBE_SHORTCUTS.dump, (s) => s.reason === "request" && s.seq > before, "requested dump");
     }
 
-    async invoke(action: keyof typeof PROBE_SHORTCUTS): Promise<void> {
-        await this.session.invokeShortcut(PROBE_SHORTCUTS[action]);
+    /**
+     * Run a probe command inside KWin and return its value. Throws if the
+     * command failed. Its effects may still be settling (window configures
+     * are asynchronous), so wait for them with waitFor().
+     */
+    async invoke<A extends keyof ProbeActions>(action: A, ...args: {} extends ProbeActions[A] ? [ProbeActions[A]?] : [ProbeActions[A]]): Promise<unknown> {
+        const id = ++this.commandId;
+        writeFileSync(path.join(this.session.dirs.runtime, PROBE_COMMAND_FILE), JSON.stringify({ id, action, args: args[0] ?? {} }));
+        const state = await this.request(PROBE_SHORTCUTS.run, (s) => s.reason === "result" && s.result?.id === id, `result of ${action}`);
+        const result = state.result!;
+        if (!result.ok) throw new Error(`probe ${action}(${JSON.stringify(args[0] ?? {})}) failed: ${result.error}`);
+        return result.value;
+    }
+
+    /**
+     * Invoke a probe shortcut and wait for the report it causes. The waiter
+     * is registered first: the report can arrive, and be followed by another,
+     * before the D-Bus call returns.
+     */
+    private async request(shortcut: string, pred: (s: ProbeState) => boolean, description: string): Promise<ProbeState> {
+        const reply = this.waitFor(pred, { description });
+        reply.catch(() => { /* rethrown below, unless the invocation failed first */ });
+        await this.session.invokeShortcut(shortcut);
+        return reply;
     }
 
     get packageDir(): string {

@@ -12,14 +12,18 @@ function state(seq: number, reason = "change", captions: string[] = []): ProbeSt
         activeScreen: null,
         currentDesktop: null,
         desktops: [],
+        currentActivity: "",
+        activities: [],
         activeWindow: null,
         cursor: { x: 0, y: 0 },
         windows: captions.map((caption, i) => ({
             id: `{${i}}`, caption, resourceClass: "qml", normal: true, dialog: false, transient: false,
-            managed: true, minimized: false, fullScreen: false, output: "Virtual-1", desktops: [],
-            frame: { x: 0, y: 0, width: 100, height: 100 }, tiled: false,
+            managed: true, minimized: false, fullScreen: false, output: "Virtual-1", desktops: [], activities: [],
+            frame: { x: 0, y: 0, width: 100, height: 100 }, tiled: false, tile: null,
         })),
+        stackingOrder: [],
         tiles: {},
+        events: {},
     };
 }
 
@@ -61,15 +65,15 @@ describe("StateStream.waitFor", () => {
 
 describe("tile helpers", () => {
     const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
-    const leaf = (abs: ReturnType<typeof r>): ProbeTile => ({ dir: "f", rel: abs, abs, padding: 4, windows: [], children: [] });
+    const leaf = (abs: ReturnType<typeof r>): ProbeTile => ({ dir: "f", rel: abs, abs, padding: 4, min: { width: 0.15, height: 0.15 }, windows: [], children: [] });
 
     it("lists leaves left to right", () => {
         const a = leaf(r(0, 0, 50, 100));
         const b = leaf(r(50, 0, 50, 50));
         const c = leaf(r(50, 50, 50, 50));
         const root: ProbeTile = {
-            dir: "h", rel: r(0, 0, 100, 100), abs: r(0, 0, 100, 100), padding: 4, windows: [],
-            children: [a, { dir: "v", rel: r(50, 0, 50, 100), abs: r(50, 0, 50, 100), padding: 4, windows: [], children: [b, c] }],
+            dir: "h", rel: r(0, 0, 100, 100), abs: r(0, 0, 100, 100), padding: 4, min: { width: 0.15, height: 0.15 }, windows: [],
+            children: [a, { dir: "v", rel: r(50, 0, 50, 100), abs: r(50, 0, 50, 100), padding: 4, min: { width: 0.15, height: 0.15 }, windows: [], children: [b, c] }],
         };
         expect(leaves(root)).toEqual([a, b, c]);
     });
