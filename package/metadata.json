@@ -1,0 +1,19 @@
+{
+    "KPlugin": {
+        "Id": "tessellate",
+        "Name": "Tessellate",
+        "Description": "COSMIC-style auto-tiling for KDE Plasma, on KWin's own tile layout",
+        "Authors": [
+            {
+                "Name": "Tessellate contributors"
+            }
+        ],
+        "Icon": "preferences-system-windows-script-test",
+        "License": "GPL-2.0-or-later",
+        "Website": "https://github.com/AndyEveritt/tessellate",
+        "EnabledByDefault": false
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml",
+    "KPackageStructure": "KWin/Script"
+}
