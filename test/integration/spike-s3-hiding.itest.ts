@@ -74,6 +74,11 @@ describeWithKWin("spike S3: hiding stack and monocle members", () => {
         for (const [i, title] of members.entries()) {
             windows.push(await openTestWindow(session, { title, color: COLORS[i % COLORS.length] }, probe));
             expect(await probe.invoke("manage", { at: [], caption: title })).toBe(true);
+            // Sized to the tile before anything hides it.
+            await probe.waitFor((s) => {
+                const root = s.tiles[s.activeScreen!]!;
+                return windowByCaption(s, title)!.frame.width === root.abs.width - 2 * root.padding;
+            }, { description: `${title} fills the tile` });
         }
         await probe.invoke("setStackHooks", { members, mode });
         await select(members, members[0]!, mode);
