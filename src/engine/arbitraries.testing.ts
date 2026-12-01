@@ -51,7 +51,7 @@ export function commandArb({ ws = wsArb, win = winArb, garbageResized = true }: 
         { weight: 2, arbitrary: fc.record({ kind: fc.constant("remove" as const), win }) },
         { weight: 3, arbitrary: fc.record({ kind: fc.constant("focus" as const), win }) },
         { weight: 1, arbitrary: fc.record({ kind: fc.constant("setArea" as const), ws, area: areaArb, output: areaArb }) },
-        { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const, "toggleMonocle" as const), ws }) },
+        { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const, "toggleMonocle" as const, "toggleTiling" as const), ws }) },
         { weight: 1, arbitrary: fc.constant({ kind: "clearSelection" as const }) },
         { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("park" as const, "unpark" as const), win, reason: reasonArb }) },
         {

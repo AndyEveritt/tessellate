@@ -20,13 +20,14 @@ export type LayoutNode =
 export const MONOCLE_SLOT: NodeId = "monocle";
 
 /**
- * A copy of ws's tiled layout; null when nothing is tiled. In monocle it is
+ * A copy of ws's tiled layout; null when nothing is tiled, or tiling is off
+ * there (the tree is kept for when it is on again). In monocle it is
  * one full-area slot holding every tiled window in tree order, showing
  * monocleVisible; the tree is untouched, so leaving monocle gives back the
  * layout as it was (INVARIANTS.md item 8).
  */
 export function layoutOf(ws: Workspace): LayoutNode | null {
-    if (!ws.root) return null;
+    if (!ws.root || !ws.tiling) return null;
     if (ws.monocle)
         return { kind: "slot", id: MONOCLE_SLOT, windows: treeWindows(ws.root), visible: monocleVisible(ws) as WinRef, header: false };
     return toLayout(ws.root);

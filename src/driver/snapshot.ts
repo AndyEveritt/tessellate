@@ -22,6 +22,8 @@ export interface Snapshot {
 
 export interface Minimums {
     size: QSize;
+    /** A leaf's own direction, which KWin keeps (and saves) though it lays out nothing; a tile the driver reuses keeps the one it had. */
+    direction: LayoutDirection;
     children: Minimums[];
 }
 
@@ -32,7 +34,11 @@ export interface Minimums {
  * engine's (n1, n2, ...).
  */
 export function takeSnapshot(root: Tile, ref: (w: Window) => WinRef | null): Snapshot {
-    const minimums = (t: Tile): Minimums => ({ size: { width: t.minimumSize.width, height: t.minimumSize.height }, children: t.tiles.map(minimums) });
+    const minimums = (t: Tile): Minimums => ({
+        size: { width: t.minimumSize.width, height: t.minimumSize.height },
+        direction: t.layoutDirection,
+        children: t.tiles.map(minimums),
+    });
     let floating = false;
     const node = (t: Tile, id: string): LayoutNode => {
         const children = t.tiles;
@@ -55,9 +61,9 @@ export function takeSnapshot(root: Tile, ref: (w: Window) => WinRef | null): Sna
     return { layout: floating ? undefined : layout, minimums: minimums(root), padding: root.padding };
 }
 
-/** Puts back each tile's minimum size, walking KWin's tiles and the snapshot's together. */
-export function minimumsOf(tile: Tile, m: Minimums): { tile: Tile; size: QSize }[] {
-    const out = [{ tile, size: m.size }];
+/** Each tile's minimum size and direction to put back, walking KWin's tiles and the snapshot's together. */
+export function minimumsOf(tile: Tile, m: Minimums): { tile: Tile; size: QSize; direction: LayoutDirection }[] {
+    const out = [{ tile, size: m.size, direction: m.direction }];
     const tiles = tile.tiles;
     if (tiles.length === m.children.length) tiles.forEach((t, i) => out.push(...minimumsOf(t, m.children[i]!)));
     return out;
