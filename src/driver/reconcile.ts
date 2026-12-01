@@ -240,10 +240,13 @@ export class Reconciler {
     }
 }
 
-const extent = (t: Tile, axis: Axis): number => (axis === "row" ? t.relativeGeometry.width : t.relativeGeometry.height);
+function extent(t: Tile, axis: Axis): number {
+    return axis === "row" ? t.relativeGeometry.width : t.relativeGeometry.height;
+}
 
-const near = (a: QRect, b: QRect): boolean =>
-    Math.abs(a.x - b.x) <= EPSILON && Math.abs(a.y - b.y) <= EPSILON && Math.abs(a.width - b.width) <= EPSILON && Math.abs(a.height - b.height) <= EPSILON;
+function near(a: QRect, b: QRect): boolean {
+    return Math.abs(a.x - b.x) <= EPSILON && Math.abs(a.y - b.y) <= EPSILON && Math.abs(a.width - b.width) <= EPSILON && Math.abs(a.height - b.height) <= EPSILON;
+}
 
 /** r divided along axis by weights; the outer edges are r's exactly. */
 export function divide(r: QRect, axis: Axis, weights: number[]): QRect[] {

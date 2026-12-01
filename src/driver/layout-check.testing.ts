@@ -47,15 +47,6 @@ export function layoutMismatches(root: Tile, layout: LayoutNode | null, opts: Ch
         windows(tile, path, []);
         return true;
     };
-    const stack = (tile: Tile, path: string, refs: WinRef[], r: QRect): void => {
-        if (!group(tile, path, "column", 2)) return;
-        const h = Math.min(header, r.height / 2);
-        const [head, body] = tile.tiles as [Tile, Tile];
-        geometry(head, `${path}/header`, { ...r, height: h });
-        geometry(body, `${path}/body`, { ...r, y: r.y + h, height: r.height - h });
-        leaf(head, `${path}/header`, []);
-        leaf(body, `${path}/body`, refs);
-    };
     const leaf = (tile: Tile, path: string, refs: WinRef[]): void => {
         if (tile.tiles.length > 0) fail(path, `${tile.tiles.length} children, want a leaf`);
         windows(tile, path, refs);
@@ -64,6 +55,15 @@ export function layoutMismatches(root: Tile, layout: LayoutNode | null, opts: Ch
         const g = tile.relativeGeometry;
         const off = (["x", "y", "width", "height"] as const).some((k) => Math.abs(g[k] - r[k]) > 1e-6);
         if (off) fail(path, `geometry ${show(g)}, want ${show(r)}`);
+    };
+    const stack = (tile: Tile, path: string, refs: WinRef[], r: QRect): void => {
+        if (!group(tile, path, "column", 2)) return;
+        const h = Math.min(header, r.height / 2);
+        const [head, body] = tile.tiles as [Tile, Tile];
+        geometry(head, `${path}/header`, { ...r, height: h });
+        geometry(body, `${path}/body`, { ...r, y: r.y + h, height: r.height - h });
+        leaf(head, `${path}/header`, []);
+        leaf(body, `${path}/body`, refs);
     };
     const node = (tile: Tile, path: string, n: LayoutNode, r: QRect): void => {
         geometry(tile, path, r);
@@ -90,4 +90,6 @@ export function layoutMismatches(root: Tile, layout: LayoutNode | null, opts: Ch
     return out;
 }
 
-const show = (r: QRect): string => [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 1e4) / 1e4).join(",");
+function show(r: QRect): string {
+    return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 1e4) / 1e4).join(",");
+}

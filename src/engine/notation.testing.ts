@@ -75,7 +75,9 @@ export function parseTree(state: EngineState, text: string): { root: Node | null
     return { root, focused, selected };
 }
 
-const fraction = (t: string): number => t.split("/").map(Number).reduce((a, b) => a / b);
+function fraction(t: string): number {
+    return t.split("/").map(Number).reduce((a, b) => a / b);
+}
 
 /** Which window to mark as focused, or which node as selected. */
 export interface Marks {

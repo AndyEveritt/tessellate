@@ -95,4 +95,12 @@ export function f(tile: Tile, engine: { remove(id: string): void }): number {
 `;
         expect(await ruleIds("src/controller/fixture.ts", code)).toEqual([]);
     });
+    it("src/ uses no module-level const, let or class before its declaration (KWin's QML compiler warns), but may call hoisted functions", async () => {
+        const rule = "@typescript-eslint/no-use-before-define";
+        const late = (decl: string) => `export function f(): number {\n    return g(1) + h(2);\n}\n${decl}\n`;
+        expect(await ruleIds("src/driver/fixture.ts", late("const g = (x: number): number => x;\nlet h = (x: number): number => x;\nh = g;"))).toEqual([rule, rule]);
+        expect(await ruleIds("src/driver/fixture.ts", "export const a = (): C => new C();\nclass C {}\n")).toEqual([rule]);
+        expect(await ruleIds("src/driver/fixture.ts", late("function g(x: number): number {\n    return x;\n}\nfunction h(x: number): number {\n    return x;\n}"))).toEqual([]);
+        expect(await ruleIds("src/driver/fixture.ts", "export type A = B;\ninterface B { x: number }\n")).toEqual([]);
+    });
 });

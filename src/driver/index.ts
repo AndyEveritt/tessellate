@@ -164,4 +164,6 @@ export class Driver {
     }
 }
 
-const rootKey = (ws: WorkspaceKey): string => JSON.stringify([ws.output, ws.desktop]);
+function rootKey(ws: WorkspaceKey): string {
+    return JSON.stringify([ws.output, ws.desktop]);
+}
