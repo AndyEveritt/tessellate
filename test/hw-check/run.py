@@ -29,7 +29,7 @@ from pathlib import Path
 from types import FrameType
 from typing import NoReturn
 
-from probe import REPO, Json, Probe, ProbeError, Windows, bus_call, items, name_has_owner, obj, resolve_qml
+from probe import REPO, Json, Probe, ProbeError, Windows, bus_call, items, name_has_owner, obj, resolve_qml, wait_for
 from steps import STEPS, Check
 from ui import Answer, Ui
 
@@ -120,10 +120,17 @@ def write_report(path: Path, system: list[str], answers: list[Answer], notes: li
 def keep_terminal(check: Check) -> tuple[str, dict[str, Json]] | None:
     """With the person's consent, keeps this terminal (the active window) visible on the
     check's desktop: kept above, on all desktops. Returns its id and old properties."""
-    active = check.invoke("activeWindow")
-    if active is None:
+
+    # The terminal that started the check is normally active already, but focus can
+    # still be settling as the script starts (and is, in the headless itest).
+    def active() -> dict[str, Json] | None:
+        value = check.invoke("activeWindow")
+        return obj(value) if value is not None else None
+
+    try:
+        window = wait_for("an active window", active, timeout=5)
+    except ProbeError:
         return None
-    window = obj(active)
     if not check.ui.confirm("terminal", f"Keep this terminal ({window.get('caption')}) on top and on every desktop until the end?"):
         check.ui.say("Then move it to the new desktop yourself (window menu, Move to Desktop).")
         return None
