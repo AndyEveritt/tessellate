@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Test data (not shipped): KWin tile-API scenarios with the state KWin
-// 6.8.3 reaches after each step, as recorded by spike S1 (KWIN-NOTES.md
-// 1-6, 21-26, 51, 70). The same table runs against the fake
-// (fake-kwin.test.ts) and against a headless KWin
+// 6.8.3 reaches after each step, as recorded by spikes S1 and S8
+// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70). The same table runs against the
+// fake (fake-kwin.test.ts) and against a headless KWin
 // (test/integration/tile-conformance.itest.ts), so a KWin change or a fake
 // bug fails CI. Output 1600x900, default padding 4.
 //
@@ -113,6 +113,16 @@ export function showEvents(events: Record<string, number>): string[] {
 const col = (x: number, width: number): Rect => ({ x, y: 0, width, height: 1 });
 const row = (y: number, height: number): Rect => ({ x: 0, y, width: 1, height });
 const ROOT = "h 0,0 1x1 min 0.15x0.15 pad 4";
+
+/** row[a, row[b, c]] at 0.5/0.25/0.25, as the driver builds it (KWIN-NOTES.md 66), on a root with minimum size 0.01. */
+const MIRROR: Step[] = [
+    { op: "setMinimumSize", at: [], width: 0.01, height: 0.01 },
+    { op: "split", at: [], dir: "h" },
+    { op: "split", at: [1], dir: "v" },
+    { op: "setDirection", at: [1], dir: "h" },
+    { op: "setGeometry", at: [1, 0], rel: col(0.5, 0.25) },
+    { op: "setGeometry", at: [1, 1], rel: col(0.75, 0.25) },
+];
 
 export const SCENARIOS: Scenario[] = [
     {
@@ -528,6 +538,145 @@ export const SCENARIOS: Scenario[] = [
                 "sync:tile.layoutDirectionChanged 1",
                 "sync:tile.layoutModified 4",
                 "sync:tile.windowsChanged 1",
+            ] },
+        ],
+    },
+    // Spike S8: same-direction nesting, mirrored (KWIN-NOTES.md 66-68).
+    {
+        name: "a mirrored row[a, row[b, c]] holds, with the frames and padding of three columns",
+        notes: [66],
+        windows: ["a", "b", "c"],
+        steps: [
+            ...MIRROR,
+            { op: "manage", at: [0], window: "a" },
+            { op: "manage", at: [1, 0], window: "b" },
+            { op: "manage", at: [1, 1], window: "c" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.5x1 [a]",
+                "  h 0.5,0 0.5x1",
+                "    v 0.5,0 0.25x1 [b]",
+                "    v 0.75,0 0.25x1 [c]",
+                "a [0] 4,4 794x892",
+                "b [1,0] 802,4 396x892",
+                "c [1,1] 1202,4 394x892",
+            ] },
+        ],
+    },
+    {
+        name: "splits and removes around and inside a mirrored group keep it nested; it collapses only when one leaf is left",
+        notes: [66],
+        steps: [
+            ...MIRROR,
+            { op: "split", at: [0], dir: "h" },
+            { op: "remove", at: [1] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.375x1",
+                "  h 0.375,0 0.625x1",
+                "    v 0.375,0 0.375x1",
+                "    v 0.75,0 0.25x1",
+            ] },
+            { op: "split", at: [1, 1], dir: "v" },
+            { op: "remove", at: [1, 1, 1] },
+            { op: "split", at: [1, 0], dir: "h" },
+            { op: "remove", at: [1, 1] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.375x1",
+                "  h 0.375,0 0.625x1",
+                "    h 0.375,0 0.2813x1",
+                "    v 0.6563,0 0.3438x1",
+            ] },
+            // The root keeps the nested row as its only child.
+            { op: "remove", at: [0] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 1x1",
+                "    h 0,0 0.6563x1",
+                "    v 0.6563,0 0.3438x1",
+            ] },
+            { op: "remove", at: [0, 0] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 1x1",
+            ] },
+        ],
+    },
+    {
+        name: "mirrored: writes first to last give exact weights; b's outer edge moves a, the group and b",
+        notes: [24, 67],
+        steps: [
+            ...MIRROR,
+            { op: "setGeometry", at: [0], rel: col(0, 0.3) },
+            { op: "setGeometry", at: [1], rel: col(0.3, 0.7) },
+            { op: "setGeometry", at: [1, 0], rel: col(0.3, 0.2) },
+            { op: "setGeometry", at: [1, 1], rel: col(0.5, 0.5) },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.3x1",
+                "  h 0.3,0 0.7x1",
+                "    v 0.3,0 0.2x1",
+                "    v 0.5,0 0.5x1",
+            ] },
+            { op: "setGeometry", at: [1, 0], rel: col(0.2, 0.3) },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.2x1",
+                "  h 0.2,0 0.8x1",
+                "    v 0.2,0 0.3x1",
+                "    v 0.5,0 0.5x1",
+            ] },
+        ],
+    },
+    {
+        name: "mirrored: the a|b edge, from either side, is absorbed by b; the b|c edge moves only b and c",
+        notes: [67],
+        steps: [
+            ...MIRROR,
+            { op: "resizeByPixels", at: [0], delta: 80, edge: "right" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.55x1",
+                "  h 0.55,0 0.45x1",
+                "    v 0.55,0 0.2x1",
+                "    v 0.75,0 0.25x1",
+            ] },
+            { op: "resizeByPixels", at: [1, 0], delta: -160, edge: "left" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.45x1",
+                "  h 0.45,0 0.55x1",
+                "    v 0.45,0 0.3x1",
+                "    v 0.75,0 0.25x1",
+            ] },
+            { op: "resizeByPixels", at: [1, 0], delta: 80, edge: "right" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.45x1",
+                "  h 0.45,0 0.55x1",
+                "    v 0.45,0 0.35x1",
+                "    v 0.8,0 0.2x1",
+            ] },
+        ],
+    },
+    {
+        name: "mirrored: removing b collapses the group into c's place, and b's window joins c",
+        notes: [23, 68],
+        windows: ["a", "b", "c"],
+        steps: [
+            ...MIRROR,
+            { op: "manage", at: [0], window: "a" },
+            { op: "manage", at: [1, 0], window: "b" },
+            { op: "manage", at: [1, 1], window: "c" },
+            { op: "remove", at: [1, 0] },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.5x1 [a]",
+                "  h 0.5,0 0.5x1 [c, b]",
+                "a [0] 4,4 794x892",
+                "b [1] 802,4 794x892",
+                "c [1] 802,4 794x892",
             ] },
         ],
     },
