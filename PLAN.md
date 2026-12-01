@@ -252,14 +252,16 @@ The controller supplies each output's work area (`workspace.clientArea`) through
 
 ## Window stacks
 
-Stacks are feasible as a script because a KWin tile can manage several windows at once, each sized to the tile (`Tile.manage()`, `Tile.windows`). The open questions are how to hide the inactive members and how to keep a tab bar above them. Phase 0 spikes both before any stack code is written.
+Stacks are feasible as a script because a KWin tile can manage several windows at once, each sized to the tile (`Tile.manage()`, `Tile.windows`). Phase 0 spikes how to hide the inactive members (S3) and how to keep a tab bar above them (S4, done) before any stack code is written.
 
 **Model:** a `Stack` node in the engine maps to a KWin layout tile with `column` axis and two children:
 
 - a **header tile** whose relative height is recalculated on every geometry change, so it stays one tab-bar height in pixels;
 - a **body tile** that `manage()`s every member window, so KWin keeps them all the same size and resizing the stack's edges works natively.
 
-If the header tile turns out to be fragile (users dragging it in the Meta+T editor, rounding drift), the fallback is a single tile per stack: members are not KWin-managed, and the driver sets their `frameGeometry` to the tile's window geometry minus the header. The cost of the fallback is that we must forward window-edge resizes to `Tile.resizeByPixels()` ourselves.
+Spike S4 chose the header tile (`KWIN-NOTES.md` 43–45). A 32 px header works once the root's `minimumSize` is below it (22). Its pixel height drifts whenever the output's area changes (scale, resolution, panels) or the stack's top edge moves (the header absorbs the move, the body doesn't), so the driver writes the header's relative height back (tab-bar height / area height) after every output change and every `layoutModified` that touches a stack. The Meta+T editor lets users drag the header/body edge, split or delete either tile, or load a preset; the driver treats any such change to a stack's tiles as external and rebuilds the stack's subtree.
+
+The single-tile fallback (members not KWin-managed, `frameGeometry` set to the tile minus the header, window-edge resizes forwarded to `Tile.resizeByPixels()`) stays a fallback only. Setting `frameGeometry` on a window that a tile still manages is no shortcut: KWin applies it but resets the window to the tile on the tile's next layout (44), so the two would fight on every resize.
 
 **Showing one member at a time:**
 
@@ -271,6 +273,8 @@ If the header tile turns out to be fragile (users dragging it in the Meta+T edit
 Either way, the controller treats **activation as tab selection**. If anything activates a hidden member (taskbar click, Alt+Tab, a notification, `xdg-activation`), that member becomes the active tab. That single rule makes stacks feel native.
 
 **Tab bar:** a QML internal window per stack, positioned over the header tile. It uses Plasma components and Kirigami, so it follows the colour scheme and accent colour automatically. Each tab shows the app icon and title; the active tab gets an accent underline (as COSMIC uses the accent for the selected tab). It supports click to select, middle-click to close, scroll to cycle, dragging to reorder, and a close button on hover. Dragging a tab out uses the same drop-zone logic as window drags (see Mouse interaction), but drawn as a ghost from the tab bar, so we never need to start a real KWin move from a script.
+
+**Tab-bar window (spike S4, `KWIN-NOTES.md` 38–42, 46):** a QML `Window` created by the script with `Qt.FramelessWindowHint | Qt.BypassWindowManagerHint` (no title bar, and KWin doesn't place it), positioned over the header tile in global logical coordinates. Like every internal window it is never activated, never takes keyboard focus, and isn't in Alt+Tab, Overview's window grid or the task manager. Internal windows sit in KWin's overlay layer, above every window, so the bar declares `property bool __kwin_outline: true` (the private marker KWin's own outline uses), which puts it in the normal layer. The driver then calls `workspace.constrain(visibleMember, bar)` and moves the constraint (`unconstrain` the old member) when the visible tab changes: KWin keeps the bar directly above that member within the same restack, under any floating window raised over the stack and over the stack again when it is raised. There is no re-raise on stacking changes. Clicks, middle clicks and scrolling reach the bar without restacking it or activating anything, so a tab click activates its member, which raises the stack. The bar is recreated after an output scale change, because an internal window keeps the device pixel ratio it was created with. If a future KWin drops the marker (the driver can check `window.layer`), the fallback is the overlay layer with the bar hidden while a floating window overlaps it.
 
 **Title bars:** setting "Hide title bars in stacks" (default on) sets `noBorder` on members so the tab bar acts as the header, as in COSMIC. Apps that draw their own title bars (GTK/libadwaita) keep them; the tab bar sits above.
 
@@ -348,7 +352,7 @@ Most of the native look comes for free once windows are genuinely KWin-tiled. Pl
 
 **Active-window highlight** (setting: Border / Dim inactive / Both / Off; default Border):
 
-- **Border:** an input-transparent QML frame (`Qt.WindowTransparentForInput`, verified in `src/internalwindow.cpp`) in the Kirigami highlight (accent) colour, default 3 px. It is drawn inside the gap, so it never covers window content; the gap setting enforces a minimum of the border width plus 2 px. It follows the window during moves and is hidden for fullscreen windows and in monocle.
+- **Border:** an input-transparent QML frame (`Qt.WindowTransparentForInput`, tested in spike S4, `KWIN-NOTES.md` 9) in the Kirigami highlight (accent) colour, default 3 px. It is drawn inside the gap, so it never covers window content; the gap setting enforces a minimum of the border width plus 2 px. It follows the window during moves and is hidden for fullscreen windows and in monocle.
 - **Dim inactive:** loads KWin's built-in Dim Inactive effect through its D-Bus interface (`org.kde.kwin.Effects.loadEffect("diminactive")`), so users tune its strength in System Settings → Desktop Effects. It's global, so it also dims windows on floating desktops; the setting says so.
 - Breeze's active and inactive title-bar colours add a third cue for free, since title bars stay on.
 
@@ -470,7 +474,7 @@ flowchart TB
 1. **S1 Tile API** (done; findings in `KWIN-NOTES.md` 1–6 and 21–29): splitting a child along its parent's direction (where the new sibling lands, and whether it can go at any index), removing a middle child, setting `relativeGeometry` on N siblings, changing direction with children, several windows in one tile, root tiles per desktop and per activity, padding maths.
 2. **S2 Drag:** `interactiveMoveResize*` timing, `showOutline` during a move, what KWin does to a tiled window on drag start, edge snap and Shift.
 3. **S3 Stack and monocle hiding:** opacity vs minimise, checked in Overview, Alt+Tab, task manager, screencast and screen reader.
-4. **S4 Tab bar:** internal QML window stacking relative to its stack and to floating windows; input handling; scale factors.
+4. **S4 Tab bar** (done; findings in `KWIN-NOTES.md` 9 and 38–46): internal QML window stacking relative to its stack and to floating windows; input handling; scale factors; header tile vs single-tile fallback. Human checks on real hardware: no visible blink of the bar when a stack and an overlapping floating window are raised in turn; the bar is crisp on mixed-scale outputs (it renders at the largest scale) and after a runtime scale change; whether the bar shows up on every desktop in Overview's desktop bar; how screencasts and screenshots of a single window treat the bar; hover, cursor shape and tab dragging on the bar; Orca on the bar.
 5. **S5 Shortcuts** (done): full Plasma 6.8 default map, including plasmashell, KRunner and Spectacle ([docs/plasma-shortcuts.md](docs/plasma-shortcuts.md)). Every conflict the table claims holds; the free keys are free. Findings: Meta+Shift+/ must be registered as Meta+?, and Meta+L (HJKL opt-in) has no fallback.
 6. **S6 CI harness** (done): headless `kwin_wayland --virtual` with the script loaded and a test client.
 
@@ -518,12 +522,12 @@ Nothing on the roadmap waits for KWin. Every row below already has a script-side
 
 ## Risks and mitigations
 
-The biggest risk is the hide/show mechanism: stacks and monocle both depend on it, and on keeping the tab bar above its stack, which we haven't tested yet. Phase 0 settles this before anything is built on it. Every mitigation below is script-side; none waits on KWin.
+The biggest risk is the hide/show mechanism: stacks and monocle both depend on it, and on keeping the tab bar above its stack, which spike S4 settled (see Window stacks). Phase 0 settles this before anything is built on it. Every mitigation below is script-side; none waits on KWin.
 
 | Risk | Early signal | Mitigation |
 | --- | --- | --- |
 | Hidden stack or monocle windows misbehave in Overview, Alt+Tab or screencasts | Phase 0 spike S3 | Switch to the minimise approach; if both fail, monocle shows one window and minimises the rest with the animation suppressed |
-| Tab bar internal window can't be kept above its stack but below other windows | Phase 0 spike S4 | Re-raise on `stackingOrderChanged`; fallback: hide the tab bar while a floating window overlaps it |
+| Tab bar internal window can't be kept above its stack but below other windows | Settled by spike S4; the remaining signal is a KWin release that changes the private `__kwin_outline` layer rule | Normal layer through `__kwin_outline` plus `workspace.constrain` (KWIN-NOTES 40, 41); fallback: overlay layer, hiding the tab bar while a floating window overlaps it |
 | KWin tile tree misbehaves under rapid changes (direction changes, deep nesting, multi-window moves) | Driver fuzz tests in Phase 2 | Rebuild affected subtrees instead of mutating; batch per tick; expected-arrival bookkeeping |
 | KWin's own drag behaviour fights ours (untile, edge snap, Shift) | Phase 3 integration tests | Re-assert on drop; hide KWin's outline while our zone is active |
 | Scripting API changes in a Plasma release | Plasma beta each cycle (\~4 months) | CI against the KWin beta and master; `kwin-api` typings pinned per release |
@@ -553,6 +557,8 @@ No open questions remain. Each design question raised in this plan is settled be
 | New window with a stack focused | Joining the active stack (when enabled) takes precedence over wrapping the focused node |
 | COSMIC parity | `docs/cosmic-tiling-rules.md` is the engine's behaviour spec; deviations D1–D7 are deliberate and tested |
 | Directional focus | COSMIC's tree walk, not a rectangle search with a most-recently-focused tie-break |
+| Stack geometry (spike S4) | Header tile plus body tile; the driver rewrites the header's relative height on output and stack changes. Single-tile fallback only if the header proves fragile in use |
+| Tab-bar stacking (spike S4) | Frameless + bypass-WM internal window in the normal layer (`__kwin_outline`), kept over the visible member with `workspace.constrain`; no re-raising |
 
 ## Sources
 
