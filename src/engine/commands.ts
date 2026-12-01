@@ -10,9 +10,10 @@ import { focusWindow } from "./focus.js";
 import { park, unpark } from "./parking.js";
 import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
+import { resize, resized } from "./resize.js";
 import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
 import { toggleStack } from "./stacks.js";
-import { workspace, type Direction, type EngineState, type ParkReason, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
+import { workspace, type Direction, type EngineState, type NodeId, type ParkReason, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
  * The controller's per-output geometry for a workspace: the work area
@@ -117,6 +118,33 @@ export interface UnparkCommand {
     reason: ParkReason;
 }
 
+/**
+ * Meta+Shift+Alt+arrow on the active workspace ws: pushes an edge of the
+ * selected node step px (default 48) in dir, growing it if it has a
+ * neighbour that way, else shrinking it from the other side (rules doc §6,
+ * PLAN.md D6).
+ */
+export interface ResizeCommand {
+    kind: "resize";
+    ws: WorkspaceKey;
+    dir: Direction;
+    step?: number;
+}
+
+/**
+ * Read back from KWin after the user resized tiles (an edge drag or the
+ * Meta+T editor): the geometry of the tiles the driver wrote, keyed by the
+ * LayoutNode id it wrote each one for, in any one unit (KWin's relative
+ * geometry will do). Slots are enough: a group's extent is its children's
+ * bounding box unless it has its own entry. Unknown ids and unusable
+ * rectangles are ignored.
+ */
+export interface ResizedCommand {
+    kind: "resized";
+    ws: WorkspaceKey;
+    geometry: Map<NodeId, Rect>;
+}
+
 export type Command =
     | SetAreaCommand
     | AddCommand
@@ -128,7 +156,9 @@ export type Command =
     | FlipCommand
     | ToggleStackCommand
     | ParkCommand
-    | UnparkCommand;
+    | UnparkCommand
+    | ResizeCommand
+    | ResizedCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -152,6 +182,8 @@ const handlers: Handlers = {
     toggleStack,
     park,
     unpark,
+    resize,
+    resized,
 };
 
 /**

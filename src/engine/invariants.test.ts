@@ -7,8 +7,8 @@ import { Engine } from "./index.js";
 import { checkInvariants, checkTiling } from "./invariants.js";
 import { checkRemoval } from "./postconditions.testing.js";
 import { selectedNode } from "./selection.js";
-import { forEachNode, nodeWindows, treeWindows } from "./tree.js";
-import { createState, group, leaf, stack, workspace, wsKey, type EngineState, type Node, type Rect } from "./types.js";
+import { findWindow, forEachNode, nodeWindows, treeWindows } from "./tree.js";
+import { createState, group, leaf, stack, workspace, wsKey, type EngineState, type Node, type Rect, type WorkspaceKey } from "./types.js";
 
 const key = (desktop: string, activity = "a") => ({ activity, output: "o", desktop });
 const area = { x: 0, y: 0, width: 100, height: 100 };
@@ -125,6 +125,8 @@ const areaArb = fc.record({
     width: fc.integer({ min: 1, max: 4000 }),
     height: fc.integer({ min: 1, max: 3000 }),
 });
+const dirArb = fc.constantFrom("left" as const, "right" as const, "up" as const, "down" as const);
+const valueArb = fc.oneof(fc.double(), fc.integer({ min: -10, max: 2000 }));
 const reasonArb = fc.constantFrom("maximised" as const, "fullscreen" as const, "minimised" as const);
 const commandArb: fc.Arbitrary<Command> = fc.oneof(
     {
@@ -134,7 +136,7 @@ const commandArb: fc.Arbitrary<Command> = fc.oneof(
             ws: wsArb,
             win: winArb,
             floating: fc.boolean(),
-            side: fc.option(fc.constantFrom("left" as const, "right" as const, "up" as const, "down" as const), { nil: undefined }),
+            side: fc.option(dirArb, { nil: undefined }),
             dialog: fc.boolean(),
         }),
     },
@@ -144,16 +146,46 @@ const commandArb: fc.Arbitrary<Command> = fc.oneof(
     { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const), ws: wsArb }) },
     { weight: 1, arbitrary: fc.constant({ kind: "clearSelection" as const }) },
     { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("park" as const, "unpark" as const), win: winArb, reason: reasonArb }) },
+    {
+        weight: 3,
+        arbitrary: fc.record({ kind: fc.constant("resize" as const), ws: wsArb, dir: dirArb, step: fc.option(fc.oneof(fc.integer({ min: -50, max: 800 }), fc.double()), { nil: undefined }) }),
+    },
+    {
+        // Mostly garbage: random ids (some stale or unknown) and values (NaN, infinities, negatives).
+        weight: 1,
+        arbitrary: fc.record({
+            kind: fc.constant("resized" as const),
+            ws: wsArb,
+            geometry: fc
+                .array(fc.tuple(fc.integer({ min: 1, max: 80 }).map((i) => `n${i}`), fc.record({ x: valueArb, y: valueArb, width: valueArb, height: valueArb })))
+                .map((entries) => new Map(entries)),
+        }),
+    },
 );
+/** A valid read-back, made when the batch runs: the workspace's slots' rectangles, stretched by these factors. */
+const readBackArb = fc.record({ kind: fc.constant("readBack" as const), ws: wsArb, scale: fc.array(fc.double({ min: 0.5, max: 2, noNaN: true }), { minLength: 1, maxLength: 8 }) });
+function readBack(engine: Engine, { ws, scale }: { ws: WorkspaceKey; scale: number[] }): Command {
+    const root = engine.state.workspaces.get(wsKey(ws))?.root ?? null;
+    const geometry = new Map<string, Rect>();
+    [...engine.rects(ws)].forEach(([win, r], k) => {
+        const f = scale[k % scale.length] as number;
+        geometry.set(findWindow(root, win)?.node.id as string, { ...r, width: r.width * f, height: r.height * f });
+    });
+    return { kind: "resized", ws, geometry };
+}
 
 describe("property: commands keep the invariants", () => {
-    it("holds after every batch, reports every layout change, removal and parking meet items 9-12, flip or stacking a window twice and park then unpark change nothing", () => {
-        const batches = fc.array(fc.array(commandArb, { minLength: 1, maxLength: 3 }), { maxLength: 100, size: "max" });
+    it("holds after every batch (resizes and read-backs included), reports every layout change, removal and parking meet items 9-12, flip or stacking a window twice and park then unpark change nothing", () => {
+        const batches = fc.array(fc.array(fc.oneof({ weight: 12, arbitrary: commandArb }, { weight: 1, arbitrary: readBackArb }), { minLength: 1, maxLength: 3 }), {
+            maxLength: 100,
+            size: "max",
+        });
         fc.assert(
             fc.property(batches, fc.boolean(), (batches, joinActiveStack) => {
                 const engine = new Engine({ joinActiveStack });
                 const layouts = () => new Map([...engine.state.workspaces.keys()].map((k) => [k, JSON.stringify(engine.layout(k))]));
-                for (const batch of batches) {
+                for (const items of batches) {
+                    const batch = items.map((c) => (c.kind === "readBack" ? readBack(engine, c) : c));
                     const before = structuredClone(engine.state);
                     const layoutsBefore = layouts();
                     const changed = engine.apply(batch);
@@ -164,7 +196,8 @@ describe("property: commands keep the invariants", () => {
                     const [only] = batch;
                     if (batch.length === 1 && (only?.kind === "remove" || only?.kind === "park")) expect(checkRemoval(before, engine.state, only.win)).toEqual([]);
                     // Park then unpark each tiled window parked nowhere, on a copy: the same trees (axes, order,
-                    // weights), with new ids, and a stack member comes back as the active one.
+                    // weights exactly, unequal ones from resizes included), with new ids, and a stack member
+                    // comes back as the active one.
                     const shapes = () =>
                         [...engine.state.workspaces.keys()].map((k) => JSON.stringify(engine.layout(k), (f, v) => (f === "id" || f === "visible" ? undefined : v)));
                     const shaped = shapes();

@@ -116,6 +116,11 @@ export interface Selection {
 export interface EngineOptions {
     /** New windows join the most recently focused stack (PLAN.md D4). */
     joinActiveStack: boolean;
+    /**
+     * Keyboard resize never shrinks a window below this, in logical px
+     * (rules doc §6 rule 4: COSMIC's 360×240).
+     */
+    minWindowSize: { width: number; height: number };
 }
 
 /** All engine state. Commands change it; nothing else does. */
@@ -132,7 +137,7 @@ export interface EngineState {
 }
 
 export function createState(options: Partial<EngineOptions> = {}): EngineState {
-    return { workspaces: new Map(), windows: new Map(), options: { joinActiveStack: true, ...options }, nextId: 1, selection: null };
+    return { workspaces: new Map(), windows: new Map(), options: { joinActiveStack: true, minWindowSize: { width: 360, height: 240 }, ...options }, nextId: 1, selection: null };
 }
 
 /** The one stable string encoding of a WorkspaceKey, for map keys. */

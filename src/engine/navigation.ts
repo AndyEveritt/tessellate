@@ -9,7 +9,7 @@
 
 import { rects } from "./geometry.js";
 import { selectedNode } from "./selection.js";
-import { findNode, findWindow, type Location } from "./tree.js";
+import { climb, findWindow, type Location } from "./tree.js";
 import { wsKey, type Axis, type Direction, type EngineState, type Node, type Rect, type WinRef, type Workspace } from "./types.js";
 
 /**
@@ -53,14 +53,9 @@ export function focusTarget(state: EngineState, ws: Workspace, dir: Direction): 
 export function focusFrom(ws: Workspace, from: Location, dir: Direction): FocusTarget {
     const axis: Axis = dir === "left" || dir === "right" ? "row" : "column";
     const forward = dir === "right" || dir === "down";
-    // Climb to the nearest ancestor along axis with a sibling on that side.
-    let loc: Location | null = from;
-    let node: Node | undefined;
-    while (loc?.parent && !node) {
-        if (loc.parent.axis === axis) node = loc.parent.children[loc.index + (forward ? 1 : -1)];
-        loc = findNode(ws.root, loc.parent.id);
-    }
-    if (!node) return { kind: "edge", dir };
+    const at = climb(ws.root, from, axis, forward);
+    if (!at) return { kind: "edge", dir };
+    let node = at.parent.children[at.index + (forward ? 1 : -1)] as Node;
 
     const frame = ws.area ?? ws.outputGeometry;
     const geo = frame ? rects(ws.root, frame) : null;
