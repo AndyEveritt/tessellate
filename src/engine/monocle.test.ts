@@ -119,3 +119,17 @@ describe("monocle and windows coming and going", () => {
         expect(s.engine.layout(s.key)).toBeNull();
     });
 });
+
+describe("sizes in monocle", () => {
+    it("ignores keyboard resizes and read-backs, which have no tree split to act on", () => {
+        const s = scenario("row[a:0.3, b*:0.7]");
+        s.engine.apply([{ kind: "toggleMonocle", ws: s.key }]);
+        const before = s.tree();
+        expect([...s.engine.apply([{ kind: "resize", ws: s.key, dir: "left" }])]).toEqual([]);
+        const full = { x: 0, y: 0, width: 960, height: 1080 };
+        const ids = [...s.engine.state.workspaces.values()][0]!.root!;
+        const geometry = new Map(ids.kind === "group" ? ids.children.map((c) => [c.id, full] as const) : []);
+        expect([...s.engine.apply([{ kind: "resized", ws: s.key, geometry }])]).toEqual([]);
+        expect(s.tree()).toBe(before);
+    });
+});

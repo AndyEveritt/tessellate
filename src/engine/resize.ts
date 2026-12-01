@@ -25,7 +25,8 @@ export function resize(state: EngineState, cmd: ResizeCommand): string[] {
     const from = ws && selectedNode(state, ws);
     const frame = ws && (ws.area ?? ws.outputGeometry);
     const step = cmd.step ?? 48;
-    if (!ws || !from || !frame || !(step > 0 && Number.isFinite(step))) return [];
+    // In monocle one window fills the screen: there is no visible split to move.
+    if (!ws || ws.monocle || !from || !frame || !(step > 0 && Number.isFinite(step))) return [];
     const axis: Axis = cmd.dir === "left" || cmd.dir === "right" ? "row" : "column";
     const forward = cmd.dir === "right" || cmd.dir === "down";
     const grow = climb(ws.root, from, axis, forward);
@@ -82,7 +83,8 @@ export function resized(state: EngineState, cmd: ResizedCommand): string[] {
         }
         return own ?? usable(boundingBox(boxes));
     };
-    if (ws?.root) visit(ws.root);
+    // In monocle KWin's tiles are the one monocle slot, not the tree: nothing to read back.
+    if (ws?.root && !ws.monocle) visit(ws.root);
     return changed ? [wsKey(cmd.ws)] : [];
 }
 
