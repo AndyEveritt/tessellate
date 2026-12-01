@@ -68,6 +68,11 @@ describeWithKWin("Tessellate in a real KWin", () => {
         probe.waitFor((s) => treeOf(s, output) === want, { description: `${output}: ${want}` });
     /** Every tiled window fills its tile (less the padding), so KWin has applied the layout. */
     const settled = (s: ProbeState) => s.windows.every((w) => !w.tile || contains(tileOf(s, w.caption)?.abs ?? w.frame, w.frame, 0));
+    /** Waits until each window's frame is [x, y, width, height]. */
+    const frames = (want: Record<string, number[]>) => probe.waitFor((s) => Object.entries(want).every(([caption, f]) => {
+        const g = windowByCaption(s, caption)?.frame;
+        return !!g && [g.x, g.y, g.width, g.height].join() === f.join();
+    }), { description: `frames ${JSON.stringify(want)}` });
     const shortcut = async (caption: string, name: string) => {
         await probe.invoke("activate", { caption });
         await probe.waitFor((s) => windowByCaption(s, caption)?.id === s.activeWindow, { description: `${caption} active` });
@@ -90,15 +95,18 @@ describeWithKWin("Tessellate in a real KWin", () => {
         await session?.stop();
     });
 
-    it("tiles new windows COSMIC-style, draws the focus frame around the active one, and collapses when one closes", async () => {
+    it("tiles new windows COSMIC-style with 8 px gaps, draws the focus frame around the active one, and collapses when one closes", async () => {
         await open("a");
         await tree("a");
         await open("b");
         await tree("row[a, b]");
+        // KWin's padding: 8 px at the output's edges, 4 + 4 between tiles.
+        await frames({ a: [8, 8, 788, 884], b: [804, 8, 788, 884] });
         // b is taller than wide, so c splits it into a column.
         await open("c");
-        const s = await tree("row[a, column[b, c]]");
-        expect(windowByCaption(s, "a")?.frame).toEqual({ x: 4, y: 4, width: 794, height: 892 });
+        await tree("row[a, column[b, c]]");
+        const s = await frames({ a: [8, 8, 788, 884], b: [804, 8, 788, 438], c: [804, 454, 788, 438] });
+        expect(s.tiles["Virtual-0"]!.padding).toBe(8);
         const framed = await probe.waitFor((x) => settled(x) && contains(windowByCaption(x, FOCUS_FRAME)?.frame ?? { x: 0, y: 0, width: 0, height: 0 }, windowByCaption(x, "c")!.frame, 0), {
             description: "the focus frame around c",
         });
@@ -144,7 +152,7 @@ describeWithKWin("Tessellate in a real KWin", () => {
 
         await shortcut("b", "Window Fullscreen");
         await tree("a");
-        s = await probe.waitFor((x) => windowByCaption(x, "b")?.fullScreen === true && windowByCaption(x, "a")?.frame.width === 1592, { description: "b fullscreen" });
+        s = await probe.waitFor((x) => windowByCaption(x, "b")?.fullScreen === true && windowByCaption(x, "a")?.frame.width === 1584, { description: "b fullscreen" });
         // The driver let go of b; it keeps the whole output.
         s = await probe.dump();
         expect(windowByCaption(s, "b")?.frame).toEqual({ x: 0, y: 0, width: 1600, height: 900 });
@@ -198,7 +206,7 @@ describeWithKWin("Tessellate in a real KWin", () => {
         await probe.waitFor((x) => x.currentDesktop === first, { description: "desktop one" });
     });
 
-    it("on unload puts back the user's layout on every output and desktop, and leaves every window visible and untiled", async () => {
+    it("on unload puts back the user's layout and padding on every output and desktop, and leaves every window visible and untiled", async () => {
         await session.unloadScript("tessellate");
         await until(session, STOPPED, () => session.lines.some((l) => l.endsWith(STOPPED)));
         const layout = (x: ProbeState) => JSON.stringify({ "Virtual-0": shapeOf(x.tiles["Virtual-0"]), "Virtual-1": shapeOf(x.tiles["Virtual-1"]) });
@@ -221,7 +229,7 @@ describeWithKWin("Tessellate in a real KWin", () => {
         // Desktop Two was a fresh desktop: KWin's default layout, as on desktop one.
         await probe.invoke("setDesktop", { desktop: secondDesktop });
         await probe.waitFor((x) => x.currentDesktop === secondDesktop && layout(x) === JSON.stringify(userLayout), { description: "desktop Two's layout back" });
-        // Untiled while their desktop was hidden, g and h keep their tiles' size (794x892), not
+        // Untiled while their desktop was hidden, g and h keep their tiles' size (788x884), not
         // the one they opened with: still on screen and usable.
         await probe.waitFor((x) => ["g", "h"].every((c) => visible(x, c)), { description: "g and h visible" });
         await screenshot(session, "7-after-unload-desktop-two");

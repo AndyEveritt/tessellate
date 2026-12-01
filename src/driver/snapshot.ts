@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The user's own custom-tile layout of a root, as the driver found it
+// The user's own custom-tile layout and padding of a root, as the driver found it
 // before its first write there, so it can be put back when Tessellate stops
 // (PLAN.md, UX principle 5). KWin saves every layout change to kwinrc
 // (KWIN-NOTES.md 28), so without this the user's layout would be gone for
@@ -11,11 +11,13 @@ import { LayoutDirection, type Tile, type Window } from "kwin-api";
 import type { QSize } from "kwin-api/qt";
 import type { LayoutNode, WinRef } from "../engine/index.js";
 
-/** A root's layout as a LayoutNode the reconciler can build, and each tile's minimum size, tile by tile in the same shape. */
+/** A root's layout as a LayoutNode the reconciler can build, each tile's minimum size, tile by tile in the same shape, and the root's padding. */
 export interface Snapshot {
     /** null for a root with no tiles; undefined if it can't be rebuilt (a floating layout). */
     layout: LayoutNode | null | undefined;
     minimums: Minimums;
+    /** The root's, which KWin gives every tile (KWIN-NOTES.md 6) and saves per root (28). */
+    padding: number;
 }
 
 export interface Minimums {
@@ -50,7 +52,7 @@ export function takeSnapshot(root: Tile, ref: (w: Window) => WinRef | null): Sna
     // (shape.ts). A lone group can't be built under the root, so it is
     // built as the root (its minimum sizes are then not put back).
     const layout = tiles.length === 0 ? null : tiles.length === 1 ? node(tiles[0]!, "user/0") : node(root, "user");
-    return { layout: floating ? undefined : layout, minimums: minimums(root) };
+    return { layout: floating ? undefined : layout, minimums: minimums(root), padding: root.padding };
 }
 
 /** Puts back each tile's minimum size, walking KWin's tiles and the snapshot's together. */

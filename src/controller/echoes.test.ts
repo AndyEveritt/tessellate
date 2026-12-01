@@ -113,7 +113,7 @@ describe("Controller: parking", () => {
         t.kwin.activate(t.a);
         t.settle();
         expect(t.tree()).toBe("row[a, b]");
-        expect(t.a.frameGeometry).toEqual({ x: 4, y: 4, width: 794, height: 892 });
+        expect(t.a.frameGeometry).toEqual({ x: 8, y: 8, width: 788, height: 884 });
     });
 
     it("parks a fullscreen window, which keeps the whole output when the driver lets go of it", () => {
@@ -125,7 +125,7 @@ describe("Controller: parking", () => {
         t.b.fullScreen = false;
         t.settle();
         expect(t.tree()).toBe("row[a, b]");
-        expect(t.b.frameGeometry).toEqual({ x: 802, y: 4, width: 794, height: 892 });
+        expect(t.b.frameGeometry).toEqual({ x: 804, y: 8, width: 788, height: 884 });
     });
 
     it("unmaximises a workspace's maximised windows when a window opens there (COSMIC)", () => {
@@ -150,7 +150,7 @@ describe("Controller: the focus frame", () => {
         expect(t.ui.focus.shown?.above).toEqual([t.a]);
         t.kwin.editGeometry(t.root.tiles[0]!, { x: 0, y: 0, width: 0.25, height: 1 });
         t.kwin.flush();
-        expect(t.ui.focus.shown?.rect).toEqual({ x: 4, y: 4, width: 394, height: 892 });
+        expect(t.ui.focus.shown?.rect).toEqual({ x: 8, y: 8, width: 388, height: 884 });
         expect(t.ui.selection.calls).toEqual([]);
     });
 
