@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-.PHONY: install typecheck lint build test itest ci session shortcuts-doc clean
+.PHONY: install typecheck lint build test itest ci session shortcuts-doc hw-check clean
 
 # Installs exactly what package-lock.json pins. Use `npm install` yourself
 # when changing dependencies.
@@ -43,6 +43,12 @@ session:
 # Spike S5: regenerate docs/plasma-shortcuts.md from a headless Plasma session.
 shortcuts-doc:
 	npm run shortcuts-doc
+
+# Real-hardware checks of spikes S3 and S4: run in a terminal on a Plasma
+# Wayland desktop, outside the devcontainer (AGENTS.md, Real-hardware checks).
+# Options go in ARGS, e.g. make hw-check ARGS='--only s4-blink'.
+hw-check:
+	python3 test/hw-check/run.py $(ARGS)
 
 clean:
 	rm -rf build test-artifacts node_modules
