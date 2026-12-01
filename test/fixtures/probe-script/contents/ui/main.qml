@@ -187,15 +187,27 @@ Item {
     }
 
     // ---- Commands ----------------------------------------------------------
-    // A shortcut can't carry parameters, so the harness writes
-    // {"id", "action", "args"} to <XDG_RUNTIME_DIR>/<commandFile> and invokes
-    // "TessellateProbe Run". The probe runs it and at once reports a state
-    // with reason "result" and result {id, ok, value | error}. Tiles are
-    // addressed by {output?, desktop?, at: child-index path from the root};
-    // output and desktop default to the active screen and current desktop.
+    // A shortcut can't carry parameters, and a script can't receive D-Bus
+    // calls, so a driver writes {"id", "action", "args"} as JSON to the INI
+    // file <XDG_RUNTIME_DIR>/tessellate-probe-command.ini (key "command",
+    // one quoted value) and invokes "TessellateProbe Run". The probe runs it
+    // and at once reports a state with reason "result" and result
+    // {id, ok, value | error}; it also writes that result, as JSON, to
+    // tessellate-probe-result.ini (key "result") for drivers that can't read
+    // KWin's output. Settings (QSettings) reads and writes
+    // files in any KWin, unlike XMLHttpRequest, which needs
+    // QML_XHR_ALLOW_FILE_READ. QSettings re-reads a file only if its size or
+    // millisecond mtime changed, so a driver never writes the same size
+    // twice in a row. Driver: test/harness/probe.ts.
+    // Tiles are addressed by {output?, desktop?, at: child-index path from
+    // the root}; output and desktop default to the active screen and current
+    // desktop.
 
-    readonly property string commandFile: "tessellate-probe-command.json"
+    readonly property string runtimeDir: StandardPaths.writableLocation(StandardPaths.RuntimeLocation)
     property var result: null
+
+    Settings { id: commandFile; location: root.runtimeDir + "/tessellate-probe-command.ini" }
+    Settings { id: resultFile; location: root.runtimeDir + "/tessellate-probe-result.ini" }
 
     function rootOf(a) {
         const ws = KWin.Workspace;
@@ -261,15 +273,12 @@ Item {
     function run() {
         let cmd = null;
         try {
-            const xhr = new XMLHttpRequest();
-            const dir = StandardPaths.writableLocation(StandardPaths.RuntimeLocation);
-            const url = dir + "/" + commandFile;
-            xhr.open("GET", url, false);
-            xhr.send();
-            if (xhr.status !== 200 && xhr.status !== 0 || !xhr.responseText) {
-                throw new Error("cannot read " + url + " (status " + xhr.status + ")");
+            commandFile.sync();
+            const text = commandFile.value("command", "");
+            if (!text) {
+                throw new Error("no command in " + commandFile.location);
             }
-            cmd = JSON.parse(xhr.responseText);
+            cmd = JSON.parse(text);
             const action = actions[cmd.action] || overlayActions[cmd.action];
             if (!action) {
                 throw new Error("unknown action " + cmd.action);
@@ -281,6 +290,8 @@ Item {
             root.result = { id: cmd ? cmd.id : null, ok: false, error: String(e) };
         }
         root.running = false;
+        resultFile.setValue("result", JSON.stringify(root.result));
+        resultFile.sync();
         report("result");
         root.result = null;
     }

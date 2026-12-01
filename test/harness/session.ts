@@ -95,8 +95,6 @@ export function sessionEnv(dirs: SessionDirs, busAddress: string, socket: string
         QT_FORCE_STDERR_LOGGING: "1",
         QT_LOGGING_RULES: "js.debug=true;qml.debug=true;kwin_scripting.debug=true",
         QT_MESSAGE_PATTERN: "%{category}: %{message}",
-        // The probe reads its command arguments from a file with XMLHttpRequest.
-        QML_XHR_ALLOW_FILE_READ: "1",
     };
     if (process.env.LIBGL_ALWAYS_SOFTWARE) env.LIBGL_ALWAYS_SOFTWARE = process.env.LIBGL_ALWAYS_SOFTWARE;
     if (opts.compose) env.KWIN_COMPOSE = opts.compose;
