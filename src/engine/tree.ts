@@ -5,7 +5,7 @@
 // tree outright) and return what changed. Commands combine them and then call
 // normalise, which restores INVARIANTS.md items 1-4.
 
-import type { Group, Node, NodeId } from "./types.js";
+import type { Group, Node, NodeId, WinRef } from "./types.js";
 
 /** A node and where it sits: parent null (and index -1) for a root. */
 export interface Location {
@@ -23,12 +23,26 @@ export function forEachNode(root: Node | null, visit: (loc: Location) => void): 
     if (root) walk(root, null, -1);
 }
 
-export function findNode(root: Node | null, id: NodeId): Location | null {
+function find(root: Node | null, match: (node: Node) => boolean): Location | null {
     let found: Location | null = null;
     forEachNode(root, (loc) => {
-        if (!found && loc.node.id === id) found = loc;
+        if (!found && match(loc.node)) found = loc;
     });
     return found;
+}
+
+export function findNode(root: Node | null, id: NodeId): Location | null {
+    return find(root, (node) => node.id === id);
+}
+
+/** The windows a leaf or stack holds (none for a group). */
+export function nodeWindows(node: Node): WinRef[] {
+    return node.kind === "leaf" ? [node.window] : node.kind === "stack" ? node.windows : [];
+}
+
+/** The leaf or stack holding window win, or null. */
+export function findWindow(root: Node | null, win: WinRef): Location | null {
+    return find(root, (node) => nodeWindows(node).indexOf(win) >= 0);
 }
 
 /** Puts node in child slot index of parent, keeping the slot's weight. Returns the old child. */

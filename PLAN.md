@@ -216,22 +216,23 @@ Moving several windows to another screen or desktop must not trigger auto-placem
 interface WorkspaceKey { activity: string; output: string; desktop: string; }
 
 type Command =                        // one variant per user action or KWin event
-  | { kind: "add"; ws: WorkspaceKey; win: WinRef; hint?: Direction }
+  | { kind: "add"; ws: WorkspaceKey; win: WinRef; floating?: boolean; side?: Direction;
+      dialog?: boolean; minimised?: boolean; maximised?: boolean; floatingException?: boolean }  // flags: stack-join exclusions
   | { kind: "remove"; win: WinRef }
   | { kind: "focus"; win: WinRef }
   | { kind: "move"; dir: Direction }  // acts on the selection, else the focused window
   | { kind: "resized"; ws: WorkspaceKey; weights: Map<NodeId, number[]> }  // read back from KWin
-  | { kind: "setArea"; ws: WorkspaceKey; area: Rect }                      // output work area
+  | { kind: "setArea"; ws: WorkspaceKey; area: Rect; output: Rect }        // work area; output's full geometry
   | /* park, unpark, float, flip, stack, grow, shrink, monocle, toTab, … */;
 
 type LayoutNode =                     // what the driver reconciles into one root tile
-  | { kind: "split"; axis: Axis; weights: number[]; children: LayoutNode[] }
-  | { kind: "slot"; windows: WinRef[]; visible: WinRef; header: boolean };  // header = stack tab bar
+  | { kind: "split"; id: NodeId; axis: Axis; weights: number[]; children: LayoutNode[] }
+  | { kind: "slot"; id: NodeId; windows: WinRef[]; visible: WinRef; header: boolean };  // header = stack tab bar
 
 interface Engine {
-  apply(batch: Command[]): Set<WorkspaceKey>;   // returns the workspaces whose layout changed
-  layout(ws: WorkspaceKey): LayoutNode | null;  // monocle and stacks are already resolved here
-  rects(ws: WorkspaceKey): Map<WinRef, Rect>;   // for directional queries and the UI
+  apply(batch: Command[]): Set<string>;                  // wsKeys of the workspaces whose layout changed
+  layout(ws: WorkspaceKey | string): LayoutNode | null;  // monocle and stacks are already resolved here
+  rects(ws: WorkspaceKey | string): Map<WinRef, Rect>;   // for directional queries and the UI
 }
 ```
 
