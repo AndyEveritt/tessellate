@@ -6,8 +6,8 @@
 import type { Node, NodeId, Rect } from "./types.js";
 
 /**
- * The rectangle of every leaf and stack below root, tiling area (integer
- * pixels) exactly. Rounding rule: a group of extent L starting at s puts the
+ * The rectangle of every node below root, groups included; the leaves and
+ * stacks tile area (integer pixels) exactly. Rounding rule: a group of extent L starting at s puts the
  * edge after child i at s + round(L * (w0 + ... + wi)), and the last edge at
  * s + L. Each child spans from the previous edge to its own, so neighbours
  * share edges: no gaps, no overlaps, and rounding error never accumulates
@@ -16,10 +16,8 @@ import type { Node, NodeId, Rect } from "./types.js";
 export function rects(root: Node | null, area: Rect): Map<NodeId, Rect> {
     const out = new Map<NodeId, Rect>();
     const place = (node: Node, r: Rect): void => {
-        if (node.kind !== "group") {
-            out.set(node.id, r);
-            return;
-        }
+        out.set(node.id, r);
+        if (node.kind !== "group") return;
         const row = node.axis === "row";
         const start = row ? r.x : r.y;
         const end = start + (row ? r.width : r.height);

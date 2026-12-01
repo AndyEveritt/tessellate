@@ -8,6 +8,8 @@
 import { applyCommand, type Command } from "./commands.js";
 import { rects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
+import { focusTarget, type FocusTarget } from "./navigation.js";
+import type { Direction } from "./types.js";
 import { forEachNode, nodeWindows } from "./tree.js";
 import { createState, wsKey, type EngineOptions, type EngineState, type Rect, type WinRef, type Workspace, type WorkspaceKey } from "./types.js";
 
@@ -15,6 +17,7 @@ export * from "./types.js";
 export * from "./tree.js";
 export type * from "./commands.js";
 export type { LayoutNode } from "./layout.js";
+export type { FocusTarget } from "./navigation.js";
 export { rects } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
 
@@ -50,6 +53,16 @@ export class Engine {
             if (r) nodeWindows(node).forEach((win) => out.set(win, r));
         });
         return out;
+    }
+
+    /**
+     * Where Meta+arrow sends focus from the workspace's focused window (rules
+     * doc §4). A query: the controller activates the window, or at the edge
+     * focuses the screen in that direction, and reports it with focus.
+     */
+    focusTarget(key: WorkspaceKey | string, dir: Direction): FocusTarget {
+        const ws = this.find(key);
+        return ws ? focusTarget(ws, dir) : { kind: "edge", dir };
     }
 
     private find(key: WorkspaceKey | string): Workspace | undefined {
