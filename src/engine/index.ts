@@ -8,7 +8,7 @@
 import { applyCommand, type Command } from "./commands.js";
 import { rects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
-import { focusTarget, type FocusTarget } from "./navigation.js";
+import { cycleTarget, focusTarget, type CycleDirection, type FocusTarget } from "./navigation.js";
 import type { Direction } from "./types.js";
 import { viewSelection, type SelectionView } from "./selection.js";
 import { forEachNode, nodeWindows } from "./tree.js";
@@ -18,7 +18,7 @@ export * from "./types.js";
 export * from "./tree.js";
 export type * from "./commands.js";
 export type { LayoutNode } from "./layout.js";
-export type { FocusTarget } from "./navigation.js";
+export type { CycleDirection, FocusTarget } from "./navigation.js";
 export { rects } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
 export type { SelectionView } from "./selection.js";
@@ -65,6 +65,17 @@ export class Engine {
     focusTarget(key: WorkspaceKey | string, dir: Direction): FocusTarget {
         const ws = this.find(key);
         return ws ? focusTarget(this.state, ws, dir) : { kind: "edge", dir };
+    }
+
+    /**
+     * Which tab Meta+/ (next) or Meta+? (previous) shows in the stack holding
+     * the workspace's focused window; null if it is in none. A query, like
+     * focusTarget: the controller activates the window and reports it with
+     * focus, which makes it the active tab.
+     */
+    cycleTarget(key: WorkspaceKey | string, dir: CycleDirection): WinRef | null {
+        const ws = this.find(key);
+        return ws ? cycleTarget(ws, dir) : null;
     }
 
     /**

@@ -10,6 +10,7 @@ import { focusWindow } from "./focus.js";
 import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
 import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
+import { toggleStack } from "./stacks.js";
 import { workspace, type Direction, type EngineState, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
@@ -86,6 +87,15 @@ export interface FlipCommand {
     ws: WorkspaceKey;
 }
 
+/**
+ * Meta+S on the active workspace ws: stack the selected node, or unstack it
+ * if it is a stack (rules doc §8). Tab cycling is a query: Engine.cycleTarget.
+ */
+export interface ToggleStackCommand {
+    kind: "toggleStack";
+    ws: WorkspaceKey;
+}
+
 export type Command =
     | SetAreaCommand
     | AddCommand
@@ -94,7 +104,8 @@ export type Command =
     | SelectOutCommand
     | SelectInCommand
     | ClearSelectionCommand
-    | FlipCommand;
+    | FlipCommand
+    | ToggleStackCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -115,6 +126,7 @@ const handlers: Handlers = {
         return [];
     },
     flip,
+    toggleStack,
 };
 
 /**
