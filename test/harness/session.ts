@@ -142,12 +142,23 @@ export class KWinSession {
             stdio: ["ignore", "pipe", "pipe"],
         });
         dbusDaemon.on("error", () => { /* reported by firstLine */ });
-        const busAddress = await firstLine(dbusDaemon, 10_000, "dbus-daemon address");
+        // Until the session exists, its stop() can't clean up; do it here.
+        // spawn() itself can throw (e.g. EPERM), not only emit "error".
+        let busAddress: string;
+        let env: Record<string, string>;
+        let kwin: ChildProcess;
+        try {
+            busAddress = await firstLine(dbusDaemon, 10_000, "dbus-daemon address");
+            env = sessionEnv(dirs, busAddress, socket, opts);
+            // KWin sets its own QPA platform; clients get QT_QPA_PLATFORM=wayland.
+            kwin = spawn("kwin_wayland", kwinArgs(opts, socket), { env, stdio: ["ignore", "pipe", "pipe"] });
+        } catch (err) {
+            await terminate(dbusDaemon, 2_000);
+            await new Promise<void>((resolve) => log.end(resolve));
+            await rm(dirs.root, { recursive: true, force: true });
+            throw err;
+        }
         const bus = new SessionBus(busAddress);
-
-        const env = sessionEnv(dirs, busAddress, socket, opts);
-        // KWin sets its own QPA platform; clients get QT_QPA_PLATFORM=wayland.
-        const kwin = spawn("kwin_wayland", kwinArgs(opts, socket), { env, stdio: ["ignore", "pipe", "pipe"] });
         kwin.on("error", () => { /* reported by waitUntilReady */ });
 
         const session = new KWinSession(opts, dirs, artifactsDir, dbusDaemon, kwin, log, socket, bus, env);
