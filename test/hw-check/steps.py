@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The checklist: the human checks of spikes S3, S4 and S7 (PLAN.md, Roadmap, Phase 0).
+"""The checklist: the human checks of spikes S3, S4 and S7 (PLAN.md, Roadmap, Phase 0),
+then of Tessellate's own UI (package/contents/ui).
 
 Each step sets up its scenario on the check's own desktop with the probe, as
 spike-s3-hiding.itest.ts, spike-s4-tab-bar.itest.ts and
@@ -12,6 +13,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import cast
 
 from probe import Json, Probe, ProbeError, Windows, items, obj, rect, wait_for
@@ -392,6 +394,70 @@ def s4_orca(c: Check) -> None:
     c.ui.ask("s4-orca", "Orca and the bar")
 
 
+def ui_focus_frame(c: Check) -> None:
+    """Tessellate's focus frame (FocusFrame.qml, as focus-frame.itest.ts shows it) around a
+    tiled window on every output, then the selection highlight around two windows."""
+    screens = [str(obj(s).get("name")) for s in items(c.invoke("screens"))]
+    for output in screens:
+        # PLAN.md's default gap; the frame needs at least its width plus 2 px.
+        c.invoke("setPadding", **c.on_desktop(output=output, padding=8))
+        c.invoke("split", **c.on_desktop(output=output, dir="h"))
+    for output in screens:
+        c.output = output
+        caption = f"{PREFIX}-focus-{output}"
+        c.open(caption, "--tw-color=#4d4d4d")
+        c.invoke("manage", **c.in_tiles(at=[0], caption=caption))
+        wait_for(f"{caption} to fill its tile", partial(c.fills, caption, [0]))
+        c.show(caption)
+        show_frame(c, f"frame-{output}", [caption])
+    c.ui.say(
+        "Each output has a window in its left half with Tessellate's focus frame: a 3 px",
+        "border in the accent colour, in the gap around the window.",
+        "In System Settings, Colors & Themes, switch between Breeze Light and Breeze Dark",
+        "and try another accent colour: the border should follow without a restart.",
+    )
+    c.ui.ask("ui-focus-frame-look", "Focus frame visible and tasteful in light and dark colour schemes")
+    c.ui.say(
+        f"Outputs: {', '.join(screens)}. Look closely (KWin's Zoom, Meta+=, helps): are the",
+        "border's edges sharp on every output, also on one with a different scale?",
+    )
+    c.ui.ask("ui-focus-frame-scale", "Focus frame sharp on every output (mixed scales)")
+    c.ui.say(
+        "Zoom in on the border: there should be a dark gap, the border, then the window,",
+        "with no part of the window (title bar, edge, content) under the border.",
+        "Click on the border: the click should reach whatever is under it.",
+    )
+    c.ui.ask("ui-focus-frame-content", "Focus frame never covers the window and lets clicks through")
+    c.output = screens[0]
+    second = f"{PREFIX}-focus-second"
+    c.open(second, "--tw-color=#4d4d4d")
+    c.invoke("manage", **c.in_tiles(at=[1], caption=second))
+    wait_for(f"{second} to fill its tile", lambda: c.fills(second, [1]))
+    first = f"{PREFIX}-focus-{screens[0]}"
+    x, y, _, h = c.frame(first)
+    x2, _, w2, _ = c.frame(second)
+    show_frame(c, "selection", [first, second], (x, y, x2 + w2 - x, h), selection=True)
+    c.ui.say(
+        "Both windows on the first output are now selected: a thicker border around the two",
+        "and a light accent tint over them. It should read as a selection, not as focus.",
+    )
+    c.ui.ask("ui-selection", "Selection highlight looks distinct from the focus frame")
+
+
+def show_frame(c: Check, overlay: str, above: list[str], box: tuple[int, int, int, int] | None = None, selection: bool = False) -> None:
+    """Shows a FocusFrame.qml around `box` (default: the first window's frame) on the check's
+    desktop, kept above the windows `above`, as the controller will."""
+    if overlay not in c.overlays:
+        c.invoke("createOverlay", id=overlay, qml=c.probe.frame_qml, props={"selection": selection})
+        c.overlays.append(overlay)
+    x, y, w, h = box or c.frame(above[0])
+    rect: dict[str, Json] = {"x": x, "y": y, "width": w, "height": h}
+    desktops: list[Json] = [c.desktop]
+    windows: list[Json] = list(above)
+    c.invoke("showFrame", id=overlay, rect=rect, desktops=desktops, above=windows)
+    wait_for(f"frame {overlay}", lambda: c.invoke("window", caption=f"tessellate-overlay-{overlay}"))
+
+
 STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s3-anim-half", "S3: tab switches in a half-screen stack (minimise)", s3_anim_half),
     ("s3-anim-opacity", "S3, to compare: the same stack hidden by opacity (the fallback)", s3_anim_opacity),
@@ -408,4 +474,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s4-screencast", "S4: the tab bar in screenshots and screencasts", s4_screencast),
     ("s4-pointer", "S4: hover, cursor shape and dragging on the tab bar", s4_pointer),
     ("s4-orca", "S4: Orca and the tab bar", s4_orca),
+    ("ui-focus-frame", "UI: the focus frame and the selection highlight", ui_focus_frame),
 ]

@@ -127,7 +127,8 @@ Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
 ## Real-hardware checks
 
 Some spike results only a person on a real Plasma Wayland desktop with a GPU
-can judge (the "Human checks" of S3, S4 and S7 in `PLAN.md`). `make hw-check`, or
+can judge (the "Human checks" of S3, S4 and S7 in `PLAN.md`, and how
+Tessellate's UI looks). `make hw-check`, or
 `python3 test/hw-check/run.py` (`--list`, `--only ID,...`), runs them in a
 terminal on that desktop, outside the devcontainer. It needs only Python 3.14,
 `gdbus` and Qt 6's `qml` (Fedora: `sudo dnf install glib2
