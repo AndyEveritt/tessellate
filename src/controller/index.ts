@@ -6,15 +6,31 @@
 // never writes tiles (enforced by eslint.config.js).
 
 import type { Workspace } from "kwin-api";
+import type { Console } from "kwin-api/qt";
 import { Engine } from "../engine/index.js";
 import { Driver } from "../driver/index.js";
 
-/** Placeholder until Phase 2. */
+// QML's console; src/ is type-checked without Node's or the DOM's types.
+declare const console: Console;
+
+// Logged when the controller starts and stops; test/integration/package.itest.ts
+// and `make dev` look for these.
+const STARTED = "Tessellate started";
+const STOPPED = "Tessellate stopped";
+
+/** Placeholder until Phase 2: it only logs that it started and stopped. */
 export class Controller {
     readonly engine = new Engine();
     readonly driver: Driver;
 
     constructor(readonly workspace: Workspace) {
         this.driver = new Driver(workspace, this.engine);
+        // info, not log: a Plasma session shows only info and above.
+        console.info(STARTED);
+    }
+
+    /** Called when KWin unloads the script. */
+    dispose(): void {
+        console.info(STOPPED);
     }
 }
