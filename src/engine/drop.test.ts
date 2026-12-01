@@ -202,6 +202,14 @@ describe("dropTarget (rules doc §10, Z-1 to Z-4, with the bands carved out of t
         expect(dragTo("row[a, x]", [480, 540]).target).toEqual({ zone: expect.objectContaining({ kind: "stack" }), rect: { x: 0, y: 0, width: 1920, height: 1080 } });
         expect(dragTo("row[a, b]", [1800, 540]).target?.rect).toEqual({ x: 1440, y: 0, width: 480, height: 1080 });
     });
+    it("gives back the previous answer while the zone is the same, and a new one when it changes", () => {
+        const s = screens("row[a, b]");
+        const first = s.engine.dropTarget(s.key, { x: 1440, y: 540 }, "x");
+        expect(s.engine.dropTarget(s.key, { x: 1400, y: 500 }, "x", first)).toBe(first);
+        const split = s.engine.dropTarget(s.key, { x: 1800, y: 540 }, "x", first);
+        expect(split).toEqual({ zone: { kind: "split", target: first?.zone.kind === "stack" ? first.zone.target : "", dir: "right" }, rect: { x: 1440, y: 0, width: 480, height: 1080 } });
+        expect(s.engine.dropTarget(s.key, { x: 1440, y: 540 }, "b", first)).toBeNull();
+    });
     it("in monocle: the work area is one slot, a window from elsewhere is placed as a new one", () => {
         const s = screens("row[a*, b]");
         s.engine.apply([{ kind: "toggleMonocle", ws: s.key }]);

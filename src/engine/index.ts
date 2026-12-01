@@ -96,11 +96,14 @@ export class Engine {
      * null cancels: over its own slot, with no work area yet, or for a
      * window not tiled on this workspace's activity. A query, like
      * focusTarget, cheap enough for every step of the drag: the controller
-     * sends drop with the last zone when the drag ends.
+     * sends drop with the last zone when the drag ends. previous, the
+     * answer for dragged at an earlier point over this workspace while its
+     * tree hasn't changed, comes back as it is if the zone is the same (no prediction
+     * is run again).
      */
-    dropTarget(key: WorkspaceKey | string, point: Point, dragged: WinRef): DropTarget | null {
+    dropTarget(key: WorkspaceKey | string, point: Point, dragged: WinRef, previous?: DropTarget | null): DropTarget | null {
         const ws = this.find(key);
-        return ws ? dropTarget(this.state, ws, point, dragged) : null;
+        return ws ? dropTarget(this.state, ws, point, dragged, previous) : null;
     }
 
     /**

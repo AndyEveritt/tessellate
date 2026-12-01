@@ -148,9 +148,12 @@ const BANDS: Direction[] = ["left", "up", "right", "down"];
  *   a point outside the work area counts as the nearest point inside it. Its
  *   own slot and the gaps beside it cancel (COSMIC closes the slot instead).
  * The rectangle is where drop puts the window: the drop itself, run on a
- * copy of the workspaces it changes.
+ * copy of the workspaces it changes. previous, the answer for the same window at an
+ * earlier point over the same workspace and tree, is returned as it is when the
+ * zone is the same, without running the drop again: the pointer moving
+ * within a zone costs only the zone lookup.
  */
-export function dropTarget(state: EngineState, ws: Workspace, point: Point, win: WinRef): DropTarget | null {
+export function dropTarget(state: EngineState, ws: Workspace, point: Point, win: WinRef, previous?: DropTarget | null): DropTarget | null {
     const { area } = ws;
     const from = area && tiledOn(state, ws.key.activity, win);
     if (!area || !from) return null;
@@ -158,6 +161,7 @@ export function dropTarget(state: EngineState, ws: Workspace, point: Point, win:
     const inside = { x: Math.min(Math.max(point.x, area.x), area.x + area.width - 1), y: Math.min(Math.max(point.y, area.y), area.y + area.height - 1) };
     const zone = !ws.root ? initial : ws.monocle ? (from.ws === ws ? null : initial) : hit(ws.root, area, rects(ws.root, area), inside, from.ws === ws ? ownSlot(from.loc) : null);
     if (!zone) return null;
+    if (previous && JSON.stringify(previous.zone) === JSON.stringify(zone)) return previous;
     const key = wsKey(ws.key);
     const copy = (w: Workspace): Workspace => ({ ...w, root: w.root && (JSON.parse(JSON.stringify(w.root)) as Node), focusHistory: w.focusHistory.slice() });
     const workspaces = new Map(state.workspaces);
