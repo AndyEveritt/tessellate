@@ -6,13 +6,13 @@
 // runs and is tested in Node without KWin. Its invariants are in INVARIANTS.md.
 
 import { applyCommand, type Command } from "./commands.js";
-import { rects } from "./geometry.js";
+import { dropTarget, type DropTarget, type Point } from "./drop.js";
+import { windowRects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
 import { moveTarget, type MoveTarget } from "./move.js";
 import { cycleTarget, focusTarget, type CycleDirection, type FocusTarget } from "./navigation.js";
 import type { Direction } from "./types.js";
 import { viewSelection, type SelectionView } from "./selection.js";
-import { forEachNode, nodeWindows } from "./tree.js";
 import { createState, wsKey, type EngineOptions, type EngineState, type Rect, type WinRef, type Workspace, type WorkspaceKey } from "./types.js";
 
 export * from "./types.js";
@@ -21,6 +21,7 @@ export type * from "./commands.js";
 export { MONOCLE_SLOT, type LayoutNode } from "./layout.js";
 export type { CycleDirection, FocusTarget } from "./navigation.js";
 export type { MoveTarget } from "./move.js";
+export type { DropTarget, DropZone, Point } from "./drop.js";
 export { rects } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
 export type { SelectionView } from "./selection.js";
@@ -52,16 +53,8 @@ export class Engine {
      * whole work area, where the driver puts it, not its tree rectangle.
      */
     rects(key: WorkspaceKey | string): Map<WinRef, Rect> {
-        const out = new Map<WinRef, Rect>();
         const ws = this.find(key);
-        if (!ws?.area) return out;
-        const { area } = ws;
-        const byNode = rects(ws.root, area);
-        forEachNode(ws.root, ({ node }) => {
-            const r = ws.monocle ? { ...area } : byNode.get(node.id);
-            if (r) nodeWindows(node).forEach((win) => out.set(win, r));
-        });
-        return out;
+        return ws ? windowRects(ws) : new Map();
     }
 
     /**
@@ -94,6 +87,20 @@ export class Engine {
     moveTarget(key: WorkspaceKey | string, dir: Direction): MoveTarget {
         const ws = this.find(key);
         return ws ? moveTarget(this.state, ws, dir) : { kind: "edge", dir };
+    }
+
+    /**
+     * Where tiled window dragged lands if dropped with the pointer at point
+     * (global logical px, as the work area) over this workspace, and the
+     * rectangle it will have there, for the preview outline (rules doc §10).
+     * null cancels: over its own slot, with no work area yet, or for a
+     * window not tiled on this workspace's activity. A query, like
+     * focusTarget, cheap enough for every step of the drag: the controller
+     * sends drop with the last zone when the drag ends.
+     */
+    dropTarget(key: WorkspaceKey | string, point: Point, dragged: WinRef): DropTarget | null {
+        const ws = this.find(key);
+        return ws ? dropTarget(this.state, ws, point, dragged) : null;
     }
 
     /**

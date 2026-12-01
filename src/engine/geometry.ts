@@ -3,7 +3,8 @@
 //
 // Rectangles from the tree. Directional queries and the UI use them.
 
-import type { Node, NodeId, Rect } from "./types.js";
+import { forEachNode, nodeWindows } from "./tree.js";
+import type { Node, NodeId, Rect, WinRef, Workspace } from "./types.js";
 
 /**
  * The rectangle of every node below root, groups included; the leaves and
@@ -34,5 +35,22 @@ export function rects(root: Node | null, area: Rect): Map<NodeId, Rect> {
         });
     };
     if (root) place(root, area);
+    return out;
+}
+
+/**
+ * Each tiled window's rectangle in ws's work area (stack members share one);
+ * empty before setArea. In monocle every tiled window has the whole work
+ * area, where the driver puts it, not its tree rectangle.
+ */
+export function windowRects(ws: Workspace): Map<WinRef, Rect> {
+    const out = new Map<WinRef, Rect>();
+    const { area } = ws;
+    if (!area) return out;
+    const byNode = rects(ws.root, area);
+    forEachNode(ws.root, ({ node }) => {
+        const r = ws.monocle ? { ...area } : byNode.get(node.id);
+        if (r) nodeWindows(node).forEach((win) => out.set(win, r));
+    });
     return out;
 }

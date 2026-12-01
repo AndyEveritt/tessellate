@@ -139,3 +139,84 @@ describe("drop (rules doc §10, Z-7)", () => {
         expect(s.tree()).toBe(canon("row[a, b]"));
     });
 });
+
+/**
+ * win (x, or a window of tree) dragged over screens(tree)'s o (1920×1080)
+ * to [x, y], and dropped there if dropTarget gives a zone: the window must
+ * end up in the rectangle it predicted.
+ */
+function dragTo(tree: string, [x, y]: [number, number], win = "x") {
+    const s = screens(tree);
+    const before = JSON.parse(JSON.stringify(s.ws.root)) as Node | null;
+    const target = s.engine.dropTarget(s.key, { x, y }, win);
+    if (target) {
+        s.engine.apply([{ kind: "drop", ws: s.key, win, zone: target.zone }]);
+        expect(checkInvariants(s.engine.state)).toEqual([]);
+        expect(s.engine.rects(s.key).get(win)).toEqual(target.rect);
+    }
+    return { ...s, target, zone: (text: string) => zone(before, text) };
+}
+
+describe("dropTarget (rules doc §10, Z-1 to Z-4, with the bands carved out of the tiles)", () => {
+    // [id, tree, dragged window, point, zone or "cancel", after]. In row[a, b] the root's bands are the
+    // outer 32 px, a's share is x 32-944 and b's 976-1888 (y 32-1048), and the gap between them 944-976.
+    const cases: [string, string, string, [number, number], string, string][] = [
+        ["Z1", "row[a, b]", "x", [1440, 540], "stack b", "row[a, stack[b, +x]]"],
+        ["Z2", "row[a, stack[+b, c]]", "x", [1440, 540], "stack b", "row[a, stack[b, c, +x]]"],
+        ["Z3", "row[a, b]", "x", [1800, 540], "split b R", "row[a, row[b, x]]"],
+        ["Z4", "row[a, b]", "x", [1440, 100], "split b U", "row[a, column[x, b]]"],
+        ["Z5: by fraction, not px", "y", "x", [100, 80], "split y L", "row[x, y]"],
+        ["Z6: a tie goes up", "y", "x", [480, 270], "split y U", "column[x, y]"],
+        ["Z7", "row[a:0.6, b:0.4]", "x", [1900, 540], "edge root R", "row[a:0.4, b:4/15, x:1/3]"],
+        ["Z8", "row[a:0.6, b:0.4]", "x", [10, 540], "edge root L", "row[x:1/3, a:0.4, b:4/15]"],
+        ["Z9", "row[a, b]", "x", [960, 10], "edge root U", "column[x, row[a, b]]"],
+        ["Z10: top-left", "row[a, b]", "x", [5, 5], "edge root L", "row[x, a, b]"],
+        ["Z10: top-right", "row[a, b]", "x", [1915, 5], "edge root U", "column[x, row[a, b]]"],
+        ["Z10: bottom-right", "row[a, b]", "x", [1915, 1075], "edge root R", "row[a, b, x]"],
+        ["Z10: bottom-left", "row[a, b]", "x", [5, 1075], "edge root L", "row[x, a, b]"],
+        ["Z11", "row[a, b, c]", "x", [1280, 540], "between b c", "row[a, b, x, c]"],
+        ["Z12", "row[a, column[b, c]]", "x", [1910, 540], "edge root R", "row[a, column[b, c], x]"],
+        ["Z13", "row[a, column[b, c]]", "x", [1870, 540], "edge ^b R", "row[a, row[column[b, c], x]]"],
+        ["Z14", "row[a, column[b, c]]", "x", [1400, 40], "edge ^b U", "row[a, column[x, b, c]]"],
+        ["Z15", "row[a, column[b, c]]", "x", [960, 540], "between a ^b", "row[a, x, column[b, c]]"],
+        ["Z16: its own slot", "row[a, x]", "x", [1440, 540], "cancel", "row[a, x]"],
+        ["Z16: the gap beside it", "row[a, x]", "x", [960, 540], "cancel", "row[a, x]"],
+        ["Z16: the only window", "x", "x", [100, 100], "cancel", "x"],
+        ["the root's band around its own slot", "row[a, x]", "x", [1910, 540], "edge root R", "row[a, x]"],
+        ["Z17", "(empty)", "x", [100, 100], "initial", "x"],
+        ["Z18", "row[a, x, b]", "x", [328, 540], "stack a", "row[stack[a, +x], b]"],
+        ["Z19", "row[a, stack[b, +c]]", "c", [1440, 540], "stack b", "row[a, stack[b, +c]]"],
+        ["Z20", "row[a, stack[b, +c]]", "c", [100, 540], "split a L", "row[row[c, a], stack[+b]]"],
+        ["onto a stack beside its own slot", "row[x, stack[a, +b]]", "x", [1440, 540], "stack a", "stack[a, b, +x]"],
+        ["a one-window stack is its own slot", "row[stack[x], a]", "x", [480, 540], "cancel", "row[stack[x], a]"],
+        ["the gap beside it in a group of 3+", "row[a, b, x, c]", "x", [960, 540], "cancel", "row[a, b, x, c]"],
+        ["a gap further along", "row[a, b, x, c]", "x", [480, 540], "between a b", "row[a, x, b, c]"],
+        ["outside the work area: the nearest point", "row[a, b]", "x", [-50, 2000], "edge root L", "row[x, a, b]"],
+    ];
+    it.each(cases)("%s: %s, %s at %j", (_id, tree, win, point, text, after) => {
+        const s = dragTo(tree, point, win);
+        expect([s.target?.zone ?? "cancel", s.tree()]).toEqual([text === "cancel" ? text : s.zone(text), canon(after)]);
+    });
+    it("predicts the rectangle, of the window as it will be", () => {
+        // The tree closes up before x lands: a takes the whole screen, and the stack with it.
+        expect(dragTo("row[a, x]", [480, 540]).target).toEqual({ zone: expect.objectContaining({ kind: "stack" }), rect: { x: 0, y: 0, width: 1920, height: 1080 } });
+        expect(dragTo("row[a, b]", [1800, 540]).target?.rect).toEqual({ x: 1440, y: 0, width: 480, height: 1080 });
+    });
+    it("in monocle: the work area is one slot, a window from elsewhere is placed as a new one", () => {
+        const s = screens("row[a*, b]");
+        s.engine.apply([{ kind: "toggleMonocle", ws: s.key }]);
+        const area = { x: 0, y: 0, width: 1920, height: 1080 };
+        expect([s.engine.dropTarget(s.key, { x: 1440, y: 540 }, "x"), s.engine.dropTarget(s.key, { x: 1440, y: 540 }, "b")]).toEqual([{ zone: { kind: "initial" }, rect: area }, null]);
+    });
+    it("is null without a work area, for a window not tiled on the activity, and on an unknown workspace", () => {
+        const s = screens("row[a, b]");
+        s.engine.apply([{ kind: "add", ws: s.key, win: "f", floating: true }]);
+        const point = { x: 1440, y: 540 };
+        expect([s.engine.dropTarget(s.toKey, point, "a"), s.engine.dropTarget(s.key, point, "f"), s.engine.dropTarget(s.key, point, "nope")]).toEqual([null, null, null]);
+        expect(s.engine.dropTarget({ ...s.key, desktop: "9" }, point, "x")).toBeNull();
+        // A query: nothing changed, not even the ids it used on its copy.
+        const state = JSON.stringify([s.ws.root, s.engine.state.nextId]);
+        s.engine.dropTarget(s.key, { x: 1800, y: 540 }, "x");
+        expect(JSON.stringify([s.ws.root, s.engine.state.nextId])).toBe(state);
+    });
+});
