@@ -209,7 +209,7 @@ A new tiled window also unmaximises every maximised window on its workspace, as 
 
 Moving several windows to another screen or desktop must not trigger auto-placement for each window as it arrives. The controller records them as *expected arrivals*: the engine inserts the subtree first, then the driver sets each window's output (`workspace.sendClientToScreen`) or `desktops`, and the arrival handler skips placement for windows it was expecting.
 
-**Monocle:** a per-workspace flag, not a tree change. While it's on, the driver puts every tiled window on that screen into one full-area tile and shows only the active one, using the same hiding mechanism as stacks. Cycling (Meta+/, Meta+Shift+/, Meta+arrows) walks windows in tree order, entering stacks member by member. Any activation (click on the taskbar, Alt+Tab) shows that window. New windows are placed in the tree as normal and become the visible one. Turning monocle off rebuilds the layout from the untouched tree, so sizes come back exactly.
+**Monocle:** a per-workspace flag, not a tree change. While it's on, the driver puts every tiled window on that screen into one full-area tile and shows only the active one, using the same hiding mechanism as stacks (minimise, see Window stacks). Cycling (Meta+/, Meta+Shift+/, Meta+arrows) walks windows in tree order, entering stacks member by member. Any activation (click on the taskbar, Alt+Tab) shows that window. New windows are placed in the tree as normal and become the visible one. Turning monocle off rebuilds the layout from the untouched tree, so sizes come back exactly.
 
 **Engine interface:** the controller and driver talk to the engine only through commands in and layouts out. The engine never knows about tiles, and the driver never knows about stacks or monocle.
 
@@ -271,10 +271,20 @@ The single-tile fallback (members not KWin-managed, `frameGeometry` set to the t
 
 **Showing one member at a time:**
 
-| Approach | How | Upside | Risk to check in the spike |
-| --- | --- | --- | --- |
-| A. Opacity (preferred) | Active member raised with `workspace.raiseWindow`; others set to `opacity = 0` and kept underneath | Members stay "normal" windows: taskbar, Alt+Tab, Overview, KRunner all work; activating any member just switches the tab | Overview or the window switcher may show transparent thumbnails; screencasts; damage/performance with many hidden windows |
-| B. Minimise | Inactive members minimised | Simple, well-tested KWin state | Taskbar shows them as minimised; "show desktop" and the minimise animation interfere; restore-on-activate races |
+| Approach | How | What spike S3 found (KWIN-NOTES 47–55) |
+| --- | --- | --- |
+| A. Opacity | Active member raised with `workspace.raiseWindow`; others set to `opacity = 0` and kept underneath | Invisible on screen, and KWin never resets it. But Overview and Alt+Tab show hidden members as empty thumbnails, an opacity-0 window still takes clicks whenever it ends up on top, and if the script stops, the windows stay invisible |
+| **B. Minimise (chosen)** | Inactive members minimised | Overview, Alt+Tab and the task manager show real content and list every member; minimised windows never take input or focus; if the script stops, members are just minimised windows. Costs: the task manager shows members as minimised, KWin's minimise animation plays on tab switches, and a member hidden during a tile change keeps its old size until the driver re-fits it |
+| C. Opacity + skip flags | A, plus `skipSwitcher`, `skipTaskbar` and `skipPager` on hidden members | Overview and Alt+Tab show one entry per stack, but members can no longer be picked there or in the task manager, so they stop being normal windows. A's input and recovery risks remain |
+
+**Decision (spike S3): minimise.** It is the only approach where Overview, Alt+Tab and the task manager treat hidden members correctly, and a failure can't lose a window. The driver follows four rules, each backed by S3:
+
+1. **Show before hide.** Unminimise and raise the new member, then minimise the old one. The old member then hides (and animates) underneath the new one, and KWin never has to pick another window to focus.
+2. **Mark its own writes.** `minimizedChanged` fires inside the write, so the `applying` flag tells the driver's minimises apart from the user's (which park the window).
+3. **Re-fit on show.** If the shown member's frame doesn't match its tile, `unmanage()` then `manage()` it. Re-managing into the same tile does nothing, and doing it while minimised doesn't stick.
+4. **Pick the next tab.** When the visible member closes, KWin activates nothing in the stack (minimised windows are never focus candidates), so the controller shows the next member itself.
+
+If the human check finds the minimise animation on tab switches unacceptable, the fallback is A plus `skipSwitcher` only: stacks then show as one entry in Alt+Tab and Overview, like browser tabs, and every member stays in the task manager. That fallback needs a handler that restores opacity when the script unloads.
 
 Either way, the controller treats **activation as tab selection**. If anything activates a hidden member (taskbar click, Alt+Tab, a notification, `xdg-activation`), that member becomes the active tab. That single rule makes stacks feel native.
 
@@ -479,7 +489,7 @@ flowchart TB
 
 1. **S1 Tile API** (done; findings in `KWIN-NOTES.md` 1–6 and 21–29): splitting a child along its parent's direction (where the new sibling lands, and whether it can go at any index), removing a middle child, setting `relativeGeometry` on N siblings, changing direction with children, several windows in one tile, root tiles per desktop and per activity, padding maths.
 2. **S2 Drag:** `interactiveMoveResize*` timing, `showOutline` during a move, what KWin does to a tiled window on drag start, edge snap and Shift.
-3. **S3 Stack and monocle hiding:** opacity vs minimise, checked in Overview, Alt+Tab, task manager, screencast and screen reader.
+3. **S3 Stack and monocle hiding** (done; findings in `KWIN-NOTES.md` 47–55, decision under Window stacks): opacity vs minimise, checked in Overview, Alt+Tab, task manager, screencast and screen reader. The task manager was checked through what KWin sends it (the protocol mirrors the window properties the probe reports) rather than by running plasmashell. *Human checks* (not visible headlessly): the minimise and unminimise animation on tab switches with Plasma's task manager running, in a half-screen stack and in monocle; how hidden members look in the task manager, its hover thumbnails, and clicking the visible member's task (which minimises it); sharing a hidden member's window and the whole screen in a screencast; Orca announcing a tab switch; KRunner's window search and Show Desktop with a stack; whether real apps (Firefox, GTK4, Electron, Xwayland) also keep a stale size after unminimise, and whether the re-fit flickers.
 4. **S4 Tab bar** (done; findings in `KWIN-NOTES.md` 9 and 38–46): internal QML window stacking relative to its stack and to floating windows; input handling; scale factors; header tile vs single-tile fallback. Human checks on real hardware: no visible blink of the bar when a stack and an overlapping floating window are raised in turn; the bar is crisp on mixed-scale outputs (it renders at the largest scale) and after a runtime scale change; whether the bar shows up on every desktop in Overview's desktop bar; how screencasts and screenshots of a single window treat the bar; hover, cursor shape and tab dragging on the bar; Orca on the bar.
 5. **S5 Shortcuts** (done): full Plasma 6.8 default map, including plasmashell, KRunner and Spectacle ([docs/plasma-shortcuts.md](docs/plasma-shortcuts.md)). Every conflict the table claims holds; the free keys are free. Findings: Meta+Shift+/ must be registered as Meta+?, and Meta+L is Lock Session with no fallback, so Tessellate has no HJKL focus keys.
 6. **S6 CI harness** (done): headless `kwin_wayland --virtual` with the script loaded and a test client.
@@ -532,7 +542,7 @@ The biggest risk is the hide/show mechanism: stacks and monocle both depend on i
 
 | Risk | Early signal | Mitigation |
 | --- | --- | --- |
-| Hidden stack or monocle windows misbehave in Overview, Alt+Tab or screencasts | Phase 0 spike S3 | Switch to the minimise approach; if both fail, monocle shows one window and minimises the rest with the animation suppressed |
+| Hidden stack or monocle windows misbehave in Overview, Alt+Tab or screencasts | Phase 0 spike S3 (done: minimise chosen) | Remaining risk: the minimise animation on tab switches, which scripts can't turn off. Fallback: opacity 0 plus `skipSwitcher` (see Window stacks) |
 | Tab bar internal window can't be kept above its stack but below other windows | Settled by spike S4; the remaining signal is a KWin release that changes the private `__kwin_outline` layer rule | Normal layer through `__kwin_outline` plus `workspace.constrain` (KWIN-NOTES 40, 41); fallback: overlay layer, hiding the tab bar while a floating window overlaps it |
 | KWin tile tree misbehaves under rapid changes (direction changes, deep nesting, multi-window moves) | Driver fuzz tests in Phase 2 | Rebuild affected subtrees instead of mutating; batch per tick; expected-arrival bookkeeping |
 | KWin's own drag behaviour fights ours (untile, edge snap, Shift) | Phase 3 integration tests | Re-assert on drop; hide KWin's outline while our zone is active |
@@ -566,6 +576,7 @@ No open questions remain. Each design question raised in this plan is settled be
 | Directional focus | COSMIC's tree walk, not a rectangle search with a most-recently-focused tie-break |
 | Stack geometry (spike S4) | Header tile plus body tile; the driver rewrites the header's relative height on output and stack changes. Single-tile fallback only if the header proves fragile in use |
 | Tab-bar stacking (spike S4) | Frameless + bypass-WM internal window in the normal layer (`__kwin_outline`), kept over the visible member with `workspace.constrain`; no re-raising |
+| Hiding inactive stack and monocle members | Minimise them (spike S3: Overview, Alt+Tab and the task manager stay correct; opacity 0 gives empty thumbnails and click-through). Fallback if the minimise animation is unacceptable: opacity 0 plus `skipSwitcher` |
 
 ## Sources
 
