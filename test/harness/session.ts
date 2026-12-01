@@ -233,6 +233,20 @@ export class KWinSession {
         return child;
     }
 
+    /**
+     * Start kactivitymanagerd, which KWin needs for more than the one
+     * built-in activity. Plasma starts it explicitly; D-Bus activation would
+     * run it without the session's environment, and it aborts.
+     */
+    async startActivityManager(timeoutMs = 10_000): Promise<void> {
+        this.spawnClient("/usr/lib/kactivitymanagerd", []);
+        const deadline = Date.now() + timeoutMs;
+        while (!(await this.bus.nameHasOwner("org.kde.ActivityManager"))) {
+            if (Date.now() > deadline) throw new Error(`kactivitymanagerd did not start (is it installed?)\n${this.tail()}`);
+            await sleep(100);
+        }
+    }
+
     /** Last lines of KWin's output, for error messages. */
     tail(n = 40): string {
         return this.lines.slice(-n).join("\n");

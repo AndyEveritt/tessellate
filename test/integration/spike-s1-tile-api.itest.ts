@@ -8,7 +8,7 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-    contains, KWinSession, openTestWindow, Probe, windowByCaption,
+    contains, gvString, KWinSession, openTestWindow, Probe, windowByCaption,
     type ProbeState, type ProbeTile, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
@@ -248,6 +248,112 @@ describeWithKWin("spike S1: KWin custom-tile API", () => {
             await setRel([2], row(0.6, 0.4));
             const root = await tree();
             expect(root.children.map((c) => c.rel)).toEqual([row(0, 0.3), row(0.3, 0.3), row(0.6, 0.4)]);
+        });
+    });
+
+    describe("windows", () => {
+        it("several windows in one tile all get the tile's geometry and report it as Window.tile; raising picks the top one", async () => {
+            await split([], "h");
+            await open("s1-many-a");
+            await open("s1-many-b");
+            await manage("s1-many-a", [1]);
+            const s1 = await manage("s1-many-b", [1]);
+            const a = windowByCaption(s1, "s1-many-a")!;
+            const b = windowByCaption(s1, "s1-many-b")!;
+            expect(s1.tiles[s1.activeScreen!]!.children[1]!.windows).toEqual([a.id, b.id]);
+            expect(a.tile).toEqual([1]);
+            expect(a.frame).toEqual({ x: 802, y: 4, width: 794, height: 892 });
+            expect(b.frame).toEqual(a.frame);
+
+            const above = (s: ProbeState, top: string, below: string) => s.stackingOrder.indexOf(top) > s.stackingOrder.indexOf(below);
+            await probe.invoke("raise", { caption: "s1-many-a" });
+            await probe.waitFor((s) => above(s, a.id, b.id), { description: "a above b" });
+            await probe.invoke("raise", { caption: "s1-many-b" });
+            await probe.waitFor((s) => above(s, b.id, a.id), { description: "b above a" });
+        });
+
+        it("padding is full at the output's edges and half between tiles (2 and 3 columns)", async () => {
+            await split([], "h");
+            await open("s1-pad-a");
+            await open("s1-pad-b");
+            await open("s1-pad-c");
+            await manage("s1-pad-a", [0]);
+            await manage("s1-pad-b", [1]);
+            await placed("s1-pad-a", [0], { x: 4, y: 4, width: 794, height: 892 });
+            await placed("s1-pad-b", [1], { x: 802, y: 4, width: 794, height: 892 });
+
+            await split([1], "h"); // 800 | 400 | 400
+            await manage("s1-pad-c", [2]);
+            await placed("s1-pad-a", [0], { x: 4, y: 4, width: 794, height: 892 });
+            await placed("s1-pad-b", [1], { x: 802, y: 4, width: 396, height: 892 });
+            await placed("s1-pad-c", [2], { x: 1202, y: 4, width: 394, height: 892 });
+        });
+    });
+
+    describe("echoes", () => {
+        it("tile signals fire synchronously during a write; window geometry and tile signals arrive afterwards", async () => {
+            await split([], "h");
+            await open("s1-echo");
+            await probe.invoke("clearEvents");
+            await manage("s1-echo", [0]);
+            let events = (await probe.dump()).events;
+            expect(events["sync:tile.windowsChanged"]).toBe(1);
+            expect(events["sync:window.tileChanged"]).toBeUndefined();
+            expect(events["async:window.tileChanged"]).toBeGreaterThanOrEqual(1);
+            expect(events["async:window.frameGeometryChanged"]).toBeGreaterThanOrEqual(1);
+
+            await probe.invoke("clearEvents");
+            await setRel([0], col(0, 0.4));
+            await placed("s1-echo", [0], { x: 4, y: 4, width: 640 - 6, height: 892 });
+            events = (await probe.dump()).events;
+            expect(events["sync:tile.relativeGeometryChanged"]).toBe(2); // [0] and its neighbour
+            expect(events["sync:tile.layoutModified"]).toBeGreaterThanOrEqual(1);
+            expect(events["sync:window.frameGeometryChanged"]).toBeUndefined();
+            expect(events["async:window.frameGeometryChanged"]).toBeGreaterThanOrEqual(1);
+            expect(events["async:window.tileChanged"]).toBeUndefined();
+            expect(Object.keys(events).filter((k) => k.startsWith("async:tile."))).toEqual([]);
+        });
+    });
+
+    // Last: they add a desktop and start the activity manager.
+    describe("workspaces", () => {
+        it("each virtual desktop has its own root tile, and a tile only takes windows on its desktop", async () => {
+            await probe.invoke("createDesktop", { position: 1, name: "S1 Two" });
+            const two = (await probe.waitFor((s) => s.desktops.length === 2, { description: "second desktop" })).desktops[1]!.id;
+            expect(await split([], "h")).toEqual([[0], [1]]);
+            // A new desktop gets KWin's default three-column layout, not a copy.
+            expect((await tree({ desktop: two })).children).toHaveLength(3);
+            await probe.invoke("reset", { desktop: two });
+            await probe.invoke("split", { desktop: two, at: [], dir: "v" });
+            expect((await tree({ desktop: two })).dir).toBe("v");
+            expect((await tree()).dir).toBe("h");
+
+            await open("s1-desktop");
+            expect(await probe.invoke("manage", { desktop: two, at: [0], caption: "s1-desktop" })).toBe(false);
+            await probe.invoke("reset", { desktop: two });
+        });
+
+        it("root tiles are shared by all activities: rootTile(output, desktop) takes no activity", async () => {
+            await session.startActivityManager();
+            const first = (await probe.waitFor((s) => s.currentActivity !== "", { description: "an activity" })).currentActivity;
+            const [second] = await session.bus.call(
+                "org.kde.ActivityManager", "/ActivityManager/Activities",
+                "org.kde.ActivityManager.Activities.AddActivity", [gvString("S1 Second")],
+            );
+            await probe.waitFor((s) => s.activities.includes(String(second)), { description: "second activity" });
+
+            await split([], "v");
+            await open("s1-activity");
+            await manage("s1-activity", [0]);
+            await probe.invoke("setActivity", { activity: String(second) });
+            const s = await probe.waitFor((x) => x.currentActivity === second, { description: "activity switch" });
+            const w = windowByCaption(s, "s1-activity")!;
+            expect(w.activities).toEqual([first]);
+            const root = s.tiles[s.activeScreen!]!;
+            expect(root.dir).toBe("v");
+            expect(root.children[0]!.windows).toEqual([w.id]);
+            await probe.invoke("setActivity", { activity: first });
+            await probe.waitFor((x) => x.currentActivity === first, { description: "switch back" });
         });
     });
 });
