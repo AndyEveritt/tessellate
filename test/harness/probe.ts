@@ -72,9 +72,36 @@ export interface ProbeState {
     tiles: Record<string, ProbeTile | null>;
     /** Signal counts since the last clearEvents, keyed "sync:<signal>" or "async:<signal>". */
     events: Record<string, number>;
+    /** interactiveMoveResize* signals since the last clearEvents (at most 40), oldest first. */
+    moves: ProbeMove[];
+    /** Frame of KWin's outline (an internal window) while it is shown. */
+    outline: Rect | null;
     /** Only on reason "result": the outcome of a command. */
     result?: { id: number; ok: true; value: unknown } | { id: number | null; ok: false; error: string };
 }
+
+/** A tile path, or "quick" for a quick tile (screen-edge snap), which is outside the custom-tile tree. */
+export type TileRefPath = number[] | "quick";
+
+/** One interactiveMoveResize* signal, as its handler saw it (spike S2). */
+export interface ProbeMove {
+    /** Running count over the session. */
+    n: number;
+    /** "drop" is logged after a setMoveHooks manage has run. */
+    ev: "start" | "step" | "finish" | "drop";
+    id: string;
+    move: boolean;
+    resize: boolean;
+    /** workspace.cursorPos. */
+    cursor: { x: number; y: number };
+    frame: Rect;
+    /** window.tile. */
+    tile: TileRefPath | null;
+    /** RootTile.pick(cursorPos) on the output under the cursor. */
+    pick: TileRefPath | null;
+}
+
+export type When = "now" | "later";
 
 /** Addresses a tile: child-index path from the root of (output, desktop); defaults are the active ones. */
 export interface TileRef { output?: string; desktop?: string; at?: number[]; }
@@ -99,6 +126,14 @@ export interface ProbeActions {
     setDesktop: { desktop: string };
     setActivity: { activity: string };
     clearEvents: Record<never, never>;
+    hideOutline: Record<never, never>;
+    /** What the interactiveMoveResize* handlers do: replaces the previous hooks; {} for none. */
+    setMoveHooks: {
+        /** On each step, show the outline of the tile under the cursor. */
+        outline?: When;
+        /** On finish, manage the window into the tile under the cursor or the one it started in. */
+        manage?: { target: "pick" | "origin"; when: When };
+    };
 }
 
 export const PROBE_MARKER = "TESSELLATE_PROBE ";

@@ -271,16 +271,16 @@ Dragging a tiled window rearranges the layout with no modifier held, previewed b
 
 **Drag-and-drop flow:**
 
-1. `interactiveMoveResizeStarted` fires on a tiled window with `window.move === true` (not `resize`). The engine marks the node as *dragging*. Its slot stays in place, so the layout doesn't jump under the cursor.
+1. `interactiveMoveResizeStarted` fires on a tiled window with `window.move === true` (not `resize`). The engine marks the node as *dragging*. Its slot stays in place, so the layout doesn't jump under the cursor. In the same motion, before the first step, KWin untiles the window: it leaves `tile.windows` and gets its pre-tile size back, while the tile stays (`KWIN-NOTES.md` 30, 31). The controller treats that untile as part of the drag, not as the user floating the window.
 2. On each `interactiveMoveResizeStepped`, read `workspace.cursorPos`, find the tile under it with `RootTile.pick()`, and ask the engine for a target zone. The rules are cosmic-comp's `TargetZone` logic:
    - inside the middle third of a window or stack (both axes) → **join or create a stack**;
    - otherwise, the nearest edge of that window → **split** it in that direction;
    - within a few pixels of a group's outer edge → **insert into the group** at that index (this is how users build groups of three or more);
    - empty workspace or another output → **initial placement** on that output.
-3. Show the predicted rectangle with `workspace.showOutline(rect)`, the same outline KWin draws for Shift-drag and edge snapping. Throttle to changes of zone, not every pixel.
-4. On `interactiveMoveResizeFinished`: `hideOutline()`, apply the drop in the engine, run the driver. Holding Ctrl while releasing drops the window as floating. Releasing over its own slot cancels.
+3. Show the predicted rectangle with `workspace.showOutline(rect)`, the same outline KWin draws for Shift-drag and edge snapping. KWin hides the outline after each step handler returns, so call `showOutline` on the next tick (`Qt.callLater`) after every step; only the zone lookup is skipped while the cursor stays in the same zone (`KWIN-NOTES.md` 34).
+4. On `interactiveMoveResizeFinished`: `hideOutline()`, apply the drop in the engine, run the driver. Pressing the float shortcut (Meta+G) during the drag drops the window as floating, and hides the outline; a second press undoes it. Scripts can't read modifiers, so "Ctrl held at release" isn't possible, but global shortcuts do fire mid-drag (`KWIN-NOTES.md` 36). Releasing over its own slot cancels, and so does Escape: KWin then puts the window back in its slot before the finish signal (`KWIN-NOTES.md` 35).
 
-**Conflicts with KWin's built-in drag behaviour:** KWin untiles a window when its move starts, may trigger edge or corner quick tiling, and tiles to a custom zone if Shift is held (that modifier is hard-coded; [bug 513081](https://bugs.kde.org/show_bug.cgi?id=513081)). The design doesn't need any of this changed. Whatever KWin did during the drag, the driver's `Tile.manage()` call on drop puts the window where the engine says, and the engine's zone (not KWin's) decides the outcome. The only visible side effect is a brief quick-tile outline if the user drags to a screen edge; Phase 0 spike S2 measures whether hiding it with `hideOutline()` on each step is enough.
+**Conflicts with KWin's built-in drag behaviour:** KWin untiles a window when its move starts, may trigger edge or corner quick tiling, and tiles to a custom zone if Shift is held (that modifier is hard-coded; [bug 513081](https://bugs.kde.org/show_bug.cgi?id=513081)). The design doesn't need any of this changed. Whatever KWin did during the drag, the driver's `Tile.manage()` call on drop puts the window where the engine says, and the engine's zone (not KWin's) decides the outcome. Spike S2 confirmed this: KWin's edge, Shift and Escape tiling all happen before `interactiveMoveResizeFinished`, so `Tile.manage()` there wins, and the next-tick `showOutline()` replaces KWin's quick-tile and Shift outlines (`KWIN-NOTES.md` 8, 32, 34).
 
 **Richer preview (phase 5, optional):** if the plain outline doesn't feel COSMIC enough, swap it for an input-transparent QML overlay that draws an accent-tinted target, plus a tab ghost for stack targets. The engine API stays the same.
 
@@ -352,7 +352,6 @@ Settings live where Plasma users expect them: the script's Configure button unde
 - Follow windows moved to another desktop (default on)
 - Keyboard resize step (default 48 px)
 - Floating exceptions: window classes, plus automatic rules (dialogs, transients, utility and splash windows, fixed-size windows, Plasma's own popups)
-- Drop-as-floating modifier (default Ctrl)
 - Debug logging
 
 **Panel applet (`tessellate-toggle`)**, modelled on COSMIC's tiling applet: a tile icon whose state shows whether the current desktop is tiled; a click toggles it; the popup has "Tile this desktop", "Tile all desktops", gap and hint quick settings, and the shortcut list. The applet talks to the script with no custom IPC: it calls KGlobalAccel's `invokeShortcut` over D-Bus for the script's registered actions. To *show* state, it asks the companion service (below). Without the service, it falls back to a stateless menu.
