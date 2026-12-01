@@ -16,7 +16,8 @@
 // desktop switches (which change no tile: tilemanager.cpp only re-emits
 // rootTileChanged).
 
-import { Edge, LayoutDirection, type Output, type RootTile, type Tile, type VirtualDesktop, type Window, type Workspace } from "kwin-api";
+import { Edge, LayoutDirection, type Output, type RootTile, type Tile, type VirtualDesktop, type Window } from "kwin-api";
+import type { Workspace } from "kwin-api/qml";
 import type { QPoint, QRect, QSize, Signal } from "kwin-api/qt";
 import type {} from "./kwin.js";
 
@@ -700,6 +701,12 @@ export interface FakeWindowOptions {
     activities?: string[];
     /** Overrides of a normal, resizable toplevel's type and size hints. */
     type?: Partial<FakeWindowType>;
+    /**
+     * KWin activates it as it maps it, as it does every new window with focus
+     * stealing prevention at Low or below: windowActivated comes before
+     * windowAdded (workspace.cpp addWaylandWindow).
+     */
+    active?: boolean;
 }
 
 /** ClientAreaOption values the fake answers (kwin-api enums.ts). */
@@ -734,7 +741,7 @@ class FakeWorkspace extends WorkspaceSignals {
     currentDesktopForScreen(_output: Output): VirtualDesktop { return this.kwin.currentDesktop; }
     clientArea(option: number, output: Output, _desktop?: VirtualDesktop): QRect { return this.kwin.clientArea(option, output); }
     rootTile(output: Output, desktop: VirtualDesktop): RootTile { return this.kwin.rootTile(output, desktop); }
-    windowList(): Window[] { return this.kwin.windows; }
+    get windows(): Window[] { return this.kwin.windows; }
 }
 
 /**
@@ -854,13 +861,14 @@ export class FakeKWin {
         return this.fakeWindows.map((w) => w.api);
     }
 
-    /** A new, untiled window, as if a client had just mapped it; emits workspace.windowAdded. */
+    /** A new, untiled window, as if a client had just mapped it; emits workspace.windowAdded (after windowActivated if `active`). */
     addWindow(opts: FakeWindowOptions): Window {
         const frame = opts.frame ?? { x: 100, y: 100, width: 300, height: 200 };
         const output = opts.output ?? this.outputs[0]!;
         const w = new FakeWindow(this, opts.caption, frame, opts.desktops ?? [], this.nextId++, output, opts.activities ?? [], { ...NORMAL_WINDOW, ...opts.type });
         this.fakeWindows.push(w);
         this.impls.set(w.api, w);
+        if (opts.active) this.activate(w.api);
         this.signals.windowAdded.emit(w.api);
         return w.api;
     }

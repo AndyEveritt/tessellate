@@ -45,12 +45,9 @@ export function setup(opts: FakeKWinOptions = {}, before: (kwin: FakeKWin) => vo
     };
     /** The tile tree of output o's root on desktop d (default: the first output, the current desktop). */
     const tree = (o = 0, d = kwin.currentDesktop): string => treeOf(kwin.rootTile(kwin.outputs[o]!, d));
-    /** Opens a window, as a client would, and has KWin activate it. */
-    const open = (caption: string, opts: Partial<FakeWindowOptions> = {}): Window => {
-        const w = kwin.addWindow({ caption, desktops: [kwin.currentDesktop], ...opts });
-        kwin.activate(w);
-        return w;
-    };
+    /** Opens a window, as a client would; KWin activates it first, as it does every new window by default. */
+    const open = (caption: string, opts: Partial<FakeWindowOptions> = {}): Window =>
+        kwin.addWindow({ caption, desktops: [kwin.currentDesktop], active: true, ...opts });
     settle();
     return { kwin, controller, ticks, log, settle, tree, open };
 }

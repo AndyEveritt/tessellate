@@ -6,7 +6,8 @@
 // screen (PLAN.md, Architecture). It reads KWin but never writes tiles
 // (enforced by eslint.config.js).
 
-import type { Window, Workspace } from "kwin-api";
+import type { Window } from "kwin-api";
+import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
 import { Engine, wsKey, type Command, type WinRef, type WorkspaceKey } from "../engine/index.js";
 import { Driver } from "../driver/index.js";
@@ -128,7 +129,7 @@ export class Controller {
 
     /** Every window KWin has, as if each had just opened and been focused, then the active one focused. */
     private adopt(): void {
-        for (const w of this.workspace.windowList()) {
+        for (const w of this.workspace.windows) {
             this.track(w);
             const t = this.tracked.get(refOf(w));
             if (t) this.queue.push({ kind: "focus", win: t.ref });
@@ -153,6 +154,8 @@ export class Controller {
         on(w.desktopsChanged, "desktopsChanged", () => this.place(t));
         on(w.activitiesChanged, "activitiesChanged", () => this.place(t));
         this.place(t);
+        // KWin activates a new window before it announces it (KWIN-NOTES.md 78).
+        if (this.workspace.activeWindow === w) this.queue.push({ kind: "focus", win: ref });
     }
 
     private untrack(w: Window): void {

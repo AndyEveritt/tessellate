@@ -7,7 +7,8 @@
 // writes them; this file keeps track of what it built per root tile,
 // assigns windows, and reads sizes back.
 
-import type { Tile, Window, Workspace } from "kwin-api";
+import type { Tile, Window } from "kwin-api";
+import type { Workspace } from "kwin-api/qml";
 import type { LayoutNode, NodeId, Rect, ResizedCommand, WinRef, WorkspaceKey } from "../engine/index.js";
 import type {} from "./kwin.js";
 import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, type Mirror } from "./reconcile.js";

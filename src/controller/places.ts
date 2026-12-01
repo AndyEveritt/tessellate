@@ -5,7 +5,8 @@
 // by Output.name and desktop by VirtualDesktop.id (the driver's
 // convention), activity by id.
 
-import type { Output, VirtualDesktop, Window, Workspace } from "kwin-api";
+import type { Output, VirtualDesktop, Window } from "kwin-api";
+import type { Workspace } from "kwin-api/qml";
 import type { Rect, SetAreaCommand, WorkspaceKey } from "../engine/index.js";
 
 /** ClientAreaOption.MaximizeArea (kwin-api enums.ts, a const enum the bundle can't import): the area tiles fill (tile.cpp absoluteGeometry). */

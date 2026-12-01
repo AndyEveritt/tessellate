@@ -27,13 +27,17 @@ declare module "kwin-api" {
         readonly maximizeMode: MaximizeMode;
     }
 
-    interface Workspace {
-        /** workspace_wrapper.h; also emitted with virtualScreenSizeChanged. */
-        readonly virtualScreenGeometryChanged: Signal<() => void>;
-    }
-
     interface RootTile {
         /** The leaf under the point, or the nearest one (KWIN-NOTES.md 33). */
         pick(x: number, y: number): Tile | null;
+    }
+}
+
+// A declarative script's workspace (KWin.Workspace in QML), which the
+// driver and controller get: it has `windows`, not `windowList()`.
+declare module "kwin-api/qml" {
+    interface Workspace {
+        /** workspace_wrapper.h; also emitted with virtualScreenSizeChanged. */
+        readonly virtualScreenGeometryChanged: Signal<() => void>;
     }
 }
