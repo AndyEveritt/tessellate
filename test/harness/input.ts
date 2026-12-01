@@ -113,6 +113,11 @@ export class InputClient {
         return this.request(`button ${BUTTONS[button]} ${down ? 1 : 0}`);
     }
 
+    /** Turn the wheel by `notches` at the pointer position: positive scrolls down, negative up. */
+    scroll(notches: number): Promise<void> {
+        return this.request(`scroll 0 ${Math.round(notches * 120)}`);
+    }
+
     key(key: string | number, down: boolean): Promise<void> {
         return this.request(`key ${keyCode(key)} ${down ? 1 : 0}`);
     }
