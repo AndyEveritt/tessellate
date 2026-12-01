@@ -63,7 +63,7 @@ describe("checkInvariants", () => {
     it("reports a window tiled and floating, or on two desktops of one activity", () => {
         const s = withRoot((s) => leaf(s, "a"));
         workspace(s, key("1")).floating.add("a");
-        workspace(s, key("2")).parked.set("a", { parent: "n0", index: 0, axis: "row", weights: [] });
+        workspace(s, key("2")).parked.set("a", { parent: "n0", index: 0, axis: "row", weights: [], reasons: ["minimised"] });
         registerAll(s);
         expect(checkInvariants(s).filter((v) => v.invariant === 5)).toHaveLength(2);
     });
