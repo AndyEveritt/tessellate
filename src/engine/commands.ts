@@ -9,6 +9,7 @@
 import { focusWindow } from "./focus.js";
 import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
+import { repairSelection, selectIn, selectOut } from "./selection.js";
 import { workspace, type Direction, type EngineState, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
@@ -60,7 +61,33 @@ export interface FocusCommand {
     win: WinRef;
 }
 
-export type Command = SetAreaCommand | AddCommand | RemoveCommand | FocusCommand;
+/**
+ * Meta+U / Meta+Shift+U: grow or shrink the selection (rules doc §7). ws is
+ * the active workspace, whose most recent focus is the focused window; the
+ * engine can't tell which workspace is active.
+ */
+export interface SelectOutCommand {
+    kind: "selectOut";
+    ws: WorkspaceKey;
+}
+export interface SelectInCommand {
+    kind: "selectIn";
+    ws: WorkspaceKey;
+}
+
+/** Esc: the focused window is selected again. */
+export interface ClearSelectionCommand {
+    kind: "clearSelection";
+}
+
+export type Command =
+    | SetAreaCommand
+    | AddCommand
+    | RemoveCommand
+    | FocusCommand
+    | SelectOutCommand
+    | SelectInCommand
+    | ClearSelectionCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -74,9 +101,21 @@ const handlers: Handlers = {
     add: addWindow,
     remove: removeWindow,
     focus: focusWindow,
+    selectOut,
+    selectIn,
+    clearSelection: (state) => {
+        state.selection = null;
+        return [];
+    },
 };
 
-/** Runs one command; returns the wsKeys of workspaces whose layout changed. */
+/**
+ * Runs one command; returns the wsKeys of workspaces whose layout changed.
+ * Any tree change can break the selection's path, so it is repaired after
+ * every command (INVARIANTS.md item 7).
+ */
 export function applyCommand(state: EngineState, cmd: Command): string[] {
-    return (handlers[cmd.kind] as (state: EngineState, cmd: Command) => string[])(state, cmd);
+    const changed = (handlers[cmd.kind] as (state: EngineState, cmd: Command) => string[])(state, cmd);
+    repairSelection(state);
+    return changed;
 }
