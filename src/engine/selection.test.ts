@@ -8,8 +8,8 @@ import { findWindow } from "./tree.js";
 
 const key = { activity: "a", output: "o", desktop: "1" }; // scenario()'s workspace
 
-type Step = "Out" | "In";
-const kinds = { Out: "selectOut", In: "selectIn" } as const;
+type Step = "Out" | "In" | "Flip";
+const kinds = { Out: "selectOut", In: "selectIn", Flip: "flip" } as const;
 
 /** Runs the doc's actions on before; returns the marked tree and the wsKeys each step changed. */
 function run(before: string, steps: Step[]) {
@@ -22,7 +22,7 @@ function run(before: string, steps: Step[]) {
     return { ...s, changed };
 }
 
-// docs/cosmic-tiling-rules.md §7: [id, before, actions, after]. Later
+// docs/cosmic-tiling-rules.md §7 and §5: [id, before, actions, after]. Later
 // cases that start from an earlier one repeat its actions.
 const cases: [string, string, Step[], string][] = [
     ["U1", "row[a, column[b*, c]]", ["Out"], "row[a, column[b, c]*]"],
@@ -36,9 +36,14 @@ const cases: [string, string, Step[], string][] = [
     ["U9", "row[a, stack[b*, c]]", ["Out", "Out", "In"], "row[a, stack[b, c]*]"],
     ["U10", "row[a, stack[b*, c]]", ["Out", "Out", "In", "In"], "row[a, stack[b*, c]]"],
     ["U11", "a*", ["In"], "a*"],
+    ["O1", "row[a*:0.3, b:0.7]", ["Flip"], "column[a*:0.3, b:0.7]"],
+    ["O2", "row[x, column[a*, b]]", ["Flip"], "row[x, row[a*, b]]"],
+    ["O3", "a*", ["Flip"], "a*"],
+    ["O4", "row[column[a, b]*, c]", ["Flip"], "column[column[a, b]*, c]"],
+    ["O5", "row[x, column[a*, b]]", ["Flip", "Flip"], "row[x, column[a*, b]]"],
 ];
 
-describe("selection (rules doc §7)", () => {
+describe("selection and flip (rules doc §7, §5)", () => {
     it.each(cases)("%s: %s", (_id, before, steps, after) => {
         expect(run(before, steps).marked()).toBe(canonMarked(after));
     });
@@ -48,9 +53,13 @@ describe("selection (rules doc §7)", () => {
         expect(engine.state.selection).toEqual({ ws: wsKey(ws.key), focus: b?.node.id, path: [b?.node.id, b?.parent?.id] });
         expect(changed.flat()).toEqual([]);
     });
+    it("flip reports the layout change, and flipping a selected root does nothing", () => {
+        const { key, changed } = run("row[a*, b]", ["Flip", "Out", "Flip"]);
+        expect(changed).toEqual([[wsKey(key)], [], []]);
+    });
     it("steps out of a stack at the root, and does nothing with no focus", () => {
-        expect(run("stack[a*, b]", ["Out"]).marked()).toBe(canonMarked("stack[a, b]*"));
-        expect(run("row[a, b]", ["Out", "In"]).marked()).toBe(canonMarked("row[a, b]"));
+        expect(run("stack[a*, b]", ["Out", "Flip"]).marked()).toBe(canonMarked("stack[a, b]*"));
+        expect(run("row[a, b]", ["Out", "In", "Flip"]).marked()).toBe(canonMarked("row[a, b]"));
     });
 });
 
