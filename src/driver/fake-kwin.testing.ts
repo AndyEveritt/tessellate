@@ -214,19 +214,19 @@ class FakeTile implements Tile {
     get absoluteGeometryInScreen(): QRect { return this.absolute(false).toQRect(); }
 
     get relativeGeometry(): QRect { return this.rel.toQRect(); }
-    set relativeGeometry(r: QRect) { this.live().setRelativeGeometry(RectF.of(r)); }
+    set relativeGeometry(r: QRect) { this.live("relativeGeometry").setRelativeGeometry(RectF.of(r)); }
 
     get layoutDirection(): LayoutDirection { return this.direction; }
     /** Leaves the children where they were (KWIN-NOTES.md 4). */
-    set layoutDirection(d: LayoutDirection) { this.live().setDirection(d); }
+    set layoutDirection(d: LayoutDirection) { this.live("layoutDirection").setDirection(d); }
 
     get padding(): number { return this.pad; }
-    set padding(p: number) { this.live().setPadding(p); }
+    set padding(p: number) { this.live("padding").setPadding(p); }
 
     get minimumSize(): QSize { return { width: this.min.width, height: this.min.height }; }
     set minimumSize(s: QSize) {
         const clamped = { width: Math.min(Math.max(s.width, 0), 1), height: Math.min(Math.max(s.height, 0), 1) };
-        if (this.live().min.width === clamped.width && this.min.height === clamped.height) return;
+        if (this.live("minimumSize").min.width === clamped.width && this.min.height === clamped.height) return;
         this.min = clamped;
         // Tile::setMinimumSize re-applies the geometry, which CustomTile ignores when it is unchanged.
         this.setRelativeGeometry(this.rel.copy());
@@ -374,7 +374,7 @@ class FakeTile implements Tile {
     }
 
     resizeByPixels(delta: number, edge: Edge): void {
-        if (!this.live().parentTile) return;
+        if (!this.live("resizeByPixels").parentTile) return;
         const out = this.output.geometry;
         const g = this.rel.copy();
         if (edge === Edge.LeftEdge) g.left += delta / out.width;
@@ -386,7 +386,7 @@ class FakeTile implements Tile {
 
     /** Only moves tiles in floating layouts, which the fake doesn't have. */
     moveByPixels(_delta: number): void {
-        this.live();
+        this.live("moveByPixels");
     }
 
     // ---- Shape ----
@@ -398,7 +398,7 @@ class FakeTile implements Tile {
      * has some they overlap them (KWIN-NOTES.md 2).
      */
     split(d: LayoutDirection): Tile[] {
-        this.live().setDirection(d);
+        this.live("split").setDirection(d);
         const h = d === LayoutDirection.Horizontal;
         const parent = this.parentTile;
         const half = this.rel.copy();
@@ -458,7 +458,11 @@ class FakeTile implements Tile {
      * The root ignores it.
      */
     remove(): void {
-        const parent = this.live().parentTile;
+        this.live("remove").detach();
+    }
+
+    private detach(): void {
+        const parent = this.parentTile;
         if (!parent) return;
         const index = parent.children.indexOf(this);
         const prev = parent.children[index - 1];
@@ -479,7 +483,7 @@ class FakeTile implements Tile {
             next.setRelativeGeometry(g);
         }
         const only = parent.children[0];
-        if (parent.parentTile && parent.children.length === 1 && only && only.children.length === 0) only.remove();
+        if (parent.parentTile && parent.children.length === 1 && only && only.children.length === 0) only.detach();
         // Taken without signals or requestTile(null): a window no tile takes keeps its frame.
         const windows = this.managed;
         this.managed = [];
@@ -512,11 +516,11 @@ class FakeTile implements Tile {
     // ---- Windows ----
 
     manage(window: Window): boolean {
-        return this.live().manageWindow(this.kwin.impl(window));
+        return this.live("manage", window).manageWindow(this.kwin.impl(window));
     }
 
     unmanage(window: Window): boolean {
-        return this.live().unmanageWindow(this.kwin.impl(window));
+        return this.live("unmanage", window).unmanageWindow(this.kwin.impl(window));
     }
 
     /** Tile::manage: one tile per desktop holds a window; it moves only if this desktop is current (KWIN-NOTES.md 1, 25). */
@@ -583,10 +587,20 @@ class FakeTile implements Tile {
         return this.desktop === this.kwin.currentDesktop;
     }
 
-    /** Stricter than KWin, which deletes a removed tile on the next event-loop turn: any write to one is a driver bug. */
-    private live(): this {
+    /**
+     * Logs a write from outside (FakeKWin.writes). Stricter than KWin, which
+     * deletes a removed tile on the next event-loop turn: any write to one is
+     * a driver bug.
+     */
+    private live(op: string, window?: Window): this {
         if (this.formerRoot) throw new Error("FakeKWin: write to a removed tile");
+        this.kwin.writes.push(`${this.output.name}/${this.desktop.id} [${this.path().join(",")}] ${op}${window ? ` ${window.caption}` : ""}`);
         return this;
+    }
+
+    private path(): number[] {
+        const parent = this.parentTile;
+        return parent ? parent.path().concat([parent.children.indexOf(this)]) : [];
     }
 }
 
@@ -637,6 +651,13 @@ export class FakeKWin {
     readonly outputs: Output[];
     readonly desktops: VirtualDesktop[];
     readonly currentDesktop: VirtualDesktop;
+    /**
+     * Every tile write made through the API since the fake was made, as
+     * "<output>/<desktop> [path] <member> [window]"; clear it to count anew.
+     * Writes KWin makes itself (a collapse, a window moved on removal) aren't
+     * listed.
+     */
+    readonly writes: string[] = [];
     /** @internal Tiles removed since the last flush. */
     readonly removedTiles: FakeTile[] = [];
     private readonly fakeOutputs: FakeOutput[];

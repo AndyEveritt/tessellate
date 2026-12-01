@@ -178,6 +178,23 @@ describe("fake KWin", () => {
         expect(w.frameGeometry).toEqual({ x: 4, y: 4, width: 794, height: 892 });
     });
 
+    it("logs writes made through the API, not the ones KWin makes itself", () => {
+        const { kwin, root } = setup();
+        const w = kwin.addWindow({ caption: "a" });
+        root.split(LayoutDirection.Horizontal);
+        const right = root.tiles[1]!;
+        right.split(LayoutDirection.Vertical);
+        right.tiles[0]!.manage(w);
+        right.tiles[1]!.remove(); // collapses the group: KWin removes the other leaf itself
+        void root.tiles[0]!.relativeGeometry;
+        expect(kwin.writes).toEqual([
+            "Virtual-0/desktop-1 [] split",
+            "Virtual-0/desktop-1 [1] split",
+            "Virtual-0/desktop-1 [1,0] manage a",
+            "Virtual-0/desktop-1 [1,1] remove",
+        ]);
+    });
+
     it("manage() refuses a window that isn't on the tile's desktop", () => {
         const { kwin } = setup(2);
         const [one, two] = kwin.desktops;

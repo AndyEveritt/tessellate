@@ -116,6 +116,8 @@ export interface ScenarioOptions {
     /** Output size, also the work area; default 1920×1080 (the doc's default). */
     output?: [number, number];
     options?: Partial<EngineOptions>;
+    /** The workspace; default activity a, output o, desktop 1. */
+    key?: WorkspaceKey;
 }
 
 /**
@@ -126,7 +128,7 @@ export interface ScenarioOptions {
  */
 export function scenario(text: string, opts: ScenarioOptions = {}) {
     const engine = new Engine(opts.options);
-    const key = { activity: "a", output: "o", desktop: "1" };
+    const key = opts.key ?? { activity: "a", output: "o", desktop: "1" };
     const [width, height] = opts.output ?? [1920, 1080];
     const rect = { x: 0, y: 0, width, height };
     engine.apply([{ kind: "setArea", ws: key, area: rect, output: rect }]);

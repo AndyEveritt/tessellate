@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { commandArb, winArb, wsArb } from "./arbitraries.testing.js";
 import type { Command } from "./commands.js";
 import { Engine } from "./index.js";
 import { checkInvariants, checkTiling } from "./invariants.js";
@@ -117,53 +118,7 @@ describe("checkInvariants", () => {
 });
 
 // Random commands over 2 activities x 2 outputs x 2 desktops and 8 windows.
-const wsArb = fc.record({ activity: fc.constantFrom("a", "b"), output: fc.constantFrom("o1", "o2"), desktop: fc.constantFrom("1", "2") });
-const winArb = fc.constantFrom("w0", "w1", "w2", "w3", "w4", "w5", "w6", "w7");
-const areaArb = fc.record({
-    x: fc.integer({ min: -2000, max: 2000 }),
-    y: fc.integer({ min: 0, max: 100 }),
-    width: fc.integer({ min: 1, max: 4000 }),
-    height: fc.integer({ min: 1, max: 3000 }),
-});
-const dirArb = fc.constantFrom<Direction>("left", "right", "up", "down");
-const valueArb = fc.oneof(fc.double(), fc.integer({ min: -10, max: 2000 }));
-const reasonArb = fc.constantFrom("maximised" as const, "fullscreen" as const, "minimised" as const);
-const commandArb: fc.Arbitrary<Command> = fc.oneof(
-    {
-        weight: 4,
-        arbitrary: fc.record({
-            kind: fc.constant("add" as const),
-            ws: wsArb,
-            win: winArb,
-            floating: fc.boolean(),
-            side: fc.option(dirArb, { nil: undefined }),
-            dialog: fc.boolean(),
-        }),
-    },
-    { weight: 2, arbitrary: fc.record({ kind: fc.constant("remove" as const), win: winArb }) },
-    { weight: 3, arbitrary: fc.record({ kind: fc.constant("focus" as const), win: winArb }) },
-    { weight: 1, arbitrary: fc.record({ kind: fc.constant("setArea" as const), ws: wsArb, area: areaArb, output: areaArb }) },
-    { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const, "toggleMonocle" as const), ws: wsArb }) },
-    { weight: 1, arbitrary: fc.constant({ kind: "clearSelection" as const }) },
-    { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("park" as const, "unpark" as const), win: winArb, reason: reasonArb }) },
-    {
-        weight: 3,
-        arbitrary: fc.record({ kind: fc.constant("resize" as const), ws: wsArb, dir: dirArb, step: fc.option(fc.oneof(fc.integer({ min: -50, max: 800 }), fc.double()), { nil: undefined }) }),
-    },
-    {
-        // Mostly garbage: random ids (some stale or unknown) and values (NaN, infinities, negatives).
-        weight: 1,
-        arbitrary: fc.record({
-            kind: fc.constant("resized" as const),
-            ws: wsArb,
-            geometry: fc
-                .array(fc.tuple(fc.integer({ min: 1, max: 80 }).map((i) => `n${i}`), fc.record({ x: valueArb, y: valueArb, width: valueArb, height: valueArb })))
-                .map((entries) => new Map(entries)),
-        }),
-    },
-    { weight: 3, arbitrary: fc.record({ kind: fc.constant("move" as const), ws: wsArb, dir: dirArb }) },
-    { weight: 2, arbitrary: fc.record({ kind: fc.constant("moveTo" as const), from: wsArb, to: wsArb, side: dirArb }) },
-);
+const commands = commandArb();
 /** A valid read-back, made when the batch runs: the workspace's slots' rectangles, stretched by these factors. */
 const readBackArb = fc.record({ kind: fc.constant("readBack" as const), ws: wsArb, scale: fc.array(fc.double({ min: 0.5, max: 2, noNaN: true }), { minLength: 1, maxLength: 8 }) });
 function readBack(engine: Engine, { ws, scale }: { ws: WorkspaceKey; scale: number[] }): Command {
@@ -203,7 +158,7 @@ function placed(s: EngineState): string[] {
 describe("property: commands keep the invariants", () => {
     it("holds after every batch (resizes, read-backs and drops included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing, moves and drops lose and duplicate no window, moves do nothing exactly at the edge, and a dropped window lands in its preview", () => {
         const batches = fc.array(
-            fc.array(fc.oneof({ weight: 12, arbitrary: commandArb }, { weight: 1, arbitrary: readBackArb }, { weight: 3, arbitrary: dropArb }), { minLength: 1, maxLength: 3 }),
+            fc.array(fc.oneof({ weight: 12, arbitrary: commands }, { weight: 1, arbitrary: readBackArb }, { weight: 3, arbitrary: dropArb }), { minLength: 1, maxLength: 3 }),
             { maxLength: 100, size: "max" },
         );
         fc.assert(
