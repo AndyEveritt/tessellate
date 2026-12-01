@@ -79,7 +79,15 @@ export async function globalShortcuts(bus: SessionBus): Promise<GlobalShortcut[]
     const [paths] = await bus.call("org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel.allComponents");
     const out: GlobalShortcut[] = [];
     for (const p of Array.isArray(paths) ? paths : []) {
-        const [infos] = await bus.call("org.kde.kglobalaccel", String(p), "org.kde.kglobalaccel.Component.allShortcutInfos");
+        let infos: unknown;
+        try {
+            [infos] = await bus.call("org.kde.kglobalaccel", String(p), "org.kde.kglobalaccel.Component.allShortcutInfos");
+        } catch (err) {
+            // A component is listed a moment before its object is exported
+            // (and after it goes away); it has no shortcuts to report yet.
+            if (String(err).includes("UnknownObject")) continue;
+            throw err;
+        }
         // KGlobalShortcutInfo: (action, actionName, component, componentName, context, contextName, keys, defaultKeys)
         for (const info of Array.isArray(infos) ? infos : []) {
             if (!Array.isArray(info)) continue;

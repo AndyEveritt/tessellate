@@ -39,7 +39,9 @@ export function f(tile: Tile | null, w: Window): void {
 }
 `;
 
-describe("lint boundaries", () => {
+// The first lint builds a TypeScript program (several seconds cold, more on a
+// loaded machine); later ones reuse it.
+describe("lint boundaries", { timeout: 60_000 }, () => {
     it.each([
         ["kwin-api", `import type { Tile } from "kwin-api";\nexport type T = Tile;`],
         ["the driver", `import { Driver } from "../driver/index.js";\nexport const d = Driver;`],
