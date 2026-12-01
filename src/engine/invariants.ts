@@ -11,8 +11,8 @@
 // an area; checked on the tree's rectangles even with monocle on, since
 // monocle leaves the tree as it is). Not here:
 // - 7 selection and 8 monocle: no selection or monocle commands yet;
-// - 9-12 are postconditions of removal, so they belong in the removal
-//   command's tests (they compare states before and after).
+// - 9-12 are postconditions of removal, comparing states before and after:
+//   see checkRemoval in postconditions.testing.ts.
 
 import { rects } from "./geometry.js";
 import { forEachNode } from "./tree.js";

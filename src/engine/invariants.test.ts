@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import type { Command } from "./commands.js";
+import { Engine } from "./index.js";
 import { checkInvariants, checkTiling } from "./invariants.js";
-import { forEachNode, insertChild, nodeWindows, normalise, removeChild, replaceChild, type Location } from "./tree.js";
+import { checkRemoval } from "./postconditions.testing.js";
+import { forEachNode, nodeWindows } from "./tree.js";
 import { createState, group, leaf, stack, workspace, wsKey, type EngineState, type Node, type Rect } from "./types.js";
 
 const key = (desktop: string, activity = "a") => ({ activity, output: "o", desktop });
@@ -98,49 +101,49 @@ describe("checkInvariants", () => {
     });
 });
 
-// One random edit: [operation, node picker, index, weight].
-type Op = [number, number, number, number];
-const op = fc.tuple(fc.nat(4), fc.nat(), fc.nat(), fc.double({ min: 0.01, max: 0.99, noNaN: true }));
+// Random commands over 2 activities x 2 outputs x 2 desktops and 8 windows.
+const wsArb = fc.record({ activity: fc.constantFrom("a", "b"), output: fc.constantFrom("o1", "o2"), desktop: fc.constantFrom("1", "2") });
+const winArb = fc.constantFrom("w0", "w1", "w2", "w3", "w4", "w5", "w6", "w7");
 const areaArb = fc.record({
     x: fc.integer({ min: -2000, max: 2000 }),
     y: fc.integer({ min: 0, max: 100 }),
     width: fc.integer({ min: 1, max: 4000 }),
     height: fc.integer({ min: 1, max: 3000 }),
 });
+const commandArb: fc.Arbitrary<Command> = fc.oneof(
+    {
+        weight: 4,
+        arbitrary: fc.record({
+            kind: fc.constant("add" as const),
+            ws: wsArb,
+            win: winArb,
+            floating: fc.boolean(),
+            side: fc.option(fc.constantFrom("left" as const, "right" as const, "up" as const, "down" as const), { nil: undefined }),
+            dialog: fc.boolean(),
+        }),
+    },
+    { weight: 2, arbitrary: fc.record({ kind: fc.constant("remove" as const), win: winArb }) },
+    { weight: 3, arbitrary: fc.record({ kind: fc.constant("focus" as const), win: winArb }) },
+    { weight: 1, arbitrary: fc.record({ kind: fc.constant("setArea" as const), ws: wsArb, area: areaArb, output: areaArb }) },
+);
 
-function edit(s: EngineState, [kind, pick, index, weight]: Op, win: () => string): void {
-    const ws = workspace(s, key("1"));
-    const nodes: Location[] = [];
-    forEachNode(ws.root, (loc) => nodes.push(loc));
-    const loc = nodes[pick % Math.max(nodes.length, 1)];
-    if (!loc) {
-        ws.root = leaf(s, win());
-        return;
-    }
-    const { node, parent } = loc;
-    const put = (n: Node) => (parent ? replaceChild(parent, loc.index, n) : (ws.root = n));
-    if (kind === 0) put(group(s, index % 2 ? "row" : "column", [node, leaf(s, win())], [1 - weight, weight]));
-    else if (kind === 1 && node.kind === "group")
-        insertChild(node, index % (node.children.length + 1), index % 3 ? leaf(s, win()) : stack(s, [win(), win()]), weight);
-    else if (kind === 2 && parent) removeChild(parent, loc.index);
-    else if (kind === 2) ws.root = null;
-    else if (kind === 3 && node.kind === "leaf") put(stack(s, [node.window, win()], index % 2));
-    else if (node.kind === "stack") node.windows.splice(index % node.windows.length, 1);
-}
-
-describe("property: tree operations + normalise keep the invariants", () => {
-    it("holds after every step of random edits", () => {
+describe("property: commands keep the invariants", () => {
+    it("holds after every batch, reports every layout change, and removal meets items 9-12", () => {
+        const batches = fc.array(fc.array(commandArb, { minLength: 1, maxLength: 3 }), { maxLength: 100, size: "max" });
         fc.assert(
-            fc.property(fc.array(op, { maxLength: 200, size: "max" }), areaArb, (ops, a: Rect) => {
-                const s = createState();
-                const ws = workspace(s, key("1"));
-                ws.area = a;
-                let n = 0;
-                for (const o of ops) {
-                    edit(s, o, () => `w${n++}`);
-                    ws.root = ws.root && normalise(ws.root);
-                    registerAll(s);
-                    expect(checkInvariants(s)).toEqual([]);
+            fc.property(batches, fc.boolean(), (batches, joinActiveStack) => {
+                const engine = new Engine({ joinActiveStack });
+                const layouts = () => new Map([...engine.state.workspaces.keys()].map((k) => [k, JSON.stringify(engine.layout(k))]));
+                for (const batch of batches) {
+                    const before = structuredClone(engine.state);
+                    const layoutsBefore = layouts();
+                    const changed = engine.apply(batch);
+                    expect(checkInvariants(engine.state)).toEqual([]);
+                    layouts().forEach((layout, k) => {
+                        if (layout !== (layoutsBefore.get(k) ?? "null")) expect(changed).toContain(k);
+                    });
+                    const [only] = batch;
+                    if (batch.length === 1 && only?.kind === "remove") expect(checkRemoval(before, engine.state, only.win)).toEqual([]);
                 }
             }),
             { numRuns: 200 },
