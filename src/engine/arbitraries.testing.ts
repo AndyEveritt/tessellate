@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Test helper (not shipped): fast-check arbitraries for random engine
+// commands, shared by the engine's property test (invariants.test.ts) and
+// the driver's fuzz test, so both explore the layouts the engine can reach.
+
+import fc from "fast-check";
+import type { Command } from "./commands.js";
+import type { Direction, WinRef, WorkspaceKey } from "./types.js";
+
+/** 2 activities x 2 outputs x 2 desktops. */
+export const wsArb: fc.Arbitrary<WorkspaceKey> = fc.record({
+    activity: fc.constantFrom("a", "b"),
+    output: fc.constantFrom("o1", "o2"),
+    desktop: fc.constantFrom("1", "2"),
+});
+/** 8 windows. */
+export const winArb: fc.Arbitrary<WinRef> = fc.constantFrom("w0", "w1", "w2", "w3", "w4", "w5", "w6", "w7");
+export const dirArb = fc.constantFrom<Direction>("left", "right", "up", "down");
+const areaArb = fc.record({
+    x: fc.integer({ min: -2000, max: 2000 }),
+    y: fc.integer({ min: 0, max: 100 }),
+    width: fc.integer({ min: 1, max: 4000 }),
+    height: fc.integer({ min: 1, max: 3000 }),
+});
+const valueArb = fc.oneof(fc.double(), fc.integer({ min: -10, max: 2000 }));
+const reasonArb = fc.constantFrom("maximised" as const, "fullscreen" as const, "minimised" as const);
+
+export interface CommandArbOptions {
+    ws?: fc.Arbitrary<WorkspaceKey>;
+    win?: fc.Arbitrary<WinRef>;
+    /** Include resized commands with random ids and garbage rectangles (default true). */
+    garbageResized?: boolean;
+}
+
+/** Any engine command, over the given workspaces and windows (default wsArb and winArb). */
+export function commandArb({ ws = wsArb, win = winArb, garbageResized = true }: CommandArbOptions = {}): fc.Arbitrary<Command> {
+    const weighted: fc.WeightedArbitrary<Command>[] = [
+        {
+            weight: 4,
+            arbitrary: fc.record({
+                kind: fc.constant("add" as const),
+                ws,
+                win,
+                floating: fc.boolean(),
+                side: fc.option(dirArb, { nil: undefined }),
+                dialog: fc.boolean(),
+            }),
+        },
+        { weight: 2, arbitrary: fc.record({ kind: fc.constant("remove" as const), win }) },
+        { weight: 3, arbitrary: fc.record({ kind: fc.constant("focus" as const), win }) },
+        { weight: 1, arbitrary: fc.record({ kind: fc.constant("setArea" as const), ws, area: areaArb, output: areaArb }) },
+        { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const, "toggleMonocle" as const), ws }) },
+        { weight: 1, arbitrary: fc.constant({ kind: "clearSelection" as const }) },
+        { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("park" as const, "unpark" as const), win, reason: reasonArb }) },
+        {
+            weight: 3,
+            arbitrary: fc.record({ kind: fc.constant("resize" as const), ws, dir: dirArb, step: fc.option(fc.oneof(fc.integer({ min: -50, max: 800 }), fc.double()), { nil: undefined }) }),
+        },
+    ];
+    if (garbageResized) {
+        weighted.push({
+            // Mostly garbage: random ids (some stale or unknown) and values (NaN, infinities, negatives).
+            weight: 1,
+            arbitrary: fc.record({
+                kind: fc.constant("resized" as const),
+                ws,
+                geometry: fc
+                    .array(fc.tuple(fc.integer({ min: 1, max: 80 }).map((i) => `n${i}`), fc.record({ x: valueArb, y: valueArb, width: valueArb, height: valueArb })))
+                    .map((entries) => new Map(entries)),
+            }),
+        });
+    }
+    // In this order, so the engine's property test keeps its distribution.
+    weighted.push(
+        { weight: 3, arbitrary: fc.record({ kind: fc.constant("move" as const), ws, dir: dirArb }) },
+        { weight: 2, arbitrary: fc.record({ kind: fc.constant("moveTo" as const), from: ws, to: ws, side: dirArb }) },
+    );
+    return fc.oneof(...weighted);
+}

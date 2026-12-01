@@ -18,7 +18,7 @@ const eslint = new ESLint({
         languageOptions: {
             parserOptions: {
                 projectService: {
-                    allowDefaultProject: ["src/fixture.ts", "src/*/fixture.ts", "src/*/*/fixture.ts", "src/*/fixture.test.ts"],
+                    allowDefaultProject: ["src/fixture.ts", "src/*/fixture.ts", "src/*/*/fixture.ts", "src/*/fixture.test.ts", "src/*/fixture.testing.ts"],
                     defaultProject: "tsconfig.json",
                 },
             },
@@ -55,9 +55,10 @@ describe("lint boundaries", { timeout: 60_000 }, () => {
         expect(await ruleIds("src/engine/sub/fixture.ts", `export { Engine } from "../index.js";`)).toEqual([]);
     });
 
-    it("src/engine tests may import only the test libraries", async () => {
+    it("src/engine tests and test helpers may import only the test libraries", async () => {
         const code = `import { it } from "vitest";\nimport fc from "fast-check";\nexport { it, fc };`;
         expect(await ruleIds("src/engine/fixture.test.ts", code)).toEqual([]);
+        expect(await ruleIds("src/engine/fixture.testing.ts", code)).toEqual([]);
         expect(await ruleIds("src/engine/fixture.ts", code)).toContain("tessellate/engine-boundary");
         const kwin = `import type { Tile } from "kwin-api";\nexport type T = Tile;`;
         expect(await ruleIds("src/engine/fixture.test.ts", kwin)).toContain("tessellate/engine-boundary");
