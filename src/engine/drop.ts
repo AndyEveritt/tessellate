@@ -2,16 +2,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Dragging a tiled window (docs/cosmic-tiling-rules.md §10, cases Z1-Z21,
-// with the adaptations in its differences 19-23): the drop command, which
-// lands the window in a zone.
+// with the adaptations in its differences 19-23): the dropTarget query,
+// which the controller asks on every step of the drag, and the drop command,
+// which lands the window in the zone it returned.
 
 import type { DropCommand } from "./commands.js";
 import { showInMonocle } from "./focus.js";
+import { rects, windowRects } from "./geometry.js";
 import { transfer } from "./move.js";
 import { place, put, wrap } from "./placement.js";
 import { takeWindow } from "./removal.js";
 import { findNode, findWindow, insertChild, nodeWindows, type Location } from "./tree.js";
-import { axisOf, isForward, leaf, workspace, workspacesOf, wsKey, type Direction, type EngineState, type Node, type NodeId, type WinRef, type Workspace } from "./types.js";
+import { axisOf, isForward, leaf, workspace, workspacesOf, wsKey, type Direction, type EngineState, type Node, type NodeId, type Rect, type WinRef, type Workspace } from "./types.js";
 
 /** COSMIC's TargetZone: where a dragged window lands. */
 export type DropZone =
@@ -25,6 +27,18 @@ export type DropZone =
     | { kind: "groupInterior"; target: NodeId; between: [NodeId, NodeId] }
     /** Initial: placed as a new window (an empty workspace, or one in monocle). */
     | { kind: "initial" };
+
+/** The pointer, in global logical px (the work area's coordinates). */
+export interface Point {
+    x: number;
+    y: number;
+}
+
+/** A zone, and the rectangle the dragged window will have there: what the preview outlines. */
+export interface DropTarget {
+    zone: DropZone;
+    rect: Rect;
+}
 
 /** Where a drop goes once checked against the tree: nodes that the dragged window leaving keeps. */
 type Landing =
@@ -116,4 +130,108 @@ export function drop(state: EngineState, cmd: DropCommand): string[] {
     transfer(state, from.key, key, [cmd.win]);
     showInMonocle(ws, cmd.win);
     return [from.key, key];
+}
+
+/** COSMIC's GAP_MOUSE: the band inside each group's edges; siblings lose half of it either side of the edge between them. */
+const BAND = 32;
+/** The order COSMIC tests a group's bands in, each taking its strip off before the next (Z-2). */
+const BANDS: Direction[] = ["left", "up", "right", "down"];
+
+/**
+ * Where win, a window tiled on ws's activity, lands if dropped with the
+ * pointer at point over ws, and the rectangle it will have there; null
+ * cancels (its own slot, no work area, or win not tiled there).
+ * - An empty workspace: initial placement (Z17). In monocle the work area is
+ *   one slot: initial placement, and the workspace's own windows cancel.
+ * - Otherwise COSMIC's zones (Z-1 to Z-4) on ws's rectangles, with the
+ *   dragged window's slot still in place, as PLAN.md keeps it during the drag:
+ *   a point outside the work area counts as the nearest point inside it. Its
+ *   own slot and the gaps beside it cancel (COSMIC closes the slot instead).
+ * The rectangle is where drop puts the window: the drop itself, run on a
+ * copy of the workspaces it changes.
+ */
+export function dropTarget(state: EngineState, ws: Workspace, point: Point, win: WinRef): DropTarget | null {
+    const { area } = ws;
+    const from = area && tiledOn(state, ws.key.activity, win);
+    if (!area || !from) return null;
+    const initial: DropZone = { kind: "initial" };
+    const inside = { x: Math.min(Math.max(point.x, area.x), area.x + area.width - 1), y: Math.min(Math.max(point.y, area.y), area.y + area.height - 1) };
+    const zone = !ws.root ? initial : ws.monocle ? (from.ws === ws ? null : initial) : hit(ws.root, area, rects(ws.root, area), inside, from.ws === ws ? ownSlot(from.loc) : null);
+    if (!zone) return null;
+    const key = wsKey(ws.key);
+    const copy = (w: Workspace): Workspace => ({ ...w, root: w.root && (JSON.parse(JSON.stringify(w.root)) as Node), focusHistory: w.focusHistory.slice() });
+    const workspaces = new Map(state.workspaces);
+    workspaces.set(from.key, copy(from.ws));
+    workspaces.set(key, from.key === key ? (workspaces.get(key) as Workspace) : copy(ws));
+    const scratch: EngineState = { ...state, workspaces, windows: new Map(state.windows) };
+    drop(scratch, { kind: "drop", ws: ws.key, win, zone });
+    const rect = windowRects(workspaces.get(key) as Workspace).get(win);
+    return rect ? { zone, rect } : null;
+}
+
+/**
+ * The zone at p in node, whose rectangle for the zones is r (COSMIC's group
+ * view, carved out of the tiles): a group's bands, else the child whose
+ * share of what is left holds p, else the gap between two children nearest
+ * p; a window or stack splits or stacks.
+ */
+function hit(node: Node, r: Rect, byNode: Map<NodeId, Rect>, p: Point, own: Node | null): DropZone | null {
+    if (node === own) return null;
+    if (node.kind !== "group") return windowZone(node.id, r, p);
+    let inner = r;
+    for (const dir of BANDS) {
+        const [band, rest] = cut(inner, dir, BAND);
+        if (contains(band, p)) return { kind: "groupEdge", target: node.id, dir };
+        inner = rest;
+    }
+    const row = node.axis === "row";
+    const kids = node.children;
+    let gap = 1;
+    let distance = Infinity;
+    for (let i = 0; i < kids.length; i++) {
+        const kid = kids[i] as Node;
+        const slot = byNode.get(kid.id) as Rect;
+        let share = intersect(slot, inner);
+        if (i > 0) share = cut(share, row ? "left" : "up", BAND / 2)[1];
+        if (i < kids.length - 1) share = cut(share, row ? "right" : "down", BAND / 2)[1];
+        if (contains(share, p)) return hit(kid, share, byNode, p, own);
+        const d = Math.abs(row ? p.x - slot.x : p.y - slot.y);
+        if (i > 0 && d < distance) [gap, distance] = [i, d];
+    }
+    const before = kids[gap - 1] as Node;
+    const after = kids[gap] as Node;
+    return own === before || own === after ? null : { kind: "groupInterior", target: node.id, between: [before.id, after.id] };
+}
+
+/** Z-3: the middle third (both axes) stacks; elsewhere the nearest edge, as a fraction of the size, splits, a tie going up or down. */
+function windowZone(target: NodeId, r: Rect, p: Point): DropZone {
+    const w3 = Math.round(r.width / 3);
+    const h3 = Math.round(r.height / 3);
+    if (contains({ x: r.x + w3, y: r.y + h3, width: w3, height: h3 }, p)) return { kind: "stack", target };
+    const fx = (p.x - r.x) / r.width;
+    const fy = (p.y - r.y) / r.height;
+    const across: [Direction, number] = fx < 0.5 ? ["left", fx] : ["right", 1 - fx];
+    const along: [Direction, number] = fy < 0.5 ? ["up", fy] : ["down", 1 - fy];
+    return { kind: "split", target, dir: across[1] < along[1] ? across[0] : along[0] };
+}
+
+/** r split into the band of thickness t (at most r's size) on its side dir, and the rest. */
+function cut(r: Rect, dir: Direction, t: number): [Rect, Rect] {
+    const row = axisOf(dir) === "row";
+    const start = row ? r.x : r.y;
+    const size = row ? r.width : r.height;
+    const k = Math.max(0, Math.min(t, size));
+    const at = (from: number, length: number): Rect => (row ? { ...r, x: from, width: length } : { ...r, y: from, height: length });
+    return isForward(dir) ? [at(start + size - k, k), at(start, size - k)] : [at(start, k), at(start + k, size - k)];
+}
+
+function intersect(a: Rect, b: Rect): Rect {
+    const x = Math.max(a.x, b.x);
+    const y = Math.max(a.y, b.y);
+    return { x, y, width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x), height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y) };
+}
+
+/** Half-open, as COSMIC's Rectangle::contains: the left and top edges are in, the right and bottom ones out. */
+function contains(r: Rect, p: Point): boolean {
+    return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
 }
