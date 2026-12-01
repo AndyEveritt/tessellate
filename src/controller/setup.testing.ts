@@ -8,7 +8,7 @@ import { LayoutDirection, type Tile, type Window } from "kwin-api";
 import { vi } from "vitest";
 import { FakeKWin, type FakeKWinOptions, type FakeWindowOptions } from "../driver/fake-kwin.testing.js";
 import { FakeUi } from "../ui/fake.testing.js";
-import { Controller } from "./index.js";
+import { Controller, type ControllerOptions } from "./index.js";
 
 /**
  * A tile tree as text: a group is row[...] (Horizontal) or column[...]
@@ -27,7 +27,7 @@ export function treeOf(root: Tile): string {
 }
 
 /** A fake KWin (made and filled by `before`, so the controller adopts its windows), then a controller on it. */
-export function setup(opts: FakeKWinOptions = {}, before: (kwin: FakeKWin) => void = () => {}) {
+export function setup(opts: FakeKWinOptions = {}, before: (kwin: FakeKWin) => void = () => {}, options: Partial<ControllerOptions> = {}) {
     const kwin = new FakeKWin(opts);
     before(kwin);
     // "Tessellate started" and "stopped".
@@ -35,7 +35,7 @@ export function setup(opts: FakeKWinOptions = {}, before: (kwin: FakeKWin) => vo
     const ticks: (() => void)[] = [];
     const log: string[] = [];
     const ui = new FakeUi();
-    const controller = new Controller(kwin.workspace, ui, { callLater: (f) => ticks.push(f), log: (m) => log.push(m) });
+    const controller = new Controller(kwin.workspace, ui, { callLater: (f) => ticks.push(f), log: (m) => log.push(m), ...options });
     /** Lets clients ack, and runs the pending ticks, until none is left. */
     const settle = (): void => {
         kwin.flush();

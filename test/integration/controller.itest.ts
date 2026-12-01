@@ -14,7 +14,7 @@ import {
     contains, KWinSession, openTestWindow, pointerDrag, Probe, REPO_ROOT, screenshot, windowByCaption,
     type ProbeState, type ProbeTile, type TestWindow, type TestWindowOptions,
 } from "../harness/index.js";
-import { installPackage, messagesFromPackage, STARTED, STOPPED, until } from "../harness/package.js";
+import { installPackage, messagesFromPackage, run, scripting, STARTED, STOPPED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 const FOCUS_FRAME = "Tessellate focus frame";
@@ -52,6 +52,7 @@ describeWithKWin("Tessellate in a real KWin", () => {
     /** Each output's root as the user had it before Tessellate started (KWin's default three columns). */
     let userLayout: Record<string, unknown>;
     let secondDesktop = "";
+    let mainQml = "";
 
     const open = async (title: string, opts: Partial<TestWindowOptions> = {}): Promise<TestWindow> => {
         const w = await openTestWindow(session, { title, width: 400, height: 300, ...opts }, probe);
@@ -82,7 +83,7 @@ describeWithKWin("Tessellate in a real KWin", () => {
     beforeAll(async () => {
         const data = path.join(REPO_ROOT, "test-artifacts/.build/controller-data");
         rmSync(data, { recursive: true, force: true });
-        const mainQml = await installPackage(data);
+        mainQml = await installPackage(data);
         session = await KWinSession.start({ name: "controller", outputs: 2, width: 1600, height: 900 });
         probe = await Probe.load(session);
         const s = await probe.dump();
@@ -235,5 +236,22 @@ describeWithKWin("Tessellate in a real KWin", () => {
         await screenshot(session, "7-after-unload-desktop-two");
         expect(messagesFromPackage(session)).toEqual([]);
         expect(session.lines.filter((l) => l.includes("Tessellate:") && l.includes("failed"))).toEqual([]);
+    });
+
+    it("takes the gap from kwinrc [Script-tessellate] gap", async () => {
+        const first = probe.latest().desktops[0]!.id;
+        await probe.invoke("setDesktop", { desktop: first });
+        await probe.waitFor((x) => x.currentDesktop === first, { description: "desktop one" });
+        await run("kwriteconfig6", ["--file", "kwinrc", "--group", "Script-tessellate", "--key", "gap", "12"], { XDG_CONFIG_HOME: session.dirs.config });
+        // readConfig reads KWin's in-memory kwinrc (KWIN-NOTES.md 56), which start() rereads (71).
+        await scripting(session, "start");
+        const started = session.lines.filter((l) => l.endsWith(STARTED)).length;
+        await session.loadScript(mainQml, "tessellate");
+        await until(session, STARTED, () => session.lines.filter((l) => l.endsWith(STARTED)).length > started);
+        await tree("a");
+        await frames({ a: [12, 12, 1576, 876] });
+        await session.unloadScript("tessellate");
+        await probe.waitFor((x) => x.tiles["Virtual-0"]!.padding === 4 && !windowByCaption(x, "a")!.tile, { description: "padding 4 again" });
+        expect(messagesFromPackage(session)).toEqual([]);
     });
 });

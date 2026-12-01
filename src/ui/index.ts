@@ -20,6 +20,8 @@ export interface Rect {
  * never activated, not in Alt+Tab, Overview or the task manager.
  */
 export interface Highlight {
+    /** The border's width in logical px (FocusFrame.qml, default 3); the selection's outer half is as wide. */
+    readonly borderWidth?: number;
     /**
      * Shows it around `rect` (for focus, a window's frame geometry: the border
      * goes outside it, into the gap), on `desktops` ([] = all; for focus, the

@@ -12,6 +12,7 @@ import type { Console } from "kwin-api/qt";
 import { Engine, wsKey, type Command, type ParkReason, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
 import { Driver } from "../driver/index.js";
 import { NO_UI, type Ui } from "../ui/index.js";
+import { gapFor } from "./gap.js";
 import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
@@ -35,6 +36,8 @@ export interface ControllerOptions {
     callLater(f: () => void): void;
     /** Where errors go; default console.warn. */
     log?(message: string): void;
+    /** The gap setting in px (main.qml reads kwinrc [Script-tessellate] gap; default 8), clamped by gapFor. */
+    gap?: unknown;
 }
 
 /** A window the controller manages (tiled or floating), and its signal connections. */
@@ -94,6 +97,7 @@ export class Controller {
         this.driver = new Driver(workspace, {
             window: (ref) => this.tracked.get(ref)?.window ?? null,
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
+            gap: gapFor(options.gap, ui),
         });
         this.wire();
         this.guard.run("adopting windows", () => this.adopt());
