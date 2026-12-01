@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Real-hardware checks: the human checks of Phase 0 spikes S3 and S4.
+"""Real-hardware checks: the human checks of Phase 0 spikes S3, S4 and S7.
 
 Some results only a person on a real Plasma 6.8 Wayland desktop with a GPU
 can judge. Run this in a terminal on that desktop, outside the devcontainer:
@@ -102,7 +102,7 @@ def write_report(path: Path, system: list[str], answers: list[Answer], notes: li
     lines = [
         f"# Tessellate hardware check, {datetime.now():%Y-%m-%d %H:%M}",
         "",
-        "Human checks of Phase 0 spikes S3 and S4 (PLAN.md, Roadmap), by test/hw-check/run.py.",
+        "Human checks of Phase 0 spikes S3, S4 and S7 (PLAN.md, Roadmap), by test/hw-check/run.py.",
         "",
         *[f"- {line}" for line in system],
         "",

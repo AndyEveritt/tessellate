@@ -69,16 +69,16 @@ Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
 ## Real-hardware checks
 
 Some spike results only a person on a real Plasma Wayland desktop with a GPU
-can judge (the "Human checks" of S3 and S4 in `PLAN.md`). `make hw-check`, or
+can judge (the "Human checks" of S3, S4 and S7 in `PLAN.md`). `make hw-check`, or
 `python3 test/hw-check/run.py` (`--list`, `--only ID,...`), runs them in a
 terminal on that desktop, outside the devcontainer. It needs only Python 3.14,
 `gdbus` and Qt 6's `qml` (Fedora: `sudo dnf install glib2
 qt6-qtdeclarative-devel`), and says what is missing. It loads the probe into
-the live KWin, works on a desktop it creates and removes, opens its own test
-windows, sets up each scenario, asks OK / problem / skip, and writes the
-answers with the KWin, Plasma, GPU and output details to
-`test-artifacts/hw-check/<date>.md` to share. It cleans up on any exit,
-Ctrl+C included.
+the live KWin, works on a desktop it creates and removes (and makes again if
+something else removes it), opens its own test windows, sets up each
+scenario, asks OK / problem / skip, and writes the answers with the KWin,
+Plasma, GPU and output details to `test-artifacts/hw-check/<date>.md` to
+share. It cleans up on any exit, Ctrl+C included.
 
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
 from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`

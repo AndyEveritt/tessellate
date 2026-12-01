@@ -60,7 +60,7 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s4-scale-mixed": (s) => !!s.overlays["bar-Virtual-0"]?.kwin && !!s.overlays["bar-Virtual-1"]?.kwin,
     "s4-scale-runtime-kept": (s) => tabBar(s),
     "s4-scale-runtime-new": (s) => tabBar(s),
-    "s4-overview": (s) => tabBar(s),
+    "s4-overview": (s) => tabBar(s) && windowByCaption(s, BAR)!.desktops.join() === hwDesktop(s),
     "s4-screencast": (s) => tabBar(s),
     "s4-pointer": (s) => tabBar(s, true),
     "s4-orca": (s) => tabBar(s),

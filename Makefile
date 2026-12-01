@@ -44,7 +44,7 @@ session:
 shortcuts-doc:
 	npm run shortcuts-doc
 
-# Real-hardware checks of spikes S3 and S4: run in a terminal on a Plasma
+# Real-hardware checks of spikes S3, S4 and S7: run in a terminal on a Plasma
 # Wayland desktop, outside the devcontainer (AGENTS.md, Real-hardware checks).
 # Options go in ARGS, e.g. make hw-check ARGS='--only s4-blink'.
 hw-check:
