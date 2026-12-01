@@ -6,7 +6,7 @@
 // "Overlays" in the probe). Each test records what KWin does with such a
 // window: flags, layer, stacking against tiled and floating windows, pointer
 // input, the header tile it sits on, and scale factors.
-// Findings: KWIN-NOTES.md, entries 9 and 37-45.
+// Findings: KWIN-NOTES.md, entries 9 and 38-46.
 
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import {
