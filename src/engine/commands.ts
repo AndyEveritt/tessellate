@@ -6,6 +6,7 @@
 // returns the wsKeys of the workspaces whose layout it changed. A new
 // command is a new variant plus a new entry in `handlers`.
 
+import { drop, type DropZone } from "./drop.js";
 import { focusWindow } from "./focus.js";
 import { move, moveTo } from "./move.js";
 import { park, unpark } from "./parking.js";
@@ -188,6 +189,19 @@ export interface MoveToCommand {
     side: Direction;
 }
 
+/**
+ * The end of a drag: drops win, a window tiled on ws's activity, in zone
+ * on workspace ws, the one under the pointer (rules doc §10). zone comes
+ * from Engine.dropTarget, which is null when the drop cancels: then the
+ * controller sends nothing.
+ */
+export interface DropCommand {
+    kind: "drop";
+    ws: WorkspaceKey;
+    win: WinRef;
+    zone: DropZone;
+}
+
 export type Command =
     | SetAreaCommand
     | AddCommand
@@ -204,7 +218,8 @@ export type Command =
     | ResizeCommand
     | ResizedCommand
     | MoveCommand
-    | MoveToCommand;
+    | MoveToCommand
+    | DropCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -237,6 +252,7 @@ const handlers: Handlers = {
     resized,
     move,
     moveTo,
+    drop,
 };
 
 /**

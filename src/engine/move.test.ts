@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { describe, expect, it } from "vitest";
 import { checkInvariants, wsKey, type Direction, type WorkspaceKey } from "./index.js";
-import { canonMarked, parseTree, scenario, showTree } from "./notation.testing.js";
-import { treeWindows } from "./tree.js";
-import { workspace } from "./types.js";
+import { canonMarked, scenario, twoTrees as bothTrees } from "./notation.testing.js";
 
 const D: Record<string, Direction> = { R: "right", L: "left", U: "up", D: "down" };
 
@@ -129,17 +127,10 @@ describe("directional move (rules doc §3)", () => {
     });
 });
 
-/** scenario(source) plus a second workspace to holding the tree in target, its windows registered. */
-function twoTrees(source: string, target: string, to: (key: WorkspaceKey) => WorkspaceKey = (key) => ({ ...key, output: "o2" })) {
-    const s = scenario(source);
-    const toKey = to(s.key);
-    const toWs = workspace(s.engine.state, toKey);
-    toWs.root = parseTree(s.engine.state, target).root;
-    treeWindows(toWs.root).forEach((win) => s.engine.state.windows.set(win, [{ ws: wsKey(toKey), floating: false }]));
-    const marked = () => {
-        const sel = s.engine.state.selection;
-        return showTree(toWs.root, sel?.ws === wsKey(toKey) ? { selected: sel.path[sel.path.length - 1] } : { focus: toWs.focusHistory[0] });
-    };
+/** notation.testing.ts twoTrees, plus moving out of the source past the edge of its tree. */
+function twoTrees(source: string, target: string, to?: (key: WorkspaceKey) => WorkspaceKey) {
+    const s = bothTrees(source, target, to);
+    const { toKey } = s;
     /** Moves from the source in direction dir, which must be past the edge of its tree, arriving on the opposite side. */
     const moveOut = (dir: Direction) => {
         expect(s.engine.moveTarget(s.key, dir)).toEqual({ kind: "edge", dir });
@@ -148,7 +139,7 @@ function twoTrees(source: string, target: string, to: (key: WorkspaceKey) => Wor
         expect(checkInvariants(s.engine.state)).toEqual([]);
         return changed;
     };
-    return { ...s, toKey, toWs, marked, moveOut };
+    return { ...s, moveOut };
 }
 
 describe("moving to another workspace (rules doc §3, Arriving on the other side)", () => {

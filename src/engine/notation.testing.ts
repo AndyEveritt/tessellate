@@ -11,8 +11,8 @@
 
 import { Engine } from "./index.js";
 import { repairSelection } from "./selection.js";
-import { forEachNode, nodeWindows } from "./tree.js";
-import { group, leaf, stack, workspace, wsKey, type EngineOptions, type EngineState, type Node, type NodeId, type WinRef } from "./types.js";
+import { forEachNode, nodeWindows, treeWindows } from "./tree.js";
+import { group, leaf, stack, workspace, wsKey, type EngineOptions, type EngineState, type Node, type NodeId, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
  * Builds the tree in state (fresh ids); focused lists the windows marked *,
@@ -150,4 +150,22 @@ export function scenario(text: string, opts: ScenarioOptions = {}) {
         return showTree(ws.root, sel?.ws === wsKey(key) ? { selected: sel.path[sel.path.length - 1] } : { focus: ws.focusHistory[0] });
     };
     return { engine, key, ws, tree: () => showTree(ws.root), marked };
+}
+
+/**
+ * scenario(source), plus a second workspace (by default the same desktop on
+ * output o2) holding the tree in target, its windows registered. marked()
+ * shows the second tree as scenario's marked() shows the first.
+ */
+export function twoTrees(source: string, target: string, to: (key: WorkspaceKey) => WorkspaceKey = (key) => ({ ...key, output: "o2" })) {
+    const s = scenario(source);
+    const toKey = to(s.key);
+    const toWs = workspace(s.engine.state, toKey);
+    toWs.root = parseTree(s.engine.state, target).root;
+    treeWindows(toWs.root).forEach((win) => s.engine.state.windows.set(win, [{ ws: wsKey(toKey), floating: false }]));
+    const marked = () => {
+        const sel = s.engine.state.selection;
+        return showTree(toWs.root, sel?.ws === wsKey(toKey) ? { selected: sel.path[sel.path.length - 1] } : { focus: toWs.focusHistory[0] });
+    };
+    return { ...s, toKey, toWs, marked };
 }

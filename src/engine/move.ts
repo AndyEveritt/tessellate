@@ -159,12 +159,23 @@ export function moveTo(state: EngineState, cmd: MoveToCommand): string[] {
     detach(from, loc);
     const to = workspace(state, cmd.to);
     place(state, to, loc.node, cmd.side);
-    const windows = treeWindows(loc.node);
+    transfer(state, fromKey, toKey, treeWindows(loc.node));
+    const sel = state.selection;
+    if (sel?.ws === fromKey) state.selection = cmd.from.desktop === cmd.to.desktop ? { ...sel, ws: toKey } : null;
+    return [fromKey, toKey];
+}
+
+/**
+ * The bookkeeping of tiled windows that went from workspace fromKey's tree to
+ * toKey's (one activity): their memberships, and their places in the focus
+ * history, which go in front of toKey's, so the window focused before stays
+ * focused.
+ */
+export function transfer(state: EngineState, fromKey: string, toKey: string, windows: WinRef[]): void {
+    const from = state.workspaces.get(fromKey) as Workspace;
+    const to = state.workspaces.get(toKey) as Workspace;
     const moved = (win: WinRef): boolean => windows.indexOf(win) >= 0;
     for (const win of windows) state.windows.set(win, (state.windows.get(win) ?? []).map((m) => (m.ws === fromKey ? { ws: toKey, floating: false } : m)));
     to.focusHistory = from.focusHistory.filter(moved).concat(to.focusHistory);
     from.focusHistory = from.focusHistory.filter((win) => !moved(win));
-    const sel = state.selection;
-    if (sel?.ws === fromKey) state.selection = cmd.from.desktop === cmd.to.desktop ? { ...sel, ws: toKey } : null;
-    return [fromKey, toKey];
 }
