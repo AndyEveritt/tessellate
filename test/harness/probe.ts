@@ -46,7 +46,7 @@ export interface ProbeWindow {
 export interface ProbeState {
     seq: number;
     reason: string;
-    screens: { name: string; geometry: Rect }[];
+    screens: { name: string; geometry: Rect; scale: number }[];
     activeScreen: string | null;
     currentDesktop: string | null;
     desktops: { id: string; name: string }[];

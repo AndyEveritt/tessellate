@@ -90,7 +90,7 @@ Item {
         return {
             seq: root.seq,
             reason: reason,
-            screens: screens.map(s => ({ name: s.name, geometry: rect(s.geometry) })),
+            screens: screens.map(s => ({ name: s.name, geometry: rect(s.geometry), scale: s.devicePixelRatio })),
             activeScreen: ws.activeScreen ? ws.activeScreen.name : null,
             currentDesktop: ws.currentDesktop ? ws.currentDesktop.id : null,
             desktops: toArray(ws.desktops).map(d => ({ id: d.id, name: d.name })),
