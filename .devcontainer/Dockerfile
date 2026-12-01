@@ -32,7 +32,8 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 #   dbus, glib2      - private session bus per test; gdbus for harness calls
 #   kpackage         - kpackagetool6, to install/package the script
 #   spectacle        - headless screenshots (authorised for KWin's screenshot API)
-#   libei            - emulated input; needed for drag tests (Phase 0 spike S6)
+#   libei            - emulated input for tests; test/fixtures/ei-client links it
+#                      and GIO, compiled with base-devel's gcc and pkgconf
 #   ttf-dejavu       - fonts so screenshots are legible
 # Toolchain: nodejs/npm (TypeScript, Vitest), git, make.
 #   openssh          - ssh client for git; Arch's git only lists it as optional.

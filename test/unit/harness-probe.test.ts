@@ -13,6 +13,7 @@ function state(seq: number, reason = "change", captions: string[] = []): ProbeSt
         currentDesktop: null,
         desktops: [],
         activeWindow: null,
+        cursor: { x: 0, y: 0 },
         windows: captions.map((caption, i) => ({
             id: `{${i}}`, caption, resourceClass: "qml", normal: true, dialog: false, transient: false,
             managed: true, minimized: false, fullScreen: false, output: "Virtual-1", desktops: [],

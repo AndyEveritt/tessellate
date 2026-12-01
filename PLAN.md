@@ -399,7 +399,7 @@ Everyone, agents and humans alike, works in one devcontainer, and CI runs the sa
 | `probe.waitFor(predicate)` | Waits for a matching state instead of sleeping; on timeout the error shows the last state |
 | `openTestWindow` | Opens a real Wayland window via Qt's `qml` runtime: size, minimum size, fixed size, or with a transient dialog |
 | `screenshot` | Saves a PNG of all outputs through Spectacle, for PR review and image diffs |
-| `pointerDrag` | Real pointer and keyboard input through KWin's EIS interface (`org.kde.KWin.EIS.RemoteDesktop.connectToEIS`) and a small libei client |
+| `inputFor(session)`, `pointerDrag` | Real emulated pointer and keyboard input through KWin's EIS plugin (libei), via a small C helper: move, click, drag with modifiers, key presses. Each call returns once KWin has processed it |
 | `npm run session` | Starts a long-running headless session for manual spikes and prints the environment to attach clients and `gdbus` |
 
 **Commands:** `make test` runs unit tests (quick, no KWin), `make itest` runs integration tests (slower), `make lint` runs ESLint (with the layer-boundary rules) and `reuse lint`, and `make ci` runs all of these plus the type check and the bundle build, which is exactly what CI runs. Logs and screenshots land in `test-artifacts/<session>/` and are uploaded from every CI run for reviewers.

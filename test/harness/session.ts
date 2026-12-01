@@ -132,7 +132,7 @@ export class KWinSession {
         mkdirSync(artifactsDir, { recursive: true });
 
         const dirs = await makeDirs();
-        writeTestConfig(dirs);
+        writeTestConfig(dirs, opts);
 
         const log = createWriteStream(path.join(artifactsDir, "kwin.log"));
         const socket = `tessellate-${name}`.slice(0, 60);
@@ -209,9 +209,15 @@ export class KWinSession {
         );
     }
 
-    /** Start a client process against this session; it is killed on stop(). */
-    spawnClient(command: string, args: string[], extraEnv: Record<string, string> = {}): ChildProcess {
-        const child = spawn(command, args, { env: { ...this.clientEnv, ...extraEnv }, stdio: ["ignore", "pipe", "pipe"] });
+    /**
+     * Start a client process against this session; it is killed on stop().
+     * Its output goes to kwin.log; `stdin: true` gives it a stdin pipe.
+     */
+    spawnClient(command: string, args: string[], extraEnv: Record<string, string> = {}, opts: { stdin?: boolean } = {}): ChildProcess {
+        const child = spawn(command, args, {
+            env: { ...this.clientEnv, ...extraEnv },
+            stdio: [opts.stdin ? "pipe" : "ignore", "pipe", "pipe"],
+        });
         this.children.add(child);
         child.once("exit", () => this.children.delete(child));
         child.on("error", (err) => {
@@ -302,7 +308,14 @@ async function makeDirs(): Promise<SessionDirs> {
 }
 
 /** Deterministic defaults: no animations, so geometry settles immediately. */
-function writeTestConfig(dirs: SessionDirs): void {
+function writeTestConfig(dirs: SessionDirs, opts: SessionOptions): void {
+    // KWin ignores the virtual backend's --scale and picks one from the
+    // output's DPI, unless this file sets it (KWIN-NOTES.md, entry 19).
+    const outputs = Array.from({ length: opts.outputs ?? 1 }, (_, i) => ({ connectorName: `Virtual-${i}`, scale: opts.scale ?? 1 }));
+    writeFileSync(path.join(dirs.config, "kwinoutputconfig.json"), JSON.stringify([
+        { name: "outputs", data: outputs },
+        { name: "setups", data: [] },
+    ]));
     writeFileSync(path.join(dirs.config, "kdeglobals"), "[KDE]\nAnimationDurationFactor=0\n");
     writeFileSync(path.join(dirs.config, "kwinrc"), [
         "[Compositing]",
