@@ -4,7 +4,7 @@
 // Removal (docs/cosmic-tiling-rules.md §2, cases X1-X10).
 
 import type { RemoveCommand } from "./commands.js";
-import { findWindow, normalise, removeChild } from "./tree.js";
+import { findWindow, normalise, removeChild, type Location } from "./tree.js";
 import { workspacesOf, type EngineState, type WinRef, type Workspace } from "./types.js";
 
 /**
@@ -22,12 +22,19 @@ export function removeFromWorkspace(ws: Workspace, win: WinRef): boolean {
     if (seen >= 0) ws.focusHistory.splice(seen, 1);
     const loc = findWindow(ws.root, win);
     if (!loc) return false;
-    const { node, parent, index } = loc;
-    if (node.kind === "stack" && node.windows.length > 1) node.windows.splice(node.windows.indexOf(win), 1);
-    else if (parent) removeChild(parent, index);
+    const { node } = loc;
+    if (node.kind === "stack" && node.windows.length > 1) {
+        node.windows.splice(node.windows.indexOf(win), 1);
+        node.active = Math.min(node.active, node.windows.length - 1);
+    } else detach(ws, loc);
+    return true;
+}
+
+/** Takes the node at loc, with everything below it, out of ws's tree, as removing a window does (X1-X6). */
+export function detach(ws: Workspace, loc: Location): void {
+    if (loc.parent) removeChild(loc.parent, loc.index);
     else ws.root = null;
     ws.root = ws.root && normalise(ws.root);
-    return true;
 }
 
 export function removeWindow(state: EngineState, cmd: RemoveCommand): string[] {

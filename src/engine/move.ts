@@ -1,16 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Directional move within a tree (docs/cosmic-tiling-rules.md §3, cases
-// M0-M7 and S1-S3), with PLAN.md's deviation D2. Purely tree-based: no geometry. Past
-// the edge of the tree the move command does nothing; the moveTarget query
-// reports the edge, and the controller sends moveTo.
+// Directional move (docs/cosmic-tiling-rules.md §3): within a tree (cases
+// M0-M7 and S1-S3, with PLAN.md's deviation D2), purely tree-based, and to
+// another workspace (moveTo, cases A-1 to A-5). Past the edge of the tree
+// the move command does nothing; the moveTarget query reports the edge, and
+// the controller sends moveTo.
 
-import type { MoveCommand } from "./commands.js";
-import { wrap } from "./placement.js";
+import type { MoveCommand, MoveToCommand } from "./commands.js";
+import { place, wrap } from "./placement.js";
+import { detach } from "./removal.js";
 import { selectedNode } from "./selection.js";
-import { findNode, insertChild, normalise, removeChild, type Location } from "./tree.js";
-import { axisOf, isForward, leaf, wsKey, type Direction, type EngineState, type Group, type Node, type Stack, type WinRef, type Workspace } from "./types.js";
+import { findNode, insertChild, normalise, removeChild, treeWindows, type Location } from "./tree.js";
+import { axisOf, isForward, leaf, workspace, wsKey, type Direction, type EngineState, type Group, type Node, type Stack, type WinRef, type Workspace } from "./types.js";
 
 /**
  * Where Meta+Shift+arrow goes: within the tree (the move command does it),
@@ -138,4 +140,31 @@ function enter(state: EngineState, ws: Workspace, d: Node, n: Node, dir: Directi
         // M4d: across it, k odd: n shares the middle child's slot, on the side it came from.
         else wrap(state, ws, { node: d.children[(k - 1) / 2] as Node, parent: d, index: (k - 1) / 2 }, n, axisOf(dir), forward);
     }
+}
+
+/**
+ * Moves from's selected node, whole, to workspace to, where it wraps the
+ * root on cmd.side (§3 "Arriving on the other side"); from's tree closes
+ * up as after a removal. The windows' memberships and focus history go
+ * with it, so the window focused before stays focused, and a selection
+ * moves too, except to another desktop, which ends it (PLAN.md, Selection).
+ * A window is in one tree per activity, so another activity is no target.
+ */
+export function moveTo(state: EngineState, cmd: MoveToCommand): string[] {
+    const fromKey = wsKey(cmd.from);
+    const toKey = wsKey(cmd.to);
+    const from = state.workspaces.get(fromKey);
+    const loc = from && selectedNode(state, from);
+    if (!from || !loc || fromKey === toKey || cmd.from.activity !== cmd.to.activity) return [];
+    detach(from, loc);
+    const to = workspace(state, cmd.to);
+    place(state, to, loc.node, cmd.side);
+    const windows = treeWindows(loc.node);
+    const moved = (win: WinRef): boolean => windows.indexOf(win) >= 0;
+    for (const win of windows) state.windows.set(win, (state.windows.get(win) ?? []).map((m) => (m.ws === fromKey ? { ws: toKey, floating: false } : m)));
+    to.focusHistory = from.focusHistory.filter(moved).concat(to.focusHistory);
+    from.focusHistory = from.focusHistory.filter((win) => !moved(win));
+    const sel = state.selection;
+    if (sel?.ws === fromKey) state.selection = cmd.from.desktop === cmd.to.desktop ? { ...sel, ws: toKey } : null;
+    return [fromKey, toKey];
 }
