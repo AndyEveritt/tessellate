@@ -7,7 +7,7 @@
 // (src/ui: the QML objects below, which own their internal windows). QML can
 // import an ECMAScript module directly (KWIN-NOTES.md 71). org.kde.kwin is
 // not imported as KWin, which would hide KWin's `KWin` object (readConfig;
-// KWIN-NOTES.md 90).
+// KWIN-NOTES.md 82).
 // The controller applies its commands once per event-loop tick, through
 // Qt.callLater (KWIN-NOTES.md 76).
 
