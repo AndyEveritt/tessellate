@@ -47,10 +47,12 @@ describeWithKWin("headless KWin harness", () => {
         await w.close();
     });
 
-    it("sees a transient dialog as a dialog", async () => {
+    // KWin gives Wayland toplevels no Dialog window type, so floating rules
+    // must use `transient` (KWIN-NOTES.md, entry 18).
+    it("sees a Wayland dialog as transient, not dialog-type", async () => {
         const w = await openTestWindow(session, { title: "smoke-dlg", dialog: true }, probe);
         const state = probe.latest();
-        expect(windowByCaption(state, "smoke-dlg (dialog)")).toMatchObject({ dialog: true, transient: true });
+        expect(windowByCaption(state, "smoke-dlg (dialog)")).toMatchObject({ dialog: false, transient: true });
         await w.close();
     });
 
