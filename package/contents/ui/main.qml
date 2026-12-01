@@ -9,14 +9,34 @@
 // not imported as KWin, which would hide KWin's `KWin` object (readConfig;
 // KWIN-NOTES.md 82).
 // The controller applies its commands once per event-loop tick, through
-// Qt.callLater (KWIN-NOTES.md 76).
+// Qt.callLater (KWIN-NOTES.md 76). Each keyboard action (Tessellate.SHORTCUTS)
+// is a global shortcut, registered by a ShortcutHandler (KWIN-NOTES.md 83);
+// triggering it calls the controller.
 
 import QtQuick
+import QtQml.Models
 import org.kde.kwin as KWinComponents
 import "../code/main.mjs" as Tessellate
 
 Item {
+    id: root
+
     property var controller: null
+
+    Instantiator {
+        model: Tessellate.SHORTCUTS
+        delegate: KWinComponents.ShortcutHandler {
+            required property var modelData
+            name: modelData.name
+            text: modelData.text
+            sequence: modelData.key
+            onActivated: {
+                if (root.controller) {
+                    root.controller.trigger(modelData.name);
+                }
+            }
+        }
+    }
 
     FocusFrame {
         id: focusFrame

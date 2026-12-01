@@ -37,6 +37,11 @@ export class Places {
         return this.activitiesOf(w).map((activity) => ({ activity, output, desktop }));
     }
 
+    /** The workspace on screen on output: the current activity and the output's current desktop. */
+    keyOf(output: Output): WorkspaceKey {
+        return { activity: this.currentActivity(), output: output.name, desktop: this.currentDesktopOf(output).id };
+    }
+
     /** Whether the workspace is on screen: its activity is current and its desktop is its output's current one. */
     visible(key: WorkspaceKey): boolean {
         if (key.activity !== this.currentActivity()) return false;
@@ -76,7 +81,7 @@ export class Places {
         return (desktops[0] as VirtualDesktop).id;
     }
 
-    private currentDesktopOf(output: Output): VirtualDesktop {
+    currentDesktopOf(output: Output): VirtualDesktop {
         return this.workspace.currentDesktopForScreen(output) ?? this.workspace.currentDesktop;
     }
 

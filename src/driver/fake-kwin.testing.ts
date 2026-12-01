@@ -796,6 +796,9 @@ class FakeWorkspace extends WorkspaceSignals {
     get activities(): string[] { return this.kwin.activities.slice(); }
     get currentActivity(): string { return this.kwin.activity; }
     get activeWindow(): Window | null { return this.kwin.active; }
+    set activeWindow(w: Window | null) { this.kwin.activate(w); }
+    /** The active window's output, else the first. */
+    get activeScreen(): Output { return this.kwin.active?.output ?? this.kwin.outputs[0]!; }
     currentDesktopForScreen(_output: Output): VirtualDesktop { return this.kwin.currentDesktop; }
     clientArea(option: number, output: Output, _desktop?: VirtualDesktop): QRect { return this.kwin.clientArea(option, output); }
     rootTile(output: Output, desktop: VirtualDesktop): RootTile { return this.kwin.rootTile(output, desktop); }
