@@ -1,0 +1,52 @@
+# Working on Tessellate (for AI agents and humans)
+
+Tessellate is a COSMIC-style tiling KWin script for Plasma 6.8+. The design
+lives in the implementation plan; this file covers how to build and test.
+
+## Environment
+
+Work inside the devcontainer (`.devcontainer/`). It has KWin, Qt 6, Node and
+everything the tests need. Outside it, integration tests are skipped; inside
+it (`TESSELLATE_REQUIRE_KWIN=1`) a missing KWin is a failure.
+
+## Commands
+
+| Command | What | Time |
+| --- | --- | --- |
+| `make typecheck` | `tsc --noEmit` | seconds |
+| `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
+| `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
+| `make ci` | All of the above; what CI runs | |
+| `make session` | Manual headless KWin with 2 outputs and the probe, for spikes | until Ctrl+C |
+
+Run `make test` after every change and `make itest` before opening a PR.
+
+## How integration tests work
+
+- `KWinSession.start({ outputs, width, height, scale, xwayland })` starts a
+  private D-Bus bus and `kwin_wayland --virtual` with fresh config folders.
+  No GPU, root or DRM needed.
+- `Probe.load(session)` loads `test/fixtures/probe-script`, which reports
+  KWin's state (outputs, desktops, windows, tile trees) as JSON lines on
+  stderr. **Assert on what the probe reports, never on what our code thinks.**
+- `openTestWindow(session, { title, ... }, probe)` opens a real Wayland window
+  (Qt `qml` runtime + `test/fixtures/test-window.qml`). Captions must be unique.
+- `session.invokeShortcut(name)` triggers any global shortcut over D-Bus,
+  exactly as a key press would. This is how tests drive Tessellate's actions.
+- `probe.waitFor(predicate)` waits for a matching state; on timeout the error
+  shows the last state. Never use fixed sleeps.
+- `screenshot(session, name)` saves a PNG under `test-artifacts/<session>/`.
+  Attach screenshots of any visual change to the PR.
+- `pointerDrag` is not implemented yet (needs the libei client, spike S6).
+
+Logs: `test-artifacts/<session>/kwin.log` (KWin and client output).
+Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
+
+## Rules
+
+- Every KWin behaviour the code relies on needs an entry in `KWIN-NOTES.md`
+  with evidence: a KWin source link or a passing spike test.
+- The engine (`src/engine`) imports nothing from KWin.
+- Only the driver writes to KWin tiles.
+- PRs stay under ~400 changed lines and include their tests.
+- Every file starts with an SPDX header (`GPL-2.0-or-later`).

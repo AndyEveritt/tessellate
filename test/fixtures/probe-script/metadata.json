@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Id": "tessellate-probe",
+        "Name": "Tessellate test probe",
+        "Description": "Reports KWin's windows, outputs, desktops and tile trees as JSON for Tessellate's integration tests. Not for end users.",
+        "License": "GPL-2.0-or-later",
+        "Version": "0.1",
+        "EnabledByDefault": false
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml",
+    "KPackageStructure": "KWin/Script"
+}

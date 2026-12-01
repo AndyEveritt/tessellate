@@ -1,0 +1,104 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Test windows: one `qml` runtime process per window, configured by
+// command-line flags (see test/fixtures/test-window.qml). Identified by
+// caption, which tests keep unique.
+
+import { accessSync, constants } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ChildProcess } from "node:child_process";
+import type { Probe, ProbeWindow } from "./probe.js";
+import type { KWinSession } from "./session.js";
+
+export const TEST_WINDOW_QML = fileURLToPath(new URL("../fixtures/test-window.qml", import.meta.url));
+
+export interface TestWindowOptions {
+    /** Window caption; must be unique within a test. */
+    title: string;
+    width?: number;
+    height?: number;
+    minWidth?: number;
+    minHeight?: number;
+    /** Not resizable (min = max = size). Tessellate should float these. */
+    fixed?: boolean;
+    /** Also open a dialog transient to the main window, titled "<title> (dialog)". */
+    dialog?: boolean;
+    color?: string;
+}
+
+export function testWindowArgs(o: TestWindowOptions): string[] {
+    const args = [`--tw-title=${o.title}`];
+    if (o.width !== undefined) args.push(`--tw-width=${o.width}`);
+    if (o.height !== undefined) args.push(`--tw-height=${o.height}`);
+    if (o.minWidth !== undefined) args.push(`--tw-min-width=${o.minWidth}`);
+    if (o.minHeight !== undefined) args.push(`--tw-min-height=${o.minHeight}`);
+    if (o.fixed) args.push("--tw-fixed");
+    if (o.dialog) args.push("--tw-dialog");
+    if (o.color) args.push(`--tw-color=${o.color}`);
+    return args;
+}
+
+/** The Qt 6 `qml` runtime: $TESSELLATE_QML_BIN, then qml6/qml on PATH, then Qt's libexec dir. */
+export function resolveQmlRuntime(): string {
+    const fromEnv = process.env.TESSELLATE_QML_BIN;
+    if (fromEnv) return fromEnv;
+    const dirs = (process.env.PATH ?? "").split(path.delimiter);
+    for (const name of ["qml6", "qml"]) {
+        for (const dir of dirs) {
+            const candidate = path.join(dir, name);
+            if (isExecutable(candidate)) return candidate;
+        }
+    }
+    for (const candidate of ["/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml"]) {
+        if (isExecutable(candidate)) return candidate;
+    }
+    throw new Error("Qt 6 qml runtime not found; install qt6-declarative or set TESSELLATE_QML_BIN");
+}
+
+function isExecutable(file: string): boolean {
+    try {
+        accessSync(file, constants.X_OK);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export class TestWindow {
+    constructor(readonly title: string, readonly process: ChildProcess, private readonly probe?: Probe) {}
+
+    /** KWin's view of this window in the probe's latest report. */
+    info(): ProbeWindow | undefined {
+        return this.probe?.latest().windows.find((w) => w.caption === this.title);
+    }
+
+    /** Close the client and, if a probe is attached, wait until KWin has unmapped it. */
+    async close(): Promise<void> {
+        if (this.process.exitCode === null && this.process.signalCode === null) {
+            const exited = new Promise((r) => this.process.once("exit", r));
+            this.process.kill("SIGTERM");
+            await exited;
+        }
+        await this.probe?.waitFor((s) => !s.windows.some((w) => w.caption === this.title), {
+            description: `window "${this.title}" to close`,
+        });
+    }
+}
+
+/**
+ * Open a test window. With a probe, resolves once KWin has mapped it (and
+ * its dialog, if requested).
+ */
+export async function openTestWindow(session: KWinSession, opts: TestWindowOptions, probe?: Probe): Promise<TestWindow> {
+    const child = session.spawnClient(resolveQmlRuntime(), [TEST_WINDOW_QML, "--", ...testWindowArgs(opts)]);
+    const window = new TestWindow(opts.title, child, probe);
+    if (probe) {
+        const expected = opts.dialog ? [opts.title, `${opts.title} (dialog)`] : [opts.title];
+        await probe.waitFor((s) => expected.every((t) => s.windows.some((w) => w.caption === t)), {
+            description: `window "${opts.title}" to map`,
+        });
+    }
+    return window;
+}

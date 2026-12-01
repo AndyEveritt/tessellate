@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Tessellate contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# CI runs exactly what agents and developers run: `make ci` inside the
+# devcontainer image. Test artifacts (KWin logs, screenshots) are uploaded
+# for every run so reviewers can look at them.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build devcontainer image and run tests
+        uses: devcontainers/ci@v0.3
+        with:
+          runCmd: make install ci
+          push: never
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts
+          path: test-artifacts/
+          if-no-files-found: ignore

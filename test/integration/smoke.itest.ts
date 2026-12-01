@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Harness smoke test: proves the headless session, probe, test windows and
+// shortcut invocation all work. If this file fails, fix the environment
+// before trusting any other integration test.
+
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { KWinSession, openTestWindow, Probe, screenshot, windowByCaption } from "../harness/index.js";
+import { describeWithKWin } from "../harness/require-kwin.js";
+
+describeWithKWin("headless KWin harness", () => {
+    let session: KWinSession;
+    let probe: Probe;
+
+    beforeAll(async () => {
+        session = await KWinSession.start({ name: "smoke", outputs: 2, width: 1280, height: 800 });
+        probe = await Probe.load(session);
+    });
+
+    afterAll(async () => {
+        await session?.stop();
+    });
+
+    it("reports two side-by-side virtual outputs", async () => {
+        const state = await probe.dump();
+        expect(state.screens).toHaveLength(2);
+        const [a, b] = state.screens;
+        expect(a?.geometry).toMatchObject({ width: 1280, height: 800 });
+        expect(b?.geometry.x).toBe((a?.geometry.x ?? 0) + 1280);
+    });
+
+    it("has a root tile per output for the current desktop", async () => {
+        const state = await probe.dump();
+        for (const screen of state.screens) {
+            expect(state.tiles[screen.name], screen.name).not.toBeNull();
+        }
+    });
+
+    it("sees a Wayland test window appear, activate and close", async () => {
+        const w = await openTestWindow(session, { title: "smoke-a", width: 500, height: 400 }, probe);
+        const state = await probe.waitFor((s) => s.activeWindow === windowByCaption(s, "smoke-a")?.id, {
+            description: "smoke-a to become active",
+        });
+        const info = windowByCaption(state, "smoke-a");
+        expect(info).toMatchObject({ normal: true, managed: true, minimized: false });
+        await w.close();
+    });
+
+    it("sees a transient dialog as a dialog", async () => {
+        const w = await openTestWindow(session, { title: "smoke-dlg", dialog: true }, probe);
+        const state = probe.latest();
+        expect(windowByCaption(state, "smoke-dlg (dialog)")).toMatchObject({ dialog: true, transient: true });
+        await w.close();
+    });
+
+    it("captures a screenshot", async () => {
+        const w = await openTestWindow(session, { title: "smoke-shot" }, probe);
+        const file = await screenshot(session, "smoke-shot");
+        expect(file).toMatch(/smoke-shot\.png$/);
+        await w.close();
+    });
+});

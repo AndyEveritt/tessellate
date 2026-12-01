@@ -1,0 +1,33 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+{
+  "name": "Tessellate (Plasma 6.8, headless KWin)",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "remoteUser": "dev",
+  "workspaceFolder": "/workspaces/tessellate",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/tessellate,type=bind",
+
+  // No privileges needed: the virtual backend uses no DRM, logind or input devices.
+  // QtQuick and Mesa use shared memory, so give /dev/shm some room.
+  "runArgs": [
+    "--shm-size=1g"
+    // Optional GPU acceleration on Linux hosts (otherwise llvmpipe is used):
+    // , "--device=/dev/dri"
+  ],
+
+  "postCreateCommand": ".devcontainer/post-create.sh",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "vitest.explorer",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "TheQtCompany.qt-qml"
+      ]
+    }
+  }
+}

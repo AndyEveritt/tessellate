@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import { describe, expect, it } from "vitest";
+import { contains, leaves, parseProbeLine, StateStream, type ProbeState, type ProbeTile } from "../harness/probe.js";
+
+function state(seq: number, reason = "change", captions: string[] = []): ProbeState {
+    return {
+        seq,
+        reason,
+        screens: [],
+        activeScreen: null,
+        currentDesktop: null,
+        desktops: [],
+        activeWindow: null,
+        windows: captions.map((caption, i) => ({
+            id: `{${i}}`, caption, resourceClass: "qml", normal: true, dialog: false, transient: false,
+            managed: true, minimized: false, fullScreen: false, output: "Virtual-1", desktops: [],
+            frame: { x: 0, y: 0, width: 100, height: 100 }, tiled: false,
+        })),
+        tiles: {},
+    };
+}
+
+describe("parseProbeLine", () => {
+    it("finds the marker after any logging prefix", () => {
+        const line = `js: TESSELLATE_PROBE ${JSON.stringify(state(3, "start"))}`;
+        expect(parseProbeLine(line)?.seq).toBe(3);
+    });
+
+    it("ignores other lines and broken JSON", () => {
+        expect(parseProbeLine("kwin_core: something else")).toBeNull();
+        expect(parseProbeLine("js: TESSELLATE_PROBE {not json")).toBeNull();
+    });
+});
+
+describe("StateStream.waitFor", () => {
+    it("resolves immediately when the latest state already matches", async () => {
+        const s = new StateStream();
+        s.push(state(1, "start", ["a"]));
+        await expect(s.waitFor((x) => x.windows.length === 1)).resolves.toMatchObject({ seq: 1 });
+    });
+
+    it("resolves on a later matching state", async () => {
+        const s = new StateStream();
+        s.push(state(1));
+        const pending = s.waitFor((x) => x.windows.some((w) => w.caption === "b"));
+        s.push(state(2, "change", ["a"]));
+        s.push(state(3, "change", ["a", "b"]));
+        await expect(pending).resolves.toMatchObject({ seq: 3 });
+    });
+
+    it("times out with the last state in the message", async () => {
+        const s = new StateStream();
+        s.push(state(7, "change", ["only-this"]));
+        await expect(s.waitFor(() => false, { timeoutMs: 20, description: "never" }))
+            .rejects.toThrow(/never[\s\S]*only-this/);
+    });
+});
+
+describe("tile helpers", () => {
+    const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
+    const leaf = (abs: ReturnType<typeof r>): ProbeTile => ({ dir: "f", rel: abs, abs, padding: 4, windows: [], children: [] });
+
+    it("lists leaves left to right", () => {
+        const a = leaf(r(0, 0, 50, 100));
+        const b = leaf(r(50, 0, 50, 50));
+        const c = leaf(r(50, 50, 50, 50));
+        const root: ProbeTile = {
+            dir: "h", rel: r(0, 0, 100, 100), abs: r(0, 0, 100, 100), padding: 4, windows: [],
+            children: [a, { dir: "v", rel: r(50, 0, 50, 100), abs: r(50, 0, 50, 100), padding: 4, windows: [], children: [b, c] }],
+        };
+        expect(leaves(root)).toEqual([a, b, c]);
+    });
+
+    it("checks containment with tolerance", () => {
+        expect(contains(r(0, 0, 100, 100), r(4, 4, 92, 92))).toBe(true);
+        expect(contains(r(0, 0, 100, 100), r(-0.5, 0, 100.5, 100))).toBe(true);
+        expect(contains(r(0, 0, 100, 100), r(10, 10, 100, 10))).toBe(false);
+    });
+});

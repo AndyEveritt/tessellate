@@ -1,0 +1,325 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// A headless KWin session for tests: its own D-Bus session bus, its own
+// XDG directories (fresh config every time), and `kwin_wayland --virtual`
+// with any number of virtual outputs. No GPU, DRM, logind or root needed.
+
+import { spawn, type ChildProcess } from "node:child_process";
+import { createWriteStream, existsSync, mkdirSync, writeFileSync, type WriteStream } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { SessionBus, gvString } from "./dbus.js";
+
+export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+export interface SessionOptions {
+    /** Number of virtual outputs, laid out side by side. Default 1. */
+    outputs?: number;
+    /** Size of each output in logical pixels. Default 1920x1080. */
+    width?: number;
+    height?: number;
+    /** Scale factor of every output. Default 1. */
+    scale?: number;
+    /** Start rootless Xwayland for X11 client tests. Default false. */
+    xwayland?: boolean;
+    /** Used for the socket and artifacts folder names. */
+    name?: string;
+    /** Where kwin.log and screenshots go. Default test-artifacts/<name>. */
+    artifactsDir?: string;
+    /** Default 30 s. */
+    startTimeoutMs?: number;
+    /** Force KWin's compositor ("Q" = QPainter) if EGL fails in a container. */
+    compose?: string;
+    /** Extra environment for KWin and clients. */
+    extraEnv?: Record<string, string>;
+}
+
+export interface SessionDirs {
+    root: string;
+    runtime: string;
+    home: string;
+    config: string;
+    data: string;
+    cache: string;
+    state: string;
+}
+
+export function kwinArgs(opts: SessionOptions, socket: string): string[] {
+    const args = [
+        "--virtual",
+        "--no-lockscreen",
+        "--socket", socket,
+        "--output-count", String(opts.outputs ?? 1),
+        "--width", String(opts.width ?? 1920),
+        "--height", String(opts.height ?? 1080),
+        "--scale", String(opts.scale ?? 1),
+    ];
+    if (opts.xwayland) args.push("--xwayland");
+    return args;
+}
+
+/**
+ * Environment shared by KWin and test clients. Built from scratch rather than
+ * inherited, so a developer's own desktop session can never leak in.
+ */
+export function sessionEnv(dirs: SessionDirs, busAddress: string, socket: string, opts: SessionOptions): Record<string, string> {
+    const env: Record<string, string> = {
+        PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+        LANG: "C.UTF-8",
+        HOME: dirs.home,
+        XDG_RUNTIME_DIR: dirs.runtime,
+        XDG_CONFIG_HOME: dirs.config,
+        XDG_DATA_HOME: dirs.data,
+        XDG_CACHE_HOME: dirs.cache,
+        XDG_STATE_HOME: dirs.state,
+        XDG_DATA_DIRS: process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share",
+        XDG_CONFIG_DIRS: process.env.XDG_CONFIG_DIRS ?? "/etc/xdg",
+        XDG_SESSION_TYPE: "wayland",
+        XDG_CURRENT_DESKTOP: "KDE",
+        KDE_FULL_SESSION: "true",
+        KDE_SESSION_VERSION: "6",
+        DBUS_SESSION_BUS_ADDRESS: busAddress,
+        WAYLAND_DISPLAY: socket,
+        // Script output (console.log) must reach stderr in a fixed format,
+        // because the probe reports state through it.
+        QT_FORCE_STDERR_LOGGING: "1",
+        QT_LOGGING_RULES: "js.debug=true;qml.debug=true;kwin_scripting.debug=true",
+        QT_MESSAGE_PATTERN: "%{category}: %{message}",
+    };
+    if (process.env.LIBGL_ALWAYS_SOFTWARE) env.LIBGL_ALWAYS_SOFTWARE = process.env.LIBGL_ALWAYS_SOFTWARE;
+    if (opts.compose) env.KWIN_COMPOSE = opts.compose;
+    return { ...env, ...opts.extraEnv };
+}
+
+let sessionCounter = 0;
+
+type LineListener = (line: string) => void;
+
+export class KWinSession {
+    readonly socket: string;
+    readonly bus: SessionBus;
+    /** Environment for Wayland clients started against this session. */
+    readonly clientEnv: Record<string, string>;
+    readonly lines: string[] = [];
+
+    private readonly listeners = new Set<LineListener>();
+    private readonly children = new Set<ChildProcess>();
+    private stopped = false;
+
+    private constructor(
+        readonly opts: SessionOptions,
+        readonly dirs: SessionDirs,
+        readonly artifactsDir: string,
+        private readonly dbusDaemon: ChildProcess,
+        private readonly kwin: ChildProcess,
+        private readonly log: WriteStream,
+        socket: string,
+        bus: SessionBus,
+        env: Record<string, string>,
+    ) {
+        this.socket = socket;
+        this.bus = bus;
+        this.clientEnv = { ...env, QT_QPA_PLATFORM: "wayland" };
+    }
+
+    static async start(opts: SessionOptions = {}): Promise<KWinSession> {
+        const name = sanitize(opts.name ?? `session-${process.pid}-${++sessionCounter}`);
+        const artifactsDir = opts.artifactsDir ?? path.join(REPO_ROOT, "test-artifacts", name);
+        mkdirSync(artifactsDir, { recursive: true });
+
+        const dirs = await makeDirs();
+        writeTestConfig(dirs);
+
+        const log = createWriteStream(path.join(artifactsDir, "kwin.log"));
+        const socket = `tessellate-${name}`.slice(0, 60);
+
+        const dbusDaemon = spawn("dbus-daemon", ["--session", "--nofork", "--nopidfile", "--print-address=1"], {
+            env: { PATH: process.env.PATH ?? "/usr/bin:/bin", XDG_RUNTIME_DIR: dirs.runtime, HOME: dirs.home },
+            stdio: ["ignore", "pipe", "pipe"],
+        });
+        dbusDaemon.on("error", () => { /* reported by firstLine */ });
+        const busAddress = await firstLine(dbusDaemon, 10_000, "dbus-daemon address");
+        const bus = new SessionBus(busAddress);
+
+        const env = sessionEnv(dirs, busAddress, socket, opts);
+        // KWin sets its own QPA platform; clients get QT_QPA_PLATFORM=wayland.
+        const kwin = spawn("kwin_wayland", kwinArgs(opts, socket), { env, stdio: ["ignore", "pipe", "pipe"] });
+        kwin.on("error", () => { /* reported by waitUntilReady */ });
+
+        const session = new KWinSession(opts, dirs, artifactsDir, dbusDaemon, kwin, log, socket, bus, env);
+        session.pipe(kwin);
+        log.write(`# kwin_wayland ${kwinArgs(opts, socket).join(" ")}\n`);
+
+        try {
+            await session.waitUntilReady(opts.startTimeoutMs ?? 30_000);
+        } catch (err) {
+            await session.stop();
+            throw err;
+        }
+        return session;
+    }
+
+    /** Subscribe to KWin's output, line by line (includes script console.log). */
+    onLine(listener: LineListener): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    /** Load a declarative (QML) KWin script and start it. Returns its id. */
+    async loadScript(mainQml: string, pluginName: string): Promise<number> {
+        const [id] = await this.bus.call(
+            "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript",
+            [gvString(mainQml), gvString(pluginName)],
+        );
+        if (typeof id !== "number" || id < 0) {
+            throw new Error(`KWin refused to load ${mainQml} (id ${String(id)})\n${this.tail()}`);
+        }
+        await this.bus.call("org.kde.KWin", `/Scripting/Script${id}`, "org.kde.kwin.Script.run");
+        return id;
+    }
+
+    async unloadScript(pluginName: string): Promise<boolean> {
+        const [ok] = await this.bus.call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", [gvString(pluginName)]);
+        return ok === true;
+    }
+
+    /**
+     * Trigger a global shortcut by its action name, exactly as a key press
+     * would. Script shortcuts live in KWin's "kwin" component.
+     */
+    async invokeShortcut(actionName: string, component = "kwin"): Promise<void> {
+        await this.bus.call(
+            "org.kde.kglobalaccel", `/component/${component.replace(/[^A-Za-z0-9_]/g, "_")}`,
+            "org.kde.kglobalaccel.Component.invokeShortcut", [gvString(actionName)],
+        );
+    }
+
+    /** Start a client process against this session; it is killed on stop(). */
+    spawnClient(command: string, args: string[], extraEnv: Record<string, string> = {}): ChildProcess {
+        const child = spawn(command, args, { env: { ...this.clientEnv, ...extraEnv }, stdio: ["ignore", "pipe", "pipe"] });
+        this.children.add(child);
+        child.once("exit", () => this.children.delete(child));
+        child.on("error", (err) => {
+            this.children.delete(child);
+            this.log.write(`[${path.basename(command)}] failed to start: ${err.message}\n`);
+        });
+        const prefix = `[${path.basename(command)} ${child.pid}] `;
+        for (const stream of [child.stdout, child.stderr]) {
+            if (stream) createInterface({ input: stream }).on("line", (l) => this.log.write(prefix + l + "\n"));
+        }
+        return child;
+    }
+
+    /** Last lines of KWin's output, for error messages. */
+    tail(n = 40): string {
+        return this.lines.slice(-n).join("\n");
+    }
+
+    async stop(): Promise<void> {
+        if (this.stopped) return;
+        this.stopped = true;
+        for (const child of this.children) child.kill("SIGTERM");
+        await terminate(this.kwin, 5_000);
+        await terminate(this.dbusDaemon, 2_000);
+        await new Promise<void>((resolve) => this.log.end(resolve));
+        if (process.env.TESSELLATE_KEEP_SESSION !== "1") {
+            await rm(this.dirs.root, { recursive: true, force: true });
+        }
+    }
+
+    private pipe(proc: ChildProcess): void {
+        for (const stream of [proc.stdout, proc.stderr]) {
+            if (!stream) continue;
+            createInterface({ input: stream }).on("line", (line) => {
+                this.lines.push(line);
+                if (this.lines.length > 20_000) this.lines.splice(0, 10_000);
+                this.log.write(line + "\n");
+                for (const l of this.listeners) l(line);
+            });
+        }
+    }
+
+    private async waitUntilReady(timeoutMs: number): Promise<void> {
+        const deadline = Date.now() + timeoutMs;
+        let exited: string | null = null;
+        this.kwin.once("exit", (code, signal) => { exited = `kwin_wayland exited (code ${code}, signal ${signal})`; });
+        this.kwin.once("error", (err) => { exited = `could not start kwin_wayland: ${err.message}`; });
+
+        const ready = async (): Promise<boolean> => {
+            if (!existsSync(path.join(this.dirs.runtime, this.socket))) return false;
+            if (!(await this.bus.nameHasOwner("org.kde.KWin"))) return false;
+            if (!(await this.bus.nameHasOwner("org.kde.kglobalaccel"))) return false;
+            const xml = await this.bus.introspect("org.kde.KWin", "/Scripting");
+            return xml !== null && xml.includes("loadDeclarativeScript");
+        };
+
+        while (Date.now() < deadline) {
+            if (exited) throw new Error(`${exited}\n${this.tail()}`);
+            if (await ready()) return;
+            await sleep(100);
+        }
+        throw new Error(`KWin was not ready after ${timeoutMs} ms\n${this.tail()}`);
+    }
+}
+
+async function makeDirs(): Promise<SessionDirs> {
+    const root = await mkdtemp(path.join(tmpdir(), "tessellate-kwin-"));
+    const dirs: SessionDirs = {
+        root,
+        runtime: path.join(root, "runtime"),
+        home: path.join(root, "home"),
+        config: path.join(root, "home/.config"),
+        data: path.join(root, "home/.local/share"),
+        cache: path.join(root, "home/.cache"),
+        state: path.join(root, "home/.local/state"),
+    };
+    for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
+    mkdirSync(dirs.runtime, { recursive: true, mode: 0o700 });
+    return dirs;
+}
+
+/** Deterministic defaults: no animations, so geometry settles immediately. */
+function writeTestConfig(dirs: SessionDirs): void {
+    writeFileSync(path.join(dirs.config, "kdeglobals"), "[KDE]\nAnimationDurationFactor=0\n");
+    writeFileSync(path.join(dirs.config, "kwinrc"), [
+        "[Compositing]",
+        "AnimationSpeed=0",
+        "",
+        "[Windows]",
+        // New windows take focus, so "the active window" is predictable.
+        "FocusStealingPreventionLevel=0",
+        "",
+    ].join("\n"));
+}
+
+function firstLine(proc: ChildProcess, timeoutMs: number, what: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${what}`)), timeoutMs);
+        if (!proc.stdout) { reject(new Error(`${what}: no stdout`)); return; }
+        const rl = createInterface({ input: proc.stdout });
+        rl.once("line", (line) => { clearTimeout(timer); rl.close(); resolve(line.trim()); });
+        proc.once("exit", (code) => { clearTimeout(timer); reject(new Error(`${what}: process exited with ${code}`)); });
+        proc.once("error", (err) => { clearTimeout(timer); reject(new Error(`${what}: ${err.message}`)); });
+    });
+}
+
+function terminate(proc: ChildProcess, graceMs: number): Promise<void> {
+    if (proc.exitCode !== null || proc.signalCode !== null || proc.pid === undefined) return Promise.resolve();
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => proc.kill("SIGKILL"), graceMs);
+        proc.once("exit", () => { clearTimeout(timer); resolve(); });
+        proc.kill("SIGTERM");
+    });
+}
+
+function sanitize(name: string): string {
+    return name.replace(/[^A-Za-z0-9_.-]/g, "_");
+}
+
+export function sleep(ms: number): Promise<void> {
+    return new Promise((r) => setTimeout(r, ms));
+}

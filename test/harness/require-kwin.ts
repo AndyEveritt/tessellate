@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Integration tests need kwin_wayland. Outside the devcontainer they are
+// skipped with a clear message; inside it (TESSELLATE_REQUIRE_KWIN=1) a
+// missing KWin is a failure, so CI can never pass by skipping.
+
+import { accessSync, constants } from "node:fs";
+import path from "node:path";
+import { describe, it } from "vitest";
+
+export function kwinAvailable(): boolean {
+    for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+        try {
+            accessSync(path.join(dir, "kwin_wayland"), constants.X_OK);
+            return true;
+        } catch {
+            // keep looking
+        }
+    }
+    return false;
+}
+
+export function describeWithKWin(name: string, body: () => void): void {
+    if (kwinAvailable()) {
+        describe(name, body);
+    } else if (process.env.TESSELLATE_REQUIRE_KWIN === "1") {
+        describe(name, () => {
+            it("needs kwin_wayland", () => {
+                throw new Error("kwin_wayland not found but TESSELLATE_REQUIRE_KWIN=1; is this the devcontainer image?");
+            });
+        });
+    } else {
+        describe.skip(`${name} (skipped: kwin_wayland not installed; run inside the devcontainer)`, body);
+    }
+}
