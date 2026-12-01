@@ -3,8 +3,10 @@
 
 .PHONY: install typecheck test itest ci session clean
 
+# Installs exactly what package-lock.json pins. Use `npm install` yourself
+# when changing dependencies.
 install:
-	npm install
+	npm ci
 
 typecheck:
 	npm run typecheck
