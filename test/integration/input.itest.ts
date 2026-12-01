@@ -79,9 +79,9 @@ for (const scale of [1, 2]) {
         });
 
         it("presses key combinations that KWin's global shortcuts see", async () => {
-            const before = probe.latest().seq;
+            const mark = probe.mark();
             await input.keyPress("K", ["Meta", "Ctrl", "Alt"]);
-            await probe.waitFor((s) => s.reason === "keyCheck" && s.seq > before, { description: "Meta+Ctrl+Alt+K" });
+            await probe.waitFor((s) => s.reason === "keyCheck", { since: mark, description: "Meta+Ctrl+Alt+K" });
         });
     });
 }

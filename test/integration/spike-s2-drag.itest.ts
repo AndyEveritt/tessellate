@@ -204,9 +204,11 @@ describeWithKWin("spike S2: interactive moves of tiled windows", () => {
         const grab = grabPoint();
         const drop = { x: grab.x + 200, y: grab.y + 200 };
         await events(async () => { await input.move(grab); await input.button("left", true); await input.move({ x: grab.x + 40, y: grab.y + 40 }); });
-        const before = probe.latest().seq;
+        // The shortcut's report comes over D-Bus, apart from the key acks, and
+        // can be followed by another before keyPress returns: wait since the mark.
+        const mark = probe.mark();
         await input.keyPress("K", ["Meta", "Ctrl", "Alt"]);
-        await probe.waitFor((s) => s.reason === "keyCheck" && s.seq > before, { description: "shortcut mid-drag" });
+        await probe.waitFor((s) => s.reason === "keyCheck", { since: mark, description: "shortcut mid-drag" });
         await input.key("Ctrl", true);
         const log = await events(async () => { await input.move(drop); await input.button("left", false); await input.key("Ctrl", false); });
         expect(log).toMatchObject([{ ev: "step", move: true }, { ev: "finish", move: false, tile: null }]);

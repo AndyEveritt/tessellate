@@ -304,6 +304,7 @@ Item {
             .filter(w => !w.deleted && w.normalWindow && !w.onAllDesktops && toArray(w.desktops).some(d => d.id === a.desktop))
             .map(w => String(w.internalId)),
         screens: () => toArray(KWin.Workspace.screens).map(screenToJson),
+        activeScreen: () => KWin.Workspace.activeScreen ? KWin.Workspace.activeScreen.name : null,
         overlayInput: () => root.overlayInput,
         activeWindow: () => {
             const w = KWin.Workspace.activeWindow;
@@ -423,12 +424,18 @@ Item {
     // preview. createOverlay opens one titled "tessellate-overlay-<id>" at
     // `rect` (global logical coordinates) with `flags` (names of Qt.WindowType
     // values); `normalLayer` sets KWin's private outline marker, which moves
-    // it from the overlay layer to the normal one. Pointer events that reach
-    // an overlay are logged in `overlayInput` (last 40). `overlays` is each
-    // overlay's Qt-side view plus the KWin properties `windows` lacks.
+    // it from the overlay layer to the normal one. With `follow` instead of
+    // `rect` ({caption, height, offset?}) it covers the top `height` px of
+    // that window, `offset` px lower, and moves with it on every geometry or
+    // output change, as the driver moves a tab bar (PLAN.md, Tab-bar window).
+    // Pointer events that reach an overlay are logged in `overlayInput` (last
+    // 40). `overlays` is each overlay's Qt-side view plus the KWin properties
+    // `windows` lacks.
 
     readonly property string overlayPrefix: "tessellate-overlay-"
     property var overlays: ({})
+    // Per following overlay id: {window: its id, stop: disconnects it}.
+    property var followers: ({})
     property var overlayInput: []
     property int overlayInputCount: 0
 
@@ -452,6 +459,7 @@ Item {
                 } : null,
                 bridge: o.tessellateBridge
                     ? { attached: o.effectAttached, switcherActive: o.switcherActive, paintHidden: JSON.parse(o.paintHidden) } : null,
+                follows: followers[id] ? followers[id].window : null,
             };
         }
         return out;
@@ -464,22 +472,66 @@ Item {
         return overlays[id];
     }
 
+    function placeOverlay(o, r) {
+        o.x = r.x; o.y = r.y; o.width = r.width; o.height = r.height;
+    }
+
+    // Where a following overlay goes: the window's top edge. QWindow
+    // geometry is whole logical pixels; frames can be fractional.
+    function followRect(w, f) {
+        const g = w.frameGeometry;
+        return { x: Math.round(g.x), y: Math.round(g.y + (f.offset || 0)), width: Math.round(g.width), height: f.height };
+    }
+
+    // Keeps overlay `id` on window w's top edge: re-placed on the window's
+    // geometry and output changes and on any output change, the triggers
+    // PLAN.md gives the driver, until the window closes (the overlay then
+    // stays) or the overlay is moved or destroyed.
+    function follow(id, w, f) {
+        const ws = KWin.Workspace;
+        const place = () => { if (overlays[id]) placeOverlay(overlays[id], followRect(w, f)); };
+        const signals = [w.frameGeometryChanged, w.outputChanged, ws.screensChanged, ws.virtualScreenGeometryChanged];
+        signals.forEach(s => s.connect(place));
+        const stop = () => { signals.forEach(s => s.disconnect(place)); w.closed.disconnect(stop); delete followers[id]; };
+        w.closed.connect(stop);
+        followers[id] = { window: String(w.internalId), stop: stop };
+    }
+
+    function destroyOverlay(id) {
+        if (followers[id]) {
+            followers[id].stop();
+        }
+        overlays[id].destroy();
+        delete overlays[id];
+    }
+
     // Commands, looked up after `actions`.
     readonly property var overlayActions: ({
         createOverlay: a => {
             if (overlays[a.id]) {
-                overlays[a.id].destroy();
+                destroyOverlay(a.id);
             }
+            const target = a.follow ? windowByCaption(a.follow.caption) : null;
+            const r = target ? followRect(target, a.follow) : a.rect;
             // No parent: a Window under an Item that has no window never
             // shows. `overlays` keeps it referenced.
             overlays[a.id] = overlayComponent.createObject(null, {
-                overlayId: a.id, x: a.rect.x, y: a.rect.y, width: a.rect.width, height: a.rect.height,
+                overlayId: a.id, x: r.x, y: r.y, width: r.width, height: r.height,
                 flags: (a.flags || []).reduce((f, name) => f | Qt[name], Qt.Window), __kwin_outline: !!a.normalLayer,
                 tessellateBridge: !!a.bridge, tabs: a.tabs || [],
             });
+            if (target) {
+                follow(a.id, target, a.follow);
+            }
         },
-        moveOverlay: a => { const o = overlayWindow(a.id); o.x = a.rect.x; o.y = a.rect.y; o.width = a.rect.width; o.height = a.rect.height; },
-        destroyOverlay: a => { overlayWindow(a.id).destroy(); delete overlays[a.id]; },
+        moveOverlay: a => {
+            const o = overlayWindow(a.id);
+            if (followers[a.id]) {
+                followers[a.id].stop();
+            }
+            placeOverlay(o, a.rect);
+        },
+        destroyOverlay: a => { overlayWindow(a.id); destroyOverlay(a.id); },
         // Writes a bridge overlay's paintHidden directly (the stack hooks do it in mode "paint").
         setPaintHidden: a => setPaintHidden(a.captions.map(windowByCaption)),
         constrain: a => KWin.Workspace.constrain(windowByCaption(a.below), windowByCaption(a.above)),
@@ -668,7 +720,7 @@ Item {
             Object.assign(m, { opacity: 1, skipSwitcher: false, skipTaskbar: false, skipPager: false });
         }
         for (const id in overlays) {
-            overlays[id].destroy();
+            destroyOverlay(id);
         }
         console.log("TESSELLATE_PROBE_UNLOADED " + stackMembers().length);
     }

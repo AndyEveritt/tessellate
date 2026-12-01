@@ -13,8 +13,7 @@ import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    KWinSession, openTestWindow, OVERLAY_PREFIX, parseProbeLine, Probe, REPO_ROOT, StateStream, windowByCaption,
-    type ProbeState, type TestWindow,
+    KWinSession, openTestWindow, OVERLAY_PREFIX, Probe, REPO_ROOT, windowByCaption, type ProbeState, type TestWindow,
 } from "../harness/index.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
@@ -25,6 +24,7 @@ const TERMINAL = "hw-terminal";
 /** The terminal as the script keeps it, once confirmed: above, on all desktops. */
 const kept = (s: ProbeState) => windowByCaption(s, TERMINAL)?.keepAbove === true && windowByCaption(s, TERMINAL)?.desktops.length === 0;
 const BAR = `${OVERLAY_PREFIX}bar`;
+const TILED = "tessellate-hw-tiled";
 
 const hwDesktop = (s: ProbeState) => s.desktops.find((d) => d.name === "Tessellate hw-check")?.id;
 const frameOf = (s: ProbeState, caption: string) => windowByCaption(s, caption)?.frame;
@@ -37,11 +37,12 @@ function stack(s: ProbeState, name: string, n: number, mode: "minimize" | "opaci
         && s.currentDesktop === hwDesktop(s) && members.every((w) => w.desktops.join() === hwDesktop(s));
 }
 
-/** The tab bar covers the top 32 px of the tiled window, in the normal layer. */
+/** The tab bar covers the top 32 px of the tiled window and follows it, in the normal layer. */
 function tabBar(s: ProbeState, floating = false): boolean {
-    const tiled = frameOf(s, "tessellate-hw-tiled");
-    return !!tiled && s.overlays.bar?.kwin?.layer === 2 && !!frameOf(s, "tessellate-hw-floating") === floating
-        && JSON.stringify(frameOf(s, BAR)) === JSON.stringify({ ...tiled, height: 32 });
+    const tiled = windowByCaption(s, TILED);
+    return !!tiled && s.overlays.bar?.kwin?.layer === 2 && s.overlays.bar.follows === tiled.id
+        && !!frameOf(s, "tessellate-hw-floating") === floating
+        && JSON.stringify(frameOf(s, BAR)) === JSON.stringify({ ...tiled.frame, height: 32 });
 }
 
 /** What each question's scenario looks like to the probe. */
@@ -111,11 +112,8 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
     });
 
     it("sets up every step's scenario, records the answers and cleans up", { timeout: 180_000 }, async () => {
-        const stream = new StateStream();
-        session.onLine((line) => {
-            const state = parseProbeLine(line);
-            if (state) stream.push(state);
-        });
+        // The script's own probe, once it has loaded it.
+        const script = Probe.attach(session);
         terminal = await openTestWindow(session, { title: TERMINAL, width: 300, height: 200 });
         const report = path.join(session.artifactsDir, "report.md");
         const child = spawn("python3", [RUN, "--report", report], { env: session.clientEnv, stdio: ["pipe", "pipe", "inherit"] });
@@ -127,12 +125,20 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
             const [marker, id = ""] = line.split(" ");
             if (marker === "HW_CHECK_PAUSE" && id === "s3-real-apps" && !foreign) {
                 foreign = await openTestWindow(session, { title: FOREIGN, width: 300, height: 200 });
-                await stream.waitFor((s) => !!windowByCaption(s, FOREIGN), { description: "the foreign window" });
+                await script.waitFor((s) => !!windowByCaption(s, FOREIGN), { description: "the foreign window" });
             }
             if (marker === "HW_CHECK_ASK") {
                 asked.push(id);
                 expect(SCENARIOS[id], id).toBeDefined();
-                const s = await stream.waitFor((st) => SCENARIOS[id]!(st) && kept(st), { description: `scenario ${id}, terminal kept` });
+                const s = await script.waitFor((st) => SCENARIOS[id]!(st) && kept(st), { description: `scenario ${id}, terminal kept` });
+                // The tiled window moves after its bar is placed (to the other output, as on a person's
+                // desktop it went from where it opened to its tile): the bar follows it.
+                if (id === "s4-screencast") {
+                    const other = s.screens.find((o) => o.name !== windowByCaption(s, TILED)!.output)!;
+                    await script.invoke("manage", { output: other.name, desktop: hwDesktop(s)!, at: [], caption: TILED });
+                    await script.waitFor((st) => windowByCaption(st, TILED)!.output === other.name
+                        && frameOf(st, TILED)!.width > 1200 && tabBar(st), { description: "the bar following its window" });
+                }
                 // Something outside the check removes its desktop: the next step makes a new one.
                 if (id === "s3-anim-half") await busCall("--dest", "org.kde.KWin", "--object-path", "/VirtualDesktopManager",
                     "--method", "org.kde.KWin.VirtualDesktopManager.removeDesktop", hwDesktop(s)!);
@@ -140,7 +146,7 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
             if (marker === "HW_CHECK_CONFIRM") {
                 confirmed.push(id);
                 child.stdin.write("y\n");
-                await stream.waitFor(kept, { description: "terminal kept above, on all desktops" });
+                await script.waitFor(kept, { description: "terminal kept above, on all desktops" });
             } else if (marker?.startsWith("HW_CHECK_")) {
                 child.stdin.write(`${(marker === "HW_CHECK_ASK" && ANSWERS[id]) || "ok"}\n`);
             }

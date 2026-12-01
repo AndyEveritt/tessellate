@@ -60,8 +60,8 @@ describeWithKWin("spike S5: Plasma's default shortcuts vs PLAN.md", () => {
         expect(fired).toBe(0);
 
         await setShortcutKeys(session.bus, "kwin", PROBE_SHORTCUTS.keyCheck, ["Meta+?"]);
-        const before = probe.latest().seq;
+        const mark = probe.mark();
         await input.keyPress(SLASH, ["Meta", "Shift"]);
-        await probe.waitFor((s) => s.reason === "keyCheck" && s.seq > before, { description: "Meta+? from Meta+Shift+/" });
+        await probe.waitFor((s) => s.reason === "keyCheck", { since: mark, description: "Meta+? from Meta+Shift+/" });
     });
 });

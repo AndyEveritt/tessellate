@@ -202,7 +202,7 @@ def main() -> int:
             try:
                 if note := ensure_desktop(check):
                     notes.append(note)
-                check.reset()
+                check.begin()
                 run(check)
             except ProbeError as error:
                 print(f"  This step could not be set up: {error}", file=sys.stderr)
