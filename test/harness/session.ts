@@ -79,9 +79,9 @@ export function sessionEnv(dirs: SessionDirs, busAddress: string, socket: string
         XDG_DATA_DIRS: process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share",
         XDG_CONFIG_DIRS: process.env.XDG_CONFIG_DIRS ?? "/etc/xdg",
         XDG_SESSION_TYPE: "wayland",
-        XDG_CURRENT_DESKTOP: "KDE",
-        KDE_FULL_SESSION: "true",
-        KDE_SESSION_VERSION: "6",
+        // No XDG_CURRENT_DESKTOP=KDE or KDE_FULL_SESSION: they make Qt use its
+        // built-in KDE theme, which crashes KWin at startup when Plasma's
+        // platform theme isn't installed (Qt 6.12.1, in QKdeTheme::createKdeTheme).
         DBUS_SESSION_BUS_ADDRESS: busAddress,
         WAYLAND_DISPLAY: socket,
         // Script output (console.log) must reach stderr in a fixed format,
