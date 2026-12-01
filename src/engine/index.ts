@@ -10,6 +10,7 @@ import { rects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
 import { focusTarget, type FocusTarget } from "./navigation.js";
 import type { Direction } from "./types.js";
+import { viewSelection, type SelectionView } from "./selection.js";
 import { forEachNode, nodeWindows } from "./tree.js";
 import { createState, wsKey, type EngineOptions, type EngineState, type Rect, type WinRef, type Workspace, type WorkspaceKey } from "./types.js";
 
@@ -20,6 +21,7 @@ export type { LayoutNode } from "./layout.js";
 export type { FocusTarget } from "./navigation.js";
 export { rects } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
+export type { SelectionView } from "./selection.js";
 
 /** Commands in, layouts out (PLAN.md, "Engine interface"). Workspaces are named by WorkspaceKey or its wsKey. */
 export class Engine {
@@ -63,6 +65,17 @@ export class Engine {
     focusTarget(key: WorkspaceKey | string, dir: Direction): FocusTarget {
         const ws = this.find(key);
         return ws ? focusTarget(ws, dir) : { kind: "edge", dir };
+    }
+
+    /**
+     * The selection on this workspace, for the UI to highlight; null when
+     * none (the focused window is selected). A query, not part of layout():
+     * the layout is what the driver turns into KWin tiles, and a change in
+     * it means rewriting tiles, which selecting must never do.
+     */
+    selection(key: WorkspaceKey | string): SelectionView | null {
+        const ws = this.find(key);
+        return ws ? viewSelection(this.state, ws) : null;
     }
 
     private find(key: WorkspaceKey | string): Workspace | undefined {

@@ -80,6 +80,20 @@ describe("checkInvariants", () => {
             expect.stringMatching(/"f".*there but not registered/),
         ]);
     });
+    it("reports a selection that is not an ancestor-or-self of focus", () => {
+        const s = withRoot((s) => group(s, "row", [leaf(s, "a"), group(s, "column", [leaf(s, "b"), stack(s, ["c"])], [0.5, 0.5])], [0.5, 0.5]));
+        registerAll(s);
+        // n1 a, n2 b, n3 stack[c], n4 column, n5 row.
+        const select = (focus: string, ...path: string[]) => {
+            s.selection = { ws: wsKey(key("1")), focus, path };
+            return checkInvariants(s).map((v) => v.message);
+        };
+        expect([select("n2", "n2", "n4", "n5"), select("n3", "n3")]).toEqual([[], []]);
+        expect(select("n4", "n4", "n5")).toEqual([expect.stringMatching(/focus n4 is not a leaf or stack/)]);
+        expect(select("n2", "n2")).toEqual([expect.stringMatching(/no more than the focused window/)]);
+        expect(select("n2", "n3", "n4")).toEqual([expect.stringMatching(/does not start at focus/)]);
+        expect(select("n2", "n2", "n5")).toEqual([expect.stringMatching(/n5 is not the parent of n2/)]);
+    });
     it("reports a reused node id", () => {
         const s = withRoot((s) => leaf(s, "a"));
         workspace(s, key("2")).root = { kind: "leaf", id: "n1", window: "b" };
@@ -125,6 +139,8 @@ const commandArb: fc.Arbitrary<Command> = fc.oneof(
     { weight: 2, arbitrary: fc.record({ kind: fc.constant("remove" as const), win: winArb }) },
     { weight: 3, arbitrary: fc.record({ kind: fc.constant("focus" as const), win: winArb }) },
     { weight: 1, arbitrary: fc.record({ kind: fc.constant("setArea" as const), ws: wsArb, area: areaArb, output: areaArb }) },
+    { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const), ws: wsArb }) },
+    { weight: 1, arbitrary: fc.constant({ kind: "clearSelection" as const }) },
 );
 
 describe("property: commands keep the invariants", () => {
@@ -148,5 +164,5 @@ describe("property: commands keep the invariants", () => {
             }),
             { numRuns: 200 },
         );
-    });
+    }, 30_000); // ~1 s alone; seconds on a busy machine
 });

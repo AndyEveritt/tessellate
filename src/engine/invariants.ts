@@ -9,14 +9,15 @@
 // membership in its workspace's floating set if floating, else in its tree
 // or parked map, and nothing else placed), 6 (geometry, for workspaces with
 // an area; checked on the tree's rectangles even with monocle on, since
-// monocle leaves the tree as it is). Not here:
-// - 7 selection and 8 monocle: no selection or monocle commands yet;
+// monocle leaves the tree as it is), 7 (selection; "the active workspace" is
+// the controller's to know, so only "a workspace" is checked). Not here:
+// - 8 monocle: no monocle commands yet;
 // - 9-12 are postconditions of removal, comparing states before and after:
 //   see checkRemoval in postconditions.testing.ts.
 
 import { rects } from "./geometry.js";
-import { forEachNode } from "./tree.js";
-import type { EngineState, Rect, WinRef } from "./types.js";
+import { findNode, forEachNode } from "./tree.js";
+import type { EngineState, Rect, Selection, WinRef } from "./types.js";
 
 export interface Violation {
     /** Item number in INVARIANTS.md. */
@@ -80,12 +81,26 @@ export function checkInvariants(state: EngineState): Violation[] {
             checkTiling(ws.area, slots, (m) => fail(6, `${key}: ${m}`));
         }
     }
+    if (state.selection) checkSelection(state, (m) => fail(7, m));
     state.windows.forEach((memberships, win) =>
         memberships.forEach((m) => registered.add(JSON.stringify([win, m.ws, m.floating]))),
     );
     registered.forEach((r) => placements.has(r) || fail(5, `[window, workspace, floating] ${r} is registered but not there`));
     placements.forEach((p) => registered.has(p) || fail(5, `[window, workspace, floating] ${p} is there but not registered`));
     return out;
+}
+
+/** Invariant 7: the path climbs from a focused leaf or stack, one parent at a time. */
+function checkSelection(state: EngineState, fail: (message: string) => void): void {
+    const { ws, focus, path } = state.selection as Selection;
+    const root = state.workspaces.get(ws)?.root ?? null;
+    const node = findNode(root, focus)?.node;
+    if (!node || node.kind === "group") fail(`focus ${focus} is not a leaf or stack in ${ws}`);
+    else if (path.length < (node.kind === "stack" ? 1 : 2)) fail(`path [${path}] selects no more than the focused window`);
+    if (path[0] !== focus) fail(`path [${path}] does not start at focus ${focus}`);
+    path.slice(1).forEach((id, i) => {
+        if (findNode(root, path[i] as string)?.parent?.id !== id) fail(`${id} is not the parent of ${path[i]}`);
+    });
 }
 
 /** Invariant 6: rs lie inside area, don't overlap, and their areas add up to it. */

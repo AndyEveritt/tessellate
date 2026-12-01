@@ -82,6 +82,19 @@ export interface Membership {
     floating: boolean;
 }
 
+/**
+ * The selected node (rules doc §7): `path` runs from `focus` (a leaf or
+ * stack) up through each parent to the selected node, its last entry. A
+ * stack whole-selected is `path = [stack]`. No selection means the focused
+ * window is selected. INVARIANTS.md item 7.
+ */
+export interface Selection {
+    /** wsKey of the (active) workspace it is on. */
+    ws: string;
+    focus: NodeId;
+    path: NodeId[];
+}
+
 export interface EngineOptions {
     /** New windows join the most recently focused stack (PLAN.md D4). */
     joinActiveStack: boolean;
@@ -96,10 +109,12 @@ export interface EngineState {
     options: EngineOptions;
     /** Next node id number; see newId. */
     nextId: number;
+    /** At most one, on the active workspace. */
+    selection: Selection | null;
 }
 
 export function createState(options: Partial<EngineOptions> = {}): EngineState {
-    return { workspaces: new Map(), windows: new Map(), options: { joinActiveStack: true, ...options }, nextId: 1 };
+    return { workspaces: new Map(), windows: new Map(), options: { joinActiveStack: true, ...options }, nextId: 1, selection: null };
 }
 
 /** The one stable string encoding of a WorkspaceKey, for map keys. */

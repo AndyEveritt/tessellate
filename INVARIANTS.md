@@ -50,6 +50,9 @@ Weights are compared with a tolerance of 1e-9.
    exists, `focus` is a leaf or stack in the active workspace's tree,
    `path[0]` is `focus`, and each `path[i + 1]` is the parent of `path[i]`.
    So the selected node (the last entry) is `focus` or one of its ancestors.
+   A path of one entry is a whole stack (focus is a stack); a lone window is
+   never a selection, since with no selection the focused window is the
+   selected node.
 
 ## Monocle
 

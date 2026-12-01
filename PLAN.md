@@ -169,6 +169,7 @@ interface Workspace {                 // one per (activity, output, virtual desk
 }
 
 interface Selection {                 // at most one, on the active workspace
+  ws: string;                         // wsKey of that workspace
   focus: NodeId;                      // the focused leaf or stack it grew from
   path: NodeId[];                     // focus → … → selected node; Meta+U pushes, Meta+Shift+U pops
 }
