@@ -63,19 +63,19 @@ Every v1 feature maps onto an existing KWin mechanism except three: stacks, drag
 
 | Feature | COSMIC behaviour | KDE implementation | Phase |
 | --- | --- | --- | --- |
-| Auto-placement | New window splits the focused window along its longer side; with nothing focused, splits the root along the screen's longer side | Engine places the window; driver calls `CustomTile.split()` then `Tile.manage(window)` | 2 |
-| n-ary groups | A group holds any number of children in one orientation | KWin layout tiles already hold N children; splitting a child along its parent's direction adds a sibling | 1–2 |
+| Auto-placement | New window always nests: it wraps the most recently focused tiled window in a new two-child group along that window's longer side; with none, it wraps the root along the output's longer side | Engine places the window; the driver builds the shape and assigns windows | 2 |
+| n-ary groups | A group holds any number of children in one orientation; groups of three or more come from moves and group-edge drops, and same-orientation nesting is kept, never merged | Engine keeps COSMIC's tree exactly. KWin layout tiles hold N children, but `split()` along the parent's direction adds a sibling rather than nesting, so the driver needs a way to express nested same-direction groups (open item for the first driver ticket, below) | 1–2 |
 | Removal / collapse | Closing a window removes its node; a group left with one child collapses into its parent | Engine normalises; driver diffs and calls `CustomTile.remove()` | 2 |
-| Focus navigation | Super+arrows / HJKL moves focus by direction across tiles and monitors | Geometry-based neighbour search in the engine; `workspace.activeWindow = w` | 2 |
+| Focus navigation | Super+arrows / HJKL moves focus by direction across tiles and monitors | COSMIC's tree walk in the engine; onto another screen it focuses that screen's last-focused window; `workspace.activeWindow = w` | 2 |
 | Multi-window selection | Super+U selects more of the tree, Super+I selects less | Meta+U grows the selection to the parent group; Meta+Shift+U shrinks it back toward the focused window. Move, stack, float, flip and resize act on the whole selection | 2 |
 | Move within / across screens | Super+Shift+arrows moves the window or group, then on to the next display | Engine moves the selected node; at the screen edge it moves to the next screen, keeping its internal layout. Meta+Ctrl+Alt+arrows jumps straight to the screen in that direction from any position | 2 |
 | Move between desktops | Super+Ctrl+Shift+arrows | Meta+Ctrl+Shift+arrows moves the selection to the adjacent desktop (Plasma's desktop grid), keeping its layout | 2 |
-| Toggle orientation | Flip the focused group between horizontal and vertical | Engine flips; driver rebuilds that subtree (KWin misbehaves if a populated tile's direction changes in place) | 2 |
+| Toggle orientation | Flip the parent group of the focused window (or of the selected node) between horizontal and vertical, keeping its sizes | Engine flips; the driver sets the direction, then rewrites each child's geometry (`KWIN-NOTES.md` 4) | 2 |
 | Float a window | Super+G toggles one window between tiled and floating | `Tile.unmanage()`, restore previous geometry, keep it raised | 2 |
 | Per-desktop tiling toggle | Tiling on/off per workspace, panel toggle | On by default everywhere; per (output, virtual desktop) toggle with Meta+Y or the applet | 2, 6 |
 | Floating exceptions | List of apps that always float | Rules by window class/role/type; transients, dialogs and fixed-size windows float automatically | 2 |
 | Drag to rearrange | Drag a tiled window over another: centre third = stack, edge = split; group edges = insert into group | Hook `interactiveMoveResize*`, compute target zone, preview with KWin's outline, apply on drop | 3 |
-| Resize | Drag the gap between windows, or Super+R resize mode | KWin's native tile-edge resize; keyboard Meta+Shift+Alt+arrows via `Tile.resizeByPixels()` | 3 |
+| Resize | Drag the gap between windows, or Super+R resize mode | KWin's native tile-edge resize, read back into weights; keyboard Meta+Shift+Alt+arrows (no mode) computed in the engine with COSMIC's rule, written by the driver | 3 |
 | Window stacks | Super+S makes a stack; drag windows in; tabs on top; Super+/ cycles; new windows from the launcher join the active stack | Our stack model plus a QML tab bar (see Window stacks) | 4 |
 | Monocle (not in COSMIC; Krohnkite-style) | — | Meta+M: the focused window fills its screen; Meta+/ or Meta+arrows cycle through every tiled window on that screen; the tree is untouched | 4 |
 | Active window highlight | Accent-coloured border on the focused tile | Accent frame in the gap, KWin's built-in Dim Inactive effect, or both (see Visual integration) | 2 (border), 5 (options) |
@@ -140,7 +140,7 @@ The accent box is the shared source of truth. The driver writes it, while KWin's
 **Layers inside the script** (same split as Polonium, rewritten):
 
 1. **Engine** (`src/engine`): pure TypeScript with no KWin imports. Holds the n-ary tree of groups, windows and stacks per (output, desktop). All placement, removal, moves and drop-zone maths live here, so it can be unit-tested in Node.
-2. **Driver** (`src/driver`): reconciles the engine tree into KWin's tile tree. It diffs the shape (create, split, remove tiles; set relative sizes), then assigns windows to tiles with `Tile.manage()`. Reordering is done by reassigning windows to tile slots, not by moving tiles. The driver is the only code that writes to KWin tiles. KWin's tile API constrains the diff (spike S1, `KWIN-NOTES.md` 2, 4, 21–24): lower the root's `minimumSize` before building a layout; `split()` only inserts right after the split tile, so build the shape, then assign windows; add tiles before removing others, because KWin collapses a group left with one leaf; flip a group's direction by setting it and then rewriting each child's geometry.
+2. **Driver** (`src/driver`): reconciles the engine tree into KWin's tile tree. It diffs the shape (create, split, remove tiles; set relative sizes), then assigns windows to tiles with `Tile.manage()`. Reordering is done by reassigning windows to tile slots, not by moving tiles. The driver is the only code that writes to KWin tiles. KWin's tile API constrains the diff (spike S1, `KWIN-NOTES.md` 2, 4, 21–24): lower the root's `minimumSize` before building a layout; `split()` only inserts right after the split tile, so build the shape, then assign windows; add tiles before removing others, because KWin collapses a group left with one leaf; flip a group's direction by setting it and then rewriting each child's geometry. Open item for the first driver ticket: the engine keeps same-direction nesting (`row[a, row[b, c]]`), but `split()` along a parent's direction adds a sibling instead of nesting. Either mirror it exactly (split across, then set the nested tile's direction, if a spike shows KWin keeps such tiles stable) or flatten same-direction groups into one KWin tile and map read-back weights through the flattening. Decide with a spike test.
 3. **Controller** (`src/controller`): subscribes to KWin signals (`windowAdded`, `windowRemoved`, `windowActivated`, `currentDesktopChanged`, `screensChanged`, per-window `interactiveMoveResize*`, `tileChanged`, `maximizedChanged`, `fullScreenChanged`, `minimizedChanged`, `desktopsChanged`). It turns them into engine commands. All mutations go through one queue and are applied in a single batch per event-loop tick, which avoids configure storms and flicker.
 4. **UI** (`contents/ui`): QML for the tab bars, drop preview and focus frame, created as KWin internal windows. KWin treats internal windows with `Qt.WindowTransparentForInput` as click-through (verified in `src/internalwindow.cpp`), which is what the focus frame and drop preview need.
 
@@ -173,36 +173,38 @@ interface Selection {                 // at most one, on the active workspace
   path: NodeId[];                     // focus → … → selected node; Meta+U pushes, Meta+Shift+U pops
 }
 
-interface RestoreHint { parent: NodeId; index: number; axis: Axis; weights: number[]; }
+interface RestoreHint { parent: NodeId; index: number; axis: Axis; weights: number[]; sibling?: NodeId; }  // sibling: when the parent would collapse
 ```
 
 **Activities:** the engine keys workspaces by activity as well as output and desktop, so a window that belongs only to another activity never takes up a tile on this one. KWin's root tiles are shared across activities (spike S1), so the driver rebuilds the root from the current activity's engine tree on `currentActivityChanged`. The weights are stored in the engine, so sizes survive the switch. A window on several activities sits in each activity's tree.
 
 Naming note: COSMIC calls a side-by-side split `Orientation::Vertical` (the divider is vertical), while KWin calls the same thing `LayoutDirection::Horizontal`. The engine uses `row` / `column` so neither convention leaks through.
 
+**COSMIC parity is specified by test cases.** [docs/cosmic-tiling-rules.md](docs/cosmic-tiling-rules.md) records cosmic-comp's actual rules (placement, removal, move, focus, flip, resize, selection, stacks, parking) at a pinned commit, with source links and test cases (P1, M4c-2, …). Engine tests are translated from those cases and named after them. Where Tessellate deviates on purpose, the deviation is listed under "Deliberate deviations from COSMIC" below and gets its own test. The paragraphs here summarise; the doc is the spec.
+
 **Placement (new window)**, matching `map_to_tree` in cosmic-comp:
 
-1. If the user dropped or moved it in a direction, insert next to the root in that direction.
-2. Else, if the last-focused node on this workspace is a stack and the setting "new windows join the active stack" is on, append the window to that stack and make it the active member.
-3. Else, if a tiled window on this workspace was last focused, wrap that leaf (or stack) in a new two-child group. Use `row` if the target is wider than tall, otherwise `column`. The new window goes second, and the two children split the old slot equally.
-4. Else, wrap the root the same way, using the output's aspect ratio. An empty workspace just gets the window as its root.
+1. If the user dropped or moved it in a direction, wrap the root in that direction, the window on the side it came from.
+2. Else, if the most recently focused tiled node on this workspace is a stack and the setting "new windows join the active stack" is on (default), append the window as the last tab and make it active. COSMIC's exclusions apply: dialogs, windows that open minimised or maximised, and floating exceptions never join.
+3. Else, if a tiled window on this workspace was focused before, wrap the most recently focused one (floating windows are skipped) in a new two-child group: `row` if it is strictly wider than tall, otherwise `column`. The new window goes second, at 0.5/0.5.
+4. Else, wrap the root the same way, using the output's full size (not the work area). An empty workspace just gets the window as its root.
 
-COSMIC only nests on auto-placement; groups with more than two children come from moves and group-edge drops. We keep this nesting exactly (decided), so moves, flips and selection steps behave as in COSMIC.
+A new tiled window also unmaximises every maximised window on its workspace, as in COSMIC. Placement always nests; groups with more than two children come from moves and group-edge drops. We keep this nesting exactly (decided), so moves, flips and selection steps behave as in COSMIC.
 
-**Removal and normalisation:** remove the leaf; a group left with one child is replaced by that child, inheriting the group's weight; an empty stack disappears. Run normalisation after every command, and assert its invariants in debug builds: no empty groups, no single-child groups, weights sum to 1.
+**Removal and normalisation:** remove the leaf; its siblings take its share in proportion to their sizes (each `w / (1 − w_removed)`); a group left with one child is replaced by that child, inheriting the group's weight; an empty stack disappears. Closing a stack member keeps the active *index*, as COSMIC does (case X7). Run normalisation after every command, and assert its invariants in debug builds: no empty groups, no single-child groups, weights sum to 1.
 
-**Parking:** when a tiled window is maximised, made fullscreen or minimised, store a `RestoreHint` (parent, index, axis, weights) and take it out of the tree. Restoring re-inserts it in the same place if that parent still exists, else uses normal placement. This mirrors COSMIC's `RestoreTilingState`.
+**Parking:** when a tiled window is maximised, made fullscreen or minimised, store a `RestoreHint` (parent, index, axis, weights, and the sibling if the parent would collapse) and take it out of the tree. Restoring follows COSMIC's `RestoreTilingState` order: the same place if that parent still exists, else next to the recorded sibling, else normal placement.
 
 **Sizes:** each group keeps per-child weights. The driver converts them to `relativeGeometry`. When the user resizes through KWin (dragging a tile edge or using the Meta+T editor), the controller reads the new relative geometry back into the weights. The driver sets an `applying` flag so it ignores echoes of its own writes. That covers tile signals, which KWin emits during the write; `Window.tileChanged` and window geometry changes arrive later, so the controller compares them with the assignment the driver last made instead.
 
-**Directional queries** (focus, move, swap) use computed rectangles, not tree position, so they work across outputs and match what the user sees. Ties are broken by most-recently-focused, as in COSMIC.
+**Directional focus** is COSMIC's tree walk, not a rectangle search: climb to the nearest ancestor that runs in the direction and has a neighbour that way; entering a same-direction group takes its first or last child, entering a cross-direction group takes the child nearest a fixed reference point, and ties go to the first child in tree order (rules F1–F19). Past the edge of the tree, focus goes to the most recently focused window on the screen in that direction. Rectangles from `rects()` are still used to find that screen, for drop zones and for the UI.
 
-**Selection:** the selection is always one node: the focused window or one of its ancestors. Meta+U moves it one level up (focused window → its group → that group's parent … → root), and Meta+Shift+U moves it one level back down the same path. With no selection, commands act on the focused window, so single-window behaviour is unchanged. Focusing another window, Esc, or completing a move to another desktop clears it. Every command that takes a node accepts the selected one:
+**Selection:** the selection is always one node: the focused window or one of its ancestors. Meta+U moves it one level up (focused stack member → the whole stack → its group → that group's parent … → root), and Meta+Shift+U moves it one level back down the recorded path, falling back to the first child; on a plain window it does nothing (rules U1–U11). With no selection, commands act on the focused window, so single-window behaviour is unchanged. Focusing another window, Esc, or completing a move to another desktop clears it. Every command that takes a node accepts the selected one:
 
-- **Move within the screen** (Meta+Shift+arrows): detach the subtree and reinsert it next to the neighbour in that direction, using the same rules as a single window. This line is a simplification. COSMIC treats a move along the parent group's axis differently from a move out of the group, and a move into a group differently from a move into a leaf. The first Phase 1 move ticket turns cosmic-comp's move logic (`tiling/mod.rs`) into test cases, and they are reviewed before the move code is written.
-- **Move to another screen** (Meta+Shift+arrows past the screen edge, or Meta+Ctrl+Alt+arrows from any position): insert the subtree on the target screen's tree on the side facing the source, keeping its internal axes and weights.
+- **Move within the screen** (Meta+Shift+arrows): purely tree-based, with separate branches for moving across the parent's direction (wrap the parent), along it into a stack, into a neighbouring group or past a window (swap), out of a group of three or more (new subgroup with the neighbour), and at a group's edge (climb to the next ancestor). The branches are rules M0–M7 and S1–S3 in the COSMIC rules doc. A move leaves the tree only when every ancestor runs in the move's direction and the node is at the edge of each.
+- **Move to another screen** (Meta+Shift+arrows past the edge of the tree, in any of the four directions, or Meta+Ctrl+Alt+arrows from any position): the subtree wraps the target screen's root in a new 0.5/0.5 group, on the side facing the source, keeping its internal axes and weights.
 - **Move to another desktop** (Meta+Ctrl+Shift+arrows): same, into the adjacent desktop's tree for this screen. Adjacent follows Plasma's desktop grid, as KWin's own "Window to Desktop Left/Right/Up/Down" does.
-- **Stack** (Meta+S) puts every selected window into one stack; **float** (Meta+G), **flip** (Meta+O) and **resize** (Meta+Shift+Alt+arrows) also apply to the selection.
+- **Stack** (Meta+S) puts every selected window into one stack, with the first window active, as in COSMIC; **float** (Meta+G), **flip** (Meta+O, which flips the selected node's parent) and **resize** (Meta+Shift+Alt+arrows) also apply to the selection.
 
 Moving several windows to another screen or desktop must not trigger auto-placement for each window as it arrives. The controller records them as *expected arrivals*: the engine inserts the subtree first, then the driver sets each window's output (`workspace.sendClientToScreen`) or `desktops`, and the arrival handler skips placement for windows it was expecting.
 
@@ -235,6 +237,18 @@ interface Engine {
 
 The controller supplies each output's work area (`workspace.clientArea`) through `setArea`, so the engine can compute the rectangles that directional queries and the UI need. The exact command list grows ticket by ticket. The shape is fixed: all state is inside the engine, `apply` is the only way to change it, and `layout` output is a pure function of that state.
 
+**Deliberate deviations from COSMIC** (each has its own engine test; everything else follows the COSMIC rules doc exactly):
+
+| # | COSMIC | Tessellate | Why |
+| --- | --- | --- | --- |
+| D1 | Focus Down measures to the candidate's top-right corner, so in `column[row[x, a*], row[b, c]]` it picks b | Measures to the candidate's top centre, as for the other three directions, so it picks c (case F7) | Picks the window below; COSMIC's choice looks accidental |
+| D2 | Moving out of a subgroup to the right or down gives the fresh share to the group being left | The moved window gets the fresh share in every direction | Same tree shape; the evident intent |
+| D3 | Past the edge of the tree, focus and move Up/Down go to the next or previous workspace; Left/Right go to the next output | All four directions go to the screen in that direction; desktops have their own keys (Meta+Ctrl+Shift+arrows) | Plasma's desktop grid has its own move shortcut |
+| D4 | New windows always join a focused stack; no setting | Setting "new windows join the active stack", default on, with COSMIC's exclusions | The plan's setting; on by default keeps parity |
+| D5 | Maximising doesn't take a window out of the tree (unconfirmed) | Maximise, fullscreen and minimise all park the window | Lets KWin's maximise work on a tiled window without the tile fighting it |
+| D6 | Keyboard resize is a mode (Super+R), 12–20 px steps | Direct Meta+Shift+Alt+arrows, 48 px steps; same choice of split | UX principle 3: no modes |
+| D7 | Sizes are whole pixels, rounding error on the last child | Weights; tests compare with a tolerance | KWin tiles take relative geometry |
+
 ## Window stacks
 
 Stacks are feasible as a script because a KWin tile can manage several windows at once, each sized to the tile (`Tile.manage()`, `Tile.windows`). The open questions are how to hide the inactive members and how to keep a tab bar above them. Phase 0 spikes both before any stack code is written.
@@ -259,7 +273,7 @@ Either way, the controller treats **activation as tab selection**. If anything a
 
 **Title bars:** setting "Hide title bars in stacks" (default on) sets `noBorder` on members so the tab bar acts as the header, as in COSMIC. Apps that draw their own title bars (GTK/libadwaita) keep them; the tab bar sits above.
 
-**Keyboard:** Meta+S toggles the focused window between leaf and single-window stack (and unstacks a stack). Meta+/ and Meta+Shift+/ cycle tabs. Meta+Shift+arrow into a stack adds the window to it (check this against COSMIC's behaviour in Phase 0).
+**Keyboard:** Meta+S toggles the focused window between leaf and single-window stack. On a stack it unstacks, as COSMIC does: the members nest as a chain whose first split follows the stack's shape and later splits are columns, and the result is left selected (rules T1–T7). Meta+/ and Meta+Shift+/ cycle tabs. Meta+Shift+arrow moves a plain window into a neighbouring stack only when the window's parent group has exactly two children (first tab when moving right, last otherwise). Inside a stack, Meta+Shift+Left/Right reorder tabs, and moving past the end, or up or down, takes the window out and splits the stack's slot (rules S1–S3).
 
 **Out of scope for v1:** stacks of floating windows (COSMIC supports these; planned for v1.1), and stacks spanning outputs.
 
@@ -284,7 +298,7 @@ Dragging a tiled window rearranges the layout with no modifier held, previewed b
 
 **Richer preview (phase 5, optional):** if the plain outline doesn't feel COSMIC enough, swap it for an input-transparent QML overlay that draws an accent-tinted target, plus a tab ghost for stack targets. The engine API stays the same.
 
-**Keyboard resize (Meta+Shift+Alt+arrows):** the arrow pushes an edge of the focused window, or of the selection, in that direction. Meta+Shift+Alt+Right moves the right edge right if there's a neighbour on the right (grow), otherwise it moves the left edge right (shrink). The other arrows work the same way. Each press calls `Tile.resizeByPixels(step, edge)` on the matching KWin tile; the step defaults to 48 px. Holding the keys repeats. The controller reads every resize back into the engine's weights. COSMIC uses Super+Shift+Alt+arrows to move windows between displays; here, Meta+Ctrl+Alt+arrows covers that instead (as does Meta+Shift+arrows past a screen edge).
+**Keyboard resize (Meta+Shift+Alt+arrows):** the arrow pushes an edge of the focused window, or of the selection, in that direction, with no resize mode (UX principle 3; COSMIC uses a Super+R mode). Meta+Shift+Alt+Right moves the right edge right if there's a neighbour on the right (grow), otherwise it moves the left edge right (shrink). The other arrows work the same way. Which split moves follows COSMIC's rule (R1–R8): the nearest ancestor running in that direction with a neighbour on that side, changing only the two children either side of that split, and never below COSMIC's minimum window size. The engine computes the new weights and the driver writes them, so keyboard and edge resizes give the same tree. The step defaults to 48 px, and holding the keys repeats. KWin's own edge drag is read back into the weights; the first resize ticket checks that it also changes only the two neighbours, and records it in `KWIN-NOTES.md`. COSMIC uses Super+Shift+Alt+arrows to move windows between displays; here, Meta+Ctrl+Alt+arrows covers that instead (as does Meta+Shift+arrows past a screen edge).
 
 ## Keyboard shortcuts
 
@@ -534,6 +548,8 @@ No open questions remain. Each design question raised in this plan is settled be
 | Phase 0 and Phase 1 order | In parallel; Phase 0 gates the driver (Phase 2) and stack/monocle code, not the engine |
 | Activities | Engine trees are per (activity, output, desktop); the driver rebuilds the KWin root on activity switch if KWin's roots are shared |
 | New window with a stack focused | Joining the active stack (when enabled) takes precedence over wrapping the focused node |
+| COSMIC parity | `docs/cosmic-tiling-rules.md` is the engine's behaviour spec; deviations D1–D7 are deliberate and tested |
+| Directional focus | COSMIC's tree walk, not a rectangle search with a most-recently-focused tie-break |
 
 ## Sources
 
