@@ -58,6 +58,10 @@ opening a PR.
   `probe.waitFor` the result. It goes through KWin's EIS plugin via a small C
   helper (`test/fixtures/ei-client`), compiled on first use into
   `test-artifacts/.build/`.
+- `TestEffect.load(session)` loads a KWin JavaScript effect
+  (`test/fixtures/s7-effect`) and collects what it logs; start the session
+  with `extraEnv: TestEffect.env()` so KWin can find and run it
+  (`KWIN-NOTES.md` 61).
 
 Logs: `test-artifacts/<session>/kwin.log` (KWin and client output).
 Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
