@@ -7,7 +7,7 @@
 // they show it and hide the others, by approach A (opacity 0, kept below),
 // B (minimise) or C (A plus skipSwitcher/skipTaskbar/skipPager). Overview
 // and Alt+Tab screenshots go to test-artifacts/spike-s3/. Findings:
-// KWIN-NOTES.md, entries 37-45.
+// KWIN-NOTES.md, entries 47-55.
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import {
