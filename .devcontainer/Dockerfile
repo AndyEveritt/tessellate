@@ -53,8 +53,11 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 #   openssh          - ssh client for git; Arch's git only lists it as optional.
 #                      VS Code forwards the host ssh-agent via SSH_AUTH_SOCK.
 #   reuse            - `make lint` checks every file's SPDX licence header
-#   mypy, ruff       - `make lint` checks the Python scripts (test/hw-check):
-#                      mypy --strict and ruff, settings in pyproject.toml
+#   python           - the repository's scripts (test/hw-check and the
+#                      devcontainer's post-create and post-start scripts),
+#                      which need Python 3.14
+#   mypy, ruff       - `make lint` checks the Python scripts: mypy --strict
+#                      and ruff, settings in pyproject.toml
 RUN pacman -Syu --noconfirm --needed \
         kwin breeze \
         qt6-wayland qt6-declarative qt6-tools \
@@ -64,7 +67,7 @@ RUN pacman -Syu --noconfirm --needed \
         ttf-dejavu \
         plasma-workspace plasma-desktop plasma-pa powerdevil kscreen \
         plasma-systemmonitor konsole dolphin kdeplasma-addons \
-        nodejs npm git openssh make sudo reuse mypy ruff \
+        nodejs npm git openssh make sudo reuse python mypy ruff \
     && pacman -Scc --noconfirm \
     && setcap -r /usr/bin/kwin_wayland
 
