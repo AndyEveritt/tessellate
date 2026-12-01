@@ -130,6 +130,8 @@ Item {
         if (r && r.tiles.length === 0) {
             r.split(direction);
         }
+        // Tile changes fire no window or workspace signal; report them here.
+        schedule("tiles");
     }
 
     function firstLeaf(tile) {
@@ -145,6 +147,7 @@ Item {
         if (w && leaf) {
             leaf.manage(w);
         }
+        schedule("tiles");
     }
 
     function resetRoot() {
@@ -152,6 +155,7 @@ Item {
         while (r && r.tiles.length > 0) {
             r.tiles[r.tiles.length - 1].remove();
         }
+        schedule("tiles");
     }
 
     // ---- Wiring ------------------------------------------------------------
