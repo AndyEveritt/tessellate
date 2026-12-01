@@ -29,6 +29,7 @@ Without it KWin finds no render device and quits at startup.
 | `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
 | `make ci` | All of the above; what CI runs | |
 | `make session` | Manual headless KWin with 2 outputs and the probe, for spikes | until Ctrl+C |
+| `make hw-check` | Guided checks on a real Plasma desktop, outside the container (below) | ~20 min |
 
 Run `make test` and `make lint` after every change and `make itest` before
 opening a PR.
@@ -60,6 +61,25 @@ opening a PR.
 
 Logs: `test-artifacts/<session>/kwin.log` (KWin and client output).
 Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
+
+## Real-hardware checks
+
+Some spike results only a person on a real Plasma Wayland desktop with a GPU
+can judge (the "Human checks" of S3 and S4 in `PLAN.md`). `make hw-check`, or
+`python3 test/hw-check/run.py` (`--list`, `--only ID,...`), runs them in a
+terminal on that desktop, outside the devcontainer. It needs only Python 3.14,
+`gdbus` and Qt 6's `qml` (Fedora: `sudo dnf install glib2
+qt6-qtdeclarative-devel`), and says what is missing. It loads the probe into
+the live KWin, works on a desktop it creates and removes, opens its own test
+windows, sets up each scenario, asks OK / problem / skip, and writes the
+answers with the KWin, Plasma, GPU and output details to
+`test-artifacts/hw-check/<date>.md` to share. It cleans up on any exit,
+Ctrl+C included.
+
+`test/hw-check/probe.py` drives the probe from Python as `test/harness` does
+from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`
+56); change both together. `hw-check.itest.ts` runs the whole script against
+a headless KWin, answering on stdin.
 
 ## Rules
 

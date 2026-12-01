@@ -9,6 +9,7 @@ back between steps.
 """
 
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -17,6 +18,9 @@ from ui import Ui
 
 PREFIX = "tessellate-hw"
 COLORS = ("#c0392b", "#27ae60", "#2980b9", "#8e44ad", "#d35400", "#16a085")
+BAR = "tessellate-overlay-bar"
+#: Flags of Tessellate's tab bar (PLAN.md, Tab-bar window).
+BAR_FLAGS: list[Json] = ["FramelessWindowHint", "BypassWindowManagerHint"]
 SMALL = ("--tw-width=300", "--tw-height=200")
 
 
@@ -103,6 +107,34 @@ class Check:
             for member in [*self.stack[1:], self.stack[0]]:
                 self.show(member)
                 time.sleep(self.ui.delay)
+
+    def bar(self, overlay: str, x: int, y: int, width: int, height: int) -> None:
+        """A tab bar as Tessellate makes it, in the normal layer (PLAN.md, Tab-bar window)."""
+        box: dict[str, Json] = {"x": x, "y": y, "width": width, "height": height}
+        self.invoke("createOverlay", id=overlay, rect=box, flags=BAR_FLAGS, normalLayer=True)
+        if overlay not in self.overlays:
+            self.overlays.append(overlay)
+        wait_for(f"tab bar {overlay}", lambda: self.invoke("window", caption=f"tessellate-overlay-{overlay}"))
+
+    def place_bar(self) -> None:
+        """The bar over the tiled window's top 32 px, constrained to stay right above it."""
+        x, y, w, _ = self.frame(f"{PREFIX}-tiled")
+        self.bar("bar", x, y, w, 32)
+        self.invoke("constrain", below=f"{PREFIX}-tiled", above=BAR)
+
+    def tab_bar_stack(self, floating: bool = False) -> None:
+        """A window tiled in the left half with its tab bar; with `floating`, also a
+        floating window over the bar's right half."""
+        self.invoke("split", **self.on_desktop(dir="h"))
+        self.open(f"{PREFIX}-tiled")
+        self.invoke("manage", **self.on_desktop(at=[0], caption=f"{PREFIX}-tiled"))
+        wait_for("the window to fill its tile", lambda: self.same_frames(f"{PREFIX}-tiled"))
+        self.place_bar()
+        if floating:
+            x, y, w, h = self.frame(f"{PREFIX}-tiled")
+            self.open(f"{PREFIX}-floating", "--tw-color=#27ae60")
+            box: dict[str, Json] = {"x": x + w // 2, "y": y, "width": w * 3 // 4, "height": h // 2}
+            self.invoke("setFrame", caption=f"{PREFIX}-floating", rect=box)
 
 
 def s3_anim_half(c: Check) -> None:
@@ -218,6 +250,94 @@ def s3_real_apps(c: Check) -> None:
     c.ui.ask("s3-real-apps-refit", f"{caption}: re-fit without flicker")
 
 
+def s4_blink(c: Check) -> None:
+    c.tab_bar_stack(floating=True)
+    c.ui.say("The red bar (1 px white border) sits on the tiled window's top edge; the green", "floating window overlaps it.")
+    c.ui.pause("Watch the bar: the script raises the tiled and the floating window in turn, 8 times")
+    for _ in range(4):
+        for window in ("tiled", "floating"):
+            c.show(f"{PREFIX}-{window}")
+            time.sleep(c.ui.delay)
+    c.ui.say(
+        "Click them in turn yourself too.",
+        "Look for: the bar never blinks, and it is never drawn over the floating window,",
+        "not even for one frame when the floating window is raised.",
+    )
+    c.ui.ask("s4-blink", "No blink or covered frame when raising in turn")
+
+
+def s4_scale_mixed(c: Check) -> None:
+    outputs = []
+    for screen in items(c.invoke("screens")):
+        s = obj(screen)
+        x, y, _, _ = rect(s.get("geometry"))
+        c.bar(f"bar-{s.get('name')}", x + 40, y + 40, 360, 32)
+        outputs.append(f"{s.get('name')} (scale {s.get('scale')})")
+    c.ui.say(
+        f"Each output shows a red bar named after it, near its top-left corner: {', '.join(outputs)}.",
+        "Internal windows render at the largest output scale (KWIN-NOTES 46).",
+        "Look closely: are the 1 px border and the text sharp on every output?",
+    )
+    c.ui.ask("s4-scale-mixed", "Bar is sharp on every output")
+
+
+def s4_scale_runtime(c: Check) -> None:
+    c.tab_bar_stack()
+    c.ui.say(
+        "In System Settings, Display & Monitor, change the scale of the output with the", "stack (for example 100% to 125%) and apply."
+    )
+    c.ui.pause("Then press Enter")
+    c.ui.say("Look at the bar: is it sharp, and still exactly on the window's top edge?")
+    c.ui.ask("s4-scale-runtime-kept", "Bar from before the scale change")
+    c.ui.pause("Press Enter to recreate the bar, as Tessellate does after a scale change")
+    c.invoke("destroyOverlay", id="bar")
+    c.place_bar()
+    c.ui.ask("s4-scale-runtime-new", "Bar recreated after the scale change")
+    c.ui.say("You can set the scale back now.")
+
+
+def s4_overview(c: Check) -> None:
+    c.tab_bar_stack()
+    c.ui.say(
+        "Open Overview (Meta+W). In the desktop bar at the top, does the red bar show on",
+        "every desktop's thumbnail, or only on this one? (Internal windows are on all",
+        "desktops, KWIN-NOTES 39.)",
+    )
+    c.ui.ask("s4-overview", "Bar in Overview's desktop bar")
+
+
+def s4_screencast(c: Check) -> None:
+    c.tab_bar_stack()
+    c.ui.say(
+        "Click the tiled window, then in Spectacle take 'Active Window' and 'Window Under",
+        "Cursor' over it: is the red bar in the pictures? Then share that window in a",
+        "screencast (OBS Studio, or a video call): is the bar in it?",
+    )
+    c.ui.ask("s4-screencast", "Bar in single-window screenshots and screencasts")
+
+
+def s4_pointer(c: Check) -> None:
+    c.tab_bar_stack(floating=True)
+    c.ui.say(
+        "Hover the bar: the pointer should become a pointing hand (the bar asks for it).",
+        "Press on the bar, drag right and release outside it: no window should move.",
+        "Scroll on it and middle-click it: nothing should be raised or activated.",
+    )
+    c.ui.pause("Then press Enter")
+    events = Counter(str(obj(e).get("ev")) for e in items(c.invoke("overlayInput")))
+    seen = ", ".join(f"{n} {ev}" for ev, n in sorted(events.items())) or "no events"
+    c.ui.ask("s4-pointer", "Hover, cursor shape and dragging on the bar", f"the bar got {seen}")
+
+
+def s4_orca(c: Check) -> None:
+    c.tab_bar_stack()
+    c.ui.say(
+        "With Orca running (Meta+Alt+S), hover and click the bar: does Orca say anything",
+        "odd, and does keyboard focus stay in the window you were in?",
+    )
+    c.ui.ask("s4-orca", "Orca and the bar")
+
+
 STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s3-anim-half", "S3: tab switches in a half-screen stack (minimise)", s3_anim_half),
     ("s3-anim-opacity", "S3, to compare: the same stack hidden by opacity (the fallback)", s3_anim_opacity),
@@ -227,4 +347,11 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s3-orca", "S3: Orca announcing a tab switch", s3_orca),
     ("s3-krunner", "S3: KRunner window search and Show Desktop with a stack", s3_krunner),
     ("s3-real-apps", "S3: real apps after unminimise: stale size and re-fit flicker", s3_real_apps),
+    ("s4-blink", "S4: the tab bar while the stack and a floating window are raised in turn", s4_blink),
+    ("s4-scale-mixed", "S4: the tab bar on every output (mixed scales)", s4_scale_mixed),
+    ("s4-scale-runtime", "S4: the tab bar after a runtime scale change", s4_scale_runtime),
+    ("s4-overview", "S4: the tab bar in Overview's desktop bar", s4_overview),
+    ("s4-screencast", "S4: the tab bar in screenshots and screencasts", s4_screencast),
+    ("s4-pointer", "S4: hover, cursor shape and dragging on the tab bar", s4_pointer),
+    ("s4-orca", "S4: Orca and the tab bar", s4_orca),
 ]
