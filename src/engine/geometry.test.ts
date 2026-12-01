@@ -32,6 +32,6 @@ describe("rects", () => {
         expect(r.get(a.id)).toEqual({ x: 0, y: 0, width: 300, height: 333 });
         expect(r.get(b.id)).toEqual({ x: 300, y: 0, width: 699, height: 167 });
         expect(r.get(c.id)).toEqual({ x: 300, y: 167, width: 699, height: 166 });
-        expect(r.has(col.id)).toBe(false);
+        expect(r.get(col.id)).toEqual({ x: 300, y: 0, width: 699, height: 333 });
     });
 });

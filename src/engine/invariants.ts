@@ -71,7 +71,14 @@ export function checkInvariants(state: EngineState): Violation[] {
         ws.floating.forEach((win) => place(win, `floating of ${key}`, true));
         ws.parked.forEach((_hint, win) => place(win, `parked of ${key}`));
 
-        if (ws.area && ws.root) checkTiling(ws.area, Array.from(rects(ws.root, ws.area).values()), (m) => fail(6, `${key}: ${m}`));
+        if (ws.area && ws.root) {
+            const byNode = rects(ws.root, ws.area);
+            const slots: Rect[] = [];
+            forEachNode(ws.root, ({ node }) => {
+                if (node.kind !== "group") slots.push(byNode.get(node.id) as Rect);
+            });
+            checkTiling(ws.area, slots, (m) => fail(6, `${key}: ${m}`));
+        }
     }
     state.windows.forEach((memberships, win) =>
         memberships.forEach((m) => registered.add(JSON.stringify([win, m.ws, m.floating]))),
