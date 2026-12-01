@@ -8,8 +8,9 @@
 // KWin's activation comes back as a plain focus command.
 
 import { rects } from "./geometry.js";
+import { selectedNode } from "./selection.js";
 import { findNode, findWindow, type Location } from "./tree.js";
-import type { Axis, Direction, Node, Rect, WinRef, Workspace } from "./types.js";
+import { wsKey, type Axis, type Direction, type EngineState, type Node, type Rect, type WinRef, type Workspace } from "./types.js";
 
 /**
  * Where directional focus goes: a window of the workspace to activate, or
@@ -25,9 +26,14 @@ export type FocusTarget = { kind: "window"; win: WinRef } | { kind: "edge"; dir:
  * the modifier was pressed before leaving the stack (F17); the engine doesn't
  * see key presses, so the tab stays as it is (F18). With no focused tiled
  * window here (an empty tree, or a floating window has focus) there is
- * nothing to walk from, so it reports the edge.
+ * nothing to walk from, so it reports the edge. With a selection on this
+ * workspace, the walk starts from the selected node instead (F15).
  */
-export function focusTarget(ws: Workspace, dir: Direction): FocusTarget {
+export function focusTarget(state: EngineState, ws: Workspace, dir: Direction): FocusTarget {
+    if (state.selection?.ws === wsKey(ws.key)) {
+        const selected = selectedNode(state, ws);
+        if (selected) return focusFrom(ws, selected, dir);
+    }
     const head = ws.focusHistory[0];
     const from = head === undefined ? null : findWindow(ws.root, head);
     if (!from) return { kind: "edge", dir };

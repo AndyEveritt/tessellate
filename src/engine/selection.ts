@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Selection (docs/cosmic-tiling-rules.md §7, cases U1-U11) and the one rule
-// for what a command acts on: selectedNode.
+// for what a command acts on: selectedNode. Flip (§5) is here because it is
+// the first such command.
 
-import type { SelectInCommand, SelectOutCommand } from "./commands.js";
+import type { FlipCommand, SelectInCommand, SelectOutCommand } from "./commands.js";
 import { focusWindow } from "./focus.js";
 import { rects } from "./geometry.js";
 import { findNode, findWindow, forEachNode, nodeWindows, type Location } from "./tree.js";
@@ -54,6 +55,15 @@ export function selectIn(state: EngineState, cmd: SelectInCommand): string[] {
         return [];
     }
     return focusWindow(state, { kind: "focus", win: node.kind === "leaf" ? node.window : (node.windows[node.active] as WinRef) });
+}
+
+/** Meta+O: flips the selected node's parent, keeping weights (O1-O5); a root (window or selection) has none: nothing. */
+export function flip(state: EngineState, cmd: FlipCommand): string[] {
+    const ws = state.workspaces.get(wsKey(cmd.ws));
+    const parent = ws && selectedNode(state, ws)?.parent;
+    if (!parent) return [];
+    parent.axis = parent.axis === "row" ? "column" : "row";
+    return [wsKey(cmd.ws)];
 }
 
 /**

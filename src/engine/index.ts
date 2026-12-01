@@ -58,13 +58,13 @@ export class Engine {
     }
 
     /**
-     * Where Meta+arrow sends focus from the workspace's focused window (rules
+     * Where Meta+arrow sends focus from the workspace's selection or focused window (rules
      * doc §4). A query: the controller activates the window, or at the edge
      * focuses the screen in that direction, and reports it with focus.
      */
     focusTarget(key: WorkspaceKey | string, dir: Direction): FocusTarget {
         const ws = this.find(key);
-        return ws ? focusTarget(ws, dir) : { kind: "edge", dir };
+        return ws ? focusTarget(this.state, ws, dir) : { kind: "edge", dir };
     }
 
     /**

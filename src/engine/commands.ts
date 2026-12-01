@@ -9,7 +9,7 @@
 import { focusWindow } from "./focus.js";
 import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
-import { repairSelection, selectIn, selectOut } from "./selection.js";
+import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
 import { workspace, type Direction, type EngineState, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
@@ -80,6 +80,12 @@ export interface ClearSelectionCommand {
     kind: "clearSelection";
 }
 
+/** Meta+O: flip the parent group of the selected node on the active workspace ws (rules doc §5). */
+export interface FlipCommand {
+    kind: "flip";
+    ws: WorkspaceKey;
+}
+
 export type Command =
     | SetAreaCommand
     | AddCommand
@@ -87,7 +93,8 @@ export type Command =
     | FocusCommand
     | SelectOutCommand
     | SelectInCommand
-    | ClearSelectionCommand;
+    | ClearSelectionCommand
+    | FlipCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -107,6 +114,7 @@ const handlers: Handlers = {
         state.selection = null;
         return [];
     },
+    flip,
 };
 
 /**
