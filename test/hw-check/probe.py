@@ -198,13 +198,16 @@ def rect(value: Json) -> tuple[int, int, int, int]:
 
 
 def resolve_qml() -> str | None:
-    """The Qt 6 qml runtime, found as resolveQmlRuntime() in clients.ts finds it."""
+    """The Qt 6 qml runtime, found as resolveQmlRuntime() in clients.ts finds it.
+
+    .devcontainer/post_create.py reports it too.
+    """
     if env := os.environ.get("TESSELLATE_QML_BIN"):
         return env
     for name in ("qml6", "qml-qt6", "qml"):
         if found := shutil.which(name):
             return found
-    for path in ("/usr/lib64/qt6/bin/qml", "/usr/lib/qt6/bin/qml"):
+    for path in ("/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml"):
         if os.access(path, os.X_OK):
             return path
     return None
