@@ -95,6 +95,7 @@ Item {
             currentDesktop: ws.currentDesktop ? ws.currentDesktop.id : null,
             desktops: toArray(ws.desktops).map(d => ({ id: d.id, name: d.name })),
             activeWindow: ws.activeWindow ? String(ws.activeWindow.internalId) : null,
+            cursor: { x: ws.cursorPos.x, y: ws.cursorPos.y },
             windows: toArray(ws.windows).filter(w => !w.deleted).map(w => windowToJson(w)),
             tiles: tiles,
         };
@@ -213,6 +214,15 @@ Item {
         text: "Tessellate probe: remove all child tiles"
         sequence: ""
         onActivated: root.resetRoot()
+    }
+
+    // Bound to a real key combination, so tests can check that emulated key
+    // presses (with modifiers) reach KWin's global shortcuts.
+    KWin.ShortcutHandler {
+        name: "TessellateProbe Key Check"
+        text: "Tessellate probe: report that the key check combination was pressed"
+        sequence: "Meta+Ctrl+Alt+K"
+        onActivated: root.report("keyCheck")
     }
 
     Component.onCompleted: {

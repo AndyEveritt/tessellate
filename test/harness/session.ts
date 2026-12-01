@@ -209,9 +209,15 @@ export class KWinSession {
         );
     }
 
-    /** Start a client process against this session; it is killed on stop(). */
-    spawnClient(command: string, args: string[], extraEnv: Record<string, string> = {}): ChildProcess {
-        const child = spawn(command, args, { env: { ...this.clientEnv, ...extraEnv }, stdio: ["ignore", "pipe", "pipe"] });
+    /**
+     * Start a client process against this session; it is killed on stop().
+     * Its output goes to kwin.log; `stdin: true` gives it a stdin pipe.
+     */
+    spawnClient(command: string, args: string[], extraEnv: Record<string, string> = {}, opts: { stdin?: boolean } = {}): ChildProcess {
+        const child = spawn(command, args, {
+            env: { ...this.clientEnv, ...extraEnv },
+            stdio: [opts.stdin ? "pipe" : "ignore", "pipe", "pipe"],
+        });
         this.children.add(child);
         child.once("exit", () => this.children.delete(child));
         child.on("error", (err) => {

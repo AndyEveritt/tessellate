@@ -51,6 +51,8 @@ export interface ProbeState {
     currentDesktop: string | null;
     desktops: { id: string; name: string }[];
     activeWindow: string | null;
+    /** Pointer position, global logical coordinates. Only reported, not watched: use dump(). */
+    cursor: { x: number; y: number };
     windows: ProbeWindow[];
     /** Root tile of the current desktop, per output name. */
     tiles: Record<string, ProbeTile | null>;
@@ -65,6 +67,8 @@ export const PROBE_SHORTCUTS = {
     splitRootVertical: "TessellateProbe Split Root Vertical",
     manageActiveInFirstLeaf: "TessellateProbe Manage Active In First Leaf",
     resetRoot: "TessellateProbe Reset Root",
+    /** Bound to Meta+Ctrl+Alt+K; reports with reason "keyCheck". */
+    keyCheck: "TessellateProbe Key Check",
 } as const;
 
 export const PROBE_MAIN_QML = fileURLToPath(new URL("../fixtures/probe-script/contents/ui/main.qml", import.meta.url));

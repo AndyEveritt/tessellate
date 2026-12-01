@@ -49,7 +49,14 @@ opening a PR.
   shows the last state. Never use fixed sleeps.
 - `screenshot(session, name)` saves a PNG under `test-artifacts/<session>/`.
   Attach screenshots of any visual change to the PR.
-- `pointerDrag` is not implemented yet (needs the libei client, spike S6).
+- `inputFor(session)` gives the session's emulated input client: `move`,
+  `button`, `click`, `key`, `keyPress(key, modifiers)` and `drag`
+  (`pointerDrag(session, from, to, { modifiers, steps })` is a shortcut).
+  Coordinates are global logical compositor coordinates, as the probe reports
+  them. Each call resolves once KWin has processed the input; then
+  `probe.waitFor` the result. It goes through KWin's EIS plugin via a small C
+  helper (`test/fixtures/ei-client`), compiled on first use into
+  `test-artifacts/.build/`.
 
 Logs: `test-artifacts/<session>/kwin.log` (KWin and client output).
 Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
