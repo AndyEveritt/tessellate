@@ -1,0 +1,148 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import type { Direction, FocusTarget, Rect } from "./index.js";
+import { focusFrom } from "./navigation.js";
+import { scenario } from "./notation.testing.js";
+import { findNode, findWindow, type Location } from "./tree.js";
+
+const D: Record<string, Direction> = { R: "right", L: "left", U: "up", D: "down" };
+const win = (win: string): FocusTarget => ({ kind: "window", win });
+const edge = (dir: Direction): FocusTarget => ({ kind: "edge", dir });
+
+// docs/cosmic-tiling-rules.md §4: [id, tree, Focus direction, expected].
+const cases: [string, string, string, FocusTarget][] = [
+    ["F1", "row[a*, b]", "R", win("b")],
+    ["F2", "row[a*, b]", "L", edge("left")],
+    // D3: Up past the edge goes to the screen above, not the previous workspace.
+    ["F3", "row[a*, b]", "U", edge("up")],
+    ["F4", "row[a*, column[b, c]]", "R", win("b")],
+    ["F5", "row[a*, column[b, c, d]]", "R", win("c")],
+    ["F6", "row[column[b, c], a*]", "L", win("b")],
+    ["F8", "column[row[b, c], row[x, a*]]", "U", win("c")],
+    ["F9", "column[a*, row[b, c]]", "D", win("b")],
+    ["F10", "row[a*, row[b, c]]", "R", win("b")],
+    ["F11", "row[row[b, c], a*]", "L", win("c")],
+    ["F12", "row[a*, column[row[b, c], d]]", "R", win("b")],
+    ["F13", "column[row[x, a*], y]", "R", edge("right")],
+    ["F14", "column[row[a*, x], y]", "D", win("y")],
+    ["F16", "row[stack[a*, b], c]", "R", win("b")],
+    // F17: COSMIC also resets the tab to a (the tab when Super was pressed);
+    // the engine sees no key presses, so b stays active, as in F18.
+    ["F17/F18", "row[stack[a, b*], c]", "R", win("c")],
+    ["F16 to the left", "row[c, stack[a, b*]]", "L", win("a")],
+    ["F19", "row[stack[a, b*], c]", "U", edge("up")],
+    ["entering a stack focuses its active member", "row[a*, stack[b, +c]]", "R", win("c")],
+    ["a lone window is at every edge", "a*", "D", edge("down")],
+];
+
+describe("directional focus (rules doc §4)", () => {
+    it.each(cases)("%s: %s Focus %s", (_id, tree, dir, expected) => {
+        const s = scenario(tree);
+        const before = JSON.stringify(s.engine.layout(s.key));
+        expect(s.engine.focusTarget(s.key, D[dir] as Direction)).toEqual(expected);
+        expect(JSON.stringify(s.engine.layout(s.key))).toBe(before);
+    });
+    it("D1: Down measures to the candidate's top centre (F7)", () => {
+        // COSMIC measures to the top-right corner: a(1439,540) vs b(960,540) = 479,
+        // c(1920,540) = 481, so b. To the top centres, c(1440,540) is 1 px away.
+        const { engine, key } = scenario("column[row[x, a*], row[b, c]]");
+        expect(engine.focusTarget(key, "down")).toEqual(win("c"));
+    });
+    it("F15: from a selected group, measures from the group", () => {
+        // The selection ticket starts from the selected node, and the focus command clears it.
+        const left = (tree: string) => {
+            const { ws, engine, key } = scenario(tree);
+            const group = ws.root?.kind === "group" ? ws.root.children[0] : undefined;
+            return { ws, engine, key, from: findNode(ws.root, group?.id ?? "") as Location };
+        };
+        const f15 = left("row[column[a, b*], c]"); // row[column[a, b]*, c]
+        expect(focusFrom(f15.ws, f15.from, "right")).toEqual(win("c"));
+        // From the group's point (960,539), c(960,270) beats d(960,810); from b (960,809), d wins.
+        const tall = left("row[column[a, b*], column[c, d]]");
+        expect(focusFrom(tall.ws, tall.from, "right")).toEqual(win("c"));
+        expect(tall.engine.focusTarget(tall.key, "right")).toEqual(win("d"));
+    });
+    it("reports the edge when nothing tiled here has focus", () => {
+        const { engine, key } = scenario("row[a, b]", { floating: ["f"], history: ["f", "a"] });
+        expect(engine.focusTarget(key, "right")).toEqual(edge("right"));
+        expect(scenario("(empty)").engine.focusTarget(key, "left")).toEqual(edge("left"));
+        expect(engine.focusTarget({ ...key, desktop: "none" }, "up")).toEqual(edge("up"));
+    });
+    it("uses the output's geometry before a work area, and the first child before either", () => {
+        const { engine, key, ws } = scenario("row[a*, column[b, c, d]]"); // F5
+        ws.area = null;
+        expect(engine.focusTarget(key, "right")).toEqual(win("c"));
+        ws.outputGeometry = null;
+        expect(engine.focusTarget(key, "right")).toEqual(win("b"));
+    });
+});
+
+// Random trees: groups of 2-3 children with weights 1-3, at most 3 deep, so
+// every rectangle has a positive size in an area of at least 600 px.
+const slot = fc.oneof(fc.constant("?"), fc.integer({ min: 1, max: 3 }).map((n) => `stack[${Array(n).fill("?").join(", ")}]`));
+const treeArb = (depth: number): fc.Arbitrary<string> =>
+    depth === 0
+        ? slot
+        : fc.oneof(
+              slot,
+              fc
+                  .tuple(fc.constantFrom("row", "column"), fc.array(fc.tuple(treeArb(depth - 1), fc.integer({ min: 1, max: 3 })), { minLength: 2, maxLength: 3 }))
+                  .map(([axis, kids]) => {
+                      const total = kids.reduce((sum, [, w]) => sum + w, 0);
+                      return `${axis}[${kids.map(([t, w]) => `${t}:${w}/${total}`).join(", ")}]`;
+                  }),
+          );
+const named = treeArb(3).map((t) => {
+    let i = 0;
+    return t.replace(/\?/g, () => `w${i++}`);
+});
+
+/** Whether r lies wholly beyond f's side dir, and so beyond its centre line. */
+function beyond(r: Rect, f: Rect, dir: Direction): boolean {
+    if (dir === "right") return r.x >= f.x + f.width;
+    if (dir === "left") return r.x + r.width <= f.x;
+    if (dir === "down") return r.y >= f.y + f.height;
+    return r.y + r.height <= f.y;
+}
+
+/** Whether f touches area's side dir. */
+function touches(area: Rect, f: Rect, dir: Direction): boolean {
+    if (dir === "right") return f.x + f.width === area.x + area.width;
+    if (dir === "left") return f.x === area.x;
+    if (dir === "down") return f.y + f.height === area.y + area.height;
+    return f.y === area.y;
+}
+
+describe("property: directional focus", () => {
+    it("goes to a window beyond the focused one, or reports the edge exactly when it touches it; deterministically", () => {
+        const dirArb = fc.constantFrom<Direction>("left", "right", "up", "down");
+        const size = fc.integer({ min: 600, max: 3000 });
+        fc.assert(
+            fc.property(named, fc.nat(), dirArb, size, size, (tree, pick, dir, width, height) => {
+                const { engine, key, ws } = scenario(tree, { output: [width, height] });
+                const wins = [...engine.rects(key).keys()];
+                const from = wins[pick % wins.length] as string;
+                engine.apply([{ kind: "focus", win: from }]);
+                const rs = engine.rects(key);
+                const f = rs.get(from) as Rect;
+                const before = JSON.stringify([engine.layout(key), ws.focusHistory]);
+                const target = engine.focusTarget(key, dir);
+                expect(engine.focusTarget(key, dir)).toEqual(target);
+                expect(JSON.stringify([engine.layout(key), ws.focusHistory])).toBe(before);
+                const atEdge = touches({ x: 0, y: 0, width, height }, f, dir);
+                const tabs = findWindow(ws.root, from)?.node;
+                const tab = tabs?.kind === "stack" ? tabs.windows[tabs.windows.indexOf(from) + (dir === "right" ? 1 : -1)] : undefined;
+                // Left and Right step through a stack's tabs (which share its rectangle) before leaving it.
+                if (tab !== undefined && (dir === "left" || dir === "right")) expect(target).toEqual(win(tab));
+                else if (target.kind === "edge") expect(atEdge).toBe(true);
+                else {
+                    expect(atEdge).toBe(false);
+                    expect(beyond(rs.get(target.win) as Rect, f, dir)).toBe(true);
+                }
+            }),
+            { numRuns: 500 },
+        );
+    });
+});

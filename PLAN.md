@@ -197,7 +197,7 @@ A new tiled window also unmaximises every maximised window on its workspace, as 
 
 **Sizes:** each group keeps per-child weights. The driver converts them to `relativeGeometry`. When the user resizes through KWin (dragging a tile edge or using the Meta+T editor), the controller reads the new relative geometry back into the weights. The driver sets an `applying` flag so it ignores echoes of its own writes. That covers tile signals, which KWin emits during the write; `Window.tileChanged` and window geometry changes arrive later, so the controller compares them with the assignment the driver last made instead.
 
-**Directional focus** is COSMIC's tree walk, not a rectangle search: climb to the nearest ancestor that runs in the direction and has a neighbour that way; entering a same-direction group takes its first or last child, entering a cross-direction group takes the child nearest a fixed reference point, and ties go to the first child in tree order (rules F1–F19). Past the edge of the tree, focus goes to the most recently focused window on the screen in that direction. Rectangles from `rects()` are still used to find that screen, for drop zones and for the UI.
+**Directional focus** is COSMIC's tree walk, not a rectangle search: climb to the nearest ancestor that runs in the direction and has a neighbour that way; entering a same-direction group takes its first or last child, entering a cross-direction group takes the child nearest a fixed reference point, and ties go to the first child in tree order (rules F1–F19). Past the edge of the tree, focus goes to the most recently focused window on the screen in that direction. Inside a stack, Left and Right step through the tabs before leaving it, and entering a stack focuses its active member. It is a query, `focusTarget`, not a command: the controller activates the window it names (or, at the edge, the other screen's last-focused window), and KWin's activation comes back as a plain `focus` command, so focus state changes in one way only. Rectangles from `rects()` are still used to find that screen, for drop zones and for the UI.
 
 **Selection:** the selection is always one node: the focused window or one of its ancestors. Meta+U moves it one level up (focused stack member → the whole stack → its group → that group's parent … → root), and Meta+Shift+U moves it one level back down the recorded path, falling back to the first child; on a plain window it does nothing (rules U1–U11). With no selection, commands act on the focused window, so single-window behaviour is unchanged. Focusing another window, Esc, or completing a move to another desktop clears it. Every command that takes a node accepts the selected one:
 
@@ -233,7 +233,12 @@ interface Engine {
   apply(batch: Command[]): Set<string>;                  // wsKeys of the workspaces whose layout changed
   layout(ws: WorkspaceKey | string): LayoutNode | null;  // monocle and stacks are already resolved here
   rects(ws: WorkspaceKey | string): Map<WinRef, Rect>;   // for directional queries and the UI
+  focusTarget(ws: WorkspaceKey | string, dir: Direction): FocusTarget;  // Meta+arrow, from ws's focused window
 }
+
+type FocusTarget =                    // the controller activates win; at the edge, the screen in dir (D3)
+  | { kind: "window"; win: WinRef }
+  | { kind: "edge"; dir: Direction };
 ```
 
 The controller supplies each output's work area (`workspace.clientArea`) through `setArea`, so the engine can compute the rectangles that directional queries and the UI need. The exact command list grows ticket by ticket. The shape is fixed: all state is inside the engine, `apply` is the only way to change it, and `layout` output is a pure function of that state.
