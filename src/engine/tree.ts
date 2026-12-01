@@ -5,7 +5,7 @@
 // tree outright) and return what changed. Commands combine them and then call
 // normalise, which restores INVARIANTS.md items 1-4.
 
-import type { Group, Node, NodeId, WinRef } from "./types.js";
+import type { Axis, Group, Node, NodeId, WinRef } from "./types.js";
 
 /** A node and where it sits: parent null (and index -1) for a root. */
 export interface Location {
@@ -33,6 +33,23 @@ function find(root: Node | null, match: (node: Node) => boolean): Location | nul
 
 export function findNode(root: Node | null, id: NodeId): Location | null {
     return find(root, (node) => node.id === id);
+}
+
+/**
+ * COSMIC's climb for directional focus and resize (rules doc §4 rule 2, §6
+ * rule 1): from loc up to the nearest ancestor along axis in which the child
+ * on the path has a sibling on the forward (higher index) or back side.
+ * Returns that child's location, whose parent is the ancestor; null at the
+ * edge of the tree.
+ */
+export function climb(root: Node | null, loc: Location, axis: Axis, forward: boolean): (Location & { parent: Group }) | null {
+    let at: Location | null = loc;
+    while (at?.parent) {
+        const { parent, index } = at;
+        if (parent.axis === axis && parent.children[index + (forward ? 1 : -1)]) return { ...at, parent };
+        at = findNode(root, parent.id);
+    }
+    return null;
 }
 
 /** The windows a leaf or stack holds (none for a group). */
