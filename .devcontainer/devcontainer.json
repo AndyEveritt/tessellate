@@ -33,7 +33,8 @@
         "vitest.explorer",
         "dbaeumer.vscode-eslint",
         "esbenp.prettier-vscode",
-        "TheQtCompany.qt-qml"
+        "TheQtCompany.qt-qml",
+        "ms-python.python"
       ]
     }
   }
