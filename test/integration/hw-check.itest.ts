@@ -91,15 +91,20 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
 
     it("probe.py loads the probe, passes any text, reports errors and unloads it", async () => {
         const script = [
-            "import json, sys", "sys.path.insert(0, 'test/hw-check')", "from probe import Probe, ProbeError",
+            "import json, os, sys", "sys.path.insert(0, 'test/hw-check')", "from probe import Probe, ProbeError, kwin_shortcut",
             "p = Probe()", "p.load()", "print(json.dumps(p.invoke('tree'))[:20])",
             "try:", "    p.invoke('activate', {'caption': 'no \"such\", \\\\window; x=1 [\u00e9]'})",
             "except ProbeError as e:", "    print(e)",
             "p.unload()", "p.remove_files()",
+            // A tool that can't run is a ProbeError too, which cleanup relies on.
+            "os.environ['PATH'] = ''",
+            "try:", "    kwin_shortcut('x')",
+            "except ProbeError as e:", "    print('ProbeError', e)",
         ].join("\n");
         const { stdout } = await promisify(execFile)("python3", ["-c", script], { env: session.clientEnv, cwd: REPO_ROOT });
         expect(stdout.split("\n")[0]).toMatch(/^\{"dir": "[hvf]", "rel"/);
         expect(stdout).toContain('failed: Error: no window no "such", \\window; x=1 [\u00e9]\n');
+        expect(stdout).toContain("ProbeError org.kde.kglobalaccel.Component.invokeShortcut: [Errno 2]");
         expect(await probeLoaded()).toBe(false);
     });
 

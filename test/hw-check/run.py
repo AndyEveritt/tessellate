@@ -73,8 +73,8 @@ def system_info(probe: Probe) -> list[str]:
         return found[1] if found else "unknown"
 
     try:
-        plasma = subprocess.run(["plasmashell", "--version"], capture_output=True, text=True, check=False).stdout.strip()
-    except OSError:
+        plasma = subprocess.run(["plasmashell", "--version"], capture_output=True, text=True, timeout=15, check=False).stdout.strip()
+    except OSError, subprocess.TimeoutExpired:
         plasma = "plasmashell not found"
     try:
         os_name = platform.freedesktop_os_release().get("PRETTY_NAME", "unknown")

@@ -32,7 +32,8 @@ SHORTCUTS = ("TessellateProbe Dump", "TessellateProbe Run", "TessellateProbe Key
 
 
 class ProbeError(Exception):
-    """A probe command failed, or KWin did not answer."""
+    """A probe command failed, KWin did not answer, or a tool could not run.
+    Whatever talks to KWin raises only this, so cleanup can rely on it."""
 
 
 def gv_string(s: str) -> str:
@@ -43,7 +44,10 @@ def gv_string(s: str) -> str:
 def bus_call(dest: str, path: str, method: str, *args: str) -> str:
     """Calls a D-Bus method on the session bus; returns gdbus's reply text."""
     command = ["gdbus", "call", "--session", "--timeout", "10", "--dest", dest, "--object-path", path, "--method", method]
-    done = subprocess.run([*command, *args], capture_output=True, text=True, timeout=15, check=False)
+    try:
+        done = subprocess.run([*command, *args], capture_output=True, text=True, timeout=15, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ProbeError(f"{method}: {error}") from error
     if done.returncode != 0:
         raise ProbeError(f"{method}: {done.stderr.strip()}")
     return done.stdout.strip()
@@ -52,7 +56,7 @@ def bus_call(dest: str, path: str, method: str, *args: str) -> str:
 def name_has_owner(name: str) -> bool:
     try:
         return bus_call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.NameHasOwner", gv_string(name)) == "(true,)"
-    except ProbeError, OSError, subprocess.TimeoutExpired:
+    except ProbeError:
         return False
 
 
@@ -129,8 +133,11 @@ class Probe:
         if self.command_file.exists() and self.command_file.stat().st_size == len(text):
             text += b"\n"
         tmp = self.command_file.with_suffix(".tmp")
-        tmp.write_bytes(text)
-        tmp.replace(self.command_file)  # so the probe never reads half a file
+        try:
+            tmp.write_bytes(text)
+            tmp.replace(self.command_file)  # so the probe never reads half a file
+        except OSError as error:
+            raise ProbeError(f"cannot write the probe's command file: {error}") from error
         kwin_shortcut("TessellateProbe Run")
         deadline = time.monotonic() + timeout
         while (result := self.result()) is None or result.get("id") != command_id:
@@ -213,16 +220,19 @@ class Windows:
 
     def open(self, probe: Probe, title: str, *flags: str) -> None:
         """Opens a window and waits until KWin has mapped it (flags: --tw-...)."""
-        with self.log.open("ab") as log:
-            self.processes.append(
-                subprocess.Popen(
-                    [self.qml, str(TEST_WINDOW_QML), "--", f"--tw-title={title}", *flags],
-                    stdin=subprocess.DEVNULL,
-                    stdout=log,
-                    stderr=log,
-                    start_new_session=True,
+        try:
+            with self.log.open("ab") as log:
+                self.processes.append(
+                    subprocess.Popen(
+                        [self.qml, str(TEST_WINDOW_QML), "--", f"--tw-title={title}", *flags],
+                        stdin=subprocess.DEVNULL,
+                        stdout=log,
+                        stderr=log,
+                        start_new_session=True,
+                    )
                 )
-            )
+        except OSError as error:
+            raise ProbeError(f"cannot start window {title}: {error}") from error
         wait_for(f"window {title}", lambda: probe.invoke("window", {"caption": title}))
 
     def close_all(self) -> None:
