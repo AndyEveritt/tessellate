@@ -10,6 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "build": "esbuild src/main.ts --bundle --format=esm --platform=neutral --target=es2016 --outfile=build/main.mjs",
     "test": "vitest run --config vitest.config.ts",
     "itest": "vitest run --config vitest.integration.config.ts",
     "session": "tsx test/harness/cli.ts"
