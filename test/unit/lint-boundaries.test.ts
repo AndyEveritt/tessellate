@@ -106,4 +106,11 @@ export function f(tile: Tile, engine: { remove(id: string): void }): number {
         expect(await ruleIds("src/driver/fixture.ts", late("function g(x: number): number {\n    return x;\n}\nfunction h(x: number): number {\n    return x;\n}"))).toEqual([]);
         expect(await ruleIds("src/driver/fixture.ts", "export type A = B;\ninterface B { x: number }\n")).toEqual([]);
     });
+    it("shipped src/ never assigns in a return or an arrow's expression body (KWin's QML engine can drop the store), tests may", async () => {
+        const rule = "no-return-assign";
+        const code = "export function f(o: { m: number }, g: () => number): number {\n    [1].forEach(() => (o.m = g()));\n    return (o.m = g());\n}\n";
+        expect(await ruleIds("src/driver/fixture.ts", code)).toEqual([rule, rule]);
+        expect(await ruleIds("src/driver/fixture.ts", "export function f(o: { m: number }, g: () => number): void {\n    [1].forEach(() => {\n        o.m = g();\n    });\n}\n")).toEqual([]);
+        expect(await ruleIds("src/driver/fixture.test.ts", code)).toEqual([]);
+    });
 });

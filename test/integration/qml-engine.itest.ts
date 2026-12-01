@@ -1,0 +1,76 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// KWin's QML engine (QV4) running the kinds of JavaScript the bundle
+// contains (KWIN-NOTES.md 77). The bundle is an ES module, so strict code;
+// each case runs in KWin through the probe's evalQml and in Node, which
+// gives the right answer.
+
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { KWinSession, Probe } from "../harness/index.js";
+import { describeWithKWin } from "../harness/require-kwin.js";
+
+/** A strict function body; it returns JSON. g(x) is a call that returns { x }. */
+const strict = (body: string) => `(function () { "use strict"; const g = (x) => ({ x }); const o = { m: null }; ${body} })()`;
+
+const CASES: { name: string; code: string; kwin: string }[] = [
+    {
+        name: "an arrow whose expression body assigns a call's result: the store is lost",
+        code: strict("[1].forEach((t) => o.m = g(t)); return JSON.stringify(o);"),
+        kwin: '{"m":null}',
+    },
+    {
+        name: "the same, parenthesised: still lost",
+        code: strict("[1].forEach((t) => (o.m = g(t))); return JSON.stringify(o);"),
+        kwin: '{"m":null}',
+    },
+    {
+        name: "return a.b = call(): returns the call's result, but the store is lost",
+        code: strict("const h = (t) => { return o.m = g(t); }; const r = h(1); return JSON.stringify([r, o]);"),
+        kwin: '[{"x":1},{"m":null}]',
+    },
+    {
+        name: "a block body: stored",
+        code: strict("[1].forEach((t) => { o.m = g(t); }); return JSON.stringify(o);"),
+        kwin: '{"m":{"x":1}}',
+    },
+    {
+        name: "an object literal on the right (no call): stored",
+        code: strict("[1].forEach((t) => o.m = { x: t }); return JSON.stringify(o);"),
+        kwin: '{"m":{"x":1}}',
+    },
+    {
+        name: "sloppy code: stored",
+        code: "(function () { const g = (x) => ({ x }); const o = { m: null }; [1].forEach((t) => o.m = g(t)); return JSON.stringify(o); })()",
+        kwin: '{"m":{"x":1}}',
+    },
+    {
+        name: "esbuild's lowering of ?? and ?. (an assignment inside a comparison): fine",
+        code: strict("const f = () => { let _a; return (_a = g(1)) != null ? _a : null; }; const k = () => { let _b; return (_b = g(2)) == null ? void 0 : _b.x; }; return JSON.stringify([f(), k()]);"),
+        kwin: '[{"x":1},2]',
+    },
+];
+
+describeWithKWin("KWin's QML engine runs strict JavaScript", () => {
+    let session: KWinSession;
+    let probe: Probe;
+
+    beforeAll(async () => {
+        session = await KWinSession.start({ name: "qml-engine", outputs: 1 });
+        probe = await Probe.load(session);
+    });
+
+    afterAll(async () => {
+        await session?.stop();
+    });
+
+    it.each(CASES)("$name", async ({ code, kwin }) => {
+        const value = await probe.invoke("evalQml", { qml: `import QtQuick\nQtObject { property var value: ${code} }` });
+        expect(value).toBe(kwin);
+    });
+
+    it("Node gets every case right, so the lost stores are KWin's", () => {
+        const right = CASES.map((c) => (0, eval)(c.code) as string);
+        expect(right.slice(0, 3)).toEqual(['{"m":{"x":1}}', '{"m":{"x":1}}', '[{"x":1},{"m":{"x":1}}]']);
+    });
+});

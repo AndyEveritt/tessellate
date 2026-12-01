@@ -7,7 +7,9 @@
 //     except that its tests and test helpers (*.test.ts, *.testing.ts) may
 //     import the test libraries;
 //   - in src/, no module-level const, let or class is used before its
-//     declaration (KWin's QML compiler warns about it in the bundle);
+//     declaration (KWin's QML compiler warns about it in the bundle), and
+//     no assignment in a return or an arrow's expression body (KWin's QML
+//     engine can drop the store);
 //   - only src/driver, src/controller and src/ui may import kwin-api;
 //   - only src/driver may write KWin tiles (type-aware: any call of a
 //     mutating Tile method, assignment to a Tile property, or Window.tile);
@@ -151,6 +153,16 @@ export default defineConfig(
         // warning. Hoisted function declarations are fine.
         files: ["src/**/*.ts"],
         rules: { "@typescript-eslint/no-use-before-define": ["error", { functions: false, classes: true, variables: true, enums: true, typedefs: false, ignoreTypeReferences: true }] },
+    },
+    {
+        // KWin's QML engine (Qt 6.12) loses the store in `return a.b = f()` and
+        // in an arrow `=> a.b = f()` in strict code, which the ES module is: it
+        // makes f() a tail call and returns its result unassigned
+        // (KWIN-NOTES.md 77). So src/ never assigns in a return or an arrow's
+        // expression body.
+        files: ["src/**/*.ts"],
+        ignores: ["src/**/*.test.ts", "src/**/*.testing.ts"],
+        rules: { "no-return-assign": ["error", "always"] },
     },
     {
         files: ["src/**/*.ts"],

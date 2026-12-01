@@ -178,7 +178,9 @@ export class Reconciler {
             }
             const made = anchor === before ? run.slice(1) : run.slice(0, -1);
             if (anchor !== before) anchor.tile = run[run.length - 1] as Tile;
-            made.forEach((t, k) => ((entries[start + k] as { m: Mirror | null }).m = fresh(t)));
+            made.forEach((t, k) => {
+                (entries[start + k] as { m: Mirror | null }).m = fresh(t);
+            });
             start = end;
         }
     }
