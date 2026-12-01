@@ -3,10 +3,11 @@
 //
 // The installable package (`make package`): kpackagetool6 installs it, KWin
 // starts it when it is enabled in kwinrc and stops it when it is disabled,
-// as System Settings' KWin Scripts page does. The controller is a placeholder that only logs (src/controller).
+// as System Settings' KWin Scripts page does, and `make dev` reloads it over
+// D-Bus. The controller is a placeholder that only logs (src/controller).
 
 import { execFile } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -23,8 +24,8 @@ describeWithKWin("the installable KWin script", () => {
     let session: KWinSession;
     const log: string[] = [];
 
-    // Not execFileSync: KWin's output reaches session.lines only while this
-    // process's event loop runs.
+    // Not execFileSync: KWin's output, which `make dev` waits for, reaches
+    // kwin.log only while this process's event loop runs.
     const run = async (command: string, args: string[], env: Record<string, string> = {}): Promise<string> =>
         (await promisify(execFile)(command, args, { cwd: REPO_ROOT, env: { ...process.env, ...env } })).stdout;
 
@@ -86,6 +87,22 @@ describeWithKWin("the installable KWin script", () => {
         await setEnabled(false);
         await until(STOPPED, () => count(STOPPED) === 1);
         expect(await scripting("isScriptLoaded", "tessellate")).toBe(false);
+        expect(messagesFromPackage()).toEqual([]);
+    });
+
+    it("`make dev` loads a fresh copy over D-Bus each time, replacing the previous one", async () => {
+        const dir = mkdtempSync(path.join(session.dirs.root, "dev-"));
+        const sessionFile = path.join(dir, "session.json");
+        writeFileSync(sessionFile, JSON.stringify({ env: session.clientEnv, log: path.join(session.artifactsDir, "kwin.log") }));
+        for (const n of [2, 3]) {
+            await run("python3", ["tools/kwinscript.py", "dev", "--session", sessionFile]);
+            await until(`start ${n}`, () => count(STARTED) === n);
+        }
+        // The second load replaced the first.
+        expect(count(STOPPED)).toBe(2);
+        expect(await scripting("isScriptLoaded", "tessellate")).toBe(true);
+        expect(await scripting("unloadScript", "tessellate")).toBe(true);
+        await until(STOPPED, () => count(STOPPED) === 3);
         expect(messagesFromPackage()).toEqual([]);
     });
 });

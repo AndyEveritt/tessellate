@@ -30,6 +30,7 @@ Without it KWin finds no render device and quits at startup.
 | `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
 | `make ci` | All of the above; what CI runs | |
 | `make session` | Manual headless KWin with 2 outputs and the probe, for spikes | until Ctrl+C |
+| `make dev` | Builds and (re)loads Tessellate into the running `make session` | seconds |
 | `make hw-check` | Guided checks on a real Plasma desktop, outside the container (below) | ~20 min |
 
 Run `make test` and `make lint` after every change and `make itest` before
@@ -43,6 +44,12 @@ opening a PR.
 starts the controller (`KWIN-NOTES.md` 71). `make package`
 (`tools/kwinscript.py`) adds the bundle as `contents/code/main.mjs` and the
 licence, in `build/tessellate/` and zipped as `build/tessellate.kwinscript`.
+
+To try a change, run `make session` in one terminal and `make dev` in
+another after each edit: it reloads the script from a fresh copy (KWin would
+otherwise keep running the first one it loaded, `KWIN-NOTES.md` 56) and
+waits until the controller has logged that it started. Its output is in
+`test-artifacts/manual/kwin.log`.
 
 To install it on a Plasma desktop (outside the devcontainer), from a
 `make package` build:
