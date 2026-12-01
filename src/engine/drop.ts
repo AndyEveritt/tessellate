@@ -50,7 +50,7 @@ type Landing =
     | { kind: "insert"; group: NodeId; index: number };
 
 /** Where win is tiled on the activity: its workspace and location; null if it is floating, parked or not managed there. */
-export function tiledOn(state: EngineState, activity: string, win: WinRef): { key: string; ws: Workspace; loc: Location } | null {
+function tiledOn(state: EngineState, activity: string, win: WinRef): { key: string; ws: Workspace; loc: Location } | null {
     for (const [key, ws] of workspacesOf(state, win)) {
         const loc = ws.key.activity === activity && findWindow(ws.root, win);
         if (loc) return { key, ws, loc };
@@ -62,7 +62,7 @@ export function tiledOn(state: EngineState, activity: string, win: WinRef): { ke
  * The dragged window's own slot: its leaf, or its stack if it is the only
  * member. A tab of a bigger stack leaves the stack and has none (Z19).
  */
-export function ownSlot(loc: Location): Node | null {
+function ownSlot(loc: Location): Node | null {
     return loc.node.kind === "stack" && loc.node.windows.length > 1 ? null : loc.node;
 }
 

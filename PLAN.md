@@ -321,11 +321,14 @@ Dragging a tiled window rearranges the layout with no modifier held, previewed b
 **Drag-and-drop flow:**
 
 1. `interactiveMoveResizeStarted` fires on a tiled window with `window.move === true` (not `resize`). The engine marks the node as *dragging*. Its slot stays in place, so the layout doesn't jump under the cursor. In the same motion, before the first step, KWin untiles the window: it leaves `tile.windows` and gets its pre-tile size back, while the tile stays (`KWIN-NOTES.md` 30, 31). The controller treats that untile as part of the drag, not as the user floating the window.
-2. On each `interactiveMoveResizeStepped`, read `workspace.cursorPos`, find the tile under it with `RootTile.pick()`, and ask the engine for a target zone. The rules are cosmic-comp's `TargetZone` logic:
+2. On each `interactiveMoveResizeStepped`, read `workspace.cursorPos` and ask the engine for a target with `Engine.dropTarget(ws, point, window)`, a pure query that returns the zone and the predicted rectangle (or null to cancel). The zones are cosmic-comp's `TargetZone`, applied to the real tiles (rules doc §10, cases Z1–Z22):
    - inside the middle third of a window or stack (both axes) → **join or create a stack**;
-   - otherwise, the nearest edge of that window → **split** it in that direction;
-   - within a few pixels of a group's outer edge → **insert into the group** at that index (this is how users build groups of three or more);
-   - empty workspace or another output → **initial placement** on that output.
+   - otherwise, towards the nearest edge of that window (as a fraction of its size) → **split** it in that direction;
+   - in a band just inside a group's edge → along the group's axis, **insert** as its first or last child; across it, **wrap** the whole group;
+   - in the gap between two children → **insert** between them (this is how users build groups of three or more);
+   - an empty workspace → **initial placement**. Other outputs use the same zones as this one.
+
+   The dragged window keeps its slot during the drag (unlike COSMIC, which closes it), and the drop is applied as if the slot had closed first, so the final tree is COSMIC's (Z18). COSMIC's 150/500 ms delay before a new zone takes effect is left to the controller, if wanted.
 3. Show the predicted rectangle with `workspace.showOutline(rect)`, the same outline KWin draws for Shift-drag and edge snapping. KWin hides the outline after each step handler returns, so call `showOutline` on the next tick (`Qt.callLater`) after every step; only the zone lookup is skipped while the cursor stays in the same zone (`KWIN-NOTES.md` 34).
 4. On `interactiveMoveResizeFinished`: `hideOutline()`, apply the drop in the engine, run the driver. Pressing the float shortcut (Meta+G) during the drag drops the window as floating, and hides the outline; a second press undoes it. Scripts can't read modifiers, so "Ctrl held at release" isn't possible, but global shortcuts do fire mid-drag (`KWIN-NOTES.md` 36). Releasing over its own slot cancels, and so does Escape: KWin then puts the window back in its slot before the finish signal (`KWIN-NOTES.md` 35).
 
