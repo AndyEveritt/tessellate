@@ -116,6 +116,19 @@ export interface ToggleMonocleCommand {
 }
 
 /**
+ * Meta+Y: tiling on or off for ws (PLAN.md, "Per-desktop tiling toggle").
+ * Only the flag changes, never the tree: while it is off the layout is
+ * null (the driver gives the root back to the user), windows that arrive
+ * are still placed in the tree, and turning it on again tiles them all as
+ * the tree says. Turning it off ends a selection there. Always reports ws,
+ * empty or not: the driver held its root either way.
+ */
+export interface ToggleTilingCommand {
+    kind: "toggleTiling";
+    ws: WorkspaceKey;
+}
+
+/**
  * KWin maximised, fullscreened or minimised a tiled window: it leaves the
  * tree, remembering where it was (rules doc §9, PLAN.md D5). Reasons add up:
  * a window parked for two is restored when both have ended. The controller
@@ -217,6 +230,7 @@ export type Command =
     | FlipCommand
     | ToggleStackCommand
     | ToggleMonocleCommand
+    | ToggleTilingCommand
     | ParkCommand
     | UnparkCommand
     | ResizeCommand
@@ -249,6 +263,12 @@ const handlers: Handlers = {
         const ws = workspace(state, cmd.ws);
         ws.monocle = !ws.monocle;
         return ws.root ? [wsKey(cmd.ws)] : [];
+    },
+    toggleTiling: (state, cmd) => {
+        const ws = workspace(state, cmd.ws);
+        ws.tiling = !ws.tiling;
+        if (!ws.tiling && state.selection?.ws === wsKey(cmd.ws)) state.selection = null;
+        return [wsKey(cmd.ws)];
     },
     park,
     unpark,

@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-FileCopyrightText: 1999, 2000 Matthias Ettrich <ettrich@kde.org>
+// SPDX-FileCopyrightText: 2003 Lubos Lunak <l.lunak@kde.org>
+// SPDX-FileCopyrightText: 2009 Lucas Murray <lmurray@undefinedfire.com>
+// SPDX-FileCopyrightText: 2012 Martin Gräßlin <mgraesslin@kde.org>
+// SPDX-FileCopyrightText: 2019 Vlad Zahorodnii <vlad.zahorodnii@kde.org>
+// SPDX-FileCopyrightText: 2022 Natalie Clarius <natalie_clarius@yahoo.de>
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The screen and the virtual desktop in a direction, as KWin finds them for
+// its own "Switch to Screen to the Left", "Window to Screen to the Left" and
+// "Window One Desktop to the Left" actions, so Tessellate's keys go where
+// Plasma's would. Ported from KWin 6.8.3: Workspace::findOutput
+// (src/workspace.cpp) and VirtualDesktopManager::toLeft/toRight/above/below
+// (src/virtualdesktops.cpp). Pure: plain rectangles and lists in.
+
+import type { Direction, Rect } from "../engine/index.js";
+
+/**
+ * The output after (right, down) or before (left, up) `from` among the
+ * outputs that share a horizontal (left, right) or vertical (up, down) band
+ * with it, ordered by their centres; null if `from` is the last one that way.
+ * KWin's findOutput without wrapping around (KWin's geometry is exclusive of
+ * right and bottom, as x + width and y + height here).
+ */
+export function outputInDirection<T extends { geometry: Rect }>(outputs: readonly T[], from: T, dir: Direction): T | null {
+    const g = from.geometry;
+    const across = dir === "left" || dir === "right";
+    const relevant = outputs.filter((o) => {
+        const r = o.geometry;
+        return across ? r.y < g.y + g.height && r.y + r.height > g.y : r.x < g.x + g.width && r.x + r.width > g.x;
+    });
+    // KWin's Rect::center: integer halves.
+    const centre = (r: Rect) => (across ? r.x + Math.floor(r.width / 2) : r.y + Math.floor(r.height / 2));
+    // A stable sort, as std::sort on KWin's outputs list mostly is for distinct centres.
+    const sorted = relevant.map((o, i) => ({ o, i })).sort((a, b) => centre(a.o.geometry) - centre(b.o.geometry) || a.i - b.i).map((x) => x.o);
+    const index = sorted.indexOf(from);
+    if (index < 0) return null;
+    const next = sorted[index + (dir === "right" || dir === "down" ? 1 : -1)];
+    return next ?? null;
+}
+
+/**
+ * The desktop next to `from` in Plasma's desktop grid: `columns` wide,
+ * desktops filled row by row (VirtualDesktopGrid::update), skipping empty
+ * cells of a short last row. Past the grid's edge, the other end of the row
+ * or column if `wrap` (KWin's "rollOverDesktops" option, honoured by its
+ * Window One Desktop actions), else null.
+ */
+export function desktopInDirection<T>(desktops: readonly T[], columns: number, from: T, dir: Direction, wrap: boolean): T | null {
+    const width = Math.max(1, columns);
+    const height = Math.ceil(desktops.length / width);
+    const index = desktops.indexOf(from);
+    if (index < 0) return null;
+    let [x, y] = [index % width, Math.floor(index / width)];
+    const [dx, dy] = dir === "left" ? [-1, 0] : dir === "right" ? [1, 0] : dir === "up" ? [0, -1] : [0, 1];
+    for (;;) {
+        [x, y] = [x + dx, y + dy];
+        if (x < 0 || x >= width || y < 0 || y >= height) {
+            if (!wrap) return null;
+            x = x < 0 ? width - 1 : x >= width ? 0 : x;
+            y = y < 0 ? height - 1 : y >= height ? 0 : y;
+        }
+        const d = desktops[y * width + x];
+        // KWin loops until it finds a desktop: back at `from`, that is where it stops.
+        if (d !== undefined) return d === from ? null : d;
+    }
+}

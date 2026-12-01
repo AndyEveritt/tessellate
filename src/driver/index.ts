@@ -144,6 +144,28 @@ export class Driver {
         if (error) throw error;
     }
 
+    /**
+     * Gives one root back to the user, as restore() does every root: tiling
+     * was turned off on ws. The driver then forgets that root, so the next
+     * apply there (tiling on again) takes a new snapshot: the layout put
+     * back now, with any edits the user makes meanwhile. Does nothing for a
+     * root the driver hasn't written.
+     */
+    release(ws: WorkspaceKey): void {
+        const key = rootKey(ws);
+        const saved = this.snapshots.get(key);
+        if (!saved) return;
+        try {
+            this.restoreRoot(ws, saved.snapshot);
+        } finally {
+            this.snapshots.delete(key);
+            this.built.delete(key);
+            this.assigned.forEach((a, ref) => {
+                if (a.root === key) this.assigned.delete(ref);
+            });
+        }
+    }
+
     private restoreRoot(ws: WorkspaceKey, snapshot: Snapshot): void {
         const root = this.rootTile(ws);
         if (!root) return;
@@ -160,9 +182,11 @@ export class Driver {
             if (snapshot.layout === undefined) {
                 forEachTile(root, (t) => t.windows.forEach((w) => t.unmanage(w)));
             } else {
-                for (const { tile, size } of minimumsOf(root, snapshot.minimums)) {
+                for (const { tile, size, direction } of minimumsOf(root, snapshot.minimums)) {
                     const min = tile.minimumSize;
                     if (min.width !== size.width || min.height !== size.height) tile.minimumSize = size;
+                    // Only a leaf's: a group's is its layout, which apply just wrote (KWIN-NOTES.md 4).
+                    if (tile.tiles.length === 0 && tile.layoutDirection !== direction) tile.layoutDirection = direction;
                 }
             }
             // Reaches every tile (KWIN-NOTES.md 6); KWin saves it to kwinrc with the layout (28).

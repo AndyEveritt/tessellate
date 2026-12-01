@@ -4,7 +4,7 @@
 // What KWin 6.8's scripting API offers beyond the kwin-api typings
 // (6.8.1), merged into them. The driver and its fake
 // (fake-kwin.testing.ts) import this, so both are typed against the same
-// surface; the lint rule for tile writes (eslint.config.js) still sees these
+// surface, and so is the controller, which imports the driver; the lint rule for tile writes (eslint.config.js) still sees these
 // members as kwin-api's.
 
 import type { LayoutDirection, MaximizeMode } from "kwin-api";
@@ -39,5 +39,21 @@ declare module "kwin-api/qml" {
     interface Workspace {
         /** workspace_wrapper.h; also emitted with virtualScreenSizeChanged. */
         readonly virtualScreenGeometryChanged: Signal<() => void>;
+        // KWin's own actions on the active window, as its shortcuts run them
+        // (workspace_wrapper.h public slots; KWIN-NOTES.md 84).
+        slotWindowQuickTileLeft(): void;
+        slotWindowQuickTileRight(): void;
+        slotWindowQuickTileTop(): void;
+        slotWindowQuickTileBottom(): void;
+        slotWindowToPrevScreen(): void;
+        slotWindowToNextScreen(): void;
+        slotWindowToDesktopLeft(): void;
+        slotWindowToDesktopRight(): void;
+        slotWindowToDesktopUp(): void;
+        slotWindowToDesktopDown(): void;
+        slotSwitchToLeftScreen(): void;
+        slotSwitchToRightScreen(): void;
+        slotSwitchToAboveScreen(): void;
+        slotSwitchToBelowScreen(): void;
     }
 }

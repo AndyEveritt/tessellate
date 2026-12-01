@@ -112,3 +112,42 @@ describe("Driver.restore", () => {
         expect([b.tile, b.maximizeMode]).toEqual([null, 3]);
     });
 });
+
+describe("Driver.release", () => {
+    it("puts back one root's user layout and forgets it: the next apply snapshots that layout again", () => {
+        const t = setup(columns);
+        const other = { ...KEY, desktop: "desktop-2" };
+        const otherRoot = t.kwin.rootTile(t.kwin.outputs[0]!, t.kwin.desktops[1]!);
+        t.driver.apply(KEY, ROW);
+        t.driver.apply(other, null);
+        t.kwin.flush();
+        const otherApplied = describeTiles(otherRoot);
+        t.driver.release(KEY);
+        t.kwin.flush();
+        expect(describeTiles(t.root)).toEqual(t.before);
+        expect([t.driver.assignedTile("a"), t.windows.get("a")!.tile]).toEqual([null, null]);
+        expect(describeTiles(otherRoot)).toEqual(otherApplied);
+        // The user edits the layout while tiling is off; on again and off again gives back the edited one.
+        t.kwin.editSplit(t.root.tiles[0]!, LayoutDirection.Vertical);
+        const edited = describeTiles(t.root);
+        t.driver.apply(KEY, ROW);
+        t.kwin.flush();
+        expect(t.windows.get("a")!.tile).not.toBeNull();
+        t.driver.release(KEY);
+        t.driver.release(KEY);
+        t.kwin.flush();
+        expect(describeTiles(t.root)).toEqual(edited);
+    });
+
+    it("puts back each leaf's direction, also on a tile it reused that had another", () => {
+        const t = setup(columns);
+        const column: LayoutNode = { kind: "split", id: "n1", axis: "row", weights: [0.5, 0.5], children: [{ kind: "split", id: "n2", axis: "column", weights: [0.5, 0.5], children: [slot("n3", "a"), slot("n4", "b")] }, slot("n5", "c")] };
+        t.driver.apply(KEY, column);
+        // b leaves the column: KWin collapses it into a leaf that keeps the column's direction (KWIN-NOTES.md 23).
+        t.driver.apply(KEY, { kind: "split", id: "n1", axis: "row", weights: [0.5, 0.5], children: [slot("n3", "a"), slot("n5", "c")] });
+        t.kwin.flush();
+        t.driver.release(KEY);
+        t.kwin.flush();
+        expect(describeTiles(t.root)).toEqual(t.before);
+    });
+});

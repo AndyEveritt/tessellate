@@ -11,11 +11,13 @@ import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
 import { Engine, wsKey, type Command, type ParkReason, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
 import { Driver } from "../driver/index.js";
-import { NO_UI, type Ui } from "../ui/index.js";
+import { NO_UI, type Rect, type Ui } from "../ui/index.js";
+import { Actions } from "./actions.js";
 import { gapFor } from "./gap.js";
 import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
+import { SHORTCUTS } from "./shortcuts.js";
 
 // QML's console; src/ is type-checked without Node's or the DOM's types.
 declare const console: Console;
@@ -38,6 +40,12 @@ export interface ControllerOptions {
     log?(message: string): void;
     /** The gap setting in px (main.qml reads kwinrc [Script-tessellate] gap; default 8), clamped by gapFor. */
     gap?: unknown;
+    /**
+     * Whether moving to the next desktop past the edge of Plasma's desktop
+     * grid wraps around: KWin's rollOverDesktops option, which main.qml
+     * reads (KWIN-NOTES.md 85). Default false, KWin's default.
+     */
+    wrapDesktops?(): boolean;
 }
 
 /** A window the controller manages (tiled or floating), and its signal connections. */
@@ -52,6 +60,8 @@ interface Tracked {
     parked: ParkReason[];
     /** An interactive move or resize in progress (KWIN-NOTES.md 30). */
     moving: "move" | "resize" | null;
+    /** The user floated it (Meta+G): it floats whatever the rules say. */
+    floated: boolean;
 }
 
 /** A root tile the controller watches for edits from outside (the Meta+T editor, edge drags). */
@@ -65,10 +75,11 @@ export class Controller {
     readonly driver: Driver;
     private readonly places: Places;
     private readonly guard: Guard;
+    private readonly actions: Actions;
     private readonly connections = new Connections();
     private readonly tracked = new Map<WinRef, Tracked>();
-    /** Commands since the last tick. */
-    private queue: Command[] = [];
+    /** Commands and keyboard actions since the last tick, in order. */
+    private queue: (Command | (() => void))[] = [];
     /** Workspaces whose layout KWin doesn't have yet: changed while off screen, or not yet applied. */
     private readonly stale = new Set<string>();
     /** Expected arrivals (PLAN.md, Engine interface): windows the engine already moved to this wsKey. */
@@ -87,8 +98,9 @@ export class Controller {
     private readonly suspects = new Set<WinRef>();
     /** Windows opened since the last tick (not adopted or moved): they unmaximise their workspace's windows. */
     private readonly opened = new Set<WinRef>();
-    /** Whether the focus frame is shown. */
+    /** Whether the focus frame and the selection highlight are shown. */
     private framed = false;
+    private highlighted = false;
 
     /** `ui`: what main.qml draws for the controller (src/ui). */
     constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI, private readonly options: ControllerOptions) {
@@ -98,6 +110,23 @@ export class Controller {
             window: (ref) => this.tracked.get(ref)?.window ?? null,
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
             gap: gapFor(options.gap, ui),
+        });
+        this.actions = new Actions({
+            engine: this.engine,
+            workspace,
+            places: this.places,
+            run: (cmd) => this.run(cmd),
+            expectArrival: (win, ws) => this.expectArrival(win, ws),
+            window: (ref) => this.tracked.get(ref)?.window ?? null,
+            ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
+            floated: (ref) => this.tracked.get(ref)?.floated ?? false,
+            setFloated: (ref, floated) => {
+                const t = this.tracked.get(ref);
+                if (!t) return;
+                t.floated = floated;
+                this.place(t);
+            },
+            wrapDesktops: () => options.wrapDesktops?.() ?? false,
         });
         this.wire();
         this.guard.run("adopting windows", () => this.adopt());
@@ -112,6 +141,20 @@ export class Controller {
      */
     expectArrival(win: WinRef, ws: WorkspaceKey): void {
         this.expected.set(win, wsKey(ws));
+    }
+
+    /**
+     * Runs the keyboard action registered under name (shortcuts.ts; main.qml
+     * calls it when KGlobalAccel triggers the shortcut), on the next tick,
+     * after the commands queued before it.
+     */
+    trigger(name: string): void {
+        this.guard.run(`shortcut ${name}`, () => {
+            const shortcut = SHORTCUTS.find((s) => s.name === name);
+            if (!shortcut || this.disposed) return;
+            this.queue.push(() => this.guard.run(`shortcut ${name}`, () => this.actions.run(shortcut.action)));
+            this.request();
+        });
     }
 
     /**
@@ -130,6 +173,7 @@ export class Controller {
         this.guard.run("restoring the user's layouts", () => this.driver.restore());
         this.tracked.clear();
         this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
+        this.guard.run("hiding the selection", () => this.ui.selection.hide());
         this.queue = [];
         console.info(STOPPED);
     }
@@ -185,7 +229,7 @@ export class Controller {
     private track(w: Window): void {
         const ref = refOf(w);
         if (this.tracked.has(ref) || classify(factsOf(w)).kind === "ignore") return;
-        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null };
+        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false };
         this.tracked.set(ref, t);
         const on = <A extends unknown[]>(signal: { connect(f: (...a: A) => void): void; disconnect(f: (...a: A) => void): void }, context: string, f: (...a: A) => void) =>
             t.connections.connect(signal, this.guard.wrap(context, (...a: A) => {
@@ -201,7 +245,7 @@ export class Controller {
         on(w.tileChanged, "tileChanged", () => this.suspects.add(ref));
         on(w.frameGeometryChanged, "frameGeometryChanged", () => {
             this.suspects.add(ref);
-            if (this.workspace.activeWindow === w) this.showFocus();
+            if (this.workspace.activeWindow === w) this.showHighlights();
         });
         // Parking. Maximising untiles the window at once (exitQuickTileMode), and
         // the driver's manage() would unmaximise it (KWIN-NOTES.md 80), so it
@@ -217,7 +261,7 @@ export class Controller {
         });
         on(w.interactiveMoveResizeStarted, "interactiveMoveResizeStarted", () => {
             t.moving = w.move ? "move" : w.resize ? "resize" : null;
-            if (t.moving === "move") this.showFocus();
+            if (t.moving === "move") this.showHighlights();
         });
         on(w.interactiveMoveResizeFinished, "interactiveMoveResizeFinished", () => this.moved(t));
         this.place(t);
@@ -272,7 +316,7 @@ export class Controller {
      * and added again, since remove takes it out of every activity.
      */
     private place(t: Tracked): void {
-        const floating = classify(factsOf(t.window)).kind !== "tile";
+        const floating = t.floated || classify(factsOf(t.window)).kind !== "tile";
         const keys = this.places.keysOf(t.window);
         const place = JSON.stringify([keys.map(wsKey), floating]);
         // Not while it is being dragged: it is where the pointer is, not where it will land.
@@ -306,8 +350,12 @@ export class Controller {
         if (this.disposed) return;
         const batch: Command[] = this.areasDirty ? this.places.areas() : [];
         this.areasDirty = false;
-        const commands = batch.concat(this.queue.splice(0));
-        commands.forEach((cmd) => this.run(cmd));
+        batch.forEach((cmd) => this.run(cmd));
+        // Actions can queue commands (a window floated): those run in this tick too.
+        for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift()) {
+            if (typeof next === "function") next();
+            else this.run(next);
+        }
         this.readBack();
         this.unmaximise();
         this.checkSuspects();
@@ -326,7 +374,7 @@ export class Controller {
                 this.guard.run(`applying ${k}`, () => this.apply(ws));
             }
         });
-        this.showFocus();
+        this.showHighlights();
     }
 
     private run(cmd: Command): void {
@@ -334,12 +382,21 @@ export class Controller {
     }
 
     /**
-     * Applies ws's layout, then watches its root for edits. A fullscreen
+     * Applies ws's layout, then watches its root for edits; with tiling off
+     * there, gives the root back to the user (Driver.release) and stops
+     * watching it. A fullscreen
      * window the driver takes out of its tile is moved back to its pre-tile
      * frame by KWin, fullscreen or not (KWIN-NOTES.md 80), so it is given
      * the fullscreen area again in the same turn, before the client sees it.
      */
     private apply(ws: EngineWorkspace): void {
+        if (!ws.tiling) {
+            this.driver.release(ws.key);
+            const rk = rootKey(ws.key);
+            this.roots.get(rk)?.connections.disconnectAll();
+            this.roots.delete(rk);
+            return;
+        }
         const fullscreen = [...this.tracked.values()].filter((t) => t.window.fullScreen && this.driver.assignedTile(t.ref));
         this.driver.apply(ws.key, this.engine.layout(wsKey(ws.key)));
         for (const t of fullscreen) {
@@ -422,27 +479,45 @@ export class Controller {
         return out;
     }
 
-    /** The workspace of the current activity where ref is tiled (in the tree, not floating or parked); null if none. */
+    /** The workspace of the current activity where ref is tiled (in the tree, not floating or parked, tiling on); null if none. */
     private tiledOn(ref: WinRef): EngineWorkspace | null {
         for (const m of this.engine.state.windows.get(ref) ?? []) {
             const ws = this.engine.state.workspaces.get(m.ws);
-            if (ws && !m.floating && !ws.parked.has(ref) && ws.key.activity === this.places.currentActivity()) return ws;
+            if (ws && ws.tiling && !m.floating && !ws.parked.has(ref) && ws.key.activity === this.places.currentActivity()) return ws;
         }
         return null;
     }
 
     /**
-     * The focus frame goes around the active window when it is tiled, not
-     * fullscreen or being dragged, and its workspace isn't in monocle
-     * (PLAN.md, Visual integration); otherwise it is hidden. It is kept
-     * above that window (src/ui).
+     * The selection highlight goes around the selected node's windows (the
+     * bounding box of their frames, which KWin has put in the node's
+     * tiles) while there is a selection on a workspace on screen, not in
+     * monocle; the focus frame is hidden meanwhile. Otherwise the focus
+     * frame goes around the active window when it is tiled, not fullscreen
+     * or being dragged, and its workspace isn't in monocle (PLAN.md, Visual
+     * integration). Each is kept above the windows it highlights (src/ui).
      */
-    private showFocus(): void {
+    private showHighlights(): void {
+        this.guard.run("selection highlight", () => {
+            const sel = this.engine.state.selection;
+            const ws = sel && this.engine.state.workspaces.get(sel.ws);
+            const view = sel && ws && !ws.monocle && this.places.visible(ws.key) ? this.engine.selection(sel.ws) : null;
+            const windows = (view?.windows ?? []).map((ref) => this.tracked.get(ref)?.window).filter((w): w is Window => !!w && !w.minimized);
+            const desktop = ws && this.workspace.desktops.find((d) => d.id === ws.key.desktop);
+            const rect = windows.map((w) => w.frameGeometry).reduce<Rect | null>((a, r) => (a ? union(a, r) : r), null);
+            if (rect && desktop) {
+                this.ui.selection.show(rect, [desktop], windows);
+                this.highlighted = true;
+            } else if (this.highlighted) {
+                this.ui.selection.hide();
+                this.highlighted = false;
+            }
+        });
         this.guard.run("focus frame", () => {
             const w = this.workspace.activeWindow;
             const t = w ? this.tracked.get(refOf(w)) : undefined;
             const ws = t ? this.tiledOn(t.ref) : null;
-            if (w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move") {
+            if (w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted) {
                 this.ui.focus.show(w.frameGeometry, w.desktops, [w]);
                 this.framed = true;
             } else if (this.framed) {
@@ -451,6 +526,13 @@ export class Controller {
             }
         });
     }
+}
+
+/** The smallest rectangle holding a and b. */
+function union(a: Rect, b: Rect): Rect {
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
 }
 
 /** The driver's key for a root tile: output and desktop (activities share roots, KWIN-NOTES.md 27). */
