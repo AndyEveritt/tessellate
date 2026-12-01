@@ -3,9 +3,9 @@
 //
 // Test data (not shipped): KWin tile-API scenarios with the state KWin
 // 6.8.3 reaches after each step, as recorded by spike S1 (KWIN-NOTES.md
-// 1-6, 21-26). test/integration/tile-conformance.itest.ts runs them against
-// a headless KWin, so a KWin change fails CI. Output 1600x900, default
-// padding 4.
+// 1-6, 21-26). The same table runs against the fake (fake-kwin.test.ts) and
+// against a headless KWin (test/integration/tile-conformance.itest.ts), so
+// a KWin change or a fake bug fails CI. Output 1600x900, default padding 4.
 //
 // Tiles are addressed by child-index path from the root ([] is the root,
 // [1, 0] the first child of the second child). Windows are named; each
