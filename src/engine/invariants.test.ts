@@ -7,7 +7,7 @@ import { Engine } from "./index.js";
 import { checkInvariants, checkTiling } from "./invariants.js";
 import { checkRemoval } from "./postconditions.testing.js";
 import { selectedNode } from "./selection.js";
-import { forEachNode, nodeWindows } from "./tree.js";
+import { forEachNode, nodeWindows, treeWindows } from "./tree.js";
 import { createState, group, leaf, stack, workspace, wsKey, type EngineState, type Node, type Rect } from "./types.js";
 
 const key = (desktop: string, activity = "a") => ({ activity, output: "o", desktop });
@@ -125,6 +125,7 @@ const areaArb = fc.record({
     width: fc.integer({ min: 1, max: 4000 }),
     height: fc.integer({ min: 1, max: 3000 }),
 });
+const reasonArb = fc.constantFrom("maximised" as const, "fullscreen" as const, "minimised" as const);
 const commandArb: fc.Arbitrary<Command> = fc.oneof(
     {
         weight: 4,
@@ -142,10 +143,11 @@ const commandArb: fc.Arbitrary<Command> = fc.oneof(
     { weight: 1, arbitrary: fc.record({ kind: fc.constant("setArea" as const), ws: wsArb, area: areaArb, output: areaArb }) },
     { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const), ws: wsArb }) },
     { weight: 1, arbitrary: fc.constant({ kind: "clearSelection" as const }) },
+    { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("park" as const, "unpark" as const), win: winArb, reason: reasonArb }) },
 );
 
 describe("property: commands keep the invariants", () => {
-    it("holds after every batch, reports every layout change, removal meets items 9-12, and flip or stacking a window twice changes nothing", () => {
+    it("holds after every batch, reports every layout change, removal and parking meet items 9-12, flip or stacking a window twice and park then unpark change nothing", () => {
         const batches = fc.array(fc.array(commandArb, { minLength: 1, maxLength: 3 }), { maxLength: 100, size: "max" });
         fc.assert(
             fc.property(batches, fc.boolean(), (batches, joinActiveStack) => {
@@ -160,7 +162,21 @@ describe("property: commands keep the invariants", () => {
                         if (layout !== (layoutsBefore.get(k) ?? "null")) expect(changed).toContain(k);
                     });
                     const [only] = batch;
-                    if (batch.length === 1 && only?.kind === "remove") expect(checkRemoval(before, engine.state, only.win)).toEqual([]);
+                    if (batch.length === 1 && (only?.kind === "remove" || only?.kind === "park")) expect(checkRemoval(before, engine.state, only.win)).toEqual([]);
+                    // Park then unpark each tiled window parked nowhere, on a copy: the same trees (axes, order,
+                    // weights), with new ids, and a stack member comes back as the active one.
+                    const shapes = () =>
+                        [...engine.state.workspaces.keys()].map((k) => JSON.stringify(engine.layout(k), (f, v) => (f === "id" || f === "visible" ? undefined : v)));
+                    const shaped = shapes();
+                    const saved = structuredClone(engine.state);
+                    const tiled = new Set<string>();
+                    engine.state.workspaces.forEach((ws) => treeWindows(ws.root).forEach((w) => tiled.add(w)));
+                    engine.state.workspaces.forEach((ws) => ws.parked.forEach((_hint, w) => tiled.delete(w)));
+                    tiled.forEach((win) => {
+                        engine.apply([{ kind: "park", win, reason: "maximised" }, { kind: "unpark", win, reason: "maximised" }]);
+                        expect(shapes()).toEqual(shaped);
+                        Object.assign(engine.state, structuredClone(saved));
+                    });
                     // Flip twice on every workspace: the same trees (ids, axes, order, weights) and selection.
                     const settled = [layouts(), engine.state.selection];
                     engine.state.workspaces.forEach((ws) => engine.apply([{ kind: "flip", ws: ws.key }, { kind: "flip", ws: ws.key }]));
