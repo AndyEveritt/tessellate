@@ -1,5 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Type checking only (noEmit) for the script (src/) and the Node tests and
+// harness. "target" here doesn't shape the shipped code: `make build` bundles
+// src/ with esbuild --target=es2016, because KWin runs scripts in Qt's
+// QJSEngine, which implements ECMAScript 7 (ES2016); Polonium, which also
+// uses kwin-api, targets es2016 too. esbuild lowers newer syntax but doesn't
+// polyfill library APIs, so check QJSEngine supports any post-ES2016 built-in
+// before using it in src/.
 {
   "compilerOptions": {
     "target": "ES2022",
