@@ -37,6 +37,18 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 #   kactivitymanagerd - activities beyond the built-in one (spike S1 activity
 #                      test); started by the harness, as Plasma does
 #   ttf-dejavu       - fonts so screenshots are legible
+# Plasma components that register global shortcuts, for spike S5's map of
+# Plasma's defaults (docs/plasma-shortcuts.md, spike-s5-shortcuts.itest.ts):
+#   plasma-workspace - plasmashell, kded6 session and media modules, KRunner
+#   plasma-desktop   - default panel (launcher, task manager), activity
+#                      switcher, emoji picker, screen reader; pulls in
+#                      systemsettings (Meta+I)
+#   plasma-pa        - volume and microphone keys (a kded module)
+#   powerdevil       - power profile (Meta+B), brightness and sleep keys
+#   kscreen          - display switcher (Meta+P)
+#   plasma-systemmonitor, konsole, dolphin
+#                    - launch shortcuts (Meta+Esc, Ctrl+Alt+T, Meta+E)
+#   kdeplasma-addons - KWin effects that are off by default (Cube: Meta+C)
 # Toolchain: nodejs/npm (TypeScript, Vitest), git, make.
 #   openssh          - ssh client for git; Arch's git only lists it as optional.
 #                      VS Code forwards the host ssh-agent via SSH_AUTH_SOCK.
@@ -48,6 +60,8 @@ RUN pacman -Syu --noconfirm --needed \
         dbus glib2 \
         kpackage spectacle libei kactivitymanagerd \
         ttf-dejavu \
+        plasma-workspace plasma-desktop plasma-pa powerdevil kscreen \
+        plasma-systemmonitor konsole dolphin kdeplasma-addons \
         nodejs npm git openssh make sudo reuse \
     && pacman -Scc --noconfirm \
     && setcap -r /usr/bin/kwin_wayland
