@@ -189,8 +189,11 @@ export type OverlayFlag = "FramelessWindowHint" | "WindowTransparentForInput" | 
     | "WindowDoesNotAcceptFocus" | "ToolTip" | "Popup" | "Tool" | "WindowStaysOnTopHint";
 
 export interface OverlayActions {
-    /** `bridge`: the overlay is the S7 effect's bridge (tessellateBridge). */
-    createOverlay: { id: string; rect: Rect; flags?: OverlayFlag[]; normalLayer?: boolean; bridge?: boolean };
+    /**
+     * `bridge`: the overlay is the S7 effect's bridge (tessellateBridge). `tabs`: accessible tabs (a
+     * PageTabList of PageTabs, the first selected), as a screen reader would see a tab bar.
+     */
+    createOverlay: { id: string; rect: Rect; flags?: OverlayFlag[]; normalLayer?: boolean; bridge?: boolean; tabs?: string[] };
     moveOverlay: { id: string; rect: Rect };
     destroyOverlay: { id: string };
     /** workspace.constrain(below, above): keep `above` stacked over `below` (windows by caption). */
@@ -226,6 +229,8 @@ export interface ProbeActions extends OverlayActions {
     createDesktop: { position?: number; name: string };
     removeDesktop: { desktop: string };
     setDesktop: { desktop: string };
+    /** Put a window on these desktops (ids) only; [] = all desktops. */
+    setWindowDesktops: { caption: string; desktops: string[] };
     setActivity: { activity: string };
     clearEvents: Record<never, never>;
     hideOutline: Record<never, never>;

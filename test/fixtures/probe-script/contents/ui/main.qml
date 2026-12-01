@@ -282,6 +282,8 @@ Item {
         },
         removeDesktop: a => KWin.Workspace.removeDesktop(desktopById(a.desktop)),
         setDesktop: a => { KWin.Workspace.currentDesktop = desktopById(a.desktop); },
+        // Puts a window (an overlay too) on these desktops only; [] = all desktops.
+        setWindowDesktops: a => { windowByCaption(a.caption).desktops = a.desktops.map(desktopById); },
         setActivity: a => { KWin.Workspace.currentActivity = a.activity; },
         clearEvents: () => { root.events = {}; root.moves = []; root.hidingLog = []; },
         hideOutline: () => KWin.Workspace.hideOutline(),
@@ -473,7 +475,7 @@ Item {
             overlays[a.id] = overlayComponent.createObject(null, {
                 overlayId: a.id, x: a.rect.x, y: a.rect.y, width: a.rect.width, height: a.rect.height,
                 flags: (a.flags || []).reduce((f, name) => f | Qt[name], Qt.Window), __kwin_outline: !!a.normalLayer,
-                tessellateBridge: !!a.bridge,
+                tessellateBridge: !!a.bridge, tabs: a.tabs || [],
             });
         },
         moveOverlay: a => { const o = overlayWindow(a.id); o.x = a.rect.x; o.y = a.rect.y; o.width = a.rect.width; o.height = a.rect.height; },
@@ -520,6 +522,26 @@ Item {
                 anchors.fill: parent; anchors.margins: 2; color: "transparent"; border.color: "white"; border.width: 1
                 visible: !overlay.tessellateBridge
             }
+            // Tabs as a screen reader sees them (spike S7), the first one selected.
+            property var tabs: []
+            Row {
+                anchors.fill: parent
+                Accessible.role: Accessible.PageTabList
+                Accessible.name: overlay.title
+                Repeater {
+                    model: overlay.tabs
+                    delegate: Item {
+                        required property string modelData
+                        required property int index
+                        width: overlay.width / overlay.tabs.length
+                        height: overlay.height
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData
+                        Accessible.selectable: true
+                        Accessible.selected: index === 0
+                    }
+                }
+            }
             Text {
                 anchors.centerIn: parent
                 text: overlay.overlayId + (overlay.lastEvent ? " · " + overlay.lastEvent : "")
@@ -554,7 +576,8 @@ Item {
     // "paint" (E: D, plus the others listed in the bridge overlay's
     // paintHidden for test/fixtures/s7-effect to hide at paint level) or
     // "lift" (A': A, but opacity 1 while the effect reports a switcher or
-    // full-screen effect open).
+    // full-screen effect open). Unloading the probe puts opacity and skip
+    // flags back, as Tessellate must on unload.
 
     property var hidingLog: []
     property int hidingCount: 0
@@ -636,6 +659,18 @@ Item {
                 m.opacity = active ? 1 : 0;
             }
         }
+    }
+
+    // Windows made with createObject(null) outlive the script (KWin keeps
+    // one QML engine for all scripts), so destroy the overlays too.
+    Component.onDestruction: {
+        for (const m of stackMembers()) {
+            Object.assign(m, { opacity: 1, skipSwitcher: false, skipTaskbar: false, skipPager: false });
+        }
+        for (const id in overlays) {
+            overlays[id].destroy();
+        }
+        console.log("TESSELLATE_PROBE_UNLOADED " + stackMembers().length);
     }
 
     Connections {
