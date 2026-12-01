@@ -7,7 +7,7 @@
 // along its parent's direction (n-ary sibling insertion), changing direction
 // with children present, several windows in one tile, per-desktop roots.
 
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import {
     contains, KWinSession, leaves, openTestWindow, Probe, windowByCaption, type ProbeState,
 } from "../harness/index.js";
@@ -24,7 +24,9 @@ describeWithKWin("spike S1: KWin custom-tile API", () => {
         probe = await Probe.load(session);
     });
 
-    afterEach(async () => {
+    // Before, not after: a fresh KWin config may start with a default
+    // custom-tile layout, and the first test needs an empty root too.
+    beforeEach(async () => {
         await probe.invoke("resetRoot");
         await probe.waitFor((s) => activeRoot(s)?.children.length === 0, { description: "root reset" });
     });
