@@ -3,7 +3,8 @@
 //
 // Runs the tile-API conformance scenarios (src/driver/conformance.testing.ts)
 // against a headless KWin through the probe, and checks that KWin reaches
-// the recorded state at every "expect" step.
+// the recorded state at every "expect" step. The unit tests run the same
+// table against the driver's fake, so the fake can't drift from KWin.
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { showEvents, showState, SCENARIOS, type Scenario, type State, type Step, type TileState } from "../../src/driver/conformance.testing.js";

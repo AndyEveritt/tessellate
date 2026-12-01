@@ -1,0 +1,735 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Test double (not shipped): KWin's custom-tile tree with KWin 6.8.3's real
+// semantics, for the driver's unit tests. Tiles implement kwin-api's
+// RootTile (plus kwin.ts); windows, outputs, desktops and the workspace are
+// kwin-api objects whose unmodelled members throw when used. The tile code
+// is a port of src/tiles/customtile.cpp and tile.cpp at v6.8.3, so quirks
+// come along: see KWIN-NOTES.md 1-6 and 21-26. conformance.testing.ts holds
+// the scenarios that check it against a real KWin.
+//
+// Not modelled (they throw): floating layouts, quick tiles, interactive
+// moves, maximised windows, desktop switches.
+
+import { Edge, LayoutDirection, type Output, type RootTile, type Tile, type VirtualDesktop, type Window, type Workspace } from "kwin-api";
+import type { QPoint, QRect, QSize, Signal } from "kwin-api/qt";
+import type {} from "./kwin.js";
+
+/** KWin's RectF: edges, not position and size, so setting one edge keeps the others (core/rect.h). */
+class RectF {
+    constructor(public left = 0, public top = 0, public right = 0, public bottom = 0) {}
+
+    static of(r: QRect): RectF {
+        return new RectF(r.x, r.y, r.x + r.width, r.y + r.height);
+    }
+
+    get width(): number { return this.right - this.left; }
+    get height(): number { return this.bottom - this.top; }
+    setWidth(w: number): void { this.right = this.left + w; }
+    setHeight(h: number): void { this.bottom = this.top + h; }
+    moveLeft(x: number): void { this.right += x - this.left; this.left = x; }
+    moveTop(y: number): void { this.bottom += y - this.top; this.top = y; }
+    centerX(): number { return this.left + this.width / 2; }
+    centerY(): number { return this.top + this.height / 2; }
+    copy(): RectF { return new RectF(this.left, this.top, this.right, this.bottom); }
+    isEmpty(): boolean { return this.left >= this.right || this.top >= this.bottom; }
+    contains(x: number, y: number): boolean { return this.left <= x && x < this.right && this.top <= y && y < this.bottom; }
+    equals(o: RectF): boolean { return this.left === o.left && this.top === o.top && this.right === o.right && this.bottom === o.bottom; }
+    toQRect(): QRect { return { x: this.left, y: this.top, width: this.width, height: this.height }; }
+
+    intersected(o: RectF): RectF {
+        if (this.isEmpty() || o.isEmpty()) return new RectF();
+        const r = new RectF(Math.max(this.left, o.left), Math.max(this.top, o.top), Math.min(this.right, o.right), Math.min(this.bottom, o.bottom));
+        return r.left >= r.right || r.top >= r.bottom ? new RectF() : r;
+    }
+}
+
+/** std::round: halves away from zero. */
+const round = (x: number): number => Math.sign(x) * Math.round(Math.abs(x));
+
+type Handler = (...args: never[]) => void;
+
+/** A Qt signal: handlers run synchronously, in connection order. */
+class FakeSignal<T extends Handler> implements Signal<T> {
+    private handlers: T[] = [];
+    connect(handler: T): void { this.handlers.push(handler); }
+    disconnect(handler: T): void { this.handlers = this.handlers.filter((h) => h !== handler); }
+    emit(...args: Parameters<T>): void {
+        for (const h of this.handlers.slice()) (h as (...a: Parameters<T>) => void)(...args);
+    }
+}
+
+// Names test libraries look up on any object they print or compare.
+const INSPECTED = ["then", "toJSON", "asymmetricMatch", "nodeType", "tagName", "constructor"];
+
+/** `impl` as a T: using a member `impl` lacks throws, so a test fails when code relies on something the fake doesn't model. */
+function guarded<T>(impl: object, what: string): T {
+    const known = (target: object, key: string | symbol) =>
+        typeof key === "symbol" || key in target || INSPECTED.indexOf(key) >= 0 || /^[$@_]/.test(key);
+    return new Proxy(impl, {
+        get(target, key) {
+            if (known(target, key)) return Reflect.get(target, key) as unknown;
+            throw new Error(`FakeKWin: ${what}.${String(key)} is not modelled`);
+        },
+        set(target, key, value) {
+            if (known(target, key)) return Reflect.set(target, key, value);
+            throw new Error(`FakeKWin: ${what}.${String(key)} is not modelled`);
+        },
+    }) as T;
+}
+
+const notModelled = (what: string): Error => new Error(`FakeKWin: ${what} is not modelled`);
+
+/** A window: KWin's side (the requested tile and geometry) and the client's (the frame it has acked). */
+class FakeWindow {
+    readonly api: Window;
+    readonly internalId: object;
+    readonly tileChanged = new FakeSignal<(tile: Tile | null) => void>();
+    readonly frameGeometryChanged = new FakeSignal<(oldGeometry: QRect) => void>();
+    readonly minimizedChanged = new FakeSignal<() => void>();
+    readonly desktopsChanged = new FakeSignal<() => void>();
+    /** Window::moveResizeGeometry: what KWin asked for. */
+    pending: RectF;
+    frame: RectF;
+    requested: FakeTile | null = null;
+    /** Window::m_tile: the tile of the last acked configure. */
+    committed: FakeTile | null = null;
+    restore: RectF | null = null;
+    /** A configure the client hasn't acked yet. */
+    configuring = false;
+    private minimizedValue = false;
+    private desktopsValue: VirtualDesktop[];
+
+    constructor(readonly kwin: FakeKWin, readonly caption: string, frame: QRect, desktops: VirtualDesktop[], id: number) {
+        this.pending = RectF.of(frame);
+        this.frame = this.pending.copy();
+        this.desktopsValue = desktops;
+        this.internalId = { toString: () => `{fake-window-${id}}` };
+        this.api = guarded<Window>(this, `Window "${caption}"`);
+    }
+
+    /** Window.tile is the requested tile; tileChanged comes with the client's ack (KWIN-NOTES.md 26, 33). */
+    get tile(): Tile | null { return this.requested; }
+    set tile(_: Tile | null) { throw notModelled("writing Window.tile (deprecated: use Tile.manage)"); }
+
+    get frameGeometry(): QRect { return this.frame.toQRect(); }
+    /** Applied once acked, until the tile's next layout (KWIN-NOTES.md 44). */
+    set frameGeometry(r: QRect) { this.moveResize(RectF.of(r)); }
+
+    get minimized(): boolean { return this.minimizedValue; }
+    set minimized(m: boolean) {
+        if (m === this.minimizedValue) return;
+        this.minimizedValue = m;
+        this.minimizedChanged.emit();
+    }
+
+    /** Empty: on all desktops. */
+    get desktops(): VirtualDesktop[] { return this.desktopsValue.slice(); }
+    set desktops(d: VirtualDesktop[]) {
+        this.desktopsValue = d.slice();
+        this.desktopsChanged.emit();
+    }
+
+    isOnDesktop(d: VirtualDesktop): boolean {
+        return this.desktopsValue.length === 0 || this.desktopsValue.indexOf(d) >= 0;
+    }
+
+    /**
+     * Window::moveResize. A configure asked for while minimised never reaches
+     * the client: it keeps its old size until the next one (KWIN-NOTES.md 51).
+     */
+    moveResize(geometry: RectF): void {
+        this.pending = geometry.copy();
+        this.configuring = !this.minimizedValue;
+    }
+
+    /** Window::requestTile. */
+    requestTile(tile: FakeTile | null): void {
+        if (this.requested === tile) return;
+        if (tile && !this.requested && !this.committed) this.restore = this.pending.copy();
+        this.requested = tile;
+        this.moveResize(tile ? tile.windowGeometry() : (this.restore ?? this.pending));
+    }
+
+    /** The client acks the last configure. */
+    ack(): void {
+        if (!this.configuring || this.minimizedValue) return;
+        this.configuring = false;
+        if (!this.frame.equals(this.pending)) {
+            const old = this.frame.toQRect();
+            this.frame = this.pending.copy();
+            this.frameGeometryChanged.emit(old);
+        }
+        if (this.committed !== this.requested) {
+            this.committed = this.requested;
+            this.tileChanged.emit(this.committed);
+        }
+    }
+}
+
+/** A KWin CustomTile. */
+class FakeTile implements Tile {
+    readonly relativeGeometryChanged = new FakeSignal<() => void>();
+    readonly absoluteGeometryChanged = new FakeSignal<() => void>();
+    readonly windowGeometryChanged = new FakeSignal<() => void>();
+    readonly paddingChanged = new FakeSignal<(padding: number) => void>();
+    readonly rowChanged = new FakeSignal<() => void>();
+    readonly isLayoutChanged = new FakeSignal<(isLayout: boolean) => void>();
+    readonly childTilesChanged = new FakeSignal<() => void>();
+    readonly windowAdded = new FakeSignal<(window: Window) => void>();
+    readonly windowRemoved = new FakeSignal<(window: Window) => void>();
+    readonly windowsChanged = new FakeSignal<() => void>();
+    readonly layoutDirectionChanged = new FakeSignal<() => void>();
+    readonly layoutModified = new FakeSignal<() => void>();
+
+    private rel = new RectF();
+    private min: QSize = { width: 0.15, height: 0.15 };
+    private pad = 4;
+    private direction = LayoutDirection.Horizontal;
+    /** CustomTile::m_geometryLock: true until the first geometry write ends, and while a write adjusts the neighbours. */
+    private geometryLock = true;
+    private children: FakeTile[] = [];
+    private managed: FakeWindow[] = [];
+    /** Set by remove(): the root it was in, until flush() destroys it. */
+    private formerRoot: FakeTile | null = null;
+
+    constructor(readonly kwin: FakeKWin, readonly output: FakeOutput, readonly desktop: VirtualDesktop, protected parentTile: FakeTile | null) {
+        if (parentTile) {
+            this.pad = parentTile.pad;
+            this.min = { width: parentTile.min.width, height: parentTile.min.height };
+        }
+    }
+
+    // ---- Properties ----
+
+    get parent(): Tile | null { return this.parentTile; }
+    get tiles(): Tile[] { return this.children.slice(); }
+    get windows(): Window[] { return this.managed.map((w) => w.api); }
+    get positionInLayout(): number { return this.parentTile ? this.parentTile.children.indexOf(this) : -1; }
+    get isLayout(): boolean { return this.children.length > 0 || !this.parentTile; }
+    get canBeRemoved(): boolean { return !!this.parentTile; }
+    get absoluteGeometry(): QRect { return this.absolute(true).toQRect(); }
+    get absoluteGeometryInScreen(): QRect { return this.absolute(false).toQRect(); }
+
+    get relativeGeometry(): QRect { return this.rel.toQRect(); }
+    set relativeGeometry(r: QRect) { this.live().setRelativeGeometry(RectF.of(r)); }
+
+    get layoutDirection(): LayoutDirection { return this.direction; }
+    /** Leaves the children where they were (KWIN-NOTES.md 4). */
+    set layoutDirection(d: LayoutDirection) { this.live().setDirection(d); }
+
+    get padding(): number { return this.pad; }
+    set padding(p: number) { this.live().setPadding(p); }
+
+    get minimumSize(): QSize { return { width: this.min.width, height: this.min.height }; }
+    set minimumSize(s: QSize) {
+        const clamped = { width: Math.min(Math.max(s.width, 0), 1), height: Math.min(Math.max(s.height, 0), 1) };
+        if (this.live().min.width === clamped.width && this.min.height === clamped.height) return;
+        this.min = clamped;
+        // Tile::setMinimumSize re-applies the geometry, which CustomTile ignores when it is unchanged.
+        this.setRelativeGeometry(this.rel.copy());
+    }
+
+    // ---- Geometry ----
+
+    /** Tile::absoluteGeometry: rounded pixels in the output's work area (KWIN-NOTES.md 43); `global` false for absoluteGeometryInScreen. */
+    absolute(global: boolean): RectF {
+        const a = this.output.workArea;
+        const r = this.rel;
+        const x = round((global ? a.x : 0) + r.left * a.width);
+        const y = round((global ? a.y : 0) + r.top * a.height);
+        return new RectF(x, y, x + round(r.width * a.width), y + round(r.height * a.height));
+    }
+
+    /** Tile::windowGeometry: full padding at the output's edges, half between tiles (KWIN-NOTES.md 6). */
+    windowGeometry(): RectF {
+        const r = this.rel;
+        const half = this.pad / 2;
+        const g = this.absolute(true).intersected(RectF.of(this.output.geometry));
+        return new RectF(
+            g.left + (r.left > 0 ? half : this.pad), g.top + (r.top > 0 ? half : this.pad),
+            g.right - (r.right < 1 ? half : this.pad), g.bottom - (r.bottom < 1 ? half : this.pad),
+        );
+    }
+
+    /** Tile::setRelativeGeometry: applies the minimum size and moves the windows, nothing else. */
+    private setOwnGeometry(geom: RectF): void {
+        const g = geom.copy();
+        g.setWidth(Math.max(g.width, this.min.width));
+        g.setHeight(Math.max(g.height, this.min.height));
+        if (this.rel.equals(g)) return;
+        this.rel = g;
+        this.relativeGeometryChanged.emit();
+        this.absoluteGeometryChanged.emit();
+        this.windowGeometryChanged.emit();
+        if (this.isActive()) this.managed.forEach((w) => w.moveResize(this.windowGeometry()));
+    }
+
+    /**
+     * CustomTile::setRelativeGeometry: moves the edges shared with adjacent
+     * tiles (nextTileAt, which may be the parent's neighbour), never
+     * renormalises, and does nothing if a neighbour would go below its
+     * minimum size (KWIN-NOTES.md 24). The recursion through neighbours is
+     * KWin's, including where it re-enters this tile.
+     */
+    protected setRelativeGeometry(geom: RectF): void {
+        if (this.rel.equals(geom)) return;
+        const fin = geom.intersected(new RectF(0, 0, 1, 1));
+        fin.setWidth(Math.max(fin.width, this.min.width));
+        fin.setHeight(Math.max(fin.height, this.min.height));
+        if (fin.right > 1 || fin.bottom > 1) return;
+        const parent = this.parentTile;
+        if (!this.geometryLock && parent) {
+            const saved = this.geometryLock;
+            this.geometryLock = true;
+            try {
+                // [edge, the neighbour's facing edge, which edge moves on the neighbour, value at the output's edge]
+                const sides: [Edge, "left" | "top" | "right" | "bottom", "left" | "top" | "right" | "bottom", number][] = [
+                    [Edge.LeftEdge, "left", "right", 0], [Edge.TopEdge, "top", "bottom", 0],
+                    [Edge.RightEdge, "right", "left", 1], [Edge.BottomEdge, "bottom", "top", 1],
+                ];
+                for (const [edge, side, facing, outer] of sides) {
+                    if (fin[side] === this.rel[side]) continue;
+                    const tile = this.nextTileAt(edge);
+                    if (!tile) {
+                        fin[side] = outer;
+                        continue;
+                    }
+                    const g = tile.rel.copy();
+                    g[facing] = fin[side];
+                    const horizontal = side === "left" || side === "right";
+                    if ((horizontal ? g.width : g.height) <= (horizontal ? tile.min.width : tile.min.height)) return;
+                    tile.setRelativeGeometry(g);
+                    fin[side] = tile.rel[facing];
+                }
+            } finally {
+                this.geometryLock = saved;
+            }
+        }
+        const children = this.children.slice();
+        for (const t of children) {
+            const g = t.rel.intersected(fin);
+            if (this.direction === LayoutDirection.Horizontal) {
+                g.top = fin.top;
+                g.bottom = fin.bottom;
+            } else {
+                g.left = fin.left;
+                g.right = fin.right;
+            }
+            t.setRelativeGeometry(g);
+        }
+        const first = children[0];
+        const last = children[children.length - 1];
+        if (first) {
+            const g = first.rel.copy();
+            if (this.direction === LayoutDirection.Horizontal) g.left = fin.left;
+            else g.top = fin.top;
+            first.setRelativeGeometry(g);
+        }
+        if (!this.geometryLock && last) {
+            const g = last.rel.copy();
+            g.right = fin.right;
+            g.bottom = fin.bottom;
+            last.setRelativeGeometry(g);
+        }
+        this.setOwnGeometry(fin);
+        if (parent) parent.layoutModified.emit();
+        this.geometryLock = false;
+    }
+
+    /** CustomTile::nextTileAt: the sibling on that side by index (so it trusts layoutDirection), else the parent's. */
+    private nextTileAt(edge: Edge): FakeTile | null {
+        const parent = this.parentTile;
+        if (!parent) return null;
+        const index = parent.children.indexOf(this);
+        const count = Math.max(1, parent.children.length);
+        const columns = parent.direction === LayoutDirection.Vertical ? 1 : count;
+        const rows = parent.direction === LayoutDirection.Vertical ? count : 1;
+        const row = Math.floor(index / columns);
+        const column = index % columns;
+        let sibling: FakeTile | undefined;
+        if (edge === Edge.LeftEdge && column > 0) sibling = parent.children[index - 1];
+        else if (edge === Edge.TopEdge && row > 0) sibling = parent.children[columns * (row - 1) + column];
+        else if (edge === Edge.RightEdge && column < columns - 1) sibling = parent.children[index + 1];
+        else if (edge === Edge.BottomEdge && row < rows - 1) sibling = parent.children[columns * (row + 1) + column];
+        return sibling ?? parent.nextTileAt(edge);
+    }
+
+    private setDirection(d: LayoutDirection): void {
+        if (d === LayoutDirection.Floating) throw notModelled("a floating layout");
+        if (this.direction === d) return;
+        this.direction = d;
+        this.layoutDirectionChanged.emit();
+    }
+
+    private setPadding(p: number): void {
+        if (this.pad === p) return;
+        this.pad = p;
+        this.children.forEach((t) => t.setPadding(p));
+        if (this.isActive()) this.managed.forEach((w) => w.moveResize(this.windowGeometry()));
+        this.paddingChanged.emit(p);
+        this.windowGeometryChanged.emit();
+    }
+
+    resizeByPixels(delta: number, edge: Edge): void {
+        if (!this.live().parentTile) return;
+        const out = this.output.geometry;
+        const g = this.rel.copy();
+        if (edge === Edge.LeftEdge) g.left += delta / out.width;
+        else if (edge === Edge.TopEdge) g.top += delta / out.height;
+        else if (edge === Edge.RightEdge) g.right += delta / out.width;
+        else g.bottom += delta / out.height;
+        this.setRelativeGeometry(g);
+    }
+
+    /** Only moves tiles in floating layouts, which the fake doesn't have. */
+    moveByPixels(_delta: number): void {
+        this.live();
+    }
+
+    // ---- Shape ----
+
+    /**
+     * CustomTile::split. Along the parent's direction, or in a parent with
+     * fewer than two children: halves this tile and inserts a sibling right
+     * after it. Otherwise this tile gets two children; on a root that already
+     * has some they overlap them (KWIN-NOTES.md 2).
+     */
+    split(d: LayoutDirection): Tile[] {
+        this.live().setDirection(d);
+        const h = d === LayoutDirection.Horizontal;
+        const parent = this.parentTile;
+        const half = this.rel.copy();
+        if (h) half.setWidth(this.rel.width / 2);
+        else half.setHeight(this.rel.height / 2);
+        if (parent && (parent.children.length < 2 || parent.direction === d)) {
+            parent.setDirection(d);
+            this.setOwnGeometry(half);
+            const next = half.copy();
+            if (h) next.moveLeft(half.left + half.width);
+            else next.moveTop(half.top + half.height);
+            return [this, parent.createChildAt(next, this.direction, parent.children.indexOf(this) + 1)];
+        }
+        const first = this.createChildAt(half, d, this.children.length);
+        const next = half.copy();
+        if (h) next.moveLeft(half.left + half.width);
+        else next.moveTop(half.top + half.height);
+        return [first, this.createChildAt(next, d, this.children.length)];
+    }
+
+    private createChildAt(geom: RectF, d: LayoutDirection, position: number): FakeTile {
+        const tile = new FakeTile(this.kwin, this.output, this.desktop, this);
+        tile.layoutModified.connect(() => this.layoutModified.emit());
+        tile.setRelativeGeometry(geom);
+        tile.setDirection(d);
+        this.insertChild(position, tile);
+        return tile;
+    }
+
+    /** Tile::insertChild: a leaf's first child takes its windows, each to the tile under its centre (KWIN-NOTES.md 21). */
+    private insertChild(position: number, tile: FakeTile): void {
+        const wasEmpty = this.children.length === 0;
+        this.children.splice(Math.min(Math.max(position, 0), this.children.length), 0, tile);
+        if (wasEmpty) {
+            this.isLayoutChanged.emit(true);
+            for (const w of this.managed.slice()) {
+                const target = this.root().pickTile(w.pending.centerX(), w.pending.centerY());
+                this.unmanageWindow(w);
+                if (target) target.manageWindow(w);
+            }
+        }
+        this.childTilesChanged.emit();
+    }
+
+    private removeChild(tile: FakeTile): void {
+        const index = this.children.indexOf(tile);
+        this.children.splice(index, 1);
+        if (this.children.length === 0) this.isLayoutChanged.emit(false);
+        for (let i = index; i < this.children.length; i++) this.children[i]!.rowChanged.emit();
+        this.childTilesChanged.emit();
+    }
+
+    /**
+     * CustomTile::remove. Its space goes to both neighbours, split at its
+     * centre; a non-root group left with one leaf collapses into it; its
+     * windows go to the tile under their centre, or nowhere (KWIN-NOTES.md 23).
+     * The root ignores it.
+     */
+    remove(): void {
+        const parent = this.live().parentTile;
+        if (!parent) return;
+        const index = parent.children.indexOf(this);
+        const prev = parent.children[index - 1];
+        const next = parent.children[index + 1];
+        parent.removeChild(this);
+        this.parentTile = null;
+        const h = parent.direction === LayoutDirection.Horizontal;
+        const [start, end]: ["left" | "top", "right" | "bottom"] = h ? ["left", "right"] : ["top", "bottom"];
+        const centre = h ? this.rel.centerX() : this.rel.centerY();
+        if (prev) {
+            const g = prev.rel.copy();
+            g[end] = next ? centre : this.rel[end];
+            prev.setRelativeGeometry(g);
+        }
+        if (next) {
+            const g = next.rel.copy();
+            g[start] = prev ? centre : this.rel[start];
+            next.setRelativeGeometry(g);
+        }
+        const only = parent.children[0];
+        if (parent.parentTile && parent.children.length === 1 && only && only.children.length === 0) only.remove();
+        // Taken without signals or requestTile(null): a window no tile takes keeps its frame.
+        const windows = this.managed;
+        this.managed = [];
+        this.formerRoot = this.root(parent);
+        for (const w of windows) {
+            const target = this.formerRoot.pickTile(w.pending.centerX(), w.pending.centerY());
+            if (target) target.manageWindow(w);
+        }
+        this.visit((t) => { t.formerRoot = this.formerRoot; });
+        this.kwin.removedTiles.push(this);
+    }
+
+    /**
+     * Tile::~Tile, when deleteLater() runs: windows still in the removed
+     * subtree (a removed group's leaves) are unmanaged, so they get their
+     * pre-tile frame back, then go to the tile under their centre if any.
+     * Window.tile pointers to it become null.
+     */
+    destroy(): void {
+        this.visit((t) => {
+            for (const w of t.managed.slice()) {
+                const target = t.formerRoot!.pickTile(w.pending.centerX(), w.pending.centerY());
+                t.unmanageWindow(w);
+                if (target) target.manageWindow(w);
+            }
+        });
+        this.visit((t) => this.kwin.forgetTile(t));
+    }
+
+    // ---- Windows ----
+
+    manage(window: Window): boolean {
+        return this.live().manageWindow(this.kwin.impl(window));
+    }
+
+    unmanage(window: Window): boolean {
+        return this.live().unmanageWindow(this.kwin.impl(window));
+    }
+
+    /** Tile::manage: one tile per desktop holds a window; it moves only if this desktop is current (KWIN-NOTES.md 1, 25). */
+    private manageWindow(w: FakeWindow): boolean {
+        if (this.managed.indexOf(w) >= 0) return true;
+        if (!w.isOnDesktop(this.desktop)) return false;
+        let evacuated = false;
+        for (const root of this.kwin.rootsOf(this.desktop)) {
+            root.visit((t) => { evacuated = t.drop(w) || evacuated; });
+        }
+        this.managed.push(w);
+        this.windowAdded.emit(w.api);
+        this.windowsChanged.emit();
+        if (this.isActive()) w.requestTile(this);
+        else if (evacuated) w.requestTile(null);
+        return true;
+    }
+
+    private unmanageWindow(w: FakeWindow): boolean {
+        if (!this.drop(w)) return false;
+        if (w.requested === this) w.requestTile(null);
+        return true;
+    }
+
+    /** Tile::remove(Window *). */
+    drop(w: FakeWindow): boolean {
+        const i = this.managed.indexOf(w);
+        if (i < 0) return false;
+        this.managed.splice(i, 1);
+        this.windowRemoved.emit(w.api);
+        this.windowsChanged.emit();
+        return true;
+    }
+
+    /** RootTile::pick: the leaf containing the point, else the one whose centre is nearest (Manhattan). */
+    protected pickTile(x: number, y: number): FakeTile | null {
+        let best: FakeTile | null = null;
+        let bestDistance = Infinity;
+        this.visit((t) => {
+            if (t === this || t.isLayout) return;
+            const r = t.absolute(true);
+            let d = Math.abs(r.centerX() - x) + Math.abs(r.centerY() - y);
+            if (!r.contains(x, y)) d += this.output.geometry.width;
+            if (d < bestDistance) {
+                bestDistance = d;
+                best = t;
+            }
+        });
+        return best;
+    }
+
+    visit(f: (t: FakeTile) => void): void {
+        f(this);
+        this.children.forEach((t) => t.visit(f));
+    }
+
+    private root(from: FakeTile = this): FakeTile {
+        let t = from;
+        while (t.parentTile) t = t.parentTile;
+        return t;
+    }
+
+    private isActive(): boolean {
+        return this.desktop === this.kwin.currentDesktop;
+    }
+
+    /** Stricter than KWin, which deletes a removed tile on the next event-loop turn: any write to one is a driver bug. */
+    private live(): this {
+        if (this.formerRoot) throw new Error("FakeKWin: write to a removed tile");
+        return this;
+    }
+}
+
+/** A KWin RootTile: one per output and desktop. */
+class FakeRootTile extends FakeTile implements RootTile {
+    constructor(kwin: FakeKWin, output: FakeOutput, desktop: VirtualDesktop) {
+        super(kwin, output, desktop, null);
+        this.setRelativeGeometry(new RectF(0, 0, 1, 1));
+    }
+
+    override get parent(): null { return null; }
+
+    pick(a: QPoint | number, b?: number): Tile | null {
+        return typeof a === "number" ? this.pickTile(a, b ?? 0) : this.pickTile(a.x, a.y);
+    }
+}
+
+interface FakeOutput {
+    readonly name: string;
+    readonly geometry: QRect;
+    /** workspace.clientArea(MaximizeArea, ...): the geometry minus panels. */
+    readonly workArea: QRect;
+}
+
+export interface FakeKWinOptions {
+    /** Default: one 1600x900 output, "Virtual-0", with no panels. */
+    outputs?: { name: string; geometry: QRect; workArea?: QRect }[];
+    /** Number of virtual desktops; default 1. The first is current. */
+    desktops?: number;
+}
+
+export interface FakeWindowOptions {
+    caption: string;
+    /** Default 100,100 300x200. */
+    frame?: QRect;
+    /** Default: all desktops. */
+    desktops?: VirtualDesktop[];
+}
+
+/**
+ * KWin's tile trees for some outputs and desktops, and windows to put in
+ * them. Writes act as in KWin: tile signals fire inside the write, while
+ * window frames, Window.tileChanged and tile deletion wait for flush(), the
+ * next turn of KWin's event loop once clients have acked (KWIN-NOTES.md 26).
+ */
+export class FakeKWin {
+    readonly workspace: Workspace;
+    readonly outputs: Output[];
+    readonly desktops: VirtualDesktop[];
+    readonly currentDesktop: VirtualDesktop;
+    /** @internal Tiles removed since the last flush. */
+    readonly removedTiles: FakeTile[] = [];
+    private readonly fakeOutputs: FakeOutput[];
+    private readonly roots = new Map<string, FakeRootTile>();
+    private readonly fakeWindows: FakeWindow[] = [];
+    private readonly impls = new WeakMap<Window, FakeWindow>();
+    private nextId = 1;
+
+    constructor(opts: FakeKWinOptions = {}) {
+        const specs = opts.outputs ?? [{ name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } }];
+        this.fakeOutputs = specs.map((o) => ({ name: o.name, geometry: o.geometry, workArea: o.workArea ?? o.geometry }));
+        this.outputs = this.fakeOutputs.map((o) => guarded<Output>(o, `Output "${o.name}"`));
+        this.desktops = [];
+        for (let i = 1; i <= (opts.desktops ?? 1); i++) {
+            this.desktops.push(guarded<VirtualDesktop>({ id: `desktop-${i}`, name: `Desktop ${i}`, x11DesktopNumber: i }, `VirtualDesktop ${i}`));
+        }
+        this.currentDesktop = this.desktops[0]!;
+        const kwin = () => this;
+        this.workspace = guarded<Workspace>({
+            get screens() { return kwin().outputs.slice(); },
+            get desktops() { return kwin().desktops.slice(); },
+            get currentDesktop() { return kwin().currentDesktop; },
+            rootTile: (output: Output, desktop: VirtualDesktop) => this.rootTile(output, desktop),
+            windowList: () => this.windows,
+        }, "workspace");
+    }
+
+    /** workspace.rootTile(output, desktop). New roots are empty and horizontal; KWin's start with the user's layout. */
+    rootTile(output: Output, desktop: VirtualDesktop): RootTile {
+        return this.root(output, desktop);
+    }
+
+    private root(output: Output, desktop: VirtualDesktop): FakeRootTile {
+        const o = this.outputs.indexOf(output);
+        if (o < 0 || this.desktops.indexOf(desktop) < 0) throw new Error("FakeKWin: unknown output or desktop");
+        const key = `${o}/${desktop.id}`;
+        let root = this.roots.get(key);
+        if (!root) {
+            root = new FakeRootTile(this, this.fakeOutputs[o]!, desktop);
+            this.roots.set(key, root);
+        }
+        return root;
+    }
+
+    /** @internal Every root of the desktop, one per output. */
+    rootsOf(desktop: VirtualDesktop): FakeTile[] {
+        return this.outputs.map((o) => this.root(o, desktop));
+    }
+
+    get windows(): Window[] {
+        return this.fakeWindows.map((w) => w.api);
+    }
+
+    /** A new, untiled window, as if a client had just mapped it. */
+    addWindow(opts: FakeWindowOptions): Window {
+        const frame = opts.frame ?? { x: 100, y: 100, width: 300, height: 200 };
+        const w = new FakeWindow(this, opts.caption, frame, opts.desktops ?? [], this.nextId++);
+        this.fakeWindows.push(w);
+        this.impls.set(w.api, w);
+        return w.api;
+    }
+
+    /** The client closes: every tile drops the window (Tile listens to workspace.windowRemoved). */
+    closeWindow(window: Window): void {
+        const w = this.impl(window);
+        this.fakeWindows.splice(this.fakeWindows.indexOf(w), 1);
+        const trees: FakeTile[] = this.removedTiles.slice();
+        this.roots.forEach((root) => trees.push(root));
+        trees.forEach((tree) => tree.visit((t) => { t.drop(w); }));
+    }
+
+    /**
+     * The next event-loop turn: deleteLater() destroys removed tiles (a
+     * window that asked for one is left untiled), then each client acks its
+     * last configure, so frameGeometryChanged and then tileChanged fire. A
+     * minimised client acks nothing (KWIN-NOTES.md 51).
+     */
+    flush(): void {
+        this.removedTiles.splice(0).forEach((t) => t.destroy());
+        this.fakeWindows.slice().forEach((w) => w.ack());
+    }
+
+    /** @internal A destroyed tile: windows' QPointers to it become null. */
+    forgetTile(t: FakeTile): void {
+        for (const w of this.fakeWindows) {
+            if (w.requested === t) w.requested = null;
+            if (w.committed === t) w.committed = null;
+        }
+    }
+
+    /** @internal */
+    impl(window: Window): FakeWindow {
+        const w = this.impls.get(window);
+        if (!w || this.fakeWindows.indexOf(w) < 0) throw new Error("FakeKWin: not an open window of this FakeKWin");
+        return w;
+    }
+}
