@@ -45,6 +45,16 @@ function tabBar(s: ProbeState, floating = false): boolean {
         && JSON.stringify(frameOf(s, BAR)) === JSON.stringify({ ...tiled.frame, height: 32 });
 }
 
+/** Tessellate's focus frame `overlay` (FocusFrame.qml) shown on the check's desktop, directly above `caption`. */
+function focusFrame(s: ProbeState, overlay: string, caption: string): boolean {
+    const frame = windowByCaption(s, OVERLAY_PREFIX + overlay);
+    const order = s.stackingOrder.map((id) => s.windows.find((w) => w.id === id)?.caption);
+    return !!frame && s.overlays[overlay]?.kwin?.layer === 2 && frame.desktops.join() === hwDesktop(s)
+        && order[order.indexOf(frame.caption) - 1] === caption;
+}
+const framesOnBothOutputs = (s: ProbeState) => ["Virtual-0", "Virtual-1"].every((o) => focusFrame(s, `frame-${o}`, `tessellate-hw-focus-${o}`)
+    && windowByCaption(s, `tessellate-hw-focus-${o}`)!.output === o);
+
 /** What each question's scenario looks like to the probe. */
 const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
@@ -65,6 +75,11 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s4-screencast": (s) => tabBar(s),
     "s4-pointer": (s) => tabBar(s, true),
     "s4-orca": (s) => tabBar(s),
+    "ui-focus-frame-look": framesOnBothOutputs,
+    "ui-focus-frame-scale": framesOnBothOutputs,
+    "ui-focus-frame-content": framesOnBothOutputs,
+    "ui-selection": (s) => !!windowByCaption(s, `${OVERLAY_PREFIX}selection`) && !!s.overlays.selection?.kwin
+        && windowByCaption(s, "tessellate-hw-focus-second")?.tile?.join() === "1",
 };
 
 /** Answers; the others are "ok". */

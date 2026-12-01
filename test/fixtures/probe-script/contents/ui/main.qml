@@ -430,10 +430,14 @@ Item {
     // output change, as the driver moves a tab bar (PLAN.md, Tab-bar window).
     // Pointer events that reach an overlay are logged in `overlayInput` (last
     // 40). `overlays` is each overlay's Qt-side view plus the KWin properties
-    // `windows` lacks.
+    // `windows` lacks. With `qml` (a file path) the overlay is instead an
+    // instance of that component, such as Tessellate's FocusFrame.qml, which
+    // owns its window (`window`) and is driven by showFrame and hideFrame.
 
     readonly property string overlayPrefix: "tessellate-overlay-"
     property var overlays: ({})
+    // Ids of the overlays made from a `qml` component.
+    property var componentOverlays: ({})
     // Per following overlay id: {window: its id, stop: disconnects it}.
     property var followers: ({})
     property var overlayInput: []
@@ -449,9 +453,12 @@ Item {
         const out = {};
         for (const id in overlays) {
             const o = overlays[id];
-            const w = toArray(KWin.Workspace.windows).find(x => x.caption === o.title && !x.deleted);
+            // A component's window, or the overlay itself.
+            const q = componentOverlays[id] ? o.window : o;
+            const w = toArray(KWin.Workspace.windows).find(x => x.caption === q.title && !x.deleted);
             out[id] = {
-                rect: { x: o.x, y: o.y, width: o.width, height: o.height }, active: o.active, dpr: o.dpr,
+                rect: { x: q.x, y: q.y, width: q.width, height: q.height }, active: q.active,
+                dpr: componentOverlays[id] ? q.screen.devicePixelRatio : q.dpr,
                 kwin: w ? {
                     id: String(w.internalId), layer: w.layer, normal: w.normalWindow, special: w.specialWindow,
                     popup: w.popupWindow, outline: w.outline, wantsInput: w.wantsInput,
@@ -503,6 +510,7 @@ Item {
         }
         overlays[id].destroy();
         delete overlays[id];
+        delete componentOverlays[id];
     }
 
     // Commands, looked up after `actions`.
@@ -510,6 +518,15 @@ Item {
         createOverlay: a => {
             if (overlays[a.id]) {
                 destroyOverlay(a.id);
+            }
+            if (a.qml) {
+                const component = Qt.createComponent("file://" + a.qml);
+                if (component.status !== Component.Ready) {
+                    throw new Error(component.errorString());
+                }
+                overlays[a.id] = component.createObject(null, Object.assign({ title: root.overlayPrefix + a.id }, a.props || {}));
+                componentOverlays[a.id] = true;
+                return;
             }
             const target = a.follow ? windowByCaption(a.follow.caption) : null;
             const r = target ? followRect(target, a.follow) : a.rect;
@@ -532,6 +549,9 @@ Item {
             placeOverlay(o, a.rect);
         },
         destroyOverlay: a => { overlayWindow(a.id); destroyOverlay(a.id); },
+        // A `qml` overlay's show(rect, desktops, above) and hide() (Tessellate's Highlight, src/ui).
+        showFrame: a => overlayWindow(a.id).show(a.rect, (a.desktops || []).map(desktopById), (a.above || []).map(windowByCaption)),
+        hideFrame: a => overlayWindow(a.id).hide(),
         // Writes a bridge overlay's paintHidden directly (the stack hooks do it in mode "paint").
         setPaintHidden: a => setPaintHidden(a.captions.map(windowByCaption)),
         constrain: a => KWin.Workspace.constrain(windowByCaption(a.below), windowByCaption(a.above)),

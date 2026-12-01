@@ -26,6 +26,7 @@ type Json = bool | int | float | str | list[Json] | dict[str, Json] | None
 
 REPO = Path(__file__).resolve().parents[2]
 PROBE_QML = REPO / "test/fixtures/probe-script/contents/ui/main.qml"
+FRAME_QML = REPO / "package/contents/ui/FocusFrame.qml"
 TEST_WINDOW_QML = REPO / "test/fixtures/test-window.qml"
 PLUGIN = "tessellate-probe"
 SHORTCUTS = ("TessellateProbe Dump", "TessellateProbe Run", "TessellateProbe Key Check")
@@ -95,6 +96,8 @@ class Probe:
         # loading the same path again would run the probe as it was then.
         self.copy = Path(tempfile.mkdtemp(prefix="tessellate-probe-", dir=self.result_file.parent)) / "main.qml"
         shutil.copyfile(PROBE_QML, self.copy)
+        # Tessellate's focus frame, for the probe's `qml` overlays; fresh for the same reason.
+        shutil.copyfile(FRAME_QML, self.copy.parent / FRAME_QML.name)
         reply = bus_call(
             "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript", gv_string(str(self.copy)), gv_string(PLUGIN)
         )
@@ -105,6 +108,13 @@ class Probe:
         bus_call("org.kde.KWin", f"/Scripting/Script{match[1]}", "org.kde.kwin.Script.run")
         # Its shortcuts exist once the script has started.
         wait_for("the probe to start", lambda: self.invoke("clearEvents", timeout=1) is None, timeout=15)
+
+    @property
+    def frame_qml(self) -> str:
+        """The loaded copy of FocusFrame.qml."""
+        if not self.copy:
+            raise ProbeError("the probe is not loaded")
+        return str(self.copy.parent / FRAME_QML.name)
 
     def unload(self) -> None:
         """Unloads the probe and forgets its shortcuts, which kglobalaccel would keep."""
