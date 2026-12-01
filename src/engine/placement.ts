@@ -10,7 +10,7 @@ import { showInMonocle } from "./focus.js";
 import { rects } from "./geometry.js";
 import { removeFromWorkspace } from "./removal.js";
 import { findWindow, replaceChild, type Location } from "./tree.js";
-import { group, leaf, workspace, wsKey, type Axis, type Direction, type EngineState, type Group, type Node, type Rect, type Workspace } from "./types.js";
+import { axisOf, group, isForward, leaf, workspace, wsKey, type Axis, type Direction, type EngineState, type Group, type Node, type Rect, type Workspace } from "./types.js";
 
 export function addWindow(state: EngineState, cmd: AddCommand): string[] {
     const key = wsKey(cmd.ws);
@@ -46,7 +46,7 @@ export function place(state: EngineState, ws: Workspace, n: Node, side?: Directi
     }
     const root: Location = { node: ws.root, parent: null, index: -1 };
     if (side) {
-        wrap(state, ws, root, n, side === "left" || side === "right" ? "row" : "column", side === "left" || side === "up");
+        wrap(state, ws, root, n, axisOf(side), !isForward(side));
         return;
     }
     for (const win of ws.focusHistory) {

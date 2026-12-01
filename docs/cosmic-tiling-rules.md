@@ -324,11 +324,15 @@ goes to `C` and `N` takes `C`'s scaled share. `N`'s original parent drops
 `C = P`, `P = parent(P)`, and repeat from M1. If `P` has no parent:
 **MoveFurther** (M8).
 
-Note that the climb only passes through groups whose axis matches the
-direction and where `C` is at the edge. The first perpendicular ancestor is
-wrapped (M1); a matching ancestor that has room gets `N` next to `C` (M2). So
-**M1 can wrap the whole root, and a move only leaves the tree when every
-ancestor has the direction's axis and `N` is at the edge of all of them.**
+**The climb is at most one level.** Once climbed, the next ancestor always
+ends the move: across the direction it is wrapped (M1), along it `N` goes in
+beside `C` (M2), whether or not `C` has a neighbour there
+([mod.rs L1586–L1661](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1586-L1661): the orientation check returns, then
+`child_id != node_id` returns, before any neighbour is looked at; the climb
+itself is [L1819–L1821](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1819-L1821)). So M1 wraps `N`'s parent or
+grandparent, and **a move leaves the tree (MoveFurther,
+[L1824–L1834](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1824-L1834)) only when `N` is the root, or `N`'s parent
+is the root, runs along the direction, and `N` is at its edge.**
 
 ### Edge of the tree (MoveFurther)
 
@@ -368,7 +372,7 @@ M1-4  row[a*, b]                      —Move U→  column[a*, b]
 M1-5  row[x:0.4, column[a*:0.25, b:0.75]:0.6]
                                       —Move R→  row[x:0.4, row[b:0.5, a*:0.5]:0.6]      nested row kept
 M1-6  row[x, column[a*, b]]           —Move L→  row[x, row[a*, b]]                      a does NOT go next to x
-M1-7  column[row[b, row[c, a*]], d]   —Move R→  row[column[row[b, c], d], a*]           climbs two rows, wraps root
+M1-7  column[row[b, row[c, a*]], d]   —Move R→  column[row[b, c, a*], d]                 climbs one row, M2 there
 M1-8  row[b, column[c, a*]]           —Move D→  column[row[b, c], a*]                   climbs column, wraps root row
 
 M2-1  row[row[b, a*]:0.75, c:0.25]    —Move R→  row[b:1/3, a*:1/2, c:1/6]               quirk: a gets b's share
@@ -409,10 +413,11 @@ M6-6  row[a*, b, c]  —Move R→ row[row[a*, b], c]  —Move R→ row[row[b, a*
                                                                                          M6, M5, M2; all 1/3 at the end
 
 M7-1  row[b, a*]                      —Move R→  ⇒ MoveFurther(R)
-M7-2  row[b, row[c, a*]]              —Move R→  ⇒ MoveFurther(R)
+M7-2  row[b, row[c, a*]]              —Move R→  row[b, c, a*]                           M2 at the root row, no MoveFurther
 M7-3  column[b, a*]                   —Move D→  ⇒ MoveFurther(D) ⇒ next workspace
 M7-4  column[b, a*]                   —Move R→  row[b, a*]                               M1, not MoveFurther
 M7-5  row[b, a*]                      —Move L→  row[a*, b]                               M5
+M7-6  row[b, row[x, row[c, a*]]]      —Move R→  row[b, row[x, c, a*]]                    climbs one level only
 
 Arrival (target tree shown; a or the group comes from the named side):
 A-1   x               a moved R onto it      →  row[a*, x]
@@ -768,8 +773,8 @@ selection).
    moving (and focusing) past the screen edge goes to the next screen. COSMIC,
    with its default vertical workspace layout, sends Up/Down to the
    previous/next workspace and only Left/Right to another output. Also, a move
-   along an axis that some ancestor does not share never leaves the tree (it
-   wraps that ancestor first; M7-4). *Recommendation:* keep the plan's "next
+   leaves the tree only from the root's edge: once it climbs one level it
+   always lands in that ancestor (M1 or M2; M7-2, M7-4). *Recommendation:* keep the plan's "next
    screen" for all four directions (Plasma's desktop grid has no single
    workspace axis, and Meta+Ctrl+Shift+arrows already moves between desktops),
    but copy COSMIC's rule for *when* a move leaves the tree (only after

@@ -9,7 +9,7 @@ import type { ResizeCommand, ResizedCommand } from "./commands.js";
 import { rects } from "./geometry.js";
 import { selectedNode } from "./selection.js";
 import { climb, renormalise } from "./tree.js";
-import { wsKey, type Axis, type EngineOptions, type Node, type EngineState, type Rect } from "./types.js";
+import { axisOf, isForward, wsKey, type Axis, type EngineOptions, type Node, type EngineState, type Rect } from "./types.js";
 
 /**
  * Moves one split of the selected node's ancestors step px in cmd.dir. The
@@ -27,8 +27,8 @@ export function resize(state: EngineState, cmd: ResizeCommand): string[] {
     const step = cmd.step ?? 48;
     // In monocle one window fills the screen: there is no visible split to move.
     if (!ws || ws.monocle || !from || !frame || !(step > 0 && Number.isFinite(step))) return [];
-    const axis: Axis = cmd.dir === "left" || cmd.dir === "right" ? "row" : "column";
-    const forward = cmd.dir === "right" || cmd.dir === "down";
+    const axis = axisOf(cmd.dir);
+    const forward = isForward(cmd.dir);
     const grow = climb(ws.root, from, axis, forward);
     const at = grow ?? climb(ws.root, from, axis, !forward);
     if (!at) return [];

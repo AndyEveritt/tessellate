@@ -8,6 +8,7 @@
 import { applyCommand, type Command } from "./commands.js";
 import { rects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
+import { moveTarget, type MoveTarget } from "./move.js";
 import { cycleTarget, focusTarget, type CycleDirection, type FocusTarget } from "./navigation.js";
 import type { Direction } from "./types.js";
 import { viewSelection, type SelectionView } from "./selection.js";
@@ -19,6 +20,7 @@ export * from "./tree.js";
 export type * from "./commands.js";
 export { MONOCLE_SLOT, type LayoutNode } from "./layout.js";
 export type { CycleDirection, FocusTarget } from "./navigation.js";
+export type { MoveTarget } from "./move.js";
 export { rects } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
 export type { SelectionView } from "./selection.js";
@@ -82,6 +84,16 @@ export class Engine {
     cycleTarget(key: WorkspaceKey | string, dir: CycleDirection): WinRef | null {
         const ws = this.find(key);
         return ws ? cycleTarget(ws, dir) : null;
+    }
+
+    /**
+     * Whether Meta+Shift+arrow moves the workspace's selection or focused
+     * window within its tree (send move) or past its edge (rules doc §3; the
+     * controller sends moveTo to the screen in that direction, D3). A query.
+     */
+    moveTarget(key: WorkspaceKey | string, dir: Direction): MoveTarget {
+        const ws = this.find(key);
+        return ws ? moveTarget(this.state, ws, dir) : { kind: "edge", dir };
     }
 
     /**

@@ -7,6 +7,7 @@
 // command is a new variant plus a new entry in `handlers`.
 
 import { focusWindow } from "./focus.js";
+import { move } from "./move.js";
 import { park, unpark } from "./parking.js";
 import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
@@ -156,6 +157,17 @@ export interface ResizedCommand {
     geometry: Map<NodeId, Rect>;
 }
 
+/**
+ * Meta+Shift+arrow: moves the selected node on the active workspace ws
+ * within its tree (rules doc §3). Past the edge of the tree it does nothing:
+ * Engine.moveTarget reports the edge, and the controller sends moveTo.
+ */
+export interface MoveCommand {
+    kind: "move";
+    ws: WorkspaceKey;
+    dir: Direction;
+}
+
 export type Command =
     | SetAreaCommand
     | AddCommand
@@ -170,7 +182,8 @@ export type Command =
     | ParkCommand
     | UnparkCommand
     | ResizeCommand
-    | ResizedCommand;
+    | ResizedCommand
+    | MoveCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -201,6 +214,7 @@ const handlers: Handlers = {
     unpark,
     resize,
     resized,
+    move,
 };
 
 /**

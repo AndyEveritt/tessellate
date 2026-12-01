@@ -204,7 +204,7 @@ The read-back command (`resized`) carries what the driver can observe: each KWin
 
 **Selection:** the selection is always one node: the focused window or one of its ancestors. Meta+U moves it one level up (focused stack member → the whole stack → its group → that group's parent … → root), and Meta+Shift+U moves it one level back down the recorded path, falling back to the first child; on a plain window it does nothing (rules U1–U11). With no selection, commands act on the focused window, so single-window behaviour is unchanged. Focusing another window, Esc, or completing a move to another desktop clears it. Every command that takes a node accepts the selected one:
 
-- **Move within the screen** (Meta+Shift+arrows): purely tree-based, with separate branches for moving across the parent's direction (wrap the parent), along it into a stack, into a neighbouring group or past a window (swap), out of a group of three or more (new subgroup with the neighbour), and at a group's edge (climb to the next ancestor). The branches are rules M0–M7 and S1–S3 in the COSMIC rules doc. A move leaves the tree only when every ancestor runs in the move's direction and the node is at the edge of each.
+- **Move within the screen** (Meta+Shift+arrows): purely tree-based, with separate branches for moving across the parent's direction (wrap the parent), along it into a stack, into a neighbouring group or past a window (swap), out of a group of three or more (new subgroup with the neighbour), and at a group's edge (climb one level, into the parent's parent). The branches are rules M0–M7 and S1–S3 in the COSMIC rules doc. The climb goes at most one level: the next ancestor always takes the node (wrapped across, or beside the group it left), so a move leaves the tree only when the node is the root, or its parent is the root, runs in the move's direction, and the node is at its edge.
 - **Move to another screen** (Meta+Shift+arrows past the edge of the tree, in any of the four directions, or Meta+Ctrl+Alt+arrows from any position): the subtree wraps the target screen's root in a new 0.5/0.5 group, on the side facing the source, keeping its internal axes and weights.
 - **Move to another desktop** (Meta+Ctrl+Shift+arrows): same, into the adjacent desktop's tree for this screen. Adjacent follows Plasma's desktop grid, as KWin's own "Window to Desktop Left/Right/Up/Down" does.
 - **Stack** (Meta+S) puts every selected window into one stack, with the first window active, as in COSMIC; **float** (Meta+G), **flip** (Meta+O, which flips the selected node's parent) and **resize** (Meta+Shift+Alt+arrows) also apply to the selection.
@@ -225,7 +225,7 @@ type Command =                        // one variant per user action or KWin eve
       dialog?: boolean; minimised?: boolean; maximised?: boolean; floatingException?: boolean }  // flags: stack-join exclusions
   | { kind: "remove"; win: WinRef }
   | { kind: "focus"; win: WinRef }
-  | { kind: "move"; dir: Direction }  // acts on the selection, else the focused window
+  | { kind: "move"; ws: WorkspaceKey; dir: Direction }  // within ws's tree: the selection, else the focused window
   | { kind: "resize"; ws: WorkspaceKey; dir: Direction; step?: number }    // Meta+Shift+Alt+arrow, px (default 48)
   | { kind: "resized"; ws: WorkspaceKey; geometry: Map<NodeId, Rect> }      // tiles' relative geometry read back from KWin
   | { kind: "setArea"; ws: WorkspaceKey; area: Rect; output: Rect }        // work area; output's full geometry
@@ -240,10 +240,15 @@ interface Engine {
   layout(ws: WorkspaceKey | string): LayoutNode | null;  // monocle and stacks are already resolved here
   rects(ws: WorkspaceKey | string): Map<WinRef, Rect>;   // for directional queries and the UI
   focusTarget(ws: WorkspaceKey | string, dir: Direction): FocusTarget;  // Meta+arrow, from ws's focused window
+  moveTarget(ws: WorkspaceKey | string, dir: Direction): MoveTarget;    // Meta+Shift+arrow: move, or past the edge
 }
 
 type FocusTarget =                    // the controller activates win; at the edge, the screen in dir (D3)
   | { kind: "window"; win: WinRef }
+  | { kind: "edge"; dir: Direction };
+
+type MoveTarget =                     // tree: send move; edge: the controller moves to the screen in dir (D3)
+  | { kind: "tree" }
   | { kind: "edge"; dir: Direction };
 ```
 
