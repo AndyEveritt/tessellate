@@ -307,25 +307,27 @@ COSMIC's bindings collide with several Plasma defaults. The plan is an opt-in "C
 
 **Fallback rule:** a shortcut taken from Plasma calls the original action when ours has nothing to do. For example, Meta+Left on a floating desktop calls `workspace.slotWindowQuickTileLeft()`, and Meta+Shift+Right at the right-most tile calls `slotWindowToNextScreen()`. Users lose nothing by applying the preset.
 
-| Action | Binding | Plasma 6.8 conflict (KWin source) | Fallback when not applicable |
+| Action | Binding | Plasma 6.8 conflict ([tested](docs/plasma-shortcuts.md)) | Fallback when not applicable |
 | --- | --- | --- | --- |
-| Toggle tiling on this desktop | Meta+Y | None in KWin | — |
-| Focus left/down/up/right | Meta+arrows (HJKL opt-in) | Meta+arrows = quick tile; Meta+L = lock screen | Quick tile |
+| Toggle tiling on this desktop | Meta+Y | None | — |
+| Focus left/down/up/right | Meta+arrows (HJKL opt-in) | Meta+arrows = quick tile; Meta+L = Lock Session (Meta+H/J/K are free) | Quick tile; none for Meta+L (see below) |
 | Move window or selection | Meta+Shift+arrows | Meta+Shift+Left/Right = move to previous/next screen | Move to previous/next screen |
-| Move window or selection to the screen in that direction, from anywhere | Meta+Ctrl+Alt+arrows | None in KWin | Floating windows move to that screen too, keeping their relative position; no screen that way = no-op |
+| Move window or selection to the screen in that direction, from anywhere | Meta+Ctrl+Alt+arrows | None | Floating windows move to that screen too, keeping their relative position; no screen that way = no-op |
 | Move window or selection to adjacent desktop | Meta+Ctrl+Shift+arrows | Same keys = KWin's "Window to Desktop Left/Right/Up/Down" | KWin's own action (floating windows, tiling off) |
-| Resize window or selection | Meta+Shift+Alt+arrows | None in KWin | — |
-| Grow / shrink selection | Meta+U / Meta+Shift+U | None in KWin (Meta+Ctrl+U is the Invert effect) | — |
-| Monocle on/off for this screen | Meta+M | None in KWin | — |
-| Next / previous (stack tab, or window in monocle) | Meta+/ and Meta+Shift+/ | None in KWin | — |
+| Resize window or selection | Meta+Shift+Alt+arrows | None | — |
+| Grow / shrink selection | Meta+U / Meta+Shift+U | None (Meta+Ctrl+U belongs to the Invert effect, off by default) | — |
+| Monocle on/off for this screen | Meta+M | None | — |
+| Next / previous (stack tab, or window in monocle) | Meta+/ and Meta+? (registered as Meta+?: KWin reports Shift+/ as ?, so a Meta+Shift+/ binding never fires on US layouts) | None | — |
 | Float / tile window or selection | Meta+G | Meta+G = Overview grid | None: user picks between them |
-| Toggle stack | Meta+S | None in KWin | — |
-| Toggle orientation | Meta+O | None in KWin | — |
-| Swap mode | Meta+X | None in KWin | — |
+| Toggle stack | Meta+S | None (Meta+Shift+S is Spectacle) | — |
+| Toggle orientation | Meta+O | None (Meta+Shift+O belongs to the Minimize All script, off by default) | — |
+| Swap mode | Meta+X | None | — |
 
-The conflict column lists only what is in KWin's own defaults (`useractions.cpp`, `virtualdesktops.cpp`, task-switching settings). Plasma shell, Spectacle and KRunner defaults still need checking in Phase 0.
+The conflict column was checked in spike S5 against a fresh Plasma 6.8.3 session: KWin, plasmashell and its default panel, the kded modules, PowerDevil, KRunner, Spectacle and the apps that declare launch keys, plus every KWin effect and script that is off by default. [docs/plasma-shortcuts.md](docs/plasma-shortcuts.md) has the full map, and `test/integration/spike-s5-shortcuts.itest.ts` fails if a Plasma update changes any entry in the column.
 
-**Applying the preset:** the keys with no conflict are bound as soon as the script is enabled: Meta+Y, Meta+Shift+Alt+arrows, Meta+Ctrl+Alt+arrows, Meta+U, Meta+Shift+U, Meta+M, Meta+/, Meta+S, Meta+O and Meta+X. The four groups that collide with Plasma (focus, move, move to desktop, float) need the preset. Because tiling is on by default, a first-run dialog recommends applying it. With the user's consent, it rebinds the conflicting KWin actions through KGlobalAccel's D-Bus interface and records the originals so "Restore Plasma shortcuts" can undo it.
+**Meta+L:** Lock Session's only other key is the rare ScreenSaver key, so the HJKL opt-in can't take Meta+L without leaving most users no lock key, and there is nothing to fall back to. Open question for Phase 6: rebind Lock Session (for example to Meta+Ctrl+L, which is free) as part of the opt-in, or use only Meta+H/J/K plus the arrows.
+
+**Applying the preset:** the keys with no conflict are bound as soon as the script is enabled: Meta+Y, Meta+Shift+Alt+arrows, Meta+Ctrl+Alt+arrows, Meta+U, Meta+Shift+U, Meta+M, Meta+/, Meta+?, Meta+S, Meta+O and Meta+X. The four groups that collide with Plasma (focus, move, move to desktop, float) need the preset. Because tiling is on by default, a first-run dialog recommends applying it. With the user's consent, it rebinds the conflicting KWin actions through KGlobalAccel's D-Bus interface and records the originals so "Restore Plasma shortcuts" can undo it.
 
 **Discoverability:** COSMIC's applet lists the tiling shortcuts; ours will too, with a "Show shortcuts" overlay (an input-transparent QML window) opened from the applet.
 
@@ -469,7 +471,7 @@ flowchart TB
 2. **S2 Drag:** `interactiveMoveResize*` timing, `showOutline` during a move, what KWin does to a tiled window on drag start, edge snap and Shift.
 3. **S3 Stack and monocle hiding:** opacity vs minimise, checked in Overview, Alt+Tab, task manager, screencast and screen reader.
 4. **S4 Tab bar:** internal QML window stacking relative to its stack and to floating windows; input handling; scale factors.
-5. **S5 Shortcuts:** full Plasma 6.8 default map, including plasmashell, KRunner and Spectacle.
+5. **S5 Shortcuts** (done): full Plasma 6.8 default map, including plasmashell, KRunner and Spectacle ([docs/plasma-shortcuts.md](docs/plasma-shortcuts.md)). Every conflict the table claims holds; the free keys are free. Findings: Meta+Shift+/ must be registered as Meta+?, and Meta+L (HJKL opt-in) has no fallback.
 6. **S6 CI harness** (done): headless `kwin_wayland --virtual` with the script loaded and a test client.
 
 Each later phase ends with its integration tests in CI, a short screen recording from real hardware, and a human sign-off.
