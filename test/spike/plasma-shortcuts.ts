@@ -40,10 +40,6 @@ export const PLAN_BINDINGS: PlanBinding[] = [
         Left: "kwin/Window Quick Tile Left", Right: "kwin/Window Quick Tile Right",
         Up: "kwin/Window Quick Tile Top", Down: "kwin/Window Quick Tile Bottom",
     }),
-    free("Meta+H", "Focus left (HJKL opt-in)"),
-    free("Meta+J", "Focus down (HJKL opt-in)"),
-    free("Meta+K", "Focus up (HJKL opt-in)"),
-    { key: "Meta+L", action: "Focus right (HJKL opt-in)", plasma: ["ksmserver/Lock Session"] },
     ...arrows("Meta+Shift", "Move window or selection", {
         Left: "kwin/Window to Previous Screen", Right: "kwin/Window to Next Screen",
     }),

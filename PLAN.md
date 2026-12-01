@@ -314,7 +314,7 @@ COSMIC's bindings collide with several Plasma defaults. The plan is an opt-in "C
 | Action | Binding | Plasma 6.8 conflict ([tested](docs/plasma-shortcuts.md)) | Fallback when not applicable |
 | --- | --- | --- | --- |
 | Toggle tiling on this desktop | Meta+Y | None | — |
-| Focus left/down/up/right | Meta+arrows (HJKL opt-in) | Meta+arrows = quick tile; Meta+L = Lock Session (Meta+H/J/K are free) | Quick tile; none for Meta+L (see below) |
+| Focus left/down/up/right | Meta+arrows | Meta+arrows = quick tile | Quick tile |
 | Move window or selection | Meta+Shift+arrows | Meta+Shift+Left/Right = move to previous/next screen | Move to previous/next screen |
 | Move window or selection to the screen in that direction, from anywhere | Meta+Ctrl+Alt+arrows | None | Floating windows move to that screen too, keeping their relative position; no screen that way = no-op |
 | Move window or selection to adjacent desktop | Meta+Ctrl+Shift+arrows | Same keys = KWin's "Window to Desktop Left/Right/Up/Down" | KWin's own action (floating windows, tiling off) |
@@ -329,7 +329,7 @@ COSMIC's bindings collide with several Plasma defaults. The plan is an opt-in "C
 
 The conflict column was checked in spike S5 against a fresh Plasma 6.8.3 session: KWin, plasmashell and its default panel, the kded modules, PowerDevil, KRunner, Spectacle and the apps that declare launch keys, plus every KWin effect and script that is off by default. [docs/plasma-shortcuts.md](docs/plasma-shortcuts.md) has the full map, and `test/integration/spike-s5-shortcuts.itest.ts` fails if a Plasma update changes any entry in the column.
 
-**Meta+L:** Lock Session's only other key is the rare ScreenSaver key, so the HJKL opt-in can't take Meta+L without leaving most users no lock key, and there is nothing to fall back to. Open question for Phase 6: rebind Lock Session (for example to Meta+Ctrl+L, which is free) as part of the opt-in, or use only Meta+H/J/K plus the arrows.
+**No HJKL keys (decided):** COSMIC also focuses with Super+HJKL, but Meta+L is Plasma's Lock Session key, with no usable fallback (its only other key is the rare ScreenSaver key; spike S5). Tessellate focuses with the arrow keys only, and users who want vim-style keys can bind them in System Settings.
 
 **Applying the preset:** the keys with no conflict are bound as soon as the script is enabled: Meta+Y, Meta+Shift+Alt+arrows, Meta+Ctrl+Alt+arrows, Meta+U, Meta+Shift+U, Meta+M, Meta+/, Meta+?, Meta+S, Meta+O and Meta+X. The four groups that collide with Plasma (focus, move, move to desktop, float) need the preset. Because tiling is on by default, a first-run dialog recommends applying it. With the user's consent, it rebinds the conflicting KWin actions through KGlobalAccel's D-Bus interface and records the originals so "Restore Plasma shortcuts" can undo it.
 
@@ -475,7 +475,7 @@ flowchart TB
 2. **S2 Drag:** `interactiveMoveResize*` timing, `showOutline` during a move, what KWin does to a tiled window on drag start, edge snap and Shift.
 3. **S3 Stack and monocle hiding:** opacity vs minimise, checked in Overview, Alt+Tab, task manager, screencast and screen reader.
 4. **S4 Tab bar** (done; findings in `KWIN-NOTES.md` 9 and 38–46): internal QML window stacking relative to its stack and to floating windows; input handling; scale factors; header tile vs single-tile fallback. Human checks on real hardware: no visible blink of the bar when a stack and an overlapping floating window are raised in turn; the bar is crisp on mixed-scale outputs (it renders at the largest scale) and after a runtime scale change; whether the bar shows up on every desktop in Overview's desktop bar; how screencasts and screenshots of a single window treat the bar; hover, cursor shape and tab dragging on the bar; Orca on the bar.
-5. **S5 Shortcuts** (done): full Plasma 6.8 default map, including plasmashell, KRunner and Spectacle ([docs/plasma-shortcuts.md](docs/plasma-shortcuts.md)). Every conflict the table claims holds; the free keys are free. Findings: Meta+Shift+/ must be registered as Meta+?, and Meta+L (HJKL opt-in) has no fallback.
+5. **S5 Shortcuts** (done): full Plasma 6.8 default map, including plasmashell, KRunner and Spectacle ([docs/plasma-shortcuts.md](docs/plasma-shortcuts.md)). Every conflict the table claims holds; the free keys are free. Findings: Meta+Shift+/ must be registered as Meta+?, and Meta+L is Lock Session with no fallback, so Tessellate has no HJKL focus keys.
 6. **S6 CI harness** (done): headless `kwin_wayland --virtual` with the script loaded and a test client.
 
 Each later phase ends with its integration tests in CI, a short screen recording from real hardware, and a human sign-off.
@@ -556,6 +556,7 @@ No open questions remain. Each design question raised in this plan is settled be
 | Activities | Engine trees are per (activity, output, desktop); the driver rebuilds the KWin root on activity switch if KWin's roots are shared |
 | New window with a stack focused | Joining the active stack (when enabled) takes precedence over wrapping the focused node |
 | COSMIC parity | `docs/cosmic-tiling-rules.md` is the engine's behaviour spec; deviations D1–D7 are deliberate and tested |
+| HJKL focus keys | None: Meta+L is Plasma's Lock Session, so focus uses the arrow keys only (users can bind HJKL themselves) |
 | Directional focus | COSMIC's tree walk, not a rectangle search with a most-recently-focused tie-break |
 | Stack geometry (spike S4) | Header tile plus body tile; the driver rewrites the header's relative height on output and stack changes. Single-tile fallback only if the header proves fragile in use |
 | Tab-bar stacking (spike S4) | Frameless + bypass-WM internal window in the normal layer (`__kwin_outline`), kept over the visible member with `workspace.constrain`; no re-raising |

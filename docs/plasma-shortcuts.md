@@ -41,10 +41,6 @@ activity switching and the Cube effect); a fresh session still has them bound.
 | `Meta+Right` | Focus | kwin: Quick Tile Window to the Right (`Window Quick Tile Right`) | yes |
 | `Meta+Up` | Focus | kwin: Quick Tile Window to the Top (`Window Quick Tile Top`) | yes |
 | `Meta+Down` | Focus | kwin: Quick Tile Window to the Bottom (`Window Quick Tile Bottom`) | yes |
-| `Meta+H` | Focus left (HJKL opt-in) | free | — |
-| `Meta+J` | Focus down (HJKL opt-in) | free | — |
-| `Meta+K` | Focus up (HJKL opt-in) | free | — |
-| `Meta+L` | Focus right (HJKL opt-in) | ksmserver: Lock Session (`Lock Session`) | yes |
 | `Meta+Shift+Left` | Move window or selection | kwin: Move Window to Previous Screen (`Window to Previous Screen`) | yes |
 | `Meta+Shift+Right` | Move window or selection | kwin: Move Window to Next Screen (`Window to Next Screen`) | yes |
 | `Meta+Shift+Up` | Move window or selection | free | — |
