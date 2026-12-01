@@ -22,8 +22,10 @@ export type FocusTarget = { kind: "window"; win: WinRef } | { kind: "edge"; dir:
 
 /**
  * From the workspace's most recently focused window. In a stack, Left and
- * Right first step to the neighbouring tab (§4 rule 1, F16); activating it
- * makes it the active tab. COSMIC also resets the tab to the one active when
+ * Right first step to the tab next to the active one (§4 rule 1, F16), as
+ * cycleTarget does: that is the tab shown, which differs from the focused
+ * one after a new window joins the stack. Activating it makes it the active
+ * tab. COSMIC also resets the tab to the one active when
  * the modifier was pressed before leaving the stack (F17); the engine doesn't
  * see key presses, so the tab stays as it is (F18). With no focused tiled
  * window here (an empty tree, or a floating window has focus) there is
@@ -46,7 +48,7 @@ export function focusTarget(state: EngineState, ws: Workspace, dir: Direction): 
     const from = head === undefined ? null : findWindow(ws.root, head);
     if (!from) return { kind: "edge", dir };
     if (from.node.kind === "stack" && (dir === "left" || dir === "right")) {
-        const tab = from.node.windows[from.node.windows.indexOf(head as WinRef) + (dir === "right" ? 1 : -1)];
+        const tab = from.node.windows[from.node.active + (dir === "right" ? 1 : -1)];
         if (tab !== undefined) return { kind: "window", win: tab };
     }
     return focusFrom(ws, from, dir);
@@ -125,7 +127,8 @@ export function cycle<T>(items: readonly T[], item: T, dir: CycleDirection): T |
  * stack of two or more. A query, like focusTarget: the controller activates
  * the window, and the focus command that comes back makes it the active tab,
  * so tabs change in one way only. It steps from the active member rather
- * than the focused one, which differ after a new window joins the stack.
+ * than the focused one, which differ after a new window joins the stack, as
+ * focusTarget's Left and Right do.
  * In monocle it steps the same way through every tiled window in tree
  * order (stack members one by one, in tab order) from the one shown; null
  * with fewer than two.

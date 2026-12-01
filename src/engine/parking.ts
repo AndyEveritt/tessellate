@@ -13,9 +13,9 @@
 import type { ParkCommand, UnparkCommand } from "./commands.js";
 import { showInMonocle } from "./focus.js";
 import { place, wrap } from "./placement.js";
-import { removeFromWorkspace } from "./removal.js";
+import { removeKeepingFocus } from "./removal.js";
 import { findNode, findWindow, insertChild } from "./tree.js";
-import { leaf, stack, workspacesOf, type EngineState, type ParkReason, type RestoreHint, type WinRef, type Workspace } from "./types.js";
+import { freshHint, leaf, stack, workspacesOf, type EngineState, type ParkReason, type RestoreHint, type WinRef, type Workspace } from "./types.js";
 
 /** Parks a tiled window on each of its workspaces, or adds the reason if it is parked already. Floating windows stay. */
 export function park(state: EngineState, cmd: ParkCommand): string[] {
@@ -28,10 +28,8 @@ export function park(state: EngineState, cmd: ParkCommand): string[] {
         }
         const hint = restoreHint(ws, cmd.win, cmd.reason);
         if (!hint) continue;
-        // It keeps its focus history: while it is the focused window, commands act on nothing behind it.
-        const history = ws.focusHistory.slice();
-        removeFromWorkspace(ws, cmd.win);
-        ws.focusHistory = history;
+        // While it is the focused window, commands act on nothing behind it.
+        removeKeepingFocus(ws, cmd.win);
         ws.parked.set(cmd.win, hint);
         changed.push(key);
     }
@@ -59,7 +57,7 @@ function restoreHint(ws: Workspace, win: WinRef, reason: ParkReason): RestoreHin
     const loc = findWindow(ws.root, win);
     if (!loc) return null;
     const { node, parent, index } = loc;
-    const hint: RestoreHint = { parent: null, index: 0, axis: "row", weights: [], reasons: [reason] };
+    const hint = freshHint([reason]);
     if (node.kind === "stack") {
         if (node.windows.length > 1) return { ...hint, parent: node.id, index: node.windows.indexOf(win) };
         hint.stack = true;

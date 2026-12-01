@@ -76,6 +76,28 @@ describe("add", () => {
         ]);
         expect(checkInvariants(engine.state)).toEqual([]);
     });
+    it("keeps a focused window's place in the focus history when floating it", () => {
+        const { engine, key, ws, tree } = add("row[a, stack[b, c]]", { history: ["c", "b"] });
+        expect(tree()).toBe(canon("row[a, stack[b, c, +n]]"));
+        engine.apply([{ kind: "focus", win: "n" }]);
+        expect(engine.apply([{ kind: "add", ws: key, win: "n", floating: true }])).toEqual(new Set([wsKey(key)]));
+        expect(ws.focusHistory).toEqual(["n", "c", "b"]);
+        // A floating window has focus: nothing to walk from, and no stack to join.
+        expect(engine.focusTarget(key, "left")).toEqual({ kind: "edge", dir: "left" });
+        engine.apply([{ kind: "add", ws: key, win: "d" }]);
+        expect(tree()).toBe(canon("row[a, column[stack[b, +c], d]]"));
+        expect(checkInvariants(engine.state)).toEqual([]);
+    });
+    it("keeps a focused window's place in the focus history when tiling it", () => {
+        const { engine, key, ws, tree } = add("row[a, stack[b, c]]", { history: ["f", "b"], floating: ["f"] }, { floating: true });
+        engine.apply([{ kind: "focus", win: "f" }]);
+        expect(engine.apply([{ kind: "add", ws: key, win: "f" }])).toEqual(new Set([wsKey(key)]));
+        expect(ws.focusHistory).toEqual(["f", "b"]);
+        // Placed next to the last tiled focus, without joining its stack (that is for new windows).
+        expect(tree()).toBe(canon("row[a, column[stack[+b, c], f]]"));
+        expect(engine.focusTarget(key, "up")).toEqual({ kind: "window", win: "b" });
+        expect(checkInvariants(engine.state)).toEqual([]);
+    });
     it("splits by row before any setArea", () => {
         const { engine, key } = add("(empty)");
         engine.state.workspaces.forEach((ws) => (ws.area = ws.outputGeometry = null));

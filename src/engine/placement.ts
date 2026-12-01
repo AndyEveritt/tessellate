@@ -8,9 +8,9 @@
 import type { AddCommand } from "./commands.js";
 import { showInMonocle } from "./focus.js";
 import { rects } from "./geometry.js";
-import { removeFromWorkspace } from "./removal.js";
+import { removeFromWorkspace, removeKeepingFocus } from "./removal.js";
 import { findWindow, replaceChild, type Location } from "./tree.js";
-import { axisOf, group, isForward, leaf, workspace, wsKey, type Axis, type Direction, type EngineState, type Group, type Node, type Rect, type Workspace } from "./types.js";
+import { axisOf, freshHint, group, isForward, leaf, workspace, wsKey, type Axis, type Direction, type EngineState, type Group, type Node, type Rect, type Workspace } from "./types.js";
 
 export function addWindow(state: EngineState, cmd: AddCommand): string[] {
     const key = wsKey(cmd.ws);
@@ -21,11 +21,17 @@ export function addWindow(state: EngineState, cmd: AddCommand): string[] {
     if (old && old.ws === key && old.floating === floating) return [];
     const changed: string[] = [];
     const oldWs = old && state.workspaces.get(old.ws);
-    if (old && oldWs && removeFromWorkspace(oldWs, cmd.win)) changed.push(old.ws);
+    // Moved to another workspace tiled, a parked window stays parked (floating windows never are).
+    const parked = old?.ws !== key && !floating ? oldWs?.parked.get(cmd.win) : undefined;
+    // Floated or tiled again, it stays on its workspace and keeps its focus.
+    const take = old?.ws === key ? removeKeepingFocus : removeFromWorkspace;
+    if (old && oldWs && take(oldWs, cmd.win)) changed.push(old.ws);
     state.windows.set(cmd.win, memberships.filter((m) => m !== old).concat([{ ws: key, floating }]));
 
     const ws = workspace(state, cmd.ws);
     if (floating) ws.floating.add(cmd.win);
+    // Its hint names nodes of the old tree: when restored, it is placed as a new window is.
+    else if (parked) ws.parked.set(cmd.win, freshHint(parked.reasons));
     else {
         if (cmd.side || !joinStack(state, ws, cmd)) place(state, ws, leaf(state, cmd.win), cmd.side);
         showInMonocle(ws, cmd.win);

@@ -85,6 +85,32 @@ describe("parking (rules doc §9)", () => {
         expect(engine.apply([unpark("a")])).toEqual(new Set([wsKey(key), wsKey(other)]));
     });
 
+    it("keeps a window parked when it moves to another workspace, and restores it there as a new window", () => {
+        const { engine, key, ws, tree } = scenario("row[stack[a, +b], x*]");
+        const desk2 = { ...key, desktop: "2" };
+        engine.apply([{ kind: "add", ws: desk2, win: "y" }, { kind: "focus", win: "y" }, park("b", "maximised"), park("b", "minimised")]);
+        expect(engine.apply([{ kind: "add", ws: desk2, win: "b", maximised: true }]).size).toBe(0);
+        const there = engine.state.workspaces.get(wsKey(desk2));
+        expect(there?.parked.get("b")).toEqual({ parent: null, index: 0, axis: "row", weights: [], reasons: ["maximised", "minimised"] });
+        expect([tree(), ws.parked.size, engine.layout(desk2)]).toEqual([canon("row[stack[+a], x]"), 0, { kind: "slot", id: expect.any(String), windows: ["y"], visible: "y", header: false }]);
+        expect(checkInvariants(engine.state)).toEqual([]);
+        expect(engine.apply([unpark("b", "minimised")]).size).toBe(0);
+        expect(engine.apply([unpark("b", "maximised")])).toEqual(new Set([wsKey(desk2)]));
+        expect(engine.layout(desk2)).toMatchObject({ kind: "split", axis: "row", children: [{ windows: ["y"] }, { windows: ["b"] }] });
+        expect(checkInvariants(engine.state)).toEqual([]);
+    });
+
+    it("unparks a parked window that moves to another workspace floating", () => {
+        const { engine, key, ws } = scenario("row[a, b]");
+        const desk2 = { ...key, desktop: "2" };
+        engine.apply([park("b", "maximised")]);
+        expect(engine.apply([{ kind: "add", ws: desk2, win: "b", floating: true }]).size).toBe(0);
+        const there = engine.state.workspaces.get(wsKey(desk2));
+        expect([ws.parked.size, there?.parked.size, [...(there?.floating ?? [])]]).toEqual([0, 0, ["b"]]);
+        expect(engine.apply([unpark("b", "maximised")]).size).toBe(0);
+        expect(checkInvariants(engine.state)).toEqual([]);
+    });
+
     it("keeps a parked window in focus history, so commands don't act behind it", () => {
         const { engine, key, ws, tree } = scenario("row[a, b*]");
         expect(engine.apply([park("b", "maximised"), { kind: "flip", ws: key }]).size).toBe(1);

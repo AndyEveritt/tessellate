@@ -16,10 +16,21 @@ import { workspacesOf, type EngineState, type Node, type WinRef, type Workspace 
  * Returns whether the tree changed.
  */
 export function removeFromWorkspace(ws: Workspace, win: WinRef): boolean {
-    ws.floating.delete(win);
-    ws.parked.delete(win);
     const seen = ws.focusHistory.indexOf(win);
     if (seen >= 0) ws.focusHistory.splice(seen, 1);
+    return removeKeepingFocus(ws, win);
+}
+
+/**
+ * removeFromWorkspace for a window that stays on ws somewhere else (parked,
+ * or floating instead of tiled or the reverse): it keeps its place in the
+ * focus history. KWin sends no new activation for a window that is already
+ * active, so if it lost its place while focused, placement and keyboard
+ * commands would act on the window focused before it.
+ */
+export function removeKeepingFocus(ws: Workspace, win: WinRef): boolean {
+    ws.floating.delete(win);
+    ws.parked.delete(win);
     const loc = findWindow(ws.root, win);
     if (!loc) return false;
     takeWindow(ws, loc, win);

@@ -70,6 +70,16 @@ describe("directional focus (rules doc §4)", () => {
         expect(scenario("(empty)").engine.focusTarget(key, "left")).toEqual(edge("left"));
         expect(engine.focusTarget({ ...key, desktop: "none" }, "up")).toEqual(edge("up"));
     });
+    it("steps through a stack's tabs from the active one, as cycleTarget does", () => {
+        // n joined the stack and is the tab shown, but KWin hasn't focused it yet.
+        const { engine, key, ws } = scenario("row[stack[b*, c], x]");
+        engine.apply([{ kind: "add", ws: key, win: "n" }]);
+        expect(ws.focusHistory[0]).toBe("b");
+        expect(engine.layout(key)).toMatchObject({ children: [{ windows: ["b", "c", "n"], visible: "n" }, { visible: "x" }] });
+        expect(engine.focusTarget(key, "left")).toEqual(win("c"));
+        expect(engine.cycleTarget(key, "previous")).toBe("c");
+        expect(engine.focusTarget(key, "right")).toEqual(win("x"));
+    });
     it("uses the output's geometry before a work area, and the first child before either", () => {
         const { engine, key, ws } = scenario("row[a*, column[b, c, d]]"); // F5
         ws.area = null;
@@ -133,7 +143,7 @@ describe("property: directional focus", () => {
                 expect(JSON.stringify([engine.layout(key), ws.focusHistory])).toBe(before);
                 const atEdge = touches({ x: 0, y: 0, width, height }, f, dir);
                 const tabs = findWindow(ws.root, from)?.node;
-                const tab = tabs?.kind === "stack" ? tabs.windows[tabs.windows.indexOf(from) + (dir === "right" ? 1 : -1)] : undefined;
+                const tab = tabs?.kind === "stack" ? tabs.windows[tabs.active + (dir === "right" ? 1 : -1)] : undefined;
                 // Left and Right step through a stack's tabs (which share its rectangle) before leaving it.
                 if (tab !== undefined && (dir === "left" || dir === "right")) expect(target).toEqual(win(tab));
                 else if (target.kind === "edge") expect(atEdge).toBe(true);

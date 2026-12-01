@@ -32,8 +32,12 @@ export interface SetAreaCommand {
 
 /**
  * A window to manage on ws (or to move there, if it is on another workspace
- * of the same activity). The flags are COSMIC's exclusions from joining the
- * active stack (rules doc §1, rule 1); the controller supplies them.
+ * of the same activity). A parked window moved there tiled stays parked,
+ * with its reasons, and changes no layout; when restored it is placed as a
+ * new window is, since where it was is in the other tree. Moved there
+ * floating, it is no longer parked (floating windows never are). The flags
+ * are COSMIC's exclusions from joining the active stack (rules doc §1,
+ * rule 1); the controller supplies them.
  */
 export interface AddCommand {
     kind: "add";

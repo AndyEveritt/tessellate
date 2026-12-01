@@ -77,6 +77,11 @@ export interface RestoreHint {
     reasons: ParkReason[];
 }
 
+/** A hint with nothing to go back to: the window is restored as a new window is placed. */
+export function freshHint(reasons: ParkReason[]): RestoreHint {
+    return { parent: null, index: 0, axis: "row", weights: [], reasons };
+}
+
 export interface WorkspaceKey {
     activity: string;
     output: string;
@@ -97,7 +102,8 @@ export interface Workspace {
     outputGeometry: Rect | null;
     /**
      * Windows of this workspace (tiled and floating) by last focus, most
-     * recent first, as COSMIC's focus stack: placement looks at it.
+     * recent first, as COSMIC's focus stack: placement looks at it. A
+     * window floated, tiled or parked on the workspace keeps its place.
      */
     focusHistory: WinRef[];
 }
