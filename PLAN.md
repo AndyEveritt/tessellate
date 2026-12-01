@@ -89,7 +89,44 @@ Every v1 feature maps onto an existing KWin mechanism except three: stacks, drag
 
 The tiler is four deliverables built from one TypeScript monorepo. Only the first is required; the rest add polish and degrade gracefully when missing.
 
-&#91;embedded content: architecture · script layers over unmodified KWin\]
+**Tessellate only writes KWin's tile tree; KWin still draws, resizes and snaps.**
+
+```mermaid
+flowchart TB
+    applet["<b>Panel applet</b><br/>tessellate-toggle, QML only"]
+    settings["<b>Script settings</b><br/>KWin Scripts page, KConfigXT"]
+    daemon["<b>Companion service</b><br/>tessellated, optional D-Bus"]
+
+    subgraph script["tessellate · declarative KWin script"]
+        direction LR
+        controller["<b>Controller</b><br/>signals to commands,<br/>one batch per tick"]
+        engine["<b>Engine</b><br/>pure TypeScript,<br/>n-ary tree, zones"]
+        driver["<b>Driver</b><br/>the only writer<br/>of KWin tiles"]
+        ui["<b>UI (QML)</b><br/>tab bars, focus frame,<br/>drop preview"]
+        controller --> engine --> driver
+        engine -- state --> ui
+    end
+
+    subgraph kwin["KWin, unmodified (Plasma 6.8 or later)"]
+        direction LR
+        signals["<b>Signals</b><br/>window, drag events"]
+        editor["<b>Meta+T editor</b><br/>edits the same tree"]
+        tiletree["<b>Custom tile tree</b><br/>per output, desktop"]
+        internal["<b>Internal windows</b><br/>and snap outline"]
+        anim["<b>tessellate-anim</b><br/>JS effect: animates<br/>layout changes"]
+        editor --> tiletree
+    end
+
+    applet -- invokeShortcut --> script
+    settings -- readConfig --> script
+    script <-- callDBus --> daemon
+    signals -- signals --> controller
+    driver -- "split, manage, remove" --> tiletree
+    ui -- creates --> internal
+
+    classDef truth stroke-width:3px
+    class tiletree truth
+```
 
 The accent box is the shared source of truth. The driver writes it, while KWin's own editor and resize handles edit it too, and the controller reads those edits back into the engine.
 
@@ -316,11 +353,62 @@ Robustness comes from testing the engine exhaustively in isolation and the KWin 
 
 Two regression sources get dedicated tests. First, anything that changes a tile's `layoutDirection` while it has children (Polonium's driver notes this breaks KWin's tiling, so it removes the children first). Second, every Polonium bug about vertical monitors and screen changes.
 
+## Development environment
+
+Everyone, agents and humans alike, works in one devcontainer, and CI runs the same image. Inside it, a real KWin runs headless, so integration tests exercise actual KWin behaviour with no GPU, display or root access. The container files and test harness are written; the first Phase 0 task is running them on a machine with Docker.
+
+**The container** (`.devcontainer/`): an Arch Linux image, pinned by digest, because it ships each Plasma release within days. It contains KWin 6.8+, Breeze, Qt 6 (Wayland plugin, `qml` runtime, `qdbus6`), Xwayland, Mesa software rendering, D-Bus, `kpackagetool6`, Spectacle and libei, plus Node, npm, git and make. It runs as a non-root `dev` user with no extra privileges; `/dev/dri` can be passed in for GPU speed. A second image built from KWin master is added in Phase 0 for early warning of API changes.
+
+**How KWin runs in tests:** each test file gets its own session: a private D-Bus bus, fresh config folders (animations off, focus-stealing prevention off), and `kwin_wayland --virtual` with the outputs, size and scale the test asks for. Isolated sessions mean test files run in parallel and never inherit anyone's desktop settings.
+
+**The test harness** (`test/harness/`, TypeScript):
+
+| Piece | What it does |
+| --- | --- |
+| `KWinSession` | Starts and stops the session; loads scripts over D-Bus (`/Scripting`); triggers any global shortcut over D-Bus, exactly as a key press would |
+| Probe script | A tiny KWin script that reports KWin's own state (outputs, desktops, windows, tile trees) as JSON on every change. Tests assert on what KWin did, not on what our code believes |
+| `probe.waitFor(predicate)` | Waits for a matching state instead of sleeping; on timeout the error shows the last state |
+| `openTestWindow` | Opens a real Wayland window via Qt's `qml` runtime: size, minimum size, fixed size, or with a transient dialog |
+| `screenshot` | Saves a PNG of all outputs through Spectacle, for PR review and image diffs |
+| `pointerDrag` | Stub until the libei client from spike S6 exists; fails loudly so no drag test is silently skipped |
+| `npm run session` | Starts a long-running headless session for manual spikes and prints the environment to attach clients and `gdbus` |
+
+**Commands:** `make test` runs unit tests (quick, no KWin), `make itest` runs integration tests (slower), and `make ci` runs both plus the type check, which is exactly what CI runs. Logs and screenshots land in `test-artifacts/<session>/` and are uploaded from every CI run for reviewers.
+
+**Limits of a container,** covered by humans on real hardware: timing and smoothness on a real GPU, monitors plugged in and out at runtime (the virtual setup fixes the outputs at start), Overview, Alt+Tab and screencasts with hidden stack windows, and overall feel.
+
 ## Roadmap
 
 Eight phases, each ending in a gate a human signs off. Stacks and monocle come after the core is daily-drivable, and Phase 0 is a hard gate: no stack or monocle code until spikes S3 and S4 have chosen the hide/show and tab-bar approach. Rough total: 3–4 months, set by review capacity rather than coding.
 
-&#91;embedded content: roadmap · 8 phases, 6 human-signed gates, optional upstream work\]
+**Stacks and monocle follow a daily-drivable core; humans sign off every gate.** AI agents implement and a human reviews every PR. Sizes are relative; about 3–4 months in total.
+
+```mermaid
+flowchart TB
+    p0["<b>Phase 0 · Spikes and setup</b> (size S)<br/>Agent-written spikes run by a human on real hardware: tile API, drag,<br/>stack and monocle hiding, tab-bar stacking, shortcuts, headless CI"]
+    g0{{"Gate: stack approach chosen, API notes recorded"}}
+    p1["<b>Phase 1 · Engine</b> (size M)<br/>n-ary tree, placement, removal, parking, selection, directional queries,<br/>drop zones; unit and property tests"]
+    g1{{"Gate: property tests green"}}
+    p2["<b>Phase 2 · Core tiling</b> (size L)<br/>Driver and controller, on-by-default tiling, focus, move, float, flip,<br/>selection moves across screens and desktops, border highlight, parking"]
+    g2{{"Gate: alpha, daily-drivable; dogfooding starts"}}
+    p3["<b>Phase 3 · Mouse</b> (size M)<br/>Drag-and-drop with target zones and KWin's outline,<br/>keyboard and edge resizing with weight read-back"]
+    p4["<b>Phase 4 · Stacks and monocle</b> (size L)<br/>Shared hide/show mechanism, stack model, QML tab bar, tab drag-out,<br/>monocle mode and cycling, activation selects the visible window"]
+    g4{{"Gate: feature-complete"}}
+    p5["<b>Phase 5 · Visual polish</b> (size M)<br/>Highlight options, animation effect, OSD messages, swap mode,<br/>optional QML drop preview, theme compliance pass"]
+    p6["<b>Phase 6 · Settings and packaging</b> (size M)<br/>Config dialog, panel applet, companion service, key preset,<br/>KDE Store plus AUR, COPR and OBS packages"]
+    g6{{"Gate: public beta on the KDE Store"}}
+    p7["<b>Phase 7 · Hardening</b> (size M)<br/>App and environment matrices by humans, performance pass,<br/>bug triage, contributor and agent docs"]
+    g7{{"Gate: 1.0 release"}}
+    up["<b>Optional upstream contributions</b> · never on the critical path<br/>Offered to KWin when review time allows; the script feature-detects<br/>anything that lands and works the same either way"]
+
+    p0 --> g0 --> p1 --> g1 --> p2 --> g2 --> p3 --> p4 --> g4 --> p5 --> p6 --> g6 --> p7 --> g7
+    p2 -.-> up
+
+    classDef focus stroke-width:3px
+    classDef optional stroke-dasharray:5 5
+    class p4 focus
+    class up optional
+```
 
 **Phase 0 spikes** (each a throwaway script plus written findings):
 
