@@ -1,0 +1,889 @@
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+-->
+
+# COSMIC tiling rules, as test cases
+
+This file records what cosmic-comp's tiling layout actually does, so the
+Tessellate engine (`src/engine`) can copy it exactly. Every rule cites the
+source it came from, and every rule has test cases written so that an engine
+unit test can be translated from each line directly.
+
+**Source read:** [pop-os/cosmic-comp](https://github.com/pop-os/cosmic-comp)
+at commit `6f95d214e706df341bf3a056ad837a3301b8711e` (master, 2026-12-01).
+All links below are permalinks to that commit. Most rules live in
+`src/shell/layout/tiling/mod.rs` (called `mod.rs` below); stack behaviour is in
+`src/shell/element/stack.rs` (`stack.rs`), and the glue that runs at the edge
+of the tree is in `src/shell/mod.rs` (`shell/mod.rs`) and
+`src/input/actions.rs` (`actions.rs`).
+
+Where the code is ambiguous, or something wasn't traced to the end, the text
+says **Unconfirmed**. The last section lists every place where COSMIC differs
+from PLAN.md, with a recommendation for each.
+
+## Notation
+
+```
+row[a, b]          group, children left → right   (COSMIC Orientation::Vertical,   KWin Horizontal)
+column[a, b]       group, children top → bottom   (COSMIC Orientation::Horizontal, KWin Vertical)
+a, b, x, n         windows (leaves); n is a newly mapped window
+stack[a, +b]       stack; + marks the active member
+a*                 keyboard focus is on window a
+stack[a, b*]       the stack has focus and b is its active member
+column[a, b]*      a * after a closing bracket: that node is the selection
+                   (COSMIC KeyboardFocusTarget::Group; for a stack, "group_focused")
+a:0.3              weight of a within its parent (fraction of the parent's length);
+                   omitted means "all equal" or "not relevant to this case"
+⇒ MoveFurther(R)   the tiling layer gives up; the shell takes over (see "Edge of the tree")
+```
+
+Test-case lines read `before  —Action→  after`. Actions: `Move R/L/U/D`
+(Super+Shift+arrow), `Focus R/L/U/D` (Super+arrow), `Out` (Super+U),
+`In` (Super+I), `Flip` (Super+O), `Stack` (Super+S), `Map n`, `Close a`.
+Each case has an id (`P3`, `M4c-2`, …) for reference in test names.
+
+**Defaults for every case**, unless the case says otherwise: one output of
+1920×1080 logical px, no panels, gaps 0 (inner and outer), default
+`WorkspaceLayout::Vertical`. Trees shown "after" are already normalised:
+COSMIC flattens single-child groups in `update_positions` before anything is
+drawn, so intermediate one-child groups never appear.
+
+**Sizes are pixels in COSMIC.** A group stores `sizes: Vec<i32>` along its
+axis, not weights; every rescale rounds to whole pixels and puts the rounding
+error on the last child. The weights in this file are the exact proportional
+results. Engine tests should compare with a tolerance of about 2 px divided by
+the group's length, not with exact equality.
+
+## Building blocks
+
+These three helpers are used by almost every operation, so their maths is
+given once here.
+
+### New group (`new_group`, `Data::new_group`)
+
+[mod.rs L2889–L2928](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2889-L2928),
+[mod.rs L177–L191](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L177-L191)
+
+`new_group(old, new, orientation)` wraps node `old` in a new two-child group
+that takes `old`'s place: same parent, same index, and the parent's size entry
+for that index is untouched, so **the new group inherits `old`'s weight**.
+Children are `[old, new]`; callers then reorder with `make_nth_sibling`. The
+two children always start at **0.5 / 0.5** (`sizes = [len/2, len/2]`, rescaled
+to the real length on the next layout).
+
+### Add a child (`Data::add_window(idx)`)
+
+[mod.rs L219–L244](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L219-L244)
+
+For a group of `n` children and length `L`:
+`equal = L / (n + 1)` (integer division), `remainder = L - equal`; each existing
+size becomes `round(size / L * remainder)`; the new entry is
+`L - sum(existing)` and is inserted at `idx`. In weights: **the new child gets
+`1/(n+1)`, every existing child is scaled by `n/(n+1)`**.
+
+### Remove a child (`Data::remove_window(idx)`)
+
+[mod.rs L255–L282](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L255-L282)
+
+`old = sizes.remove(idx)`; each remaining size gets
+`+= round(size / remaining_sum * old)`; any rounding overflow goes to the last
+child. In weights: **`w_i' = w_i / (1 - w_removed)`** (proportional
+redistribution).
+
+### Normalisation (`update_positions`, "flatten tree")
+
+[mod.rs L3013–L3041](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L3013-L3041)
+
+Condition, as written: `data.is_group() && data.len() == 1` (`len` is the
+number of size entries). Such a group is removed and its only child is put at
+the group's index in the grandparent (or made root). The grandparent's sizes are
+not touched, so **the survivor inherits the group's weight**.
+
+**COSMIC never merges a group into a parent with the same orientation.**
+Nested `row[row[…]]` and `column[column[…]]` are legal, stable trees; several
+move rules create them on purpose. The engine must not "simplify" them.
+
+### Rescale on layout (`Data::update_geometry`)
+
+[mod.rs L292–L326](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L292-L326)
+
+When a group's length changes, every size is scaled by `new / old` and rounded;
+the difference goes to the last child. Weights are unchanged.
+
+## 1. Placement of a new window
+
+Sources: `map_to_tree`
+[mod.rs L551–L619](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L551-L619),
+`map_internal`
+[mod.rs L407–L436](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L407-L436),
+`last_active_window`
+[mod.rs L2817–L2836](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2817-L2836),
+the shell's map path (stack join and unmaximise)
+[shell/mod.rs L3111–L3160](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L3111-L3160),
+focus-stack order
+[focus/mod.rs L135–L166](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/focus/mod.rs#L135-L166).
+
+Rules, in the order the code checks them:
+
+1. **Join the focused stack.** In the shell, before the tiling layer is asked:
+   if the *most recent* entry of the workspace's focus stack
+   (`focus_stack.iter().next()`) is a stack (tiled **or floating**), and the new
+   window is not a dialog, not to be minimised, not to be maximised, and not
+   `(workspace.is_tiled(stack) && floating_exception)`, the window is appended
+   to that stack (`add_window(window, None, None)`: last position, becomes the
+   active member). The tree does not change. There is no setting for this; it
+   is always on.
+2. Otherwise, every maximised window on the workspace is unmaximised, then the
+   tiling layer places the window.
+3. **Direction given** (only when a window arrives from another output or
+   workspace by a directional move; see §3 "Arriving on the other side"):
+   wrap the root in a new group whose axis is the direction's axis
+   (Left/Right → `row`, Up/Down → `column`). The new window goes at index
+   `1` for Left/Up and index `0` for Right/Down, i.e. **on the side facing
+   where it came from**. Weights 0.5/0.5. Empty tree: the window becomes root.
+4. **Target window.** Walk the focus stack from most recent to oldest and take
+   the first entry that is a `Data::Mapped` node in this tree (a window or a
+   stack). Floating windows are skipped, so a floating window focused after a
+   tiled one does not stop the tiled one from being the target. Wrap the
+   target with `new_group(target, n, o)` where `o` is `row` if
+   `target.width > target.height` (strict), else `column`. The new window is
+   **second** (right or below), weights 0.5/0.5, and the pair inherits the
+   target's weight. The size used is the target's last laid-out geometry
+   (after gaps).
+5. **No target** (nothing in the focus history is in this tree) and a
+   non-empty tree: wrap the **root**, `row` if the *output's* full geometry
+   (`output.geometry()`, not the work area) is wider than tall, else `column`;
+   new window second.
+6. Empty tree: the window becomes the root.
+
+A selection does not change placement: a selected group
+(`KeyboardFocusTarget::Group`) is never an entry of the focus stack (only
+`FocusTarget::Window` and `Fullscreen` exist), so the target is still the last
+focused window.
+
+Placement never appends to an existing group: every new window nests.
+
+```
+P1   (empty)                          —Map n→   n
+P2   a*                               —Map n→   row[a, n]                       a is 1920×1080
+P3   row[a, b*]                       —Map n→   row[a, column[b, n]]            b is 960×1080
+P4   row[a, column[b, c*]]            —Map n→   row[a, column[b, row[c, n]]]    c is 960×540
+P5   a* (on a 1000×1000 output)       —Map n→   column[a, n]                    w > h is strict
+P6   row[a:0.7, b*:0.3]               —Map n→   row[a:0.7, column[b:0.5, n:0.5]:0.3]
+P7   row[a, b], focus history f, b, a  (f floating)
+                                      —Map n→   row[a, column[b, n]]            f skipped; b is the target
+P8   row[a, b], no tiled window in focus history
+                                      —Map n→   row[row[a, b], n]               output is landscape
+P9   P8 on a 1080×1920 output         —Map n→   column[row[a, b], n]
+P10  row[a, stack[b*, c]]             —Map n→   row[a, stack[b, c, n*]]         joins, appended, active
+P11  row[a, stack[+b, c]], focus history a, stack
+                                      —Map n→   row[column[a, n], stack[+b, c]] top of focus stack is a
+P12  row[a, column[b, c*]]* … i.e. the root row selected, grown from c
+                                      —Map n→   row[a, column[b, row[c, n]]]    selection ignored; c is target
+P13  row[x, y]   n arrives with Move R from the output to the left
+                                      —Map n→   row[n, row[x, y]]               no n-ary append
+P14  x           n arrives with Move L / Move U / Move D
+                                      —Map n→   row[x, n] / column[x, n] / column[n, x]
+```
+
+## 2. Removal
+
+Sources: `unmap`
+[mod.rs L1308–L1381](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1308-L1381),
+`unmap_internal`
+[mod.rs L1448–L1494](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1448-L1494),
+stack members:
+`Workspace::unmap_surface`
+[workspace.rs L733–L750](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/workspace.rs#L733-L750),
+`CosmicStack::remove_idx`
+[stack.rs L286–L312](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/element/stack.rs#L286-L312).
+
+- Remove the node. If its parent had `len() > 2` children, the parent runs
+  `remove_window(position)`: **proportional redistribution**,
+  `w_i' = w_i / (1 - w_removed)`.
+- If the parent had exactly 2 children, the parent group is removed and the
+  other child is moved to the parent's index in the grandparent (or becomes
+  the root). The grandparent's sizes are untouched: **the survivor takes the
+  group's weight**. The survivor's own children keep their weights. It is not
+  merged into the grandparent even when both have the same orientation.
+- Removing the root window empties the tree.
+- **Stacks:** closing a member of a stack with more than one member only
+  removes it from the stack; the tree is unchanged. The new active index is
+  `min(active, len - 1)`: the index is kept, not the window, so closing a
+  member *before* the active one makes the next member active. A stack left
+  with one member stays a stack. Closing the last member removes the stack's
+  node exactly like a leaf.
+
+```
+X1   a                                   —Close a→  (empty)
+X2   row[a, b]                           —Close a→  b
+X3   row[a:0.2, b:0.3, c:0.5]            —Close a→  row[b:0.375, c:0.625]
+X4   row[x:0.4, column[a, b]:0.6]        —Close a→  row[x:0.4, b:0.6]
+X5   row[x, column[a, row[b:0.3, c:0.7]]] —Close a→ row[x, row[b:0.3, c:0.7]]   nested row kept
+X6   column[row[a, b], c]                —Close c→  row[a, b]                     survivor becomes root
+X7   row[stack[a, +b, c], x]             —Close a→  row[stack[b, +c], x]          active index stays 1
+X8   row[stack[a, b, +c], x]             —Close c→  row[stack[a, +b], x]
+X9   row[stack[+a, b], x]                —Close b→  row[stack[+a], x]             still a stack
+X10  row[stack[+a], x:0.7]               —Close a→  x
+```
+
+## 3. Directional move (Super+Shift+arrow)
+
+Sources: `move_current_node`
+[mod.rs L1509–L1835](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1509-L1835),
+stack-internal moves `CosmicStack::handle_move`
+[stack.rs L422–L470](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/element/stack.rs#L422-L470),
+the edge of the tree `Action::Move`
+[actions.rs L813–L880](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/input/actions.rs#L813-L880),
+moving a group to another tree `move_tree`
+[mod.rs L648–L838](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L648-L838).
+
+`N` is the node being moved: the focused window (`Data::Mapped`, which may be a
+stack) or the selected group. "Direction axis" is `row` for Left/Right and
+`column` for Up/Down. "Forward" means Right/Down (towards higher indices);
+"backward" means Left/Up.
+
+**The move is purely tree-based.** No geometry is consulted.
+
+### Algorithm
+
+**S. Inside a stack first.** If `N` is a window element (not a selected group)
+and it is a stack, `handle_move` runs first. If the whole stack is selected
+(`group_focused`) it returns `Default` and the stack moves as a node (below).
+Otherwise:
+
+- **S1** Left with `active > 0`, or Right with `active < len - 1`: swap the
+  active member with its neighbour in the tab list; it stays active. The tree
+  does not change. Up/Down never do this.
+- **S2** Otherwise (Left at the first tab, Right at the last tab, or any
+  Up/Down) and the stack has more than one member: the active window leaves the
+  stack. New active index: `previous_index` (the active index recorded when the
+  current modifier press began) if it is still valid; else, if the removed
+  member was last, `active - 1`; else unchanged. The window then wraps the
+  **stack's own node**: `new_group(stack, w, direction axis)`, `w` at index 0
+  for Left/Up and 1 for Right/Down (on the side it moved towards), 0.5/0.5,
+  inheriting the stack's weight. Focus moves to `w`.
+- **S3** The stack has one member: `Default`; the stack moves as a node.
+
+**M0. No parent.** If `N` is the root: `MoveFurther`.
+
+Otherwise let `C = N`, `P = parent(N)`, and loop:
+
+**M1. Across the axis.** If `P`'s axis is *not* the direction axis (the
+condition is `(Horizontal, Right|Left) | (Vertical, Up|Down)`): wrap **`P`**
+(not a neighbour) with `new_group(P, N, direction axis)`. `N` goes first for
+Left/Up and second for Right/Down. The new group takes `P`'s slot and weight;
+inside it `P` and `N` are 0.5/0.5. `N`'s original parent drops `N`'s weight
+(`remove_window`), and collapses if it is left with one child. Done.
+
+The axis matches from here on.
+
+**M2. Climbed into an ancestor.** If `C != N` (we got here by climbing): move
+`N` into `P` right before `C` (Left/Up) or right after `C` (Right/Down). `P`
+runs `add_window(idx)` where `idx` is `C`'s index, so `N` gets a fresh
+`1/(n+1)` share. **Quirk:** the size is inserted at `idx` for every direction,
+but for Right/Down `N` lands at `idx + 1`. So for Right/Down the fresh share
+goes to `C` and `N` takes `C`'s scaled share. `N`'s original parent drops
+`N`'s weight and collapses if needed. Done.
+
+**Neighbour inside `P`.** Otherwise (`C == N`), if `N` has a neighbour `D` in
+`P` in the move direction (`idx + 1 < len` forward, `idx > 0` backward):
+
+- **M3. Join a stack.** If `D` is a stack **and** `N` is a plain window (mapped,
+  not a stack) **and** `P` has exactly 2 children: `N`'s window is added to
+  `D` at index 0 when moving Right, otherwise appended (Left, Up, Down). It
+  becomes the active member, `N`'s node is removed, `P` collapses (so the stack
+  takes `P`'s weight), and focus moves to the stack.
+- **M4. Enter a group.** Else if `D` is a group **and** `P` has exactly 2
+  children: `N` moves into `D`. Where:
+  - **M4a** `D`'s axis is the direction axis and the move is forward: first
+    child of `D`, `add_window(0)`.
+  - **M4b** `D`'s axis is the direction axis and the move is backward: last
+    child of `D`, `add_window(len)`.
+  - **M4c** `D` is perpendicular and has an even number `k` of children: index
+    `k/2`, `add_window(k/2)`.
+  - **M4d** `D` is perpendicular and has an odd number `k` of children: the
+    middle child `M = D[k/2]` (integer division) is wrapped with
+    `new_group(M, N, direction axis)`; `N` is placed on the side it came from
+    (first for Right/Down, second for Left/Up); 0.5/0.5 of `M`'s slot. `D`'s
+    other weights are unchanged.
+
+  Then `P` drops `N` and collapses, so `D` takes `P`'s place and weight.
+- **M5. Swap.** Else if `P` has exactly 2 children: swap `N` and `D`. The
+  sizes are swapped too, so each node keeps its own weight. This covers: `D` a
+  window; `D` a stack while `N` is a stack or a selected group.
+- **M6. Fork with the neighbour.** Else (`P` has 3 or more children, whatever
+  `D` is): `new_group(D, N, P's axis)`, i.e. a new group **with the same axis
+  as `P`**, in `D`'s slot, holding `N` and `D` 0.5/0.5, with `N` on the side
+  it came from (`[N, D]` for Right/Down, `[D, N]` for Left/Up). `P` drops
+  `N`'s weight proportionally. The result is a nested same-axis group, which
+  is intended: on screen `N` and `D` now share `D`'s old slot.
+
+**M7. At the edge of `P`.** No neighbour in that direction: climb,
+`C = P`, `P = parent(P)`, and repeat from M1. If `P` has no parent:
+**MoveFurther** (M8).
+
+Note that the climb only passes through groups whose axis matches the
+direction and where `C` is at the edge. The first perpendicular ancestor is
+wrapped (M1); a matching ancestor that has room gets `N` next to `C` (M2). So
+**M1 can wrap the whole root, and a move only leaves the tree when every
+ancestor has the direction's axis and `N` is at the edge of all of them.**
+
+### Edge of the tree (MoveFurther)
+
+`Action::Move` turns `MoveFurther` into another action
+([actions.rs L820–L866](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/input/actions.rs#L820-L866)).
+With the default `WorkspaceLayout::Vertical`, **Up/Down move to the
+previous/next workspace on the same output**, and **Left/Right move to the
+output in that direction** (`MoveToOutput`). With
+`WorkspaceLayout::Horizontal` it is the other way round. **Unconfirmed:** what
+happens when there is no output (or workspace) in that direction; the code
+was not traced past `handle_shortcut_action`.
+
+### Arriving on the other side
+
+A window is moved with `move_window`, which calls `TilingLayout::map` with the
+direction (placement rule 3, §1). A selected group is moved with `move_tree`
+([mod.rs L699–L838](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L699-L838)),
+which copies the subtree (structure, orientations and sizes kept) and wraps
+the target tree's *focused node* (`currently_focused_node` on the target
+tree, falling back to the root) with it, axis from the direction, index 0 for
+Right/Down and 1 otherwise. Since keyboard focus is still on the moved node,
+the target's focused node is normally not found and **the root is wrapped**,
+the same as for a window. **Unconfirmed:** that keyboard focus can never be
+inside the target tree at that moment. On the source side the subtree is
+removed with the normal removal rules.
+
+### Test cases
+
+```
+M0-1  a*                              —Move R→  ⇒ MoveFurther(R) ⇒ MoveToOutput(R)
+M0-2  a*                              —Move U→  ⇒ MoveFurther(U) ⇒ previous workspace
+
+M1-1  column[a*, b]                   —Move R→  row[b, a*]
+M1-2  column[a*, b]                   —Move L→  row[a*, b]
+M1-3  column[a*, b, c]                —Move R→  row[column[b, c], a*]                   b, c 0.5/0.5
+M1-4  row[a*, b]                      —Move U→  column[a*, b]
+M1-5  row[x:0.4, column[a*:0.25, b:0.75]:0.6]
+                                      —Move R→  row[x:0.4, row[b:0.5, a*:0.5]:0.6]      nested row kept
+M1-6  row[x, column[a*, b]]           —Move L→  row[x, row[a*, b]]                      a does NOT go next to x
+M1-7  column[row[b, row[c, a*]], d]   —Move R→  row[column[row[b, c], d], a*]           climbs two rows, wraps root
+M1-8  row[b, column[c, a*]]           —Move D→  column[row[b, c], a*]                   climbs column, wraps root row
+
+M2-1  row[row[b, a*]:0.75, c:0.25]    —Move R→  row[b:1/3, a*:1/2, c:1/6]               quirk: a gets b's share
+M2-2  row[c:0.25, row[a*, b]:0.75]    —Move L→  row[c:1/6, a*:1/3, b:1/2]               no quirk backward
+M2-3  row[row[b, c, a*], d]           —Move R→  row[row[b, c], a*, d]                   all 1/3
+
+M3-1  row[a*, stack[+b, c]]           —Move R→  stack[a*, b, c]                          inserted first
+M3-2  row[stack[b, +c], a*]           —Move L→  stack[b, c, a*]                          appended
+M3-3  column[stack[+b], a*]           —Move U→  stack[b, a*]
+M3-4  row[x:0.3, column[a*, stack[+b]]:0.7]
+                                      —Move D→  row[x:0.3, stack[b, a*]:0.7]
+M3-5  row[a*, stack[+b], c]           —Move R→  row[row[a*, stack[+b]], c]               3 children: M6, no join
+M3-6  row[stack[a*], stack[+b]]       —Move R→  row[stack[+b], stack[a*]]                N is a stack: M5 swap
+M3-7  row[column[a, c]*, stack[+b]]   —Move R→  row[stack[+b], column[a, c]*]            selected group: M5 swap
+
+M4a-1 row[a*, row[b, c]]              —Move R→  row[a*, b, c]                            all 1/3
+M4a-2 column[a*, column[b, c]]        —Move D→  column[a*, b, c]
+M4b-1 row[row[b, c], a*]              —Move L→  row[b, c, a*]
+M4c-1 row[a*, column[b, c]]           —Move R→  column[b, a*, c]                         all 1/3; root is now the column
+M4c-2 column[a*, row[b, c]]           —Move D→  row[b, a*, c]
+M4c-3 row[a*, column[b:0.2, c:0.8]]   —Move R→  column[b:2/15, a*:1/3, c:8/15]
+M4c-4 column[x:0.3, row[a*, column[b, c]]:0.7]
+                                      —Move R→  column[x:0.3, column[b, a*, c]:0.7]      nested column kept
+M4c-5 row[column[a, b]*, column[c, d]] —Move R→ column[c, column[a, b]*, d]              a group enters a group
+M4d-1 row[a*, column[b, c, d]]        —Move R→  column[b, row[a*, c], d]
+M4d-2 row[column[b, c, d], a*]        —Move L→  column[b, row[c, a*], d]
+M4d-3 column[a*, row[b, c, d]]        —Move D→  row[b, column[a*, c], d]
+
+M5-1  row[a*:0.3, b:0.7]              —Move R→  row[b:0.7, a*:0.3]
+M5-2  column[x, row[b, a*]]           —Move L→  column[x, row[a*, b]]
+
+M6-1  row[a*, b, c]                   —Move R→  row[row[a*, b]:0.5, c:0.5]
+M6-2  row[a*:0.2, b:0.3, c:0.5]       —Move R→  row[row[a*:0.5, b:0.5]:0.375, c:0.625]
+M6-3  row[a, b, c*]                   —Move L→  row[a, row[b, c*]]
+M6-4  row[a, b*, c]                   —Move R→  row[a, row[b*, c]]
+M6-5  row[a*, column[b, c], d]        —Move R→  row[row[a*, column[b, c]], d]            group neighbour, 3 children
+M6-6  row[a*, b, c]  —Move R→ row[row[a*, b], c]  —Move R→ row[row[b, a*], c]  —Move R→ row[b, a*, c]
+                                                                                         M6, M5, M2; all 1/3 at the end
+
+M7-1  row[b, a*]                      —Move R→  ⇒ MoveFurther(R)
+M7-2  row[b, row[c, a*]]              —Move R→  ⇒ MoveFurther(R)
+M7-3  column[b, a*]                   —Move D→  ⇒ MoveFurther(D) ⇒ next workspace
+M7-4  column[b, a*]                   —Move R→  row[b, a*]                               M1, not MoveFurther
+M7-5  row[b, a*]                      —Move L→  row[a*, b]                               M5
+
+Arrival (target tree shown; a or the group comes from the named side):
+A-1   x               a moved R onto it      →  row[a*, x]
+A-2   x               a moved L onto it      →  row[x, a*]
+A-3   row[x, y]       a moved R onto it      →  row[a*, row[x, y]]                       0.5/0.5
+A-4   x               column[a, b]* moved R  →  row[column[a, b], x]                     inner weights kept
+A-5   (empty)         a moved R onto it      →  a*
+
+Stacks:
+S1-1  row[stack[a*, b, c], x]         —Move R→  row[stack[b, a*, c], x]
+S1-2  row[stack[a, b*, c], x]         —Move L→  row[stack[b*, a, c], x]
+S2-1  row[stack[a, b, c*], x]         —Move R→  row[row[stack[a, +b], c*], x]            no previous_index
+S2-2  row[stack[a*, b], x]            —Move L→  row[row[a*, stack[+b]], x]
+S2-3  row[stack[a, b*], x]            —Move U→  row[column[b*, stack[+a]], x]
+S2-4  row[stack[a*, b, c], x]         —Move D→  row[column[stack[+b, c], a*], x]         active stays index 0
+S3-1  row[stack[a*], x]               —Move R→  row[x, stack[a*]]                        single member: M5
+S3-2  row[stack[a, b]*, x]            —Move R→  row[x, stack[a, b]*]                     whole stack selected: M5
+```
+
+## 4. Focus by direction (Super+arrow)
+
+Sources: `TilingLayout::next_focus`
+[mod.rs L1837–L2078](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1837-L2078),
+`Shell::next_focus`
+[shell/mod.rs L4248–L4377](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4248-L4377),
+stack tabs `CosmicStack::handle_focus`
+[stack.rs L318–L419](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/element/stack.rs#L318-L419),
+the edge of the tree `Action::Focus`
+[actions.rs L746–L811](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/input/actions.rs#L746-L811),
+switching output `Action::SwitchOutput`
+[actions.rs L536–L600](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/input/actions.rs#L536-L600).
+
+**Focus is a tree walk, not a rectangle search.** Geometry is used only to
+choose among the children of a perpendicular group, and there is **no
+most-recently-focused tie-break**.
+
+1. **Stack first.** If the focused element is a stack and the stack is not
+   selected as a whole: Left with `active > 0` / Right with
+   `active < len - 1` just changes the active tab (handled; no tree walk).
+   Otherwise (Left at the first tab, Right at the last, or Up/Down), the
+   active tab is reset to `previous_index` (the tab active when the current
+   modifier press began) and the tree walk runs from the stack's node.
+2. **Climb.** From the focused node `F` (a window, a stack, or a selected
+   group), go up: at each ancestor `G`, if `G`'s axis is the direction axis
+   and the child we came from has a sibling in that direction, that sibling
+   `S` is the subtree to enter. Otherwise keep climbing. If the root is passed
+   with nothing found: `FocusResult::None` (rule 5).
+3. **Descend into `S`.** Let `main` be `G`'s orientation. Repeat until a
+   window or stack is reached:
+   - `S` is a group with orientation `main`: take its **first** child for
+     Right/Down and its **last** child for Left/Up.
+   - `S` is a group with the other orientation: take the child whose reference
+     point is closest (Euclidean) to `F`'s reference point. `F` is always the
+     originally focused node, even several levels down. Ties: `min_by` keeps
+     the **first** child in tree order.
+   - `S` is a window or a stack: focus it.
+4. **Reference points**, exactly as coded (`geo` is the node's last laid-out
+   rectangle, integer division):
+
+   | Direction | `F` point | candidate point |
+   | --- | --- | --- |
+   | Right | `(x + w, y + h/2 - 1)` | `(x, y + h/2)` |
+   | Left | `(x, y + h/2 - 1)` | `(x + w, y + h/2)` |
+   | Up | `(x + w/2 - 1, y)` | `(x + w/2, y + h)` |
+   | Down | `(x + w/2 - 1, y + h)` | `(x + w, y)` |
+
+   The `- 1` on `F`'s side makes an exact tie between two candidates
+   symmetric around `F` go to the upper (Right/Left) or left (Up/Down) one.
+   **Quirk:** for Down the candidate point is the candidate's **top-right
+   corner** (`point.x += geo.size.w`), not its top centre as for the other
+   three directions. This looks like a bug; see case F7.
+5. **Edge of the tree** (`FocusResult::None` with a direction): with the
+   default `WorkspaceLayout::Vertical`, Up/Down switch to the
+   previous/next workspace and Left/Right switch output (`SwitchOutput`). On
+   the new output, focus goes to **the last-focused window of that output's
+   active workspace** (`focus_stack.last()`), not to a geometric neighbour.
+6. A selection is replaced by whatever is focused.
+
+```
+F1   row[a*, b]                       —Focus R→  row[a, b*]
+F2   row[a*, b]                       —Focus L→  ⇒ None ⇒ SwitchOutput(L)
+F3   row[a*, b]                       —Focus U→  ⇒ None ⇒ previous workspace
+F4   row[a*, column[b, c]]            —Focus R→  b       a(960,539) vs b(960,270)=269, c(960,810)=271
+F5   row[a*, column[b, c, d]]         —Focus R→  c       c(960,540) is 1 px away
+F6   row[column[b, c], a*]            —Focus L→  b
+F7   column[row[x, a*], row[b, c]]    —Focus D→  b       quirk: a(1439,540) vs b(960,540)=479, c(1920,540)=481
+F8   column[row[b, c], row[x, a*]]    —Focus U→  c       a(1439,540) vs b(480,540)=959, c(1440,540)=1
+F9   column[a*, row[b, c]]            —Focus D→  b
+F10  row[a*, row[b, c]]               —Focus R→  b       same orientation: first child
+F11  row[row[b, c], a*]               —Focus L→  c       same orientation: last child
+F12  row[a*, column[row[b, c], d]]    —Focus R→  b       column: row[b, c] closest; then row: first
+F13  column[row[x, a*], y]            —Focus R→  ⇒ None ⇒ SwitchOutput(R)
+F14  column[row[a*, x], y]            —Focus D→  y
+F15  row[column[a, b]*, c]            —Focus R→  c*      selection dropped
+F16  row[stack[a*, b], c]             —Focus R→  row[stack[a, b*], c]                    tab change only
+F17  F16 continued, same Super press  —Focus R→  row[stack[+a, b], c*]                   tab reset to previous_index (a)
+F18  F16, Super released and pressed again
+                                      —Focus R→  row[stack[a, +b], c*]                   previous_index is now b
+F19  row[stack[a, b*], c]             —Focus U→  ⇒ None ⇒ previous workspace           tab reset first
+```
+
+## 5. Toggle orientation (Super+O)
+
+Source: `update_orientation`
+[mod.rs L2080–L2121](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2080-L2121).
+
+- The group that flips is **the parent of the focused node**
+  (`tree.get(&last_active).parent()`). When a group is selected, the focused
+  node is that group, so **its parent flips, not the selected group itself**.
+  A root window (no parent) does nothing.
+- Sizes are rescaled from the old axis length to the new one, so **weights
+  are unchanged**. Rounding: the remainder is added to the last child only
+  `if sum < new_length` (a sum that overshoots is left as is).
+- No merging with a same-axis parent or child afterwards.
+
+```
+O1   row[a*:0.3, b:0.7]               —Flip→  column[a*:0.3, b:0.7]
+O2   row[x, column[a*, b]]            —Flip→  row[x, row[a*, b]]                         nested row kept
+O3   a*                               —Flip→  a*
+O4   row[column[a, b]*, c]            —Flip→  column[column[a, b]*, c]                   the selected group's parent flips
+O5   row[x, column[a*, b]]  —Flip→  row[x, row[a*, b]]  —Flip→  row[x, column[a*, b]]
+```
+
+## 6. Resize
+
+Sources: keyboard `TilingLayout::resize`
+[mod.rs L2505–L2611](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2505-L2611),
+key mapping
+[input/mod.rs L2470–L2490](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/input/mod.rs#L2470-L2490),
+step size `Shell::resize`
+[shell/mod.rs L4810–L4840](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4810-L4840),
+edge drag `resize_request`
+[mod.rs L2468–L2503](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2468-L2503)
+and `ResizeForkGrab::update_location`
+[grabs/resize.rs L330–L459](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/grabs/resize.rs#L330-L459),
+gap drag hit-test
+[mod.rs L3264–L3290](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L3264-L3290),
+default bindings
+[data/keybindings.ron L91–L92](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/data/keybindings.ron#L91-L92).
+
+**Keyboard.** Super+R enters "Outwards" resize mode, Super+Shift+R
+"Inwards". While the mode is on, arrows/HJKL pick an edge: Left → LEFT,
+Right → RIGHT, Up → TOP, Down → BOTTOM; in Inwards mode the edge is flipped
+(Right → LEFT, …).
+
+1. Start at the focused node (window, stack, or selected group). Climb to the
+   first ancestor `G` whose axis matches the edge (`row` for LEFT/RIGHT,
+   `column` for TOP/BOTTOM) **and** in which the child we came from has a
+   neighbour on that edge (`idx - 1` for TOP/LEFT, `idx + 1` for
+   BOTTOM/RIGHT). If none: nothing changes.
+2. Outwards: the node (the child of `G` on our path) grows and the neighbour
+   shrinks. Inwards: the node shrinks and the neighbour grows. **Only these
+   two children of `G` change**; everything else keeps its size.
+3. Amount: 12 px on the first key event, +2 px for each further press event
+   of the same key before release (`(previous + 2).min(20)`), capped at 20 px;
+   `finish_resize` resets it on release. **Unconfirmed:** that key repeat
+   delivers repeated press events here (R8 assumes it does).
+4. Limits: if the two sizes add up to less than 720 px (`row`) / 480 px
+   (`column`), nothing changes. The shrinking child never goes below 360 px
+   (`row`) / 240 px (`column`); the growing child gets exactly what the other
+   lost.
+
+**Edge drag** (a window border, or a client resize request): the same climb
+picks the group and the split (`left_up_idx`); with several edges (a corner)
+the first match wins, checked LEFT before RIGHT (or TOP before BOTTOM) at each
+level, so **a corner drag resizes along one axis only**. **Gap drag:** the
+deepest group containing the pointer whose split line is within `inner / 2` px
+of it. During the drag, `sizes[i] = start + accumulated delta`, clamped to the
+same 360/240 px minimum, then `sizes[i+1]` absorbs the difference with the same
+minimum (and any clamp is pushed back onto `sizes[i]`). Only the two children
+on either side of the split change. Same 720/480 px pair limit.
+
+```
+R1   row[a*:960px, b:960px]           —Outwards R→  row[a*:972px, b:948px]
+R2   row[a*, b]                       —Inwards R (edge LEFT)→  unchanged                 no left neighbour
+R3   row[b:960px, a*:960px]           —Inwards R (edge LEFT)→  row[b:972px, a*:948px]
+R4   row[x:960px, column[a*, b]:960px] —Outwards L→  row[x:948px, column[a*, b]:972px]   climbs past the column
+R5   row[x, column[a*:540px, b:540px]] —Outwards D→  row[x, column[a*:552px, b:528px]]
+R6   row[a*:1555px, b:365px]          —Outwards R→  row[a*:1560px, b:360px]             clamped at 360
+R7   row[a*, column[b, c]]            —Outwards U→  unchanged                            no TOP neighbour anywhere
+R8   holding Outwards R from R1       —×5→  a* grows 12+14+16+18+20 = 80 px
+Rd1  row[a:960px, column[b, c]:960px], drag b's left border by −100 px
+                                      →  row[a:860px, column[b, c]:1060px]
+Rd2  row[a, column[b:540px, c:540px]], drag b's bottom border by +60 px
+                                      →  row[a, column[b:600px, c:480px]]
+Rd3  row[a, column[b, c]], drag b's right border  →  no resize (no right neighbour on any level)
+```
+
+## 7. Selection (Super+U / Super+I)
+
+Sources: `next_focus` with `FocusDirection::Out` / `In`
+[mod.rs L1858–L1932](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1858-L1932),
+stack level `CosmicStack::handle_focus`
+[stack.rs L375–L397](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/element/stack.rs#L375-L397),
+default bindings
+[data/keybindings.ron L17–L18](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/data/keybindings.ron#L17-L18).
+
+In COSMIC, Super+U is `Focus(Out)` and Super+I is `Focus(In)`. The selection
+*is* the keyboard focus: a `KeyboardFocusTarget::Group { node, focus_stack }`.
+`focus_stack` is the path of children walked through (oldest first).
+
+- **Out** from a window inside a stack, when the stack is not yet selected as
+  a whole: selects the whole stack (`group_focused = true`; the stack's
+  windows are deactivated). The tree is unchanged.
+- **Out** otherwise: select the parent group of the focused node; the child
+  we came from is pushed onto `focus_stack`. At the root: nothing happens.
+- **In** from a selected group: pop the last `focus_stack` entry; if it is
+  still a direct child, go to it, else go to the group's **first child**. If
+  that child is a group it becomes the selection (with the rest of the path);
+  if it is a stack, the stack is selected as a whole; if it is a window it gets
+  focus.
+- **In** from a whole-selected stack: back to its active window. **In** from
+  a window: nothing.
+- Any other focus change (directional focus, click, new window) ends the
+  selection. Move, Stack, resize and Flip accept the selected group (see their
+  sections; Flip acts on the group's parent).
+
+```
+U1   row[a, column[b*, c]]            —Out→  row[a, column[b, c]*]                     path [b]
+U2   U1                               —Out→  row[a, column[b, c]]*                     path [b, column]
+U3   U2                               —Out→  unchanged                                  root
+U4   U2                               —In→   row[a, column[b, c]*]                     path [b]
+U5   U4                               —In→   row[a, column[b*, c]]
+U6   row[a, column[b, c]]* with an empty path, or the recorded child gone
+                                      —In→   row[a*, column[b, c]]                     first child
+U7   row[a, stack[b*, c]]             —Out→  row[a, stack[b, c]*]                      stack level first
+U8   U7                               —Out→  row[a, stack[b, c]]*                      path [stack]
+U9   U8                               —In→   row[a, stack[b, c]*]
+U10  U9                               —In→   row[a, stack[b*, c]]
+U11  a*                               —In→   unchanged
+```
+
+## 8. Stacks
+
+Sources: `toggle_stacking`
+[mod.rs L2123–L2242](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2123-L2242),
+`toggle_stacking_focused`
+[mod.rs L2244–L2324](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2244-L2324),
+`CosmicStack::new` / `add_window`
+[stack.rs L179–L258](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/element/stack.rs#L179-L258).
+
+- **Window → stack** (Super+S on a window): the node is converted in place
+  into a one-member stack. Same slot and weight; focus stays.
+- **Stack → windows** (Super+S on a stack): the first member stays in the
+  node as a plain window. Each further member `m_i` is placed with
+  `map_to_tree(target = the previously placed member)`, i.e. placement rule 4
+  with an explicit target: each one nests into the previous one. **Quirk:**
+  layout is not recomputed between these steps, so every member after the
+  second sees its target's placeholder geometry of 100×100, and `w > h` is
+  false: the first split follows the stack's shape, **every later split is a
+  `column`**. Afterwards, with more than one member, the selection is the
+  group that now holds them all (`parent(original node)`), with
+  `focus_stack = [node of the previously active member]` (so Super+I goes
+  there if it is a direct child, else to the first child). With one member,
+  focus is on the window.
+- **Selection → stack** (Super+S with a group selected): every window in the
+  group's subtree, in pre-order (members of nested stacks included, in their
+  tab order), becomes one new stack that replaces the group node in place
+  (same slot and weight). The active member is **the first window**
+  (`CosmicStack::new` sets `active: 0`), not the previously focused one.
+  Focus goes to the stack.
+- **Adding:** a move into a stack (M3: only when the parent has exactly two
+  children and the mover is a plain window; first tab for Right, last
+  otherwise); a new window while a stack is the most recent focus (§1 rule 1;
+  last tab). Either way the added window becomes active.
+- **Leaving:** S2 in §3 (move out at the end of the tab list, or Up/Down);
+  closing (§2).
+
+```
+T1   row[a*, b]                       —Stack→  row[stack[a*], b]
+T2   row[stack[a*], b]                —Stack→  row[a*, b]
+T3   row[stack[a*, b, c], x]          —Stack→  row[column[a, column[b, c]]*, x]        slot is 960×1080: column first
+T4   stack[a*, b, c]   (root, 1920×1080)
+                                      —Stack→  row[a, column[b, c]]*                    first split row, then column
+T5   stack[a*, b, c, d] (root)        —Stack→  row[a, column[b, column[c, d]]]*
+T6   row[column[a, stack[b, c]]*:0.4, x:0.6]
+                                      —Stack→  row[stack[a*, b, c]:0.4, x:0.6]
+T7   row[column[a, b*], x] then Out   —Stack→  row[stack[a*, b], x]                     a active, not b
+```
+
+## 9. Parking (minimise and restore), for reference
+
+Sources: `unmap`
+[mod.rs L1308–L1381](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1308-L1381),
+`remap`
+[mod.rs L438–L549](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L438-L549),
+`maximize_request`
+[shell/mod.rs L4637–L4681](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4637-L4681).
+
+`RestoreTilingState { parent, sibling, orientation, idx, sizes }` is recorded
+when a window leaves the tree:
+
+- If its parent had exactly 2 children (the parent will collapse):
+  `parent = None`, `sibling = the other child`.
+- Otherwise: `parent = Some(parent)`, `sibling = None`.
+- `orientation`, `idx` and `sizes` are the parent's, taken before removal.
+
+On restore: if `parent` still exists, the window goes back at `idx`. If the
+parent's orientation is unchanged and it has exactly one child fewer than
+`sizes`, the stored sizes are restored (rescaled to the current length);
+otherwise `add_window(min(idx, len))`. Else, if `sibling` still exists, it is
+wrapped with the window in a new group with the stored orientation and sizes,
+the window at `idx`. Otherwise the window is placed like a new one.
+
+Maximise does not use this: a tiled window is mapped maximised into the
+floating layer and, as far as could be seen, **keeps its tiling node** (layout
+just skips configuring maximised windows,
+[mod.rs L3110–L3120](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L3110-L3120)).
+**Unconfirmed:** the full maximise path was not traced.
+
+## Not covered
+
+Drag and drop (`update_pointer_position`, `drop_window`, the
+`TargetZone` rules), swap mode (Super+X, `swap_trees`) and move to another
+workspace with Super+Ctrl+Shift+arrows were not read in detail. They need
+their own pass before those features are built.
+
+## Differences from PLAN.md
+
+Each item: what PLAN.md says, what COSMIC does, and a recommendation that
+keeps to the plan's goals (COSMIC parity, plus monocle and multi-window
+selection).
+
+1. **Directional focus is a tree walk, not a rectangle search, and has no
+   MRU tie-break.** PLAN.md ("Directional queries") says focus, move and swap
+   use computed rectangles, with ties broken by most-recently-focused "as in
+   COSMIC". COSMIC climbs the tree to the first ancestor with the right axis
+   and a sibling in that direction, then descends: first/last child in
+   same-axis groups, nearest reference point in perpendicular groups, ties to
+   the first child (§4). *Recommendation:* implement COSMIC's walk in the
+   engine (it is pure tree logic plus `rects`), and drop the MRU tie-break
+   from the plan. For the Down reference point (top-right corner, F7), fix it
+   to the top centre and record it as a deliberate deviation, since it is
+   asymmetric with Up and picks a window that is not below the focused one;
+   the lead may prefer exact parity instead.
+
+2. **Move is tree-based, with nine distinct branches.** PLAN.md's one-line
+   rule ("detach the subtree and reinsert it next to the neighbour in that
+   direction") does not match: COSMIC wraps the nearest perpendicular
+   ancestor (M1), enters a neighbouring group or stack only when the parent
+   has exactly two children (M3, M4), swaps in two-child groups (M5), and
+   forks a same-axis subgroup with the neighbour in groups of three or more
+   (M6). *Recommendation:* implement §3 exactly, using the test cases as the
+   first engine move tests, and replace the plan's line with a pointer to
+   this file.
+
+3. **Move out of a climbed group gives the wrong share for Right/Down
+   (M2 quirk).** *Recommendation:* give the fresh `1/(n+1)` share to the
+   moved node in all directions (what the code clearly intends), and mark
+   M2-1 as a deliberate deviation. Tree shape stays identical to COSMIC.
+
+4. **The edge of the tree goes to a workspace for one axis.** PLAN.md says
+   moving (and focusing) past the screen edge goes to the next screen. COSMIC,
+   with its default vertical workspace layout, sends Up/Down to the
+   previous/next workspace and only Left/Right to another output. Also, a move
+   along an axis that some ancestor does not share never leaves the tree (it
+   wraps that ancestor first; M7-4). *Recommendation:* keep the plan's "next
+   screen" for all four directions (Plasma's desktop grid has no single
+   workspace axis, and Meta+Ctrl+Shift+arrows already moves between desktops),
+   but copy COSMIC's rule for *when* a move leaves the tree (only after
+   MoveFurther). Optionally fall through to the adjacent desktop when there is
+   no screen in that direction.
+
+5. **Focus onto another screen lands on that screen's last-focused window**,
+   not on the geometric neighbour. *Recommendation:* copy COSMIC: on
+   SwitchOutput-like focus, activate the most recently focused window of the
+   target screen's current desktop.
+
+6. **Arrival on another screen wraps the root.** PLAN.md: "insert the subtree
+   on the target screen's tree on the side facing the source". COSMIC does
+   exactly that, specifically by wrapping the whole target root in a new
+   two-child group along the move axis (0.5/0.5), never appending to an
+   existing same-axis root (A-3). *Recommendation:* adopt as written; make
+   PLAN.md say "wraps the root".
+
+7. **Same-axis nesting is never merged, and moves create it on purpose.**
+   PLAN.md's feature table (n-ary groups row) says "splitting a child along
+   its parent's direction adds a sibling", which COSMIC never does: placement
+   always nests (P3, P4), and M1, M6, S2 and toggle create `row[row[…]]`.
+   *Recommendation:* keep the engine design (nesting, as decided) and fix the
+   feature-table wording. The driver must render nested same-direction KWin
+   tiles; add that to the spikes if it is not already covered.
+
+8. **Placement details.** PLAN.md's placement steps match on shape, with
+   these refinements: (a) the target is the most recent focus-history entry
+   that is in this tree, so a floating window focused later does not prevent
+   splitting the last tiled one (P7); (b) with no target, the root is split
+   by the *output's full size*, not the work area (P8); (c) square targets
+   split as `column` (`w > h` is strict, P5); (d) joining the focused stack
+   has no setting in COSMIC and also applies when the focused stack is
+   floating; it is skipped for dialogs, windows that open minimised or
+   maximised, and floating-exception windows when the stack is tiled; (e) a
+   new tiled window unmaximises every maximised window on the workspace.
+   *Recommendation:* adopt (a)–(c) and (e) exactly; for (d) keep the plan's
+   setting, default on, with COSMIC's exclusions (floating stacks are out of
+   scope for v1).
+
+9. **Removal matches PLAN.md and INVARIANTS.md 10–12**, with the exact
+   formula `w_i / (1 - w_removed)` for groups of three or more. One extra rule
+   for stacks: closing a member keeps the active *index*
+   (`min(active, len - 1)`), so closing a member before the active one
+   activates the next member (X7). *Recommendation:* copy, and add X7 to the
+   engine tests; it is the visible COSMIC behaviour.
+
+10. **Toggle orientation flips the parent of the selection, not the
+    selection.** PLAN.md: "flip the focused group", and flip "applies to the
+    selection". In COSMIC the flipped group is always `parent(focused node)`,
+    so with a group selected, that group's parent flips (O4). *Recommendation:*
+    copy COSMIC (a selection exists in COSMIC, so this is a parity question,
+    not a plan extension), and reword the plan. Weights are kept as fractions,
+    which matches the plan's "driver rebuilds that subtree".
+
+11. **Selection steps through the stack level, and In falls back to the
+    first child.** PLAN.md's Selection is a pure ancestor path. COSMIC adds a
+    step: Out from a stack member first selects the whole stack (U7), and In
+    from a group whose recorded child is gone goes to its first child (U6).
+    COSMIC also has no "shrink" past the original window: In on a window does
+    nothing. *Recommendation:* represent "whole stack selected" as
+    `path = [stack]` with a flag (or as the stack being the selected node with
+    focus still on its active member), and implement the first-child
+    fallback; key bindings stay as the plan decided (Meta+U / Meta+Shift+U).
+
+12. **Unstacking re-places members as a chain of nested splits, and leaves
+    the result selected.** PLAN.md does not specify unstacking. COSMIC nests
+    each member into the previous one; the first split follows the stack's
+    shape, every later one is a `column` (a placeholder-geometry quirk), and
+    the new group becomes the selection (T3–T5). *Recommendation:* copy it
+    exactly, including the column chain: it is deterministic, visible, and
+    simple to test. Revisit only if users find it odd.
+
+13. **Stacking a selection activates the first window**, not the one that was
+    focused (T6, T7). *Recommendation:* keep the previously focused window
+    active (a small deviation in favour of the plan's "activation is tab
+    selection" rule), and record it as a deviation; or copy COSMIC if exact
+    parity is preferred.
+
+14. **Moving into a stack is narrower than the plan assumes.** PLAN.md
+    ("Keyboard" under Window stacks) asks whether Meta+Shift+arrow into a stack
+    adds the window to it. Answer: only when the window's parent group has
+    exactly two children and the mover is a plain window (not a stack, not a
+    selected group); it joins as the first tab when moving Right and the last
+    tab otherwise. With three or more siblings the window forks with the stack
+    instead (M3-5). Inside a stack, Left/Right reorder tabs, and moving past
+    the end (or Up/Down) takes the window out and splits the stack's own slot
+    (S1, S2). *Recommendation:* copy §3 M3 and S1–S3 exactly; close the open
+    question in PLAN.md.
+
+15. **Keyboard resize is modal, and its limits are in pixels.** PLAN.md uses
+    Meta+Shift+Alt+arrows through `Tile.resizeByPixels()`. COSMIC uses a
+    resize mode (Super+R outwards, Super+Shift+R inwards, then arrows), steps
+    of 12–20 px, a 360 px (row) / 240 px (column) minimum, and only ever
+    changes the two children on either side of one split (§6).
+    *Recommendation:* keep the plan's bindings, but compute keyboard resizes in
+    the engine with COSMIC's edge choice, step sizes and limits (as weights
+    from `setArea`), instead of `Tile.resizeByPixels()`, whose effect on other
+    siblings is KWin's rather than COSMIC's. Check in the spike that KWin's own
+    edge drag also changes only the two neighbours; if not, note it in
+    KWIN-NOTES.md.
+
+16. **Parking needs a sibling, and COSMIC does not park on maximise.**
+    PLAN.md's `RestoreHint` has `parent, index, axis, weights`. COSMIC also
+    stores `sibling` for the case where the parent collapses on removal, and
+    rebuilds the pair around that sibling on restore (§9). COSMIC also seems
+    to keep a maximised tiled window's node in the tree (unconfirmed).
+    *Recommendation:* add `sibling?: NodeId` to `RestoreHint` and implement
+    §9's restore order; keep parking on maximise as the plan decided (KWin
+    has no equivalent of COSMIC's floating-layer maximise), but note it as a
+    deviation.
+
+17. **Sizes are integer pixels in COSMIC.** The engine's float weights will
+    not reproduce COSMIC's rounding (remainders go to the last child).
+    *Recommendation:* keep weights; test with a tolerance (see Notation).
+
+Monocle has no COSMIC counterpart, so nothing here constrains it.
