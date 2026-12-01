@@ -45,7 +45,14 @@ RUN pacman -Syu --noconfirm --needed \
         kpackage spectacle libei \
         ttf-dejavu \
         nodejs npm git openssh make sudo \
-    && pacman -Scc --noconfirm
+    && pacman -Scc --noconfirm \
+    && setcap -r /usr/bin/kwin_wayland
+
+# kwin_wayland ships with the file capability cap_sys_nice=ep (for realtime
+# scheduling). Docker's default bounding set lacks CAP_SYS_NICE, and the
+# kernel refuses to exec a file whose capabilities it can't grant (EPERM).
+# Headless tests don't need realtime priority, so the capability is removed
+# above. Reinstalling kwin with pacman puts it back.
 
 # Non-root user matching the usual host UID, with passwordless sudo for
 # installing extra packages during spikes.
