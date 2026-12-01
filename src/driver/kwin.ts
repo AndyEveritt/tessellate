@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// What KWin 6.8's tile API offers scripts beyond the kwin-api typings
+// What KWin 6.8's scripting API offers beyond the kwin-api typings
 // (6.8.1), merged into them. The driver and its fake
 // (fake-kwin.testing.ts) import this, so both are typed against the same
 // surface; the lint rule for tile writes (eslint.config.js) still sees these
 // members as kwin-api's.
 
-import type { LayoutDirection, Window } from "kwin-api";
-import type { QSize } from "kwin-api/qt";
+import type { LayoutDirection, MaximizeMode } from "kwin-api";
+import type { QSize, Signal } from "kwin-api/qt";
 
 declare module "kwin-api" {
     interface Tile {
@@ -20,6 +20,16 @@ declare module "kwin-api" {
         manage(window: Window): boolean;
         /** False if the tile didn't manage the window. */
         unmanage(window: Window): boolean;
+    }
+
+    interface Window {
+        /** The maximize mode the client has acked; changes with maximizedChanged (window.h). */
+        readonly maximizeMode: MaximizeMode;
+    }
+
+    interface Workspace {
+        /** workspace_wrapper.h; also emitted with virtualScreenSizeChanged. */
+        readonly virtualScreenGeometryChanged: Signal<() => void>;
     }
 
     interface RootTile {

@@ -155,8 +155,8 @@ describe("fake KWin", () => {
         const { kwin, root } = setup();
         const w = kwin.addWindow({ caption: "a" });
         expect(w.caption).toBe("a");
-        expect(() => w.resourceClass).toThrow('Window "a".resourceClass is not modelled');
-        expect(() => kwin.workspace.activeWindow).toThrow("workspace.activeWindow is not modelled");
+        expect(() => w.windowRole).toThrow('Window "a".windowRole is not modelled');
+        expect(() => kwin.workspace.cursorPos).toThrow("workspace.cursorPos is not modelled");
         expect(() => root.split(LayoutDirection.Floating)).toThrow("a floating layout is not modelled");
         const [left] = root.split(LayoutDirection.Horizontal);
         left!.remove();
