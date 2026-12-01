@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+-->
+
 # Working on Tessellate (for AI agents and humans)
 
 Tessellate is a COSMIC-style tiling KWin script for Plasma 6.8+. The design
@@ -49,4 +54,5 @@ Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
 - The engine (`src/engine`) imports nothing from KWin.
 - Only the driver writes to KWin tiles.
 - PRs stay under ~400 changed lines and include their tests.
-- Every file starts with an SPDX header (`GPL-2.0-or-later`).
+- Every file starts with an SPDX header (`GPL-2.0-or-later`). Formats with no
+  comments (strict JSON) are listed in `REUSE.toml` instead.

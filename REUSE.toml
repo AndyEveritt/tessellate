@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Tessellate contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Licensing for files whose format allows no comments (strict JSON).
+
+version = 1
+
+[[annotations]]
+path = ["package.json", "package-lock.json", "test/fixtures/probe-script/metadata.json"]
+SPDX-FileCopyrightText = "2026 Tessellate contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"

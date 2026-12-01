@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+-->
+
 # KWin behaviour Tessellate relies on
 
 Every KWin behaviour the code depends on is listed here with evidence: a link

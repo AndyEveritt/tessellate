@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+-->
+
 # COSMIC-style tiling for KDE Plasma — implementation plan
 
 Dec 1, 2026 · @Andy
