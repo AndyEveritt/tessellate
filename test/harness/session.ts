@@ -32,7 +32,7 @@ export interface SessionOptions {
     artifactsDir?: string;
     /** Default 30 s. */
     startTimeoutMs?: number;
-    /** Force KWin's compositor ("Q" = QPainter) if EGL fails in a container. */
+    /** Sets KWIN_COMPOSE. The virtual backend only supports OpenGL ("O2", "O2ES"). */
     compose?: string;
     /** Extra environment for KWin and clients. */
     extraEnv?: Record<string, string>;

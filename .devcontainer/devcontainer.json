@@ -9,15 +9,22 @@
   "remoteUser": "dev",
   "workspaceFolder": "/workspaces/tessellate",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/tessellate,type=bind",
-  // No privileges needed: the virtual backend uses no DRM, logind or input devices.
+  // No privileges needed: the virtual backend uses no KMS, logind or input devices.
+  // It does need a render device: with no GPU, KWin renders with llvmpipe on a
+  // "software device" that only exists if it can open /dev/udmabuf. The host
+  // must have the module loaded: `sudo modprobe udmabuf`. See KWIN-NOTES.md.
   // QtQuick and Mesa use shared memory, so give /dev/shm some room.
   "runArgs": [
-    "--shm-size=1g"
+    "--shm-size=1g",
+    "--device=/dev/udmabuf"
     // Optional GPU acceleration on Linux hosts (otherwise llvmpipe is used):
     // , "--device=/dev/dri"
   ],
   "postCreateCommand": ".devcontainer/post-create.sh",
   "postStartCommand": {
+    // The node keeps the host's owner and mode (often root:kvm 0660), which
+    // the dev user can't open.
+    "udmabuf": "sudo chmod 0666 /dev/udmabuf",
     "claude": ".devcontainer/claude-persist.sh"
   },
   "customizations": {

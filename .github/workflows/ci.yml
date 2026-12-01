@@ -19,6 +19,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # KWin's software render device needs /dev/udmabuf (see devcontainer.json).
+      - name: Load the udmabuf kernel module
+        run: sudo modprobe udmabuf && ls -l /dev/udmabuf
+
       - name: Build devcontainer image and run tests
         uses: devcontainers/ci@v0.3
         with:

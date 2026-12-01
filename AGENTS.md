@@ -14,6 +14,10 @@ Work inside the devcontainer (`.devcontainer/`). It has KWin, Qt 6, Node and
 everything the tests need. Outside it, integration tests are skipped; inside
 it (`TESSELLATE_REQUIRE_KWIN=1`) a missing KWin is a failure.
 
+The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`;
+to load it at boot, add `udmabuf` to `/etc/modules-load.d/udmabuf.conf`).
+Without it KWin finds no render device and quits at startup.
+
 ## Commands
 
 | Command | What | Time |
