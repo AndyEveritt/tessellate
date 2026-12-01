@@ -9,7 +9,7 @@ import type { AddCommand } from "./commands.js";
 import { rects } from "./geometry.js";
 import { removeFromWorkspace } from "./removal.js";
 import { findWindow, replaceChild, type Location } from "./tree.js";
-import { group, leaf, workspace, wsKey, type Axis, type EngineState, type Leaf, type Rect, type Workspace } from "./types.js";
+import { group, leaf, workspace, wsKey, type Axis, type EngineState, type Group, type Leaf, type Node, type Rect, type Workspace } from "./types.js";
 
 export function addWindow(state: EngineState, cmd: AddCommand): string[] {
     const key = wsKey(cmd.ws);
@@ -48,8 +48,7 @@ function place(state: EngineState, ws: Workspace, cmd: AddCommand): void {
     for (const win of ws.focusHistory) {
         const target = findWindow(ws.root, win);
         if (!target) continue; // floating: skipped (P7)
-        const frame = ws.area ?? ws.outputGeometry;
-        wrap(state, ws, target, leaf(state, cmd.win), axisFor(frame && rects(ws.root, frame).get(target.node.id)), false);
+        wrap(state, ws, target, leaf(state, cmd.win), splitAxis(ws, target.node), false);
         return;
     }
     wrap(state, ws, root, leaf(state, cmd.win), axisFor(ws.outputGeometry ?? ws.area), false);
@@ -68,11 +67,23 @@ function joinStack(state: EngineState, ws: Workspace, cmd: AddCommand): boolean 
     return true;
 }
 
-/** COSMIC's new_group: n and loc's node share loc's slot and weight, 0.5/0.5. */
-function wrap(state: EngineState, ws: Workspace, loc: Location, n: Leaf, axis: Axis, first: boolean): void {
+/** COSMIC's new_group: n and loc's node share loc's slot and weight, 0.5/0.5. Returns the new group. */
+export function wrap(state: EngineState, ws: Workspace, loc: Location, n: Leaf, axis: Axis, first: boolean): Group {
     const pair = group(state, axis, first ? [n, loc.node] : [loc.node, n], [0.5, 0.5]);
-    if (loc.parent) replaceChild(loc.parent, loc.index, pair);
-    else ws.root = pair;
+    put(ws, loc, pair);
+    return pair;
+}
+
+/** Puts node in loc's slot (keeping its weight), or makes it the root. */
+export function put(ws: Workspace, loc: Location, node: Node): void {
+    if (loc.parent) replaceChild(loc.parent, loc.index, node);
+    else ws.root = node;
+}
+
+/** How a split of node in ws's tree runs: by the shape of its rectangle in the work area (else the output). */
+export function splitAxis(ws: Workspace, node: Node): Axis {
+    const frame = ws.area ?? ws.outputGeometry;
+    return axisFor(frame && rects(ws.root, frame).get(node.id));
 }
 
 /** row if strictly wider than tall (P5); row when no size is known yet. */

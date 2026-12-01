@@ -106,3 +106,28 @@ function point(r: Rect | undefined, dir: Direction, focused: boolean): [number, 
             return [cx, focused ? r.y : bottom];
     }
 }
+
+/** Meta+/ steps to the next tab, Meta+? to the previous one. */
+export type CycleDirection = "next" | "previous";
+
+/** The item after (or before) item in items, wrapping around; undefined if item is not there. */
+export function cycle<T>(items: readonly T[], item: T, dir: CycleDirection): T | undefined {
+    const i = items.indexOf(item);
+    return i < 0 ? undefined : items[(i + (dir === "next" ? 1 : items.length - 1)) % items.length];
+}
+
+/**
+ * Meta+/ and Meta+?: the tab after (or before) the active one in the stack
+ * holding ws's focused window, wrapping around; null when focus is not in a
+ * stack of two or more. A query, like focusTarget: the controller activates
+ * the window, and the focus command that comes back makes it the active tab,
+ * so tabs change in one way only. It steps from the active member rather
+ * than the focused one, which differ after a new window joins the stack.
+ * Monocle will step through treeWindows(ws.root) with cycle the same way.
+ */
+export function cycleTarget(ws: Workspace, dir: CycleDirection): WinRef | null {
+    const head = ws.focusHistory[0];
+    const node = head === undefined ? undefined : findWindow(ws.root, head)?.node;
+    if (node?.kind !== "stack" || node.windows.length < 2) return null;
+    return cycle(node.windows, node.windows[node.active] as WinRef, dir) ?? null;
+}
