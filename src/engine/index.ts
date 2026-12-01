@@ -5,5 +5,14 @@
 // It imports nothing outside src/engine (enforced by eslint.config.js), so it
 // runs and is tested in Node without KWin. Its invariants are in INVARIANTS.md.
 
-/** Placeholder until Phase 1. */
-export class Engine {}
+import { createState, type EngineState } from "./types.js";
+
+export * from "./types.js";
+export * from "./tree.js";
+export { rects } from "./geometry.js";
+export { checkInvariants, type Violation } from "./invariants.js";
+
+/** Placeholder until the command API (apply, layout) lands. */
+export class Engine {
+    readonly state: EngineState = createState();
+}
