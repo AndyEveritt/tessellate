@@ -13,7 +13,7 @@ import { removeWindow } from "./removal.js";
 import { resize, resized } from "./resize.js";
 import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
 import { toggleStack } from "./stacks.js";
-import { workspace, type Direction, type EngineState, type NodeId, type ParkReason, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
+import { workspace, wsKey, type Direction, type EngineState, type NodeId, type ParkReason, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
  * The controller's per-output geometry for a workspace: the work area
@@ -99,6 +99,17 @@ export interface ToggleStackCommand {
 }
 
 /**
+ * Meta+M: monocle on or off for ws. Monocle is per workspace, so per screen
+ * on each desktop and activity; only the flag changes, never the tree
+ * (INVARIANTS.md item 8). An empty workspace keeps the flag for the windows
+ * that come.
+ */
+export interface ToggleMonocleCommand {
+    kind: "toggleMonocle";
+    ws: WorkspaceKey;
+}
+
+/**
  * KWin maximised, fullscreened or minimised a tiled window: it leaves the
  * tree, remembering where it was (rules doc §9, PLAN.md D5). Reasons add up:
  * a window parked for two is restored when both have ended. The controller
@@ -155,6 +166,7 @@ export type Command =
     | ClearSelectionCommand
     | FlipCommand
     | ToggleStackCommand
+    | ToggleMonocleCommand
     | ParkCommand
     | UnparkCommand
     | ResizeCommand
@@ -180,6 +192,11 @@ const handlers: Handlers = {
     },
     flip,
     toggleStack,
+    toggleMonocle: (state, cmd) => {
+        const ws = workspace(state, cmd.ws);
+        ws.monocle = !ws.monocle;
+        return ws.root ? [wsKey(cmd.ws)] : [];
+    },
     park,
     unpark,
     resize,

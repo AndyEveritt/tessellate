@@ -17,7 +17,7 @@ import { createState, wsKey, type EngineOptions, type EngineState, type Rect, ty
 export * from "./types.js";
 export * from "./tree.js";
 export type * from "./commands.js";
-export type { LayoutNode } from "./layout.js";
+export { MONOCLE_SLOT, type LayoutNode } from "./layout.js";
 export type { CycleDirection, FocusTarget } from "./navigation.js";
 export { rects } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
@@ -44,14 +44,19 @@ export class Engine {
         return ws ? layoutOf(ws) : null;
     }
 
-    /** Each tiled window's rectangle in the work area (stack members share one); empty before setArea. */
+    /**
+     * Each tiled window's rectangle in the work area (stack members share
+     * one); empty before setArea. In monocle every tiled window has the
+     * whole work area, where the driver puts it, not its tree rectangle.
+     */
     rects(key: WorkspaceKey | string): Map<WinRef, Rect> {
         const out = new Map<WinRef, Rect>();
         const ws = this.find(key);
         if (!ws?.area) return out;
-        const byNode = rects(ws.root, ws.area);
+        const { area } = ws;
+        const byNode = rects(ws.root, area);
         forEachNode(ws.root, ({ node }) => {
-            const r = byNode.get(node.id);
+            const r = ws.monocle ? { ...area } : byNode.get(node.id);
             if (r) nodeWindows(node).forEach((win) => out.set(win, r));
         });
         return out;
@@ -69,7 +74,8 @@ export class Engine {
 
     /**
      * Which tab Meta+/ (next) or Meta+? (previous) shows in the stack holding
-     * the workspace's focused window; null if it is in none. A query, like
+     * the workspace's focused window; null if it is in none. In monocle,
+     * which tiled window it shows next, in tree order. A query, like
      * focusTarget: the controller activates the window and reports it with
      * focus, which makes it the active tab.
      */

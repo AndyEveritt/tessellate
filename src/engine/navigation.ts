@@ -8,8 +8,9 @@
 // KWin's activation comes back as a plain focus command.
 
 import { rects } from "./geometry.js";
+import { monocleVisible } from "./layout.js";
 import { selectedNode } from "./selection.js";
-import { climb, findWindow, type Location } from "./tree.js";
+import { climb, findWindow, treeWindows, type Location } from "./tree.js";
 import { wsKey, type Axis, type Direction, type EngineState, type Node, type Rect, type WinRef, type Workspace } from "./types.js";
 
 /**
@@ -28,8 +29,15 @@ export type FocusTarget = { kind: "window"; win: WinRef } | { kind: "edge"; dir:
  * window here (an empty tree, or a floating window has focus) there is
  * nothing to walk from, so it reports the edge. With a selection on this
  * workspace, the walk starts from the selected node instead (F15).
+ * In monocle, Right and Down step to the next window as cycleTarget does,
+ * Left and Up to the previous one; with fewer than two tiled windows there
+ * is nothing to cycle, so it reports the edge.
  */
 export function focusTarget(state: EngineState, ws: Workspace, dir: Direction): FocusTarget {
+    if (ws.monocle) {
+        const win = cycleTarget(ws, dir === "right" || dir === "down" ? "next" : "previous");
+        return win === null ? { kind: "edge", dir } : { kind: "window", win };
+    }
     if (state.selection?.ws === wsKey(ws.key)) {
         const selected = selectedNode(state, ws);
         if (selected) return focusFrom(ws, selected, dir);
@@ -118,9 +126,16 @@ export function cycle<T>(items: readonly T[], item: T, dir: CycleDirection): T |
  * the window, and the focus command that comes back makes it the active tab,
  * so tabs change in one way only. It steps from the active member rather
  * than the focused one, which differ after a new window joins the stack.
- * Monocle will step through treeWindows(ws.root) with cycle the same way.
+ * In monocle it steps the same way through every tiled window in tree
+ * order (stack members one by one, in tab order) from the one shown; null
+ * with fewer than two.
  */
 export function cycleTarget(ws: Workspace, dir: CycleDirection): WinRef | null {
+    if (ws.monocle) {
+        const order = treeWindows(ws.root);
+        const shown = monocleVisible(ws);
+        return order.length < 2 || shown === null ? null : (cycle(order, shown, dir) ?? null);
+    }
     const head = ws.focusHistory[0];
     const node = head === undefined ? undefined : findWindow(ws.root, head)?.node;
     if (node?.kind !== "stack" || node.windows.length < 2) return null;

@@ -11,7 +11,8 @@
 // an area; checked on the tree's rectangles even with monocle on, since
 // monocle leaves the tree as it is), 7 (selection; "the active workspace" is
 // the controller's to know, so only "a workspace" is checked). Not here:
-// - 8 monocle: no monocle commands yet;
+// - 8 monocle compares states before and after toggling: the property test
+//   (invariants.test.ts) toggles every workspace twice after each batch;
 // - 9-12 are postconditions of removal, comparing states before and after:
 //   see checkRemoval in postconditions.testing.ts.
 
