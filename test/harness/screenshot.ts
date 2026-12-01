@@ -7,8 +7,9 @@
 // in the container; if not, the fallback is a small helper whose .desktop file
 // declares X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2.
 
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { inflateSync } from "node:zlib";
 import type { KWinSession } from "./session.js";
 
 /** Capture all outputs to `<artifactsDir>/<name>.png`; returns the file path. */
@@ -25,4 +26,44 @@ export async function screenshot(session: KWinSession, name: string, timeoutMs =
         throw new Error(`screenshot failed (spectacle exit ${code}); see ${path.join(session.artifactsDir, "kwin.log")}`);
     }
     return file;
+}
+
+/** A decoded screenshot: `pixel(x, y)` is the colour at device pixel (x, y) as "#rrggbb". */
+export interface Pixels { width: number; height: number; pixel(x: number, y: number): string; }
+
+/** Reads an 8-bit RGB or RGBA, non-interlaced PNG, as Spectacle writes them. */
+export function readPng(file: string): Pixels {
+    const data = readFileSync(file);
+    let width = 0, height = 0, bpp = 0;
+    const idat: Buffer[] = [];
+    for (let p = 8; p < data.length;) {
+        const length = data.readUInt32BE(p);
+        const type = data.toString("ascii", p + 4, p + 8);
+        const body = data.subarray(p + 8, p + 8 + length);
+        if (type === "IHDR") {
+            [width, height] = [body.readUInt32BE(0), body.readUInt32BE(4)];
+            if (body[8] !== 8 || (body[9] !== 2 && body[9] !== 6) || body[12] !== 0) throw new Error(`${file}: unsupported PNG`);
+            bpp = body[9] === 6 ? 4 : 3;
+        } else if (type === "IDAT") idat.push(body);
+        p += 12 + length;
+    }
+    const raw = inflateSync(Buffer.concat(idat));
+    const stride = width * bpp;
+    const out = Buffer.alloc(height * stride);
+    for (let y = 0; y < height; y++) {
+        const filter = raw[y * (stride + 1)]!;
+        for (let i = 0; i < stride; i++) {
+            const left = i >= bpp ? out[y * stride + i - bpp]! : 0;
+            const up = y > 0 ? out[(y - 1) * stride + i]! : 0;
+            const corner = y > 0 && i >= bpp ? out[(y - 1) * stride + i - bpp]! : 0;
+            const paeth = () => {
+                const q = left + up - corner;
+                const [a, b, c] = [Math.abs(q - left), Math.abs(q - up), Math.abs(q - corner)];
+                return a <= b && a <= c ? left : b <= c ? up : corner;
+            };
+            const predicted = [0, left, up, (left + up) >> 1, filter === 4 ? paeth() : 0][filter]!;
+            out[y * stride + i] = (raw[y * (stride + 1) + 1 + i]! + predicted) & 0xff;
+        }
+    }
+    return { width, height, pixel: (x, y) => `#${out.subarray(y * stride + x * bpp, y * stride + x * bpp + 3).toString("hex")}` };
 }

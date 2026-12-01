@@ -9,6 +9,7 @@ import type { Workspace } from "kwin-api";
 import type { Console } from "kwin-api/qt";
 import { Engine } from "../engine/index.js";
 import { Driver } from "../driver/index.js";
+import { NO_UI, type Ui } from "../ui/index.js";
 
 // QML's console; src/ is type-checked without Node's or the DOM's types.
 declare const console: Console;
@@ -23,7 +24,8 @@ export class Controller {
     readonly engine = new Engine();
     readonly driver: Driver;
 
-    constructor(readonly workspace: Workspace) {
+    /** `ui`: what main.qml draws for the controller (src/ui). */
+    constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI) {
         // Placeholder WinRef: the window's internal id.
         this.driver = new Driver(workspace, { window: (ref) => workspace.windowList().find((w) => String(w.internalId) === ref) ?? null });
         // info, not log: a Plasma session shows only info and above.

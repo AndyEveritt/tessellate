@@ -3,8 +3,9 @@
 //
 // Tessellate's entry point in KWin: imports the bundled script (src/, built
 // by `make build` and copied to contents/code/ by `make package`) and starts
-// the controller with KWin's workspace. QML can import an ECMAScript module
-// directly (KWIN-NOTES.md 71).
+// the controller with KWin's workspace and the UI the controller drives
+// (src/ui: the QML objects below, which own their internal windows). QML can
+// import an ECMAScript module directly (KWIN-NOTES.md 71).
 
 import QtQuick
 import org.kde.kwin as KWin
@@ -13,7 +14,16 @@ import "../code/main.mjs" as Tessellate
 Item {
     property var controller: null
 
-    Component.onCompleted: controller = new Tessellate.Controller(KWin.Workspace)
+    FocusFrame {
+        id: focusFrame
+    }
+
+    FocusFrame {
+        id: selectionFrame
+        selection: true
+    }
+
+    Component.onCompleted: controller = new Tessellate.Controller(KWin.Workspace, { focus: focusFrame, selection: selectionFrame })
     Component.onDestruction: {
         if (controller) {
             controller.dispose();

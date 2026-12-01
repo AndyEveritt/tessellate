@@ -8,7 +8,7 @@
 //     import the test libraries;
 //   - in src/, no module-level const, let or class is used before its
 //     declaration (KWin's QML compiler warns about it in the bundle);
-//   - only src/driver and src/controller may import kwin-api;
+//   - only src/driver, src/controller and src/ui may import kwin-api;
 //   - only src/driver may write KWin tiles (type-aware: any call of a
 //     mutating Tile method, assignment to a Tile property, or Window.tile);
 //   - test helpers (*.testing.ts) are imported only by tests and other test
@@ -119,7 +119,7 @@ const tileWritesInDriver = {
     },
 };
 
-const kwinOnly = "Only src/driver and src/controller may use kwin-api.";
+const kwinOnly = "Only src/driver, src/controller and src/ui may use kwin-api.";
 
 export default defineConfig(
     { ignores: ["build/", "node_modules/", "test-artifacts/", ".claude/"] },
@@ -154,7 +154,7 @@ export default defineConfig(
     },
     {
         files: ["src/**/*.ts"],
-        ignores: ["src/driver/**", "src/controller/**"],
+        ignores: ["src/driver/**", "src/controller/**", "src/ui/**"],
         rules: {
             "no-restricted-imports": [
                 "error",
