@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Directional move within a tree (docs/cosmic-tiling-rules.md §3, cases
-// M0-M7), with PLAN.md's deviation D2. Purely tree-based: no geometry. Past
+// M0-M7 and S1-S3), with PLAN.md's deviation D2. Purely tree-based: no geometry. Past
 // the edge of the tree the move command does nothing; the moveTarget query
 // reports the edge, and the controller sends moveTo.
 
@@ -10,7 +10,7 @@ import type { MoveCommand } from "./commands.js";
 import { wrap } from "./placement.js";
 import { selectedNode } from "./selection.js";
 import { findNode, insertChild, normalise, removeChild, type Location } from "./tree.js";
-import { axisOf, isForward, wsKey, type Direction, type EngineState, type Group, type Node, type Workspace } from "./types.js";
+import { axisOf, isForward, leaf, wsKey, type Direction, type EngineState, type Group, type Node, type Stack, type WinRef, type Workspace } from "./types.js";
 
 /**
  * Where Meta+Shift+arrow goes: within the tree (the move command does it),
@@ -50,16 +50,46 @@ function climb(ws: Workspace, from: Location, dir: Direction): Step {
     return { kind: "edge" };
 }
 
+/** §3 S: a focused stack with several members (not one whole-selected) moves its active window, never past the edge. */
+function tabbed(state: EngineState, ws: Workspace, loc: Location): loc is Location & { node: Stack } {
+    return loc.node.kind === "stack" && loc.node.windows.length > 1 && state.selection?.ws !== wsKey(ws.key);
+}
+
 export function moveTarget(state: EngineState, ws: Workspace, dir: Direction): MoveTarget {
     const loc = selectedNode(state, ws);
-    return loc && climb(ws, loc, dir).kind !== "edge" ? { kind: "tree" } : { kind: "edge", dir };
+    return loc && (tabbed(state, ws, loc) || climb(ws, loc, dir).kind !== "edge") ? { kind: "tree" } : { kind: "edge", dir };
 }
 
 /** Meta+Shift+arrow on ws's selected node; past the edge of the tree, nothing. */
 export function move(state: EngineState, cmd: MoveCommand): string[] {
     const ws = state.workspaces.get(wsKey(cmd.ws));
     const loc = ws && selectedNode(state, ws);
-    return ws && loc && moveNode(state, ws, loc, cmd.dir) ? [wsKey(cmd.ws)] : [];
+    if (!ws || !loc) return [];
+    if (tabbed(state, ws, loc)) moveTab(state, ws, loc, cmd.dir);
+    else if (!moveNode(state, ws, loc, cmd.dir)) return [];
+    return [wsKey(cmd.ws)];
+}
+
+/**
+ * S1: Left or Right swaps the active window with the tab beside it, and it
+ * stays active. S2: past the first or last tab, or Up or Down, it leaves the
+ * stack and shares the stack's slot, on the side it moved towards. COSMIC
+ * then makes the tab active when the modifier was pressed active again; the
+ * engine sees no key presses (as F17), so the active index is kept, or
+ * steps back if it was the last tab. A one-member stack (S3) moves as a node.
+ */
+function moveTab(state: EngineState, ws: Workspace, loc: Location & { node: Stack }, dir: Direction): void {
+    const { windows, active } = loc.node;
+    const win = windows[active] as WinRef;
+    const to = dir === "right" ? active + 1 : dir === "left" ? active - 1 : -1;
+    if (to >= 0 && to < windows.length) {
+        [windows[active], windows[to]] = [windows[to] as WinRef, win];
+        loc.node.active = to;
+        return;
+    }
+    windows.splice(active, 1);
+    loc.node.active = Math.min(active, windows.length - 1);
+    wrap(state, ws, loc, leaf(state, win), axisOf(dir), !isForward(dir));
 }
 
 /** M1-M7 for node N at loc; false at the edge of the tree (M0, M8). */

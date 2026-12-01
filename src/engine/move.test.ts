@@ -73,6 +73,18 @@ const cases: [string, string, string, string][] = [
     ["M7-4", "column[b, a*]", "R", "row[b, a*]"],
     ["M7-5", "row[b, a*]", "L", "row[a*, b]"],
     ["M7-6", "row[b, row[x, row[c, a*]]]", "R", "row[b, row[x, c, a*]]"],
+    ["S1-1", "row[stack[a*, b, c], x]", "R", "row[stack[b, a*, c], x]"],
+    ["S1-2", "row[stack[a, b*, c], x]", "L", "row[stack[b*, a, c], x]"],
+    // S2: the engine sees no key presses, so COSMIC's previous_index never applies.
+    ["S2-1", "row[stack[a, b, c*], x]", "R", "row[row[stack[a, +b], c*], x]"],
+    ["S2-2", "row[stack[a*, b], x]", "L", "row[row[a*, stack[+b]], x]"],
+    ["S2-3", "row[stack[a, b*], x]", "U", "row[column[b*, stack[+a]], x]"],
+    ["S2-4", "row[stack[a*, b, c], x]", "D", "row[column[stack[+b, c], a*], x]"],
+    ["S3-1", "row[stack[a*], x]", "R", "row[x, stack[a*]]"],
+    ["S3-2", "row[stack[a, b]*, x]", "R", "row[x, stack[a, b]*]"],
+    // A root stack would be M0; its members leave it instead.
+    ["S2 at the root", "stack[a, b*]", "R", "row[stack[+a], b*]"],
+    ["S2 at the root, Up", "stack[a*, b]", "U", "column[a*, stack[+b]]"],
 ];
 
 describe("directional move (rules doc §3)", () => {
