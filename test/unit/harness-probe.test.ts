@@ -78,6 +78,34 @@ describe("StateStream.waitFor", () => {
         await expect(pending).resolves.toMatchObject({ seq: 3 });
     });
 
+    it("with since, finds a state pushed after the mark that is no longer the latest", async () => {
+        const s = new StateStream();
+        s.push(state(1, "keyCheck"));
+        const mark = s.mark();
+        s.push(state(2, "keyCheck"));
+        s.push(state(3, "tile"));
+        await expect(s.waitFor((x) => x.reason === "keyCheck", { since: mark })).resolves.toMatchObject({ seq: 2 });
+        // Without since, only the latest state and later ones count.
+        await expect(s.waitFor((x) => x.reason === "keyCheck", { timeoutMs: 20 })).rejects.toThrow(/Timed out/);
+    });
+
+    it("with since, ignores states from before the mark and waits for later ones", async () => {
+        const s = new StateStream();
+        s.push(state(1, "keyCheck"));
+        const pending = s.waitFor((x) => x.reason === "keyCheck", { since: s.mark() });
+        s.push(state(2, "tile"));
+        s.push(state(3, "keyCheck"));
+        await expect(pending).resolves.toMatchObject({ seq: 3 });
+    });
+
+    it("with since, rejects a mark whose states are no longer kept", async () => {
+        const s = new StateStream();
+        s.push(state(0));
+        for (let i = 1; i <= 1_001; i++) s.push(state(i));
+        await expect(s.waitFor(() => true, { since: 0 })).rejects.toThrow(/older than/);
+        await expect(s.waitFor((x) => x.seq === 600, { since: 600 })).resolves.toMatchObject({ seq: 600 });
+    });
+
     it("times out with the last state in the message", async () => {
         const s = new StateStream();
         s.push(state(7, "change", ["only-this"]));

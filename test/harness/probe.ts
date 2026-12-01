@@ -307,6 +307,14 @@ export function parseProbeLine(line: string): ProbeState | null {
 export interface WaitOptions {
     timeoutMs?: number;
     description?: string;
+    /**
+     * A mark() taken before the action whose report is awaited. States pushed
+     * since then are checked too, oldest first, not only the latest and later
+     * ones: a report such as "keyCheck" can arrive while the action is still
+     * being acked and at once be followed by another (a debounced one), so by
+     * the time the wait starts it is no longer the latest.
+     */
+    since?: number;
     /** Cancels the wait: it rejects with the signal's reason and stops its timer. */
     signal?: AbortSignal;
 }
@@ -331,9 +339,12 @@ function matches(waiter: Waiter, state: ProbeState): boolean {
 export class StateStream {
     private readonly states: ProbeState[] = [];
     private readonly waiters = new Set<Waiter>();
+    /** States pushed so far, including those trimmed from `states`. */
+    private pushed = 0;
 
     push(state: ProbeState): void {
         this.states.push(state);
+        this.pushed += 1;
         if (this.states.length > 1_000) this.states.splice(0, 500);
         for (const w of [...this.waiters]) {
             if (matches(w, state)) w.settle(state);
@@ -344,15 +355,26 @@ export class StateStream {
         return this.states.at(-1);
     }
 
+    /** A position in the stream, for waitFor's `since`. */
+    mark(): number {
+        return this.pushed;
+    }
+
     /**
-     * Resolve with the first state (the latest one, or a future one) that
-     * satisfies `pred`. On timeout the error includes the last state seen,
-     * which is usually enough to see what went wrong.
+     * Resolve with the first state that satisfies `pred`: one pushed since
+     * `opts.since`, else the latest one, else a future one. On timeout the
+     * error includes the last state seen, which is usually enough to see
+     * what went wrong.
      */
     waitFor(pred: (s: ProbeState) => boolean, opts: WaitOptions = {}): Promise<ProbeState> {
         const waiter: Waiter = { pred, settle: () => {} };
-        const current = this.latest();
-        if (current && matches(waiter, current)) return Promise.resolve(current);
+        const first = this.pushed - this.states.length;
+        if (opts.since !== undefined && opts.since < first) {
+            return Promise.reject(new Error(`waitFor: mark ${opts.since} is older than the ${this.states.length} states kept`));
+        }
+        const seen = opts.since === undefined ? this.states.slice(-1) : this.states.slice(opts.since - first);
+        const found = seen.find((s) => matches(waiter, s));
+        if (found) return Promise.resolve(found);
         const { signal } = opts;
         if (signal?.aborted) return Promise.reject(signal.reason as Error);
         const timeoutMs = opts.timeoutMs ?? 10_000;
@@ -397,7 +419,8 @@ export class Probe {
             if (state) stream.push(state);
         });
         await session.loadScript(PROBE_MAIN_QML, Probe.pluginName);
-        await stream.waitFor((s) => s.reason === "start", { timeoutMs: opts.timeoutMs ?? 15_000, description: "probe start" })
+        // Since 0: other reports can follow "start" before loadScript returns.
+        await stream.waitFor((s) => s.reason === "start", { since: 0, timeoutMs: opts.timeoutMs ?? 15_000, description: "probe start" })
             .catch((err: Error) => { throw new Error(`${err.message}\n--- kwin output ---\n${session.tail()}`); });
         return new Probe(session, stream);
     }
@@ -410,6 +433,15 @@ export class Probe {
 
     waitFor(pred: (s: ProbeState) => boolean, opts?: WaitOptions): Promise<ProbeState> {
         return this.stream.waitFor(pred, opts);
+    }
+
+    /**
+     * Take before an action, then pass as waitFor's `since` to wait for a
+     * report the action causes, e.g. a shortcut's: `const m = probe.mark();
+     * await input.keyPress(...); await probe.waitFor(pred, { since: m })`.
+     */
+    mark(): number {
+        return this.stream.mark();
     }
 
     /** Ask for a fresh report and return it. */
