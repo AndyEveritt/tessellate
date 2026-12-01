@@ -77,6 +77,11 @@ export interface RestoreHint {
     reasons: ParkReason[];
 }
 
+/** A hint with nothing to go back to: the window is restored as a new window is placed. */
+export function freshHint(reasons: ParkReason[]): RestoreHint {
+    return { parent: null, index: 0, axis: "row", weights: [], reasons };
+}
+
 export interface WorkspaceKey {
     activity: string;
     output: string;
