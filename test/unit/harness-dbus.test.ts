@@ -19,6 +19,8 @@ describe("parseGVariant", () => {
         ["(objectpath '/Scripting/Script3',)", ["/Scripting/Script3"]],
         ["(-1,)", [-1]],
         ["(0.5, 'x')", [0.5, "x"]],
+        ["(<['a', 'b']>,)", [["a", "b"]]],
+        ["(<'a>b'>,)", ["a>b"]],
     ])("parses %s", (text, expected) => {
         expect(parseGVariant(text + "\n")).toEqual(expected);
     });
