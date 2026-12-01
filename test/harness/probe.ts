@@ -98,7 +98,7 @@ export interface ProbeActions {
     createDesktop: { position: number; name: string };
     setDesktop: { desktop: string };
     setActivity: { activity: string };
-    clearEvents: Record<string, never>;
+    clearEvents: Record<never, never>;
 }
 
 export const PROBE_MARKER = "TESSELLATE_PROBE ";
@@ -179,6 +179,8 @@ export class StateStream {
 
 export class Probe {
     private commandId = 0;
+    /** Commands share one file, so they run one at a time. */
+    private commands: Promise<unknown> = Promise.resolve();
 
     private constructor(readonly session: KWinSession, readonly stream: StateStream) {}
 
@@ -218,12 +220,21 @@ export class Probe {
      * command failed. Its effects may still be settling (window configures
      * are asynchronous), so wait for them with waitFor().
      */
-    async invoke<A extends keyof ProbeActions>(action: A, ...args: {} extends ProbeActions[A] ? [ProbeActions[A]?] : [ProbeActions[A]]): Promise<unknown> {
+    invoke<A extends keyof ProbeActions>(
+        action: A,
+        ...args: Partial<ProbeActions[A]> extends ProbeActions[A] ? [ProbeActions[A]?] : [ProbeActions[A]]
+    ): Promise<unknown> {
+        const run = this.commands.then(() => this.runCommand(action, args[0] ?? {}));
+        this.commands = run.catch(() => { /* reported to this caller; the next command still runs */ });
+        return run;
+    }
+
+    private async runCommand(action: string, args: object): Promise<unknown> {
         const id = ++this.commandId;
-        writeFileSync(path.join(this.session.dirs.runtime, PROBE_COMMAND_FILE), JSON.stringify({ id, action, args: args[0] ?? {} }));
+        writeFileSync(path.join(this.session.dirs.runtime, PROBE_COMMAND_FILE), JSON.stringify({ id, action, args }));
         const state = await this.request(PROBE_SHORTCUTS.run, (s) => s.reason === "result" && s.result?.id === id, `result of ${action}`);
         const result = state.result!;
-        if (!result.ok) throw new Error(`probe ${action}(${JSON.stringify(args[0] ?? {})}) failed: ${result.error}`);
+        if (!result.ok) throw new Error(`probe ${action}(${JSON.stringify(args)}) failed: ${result.error}`);
         return result.value;
     }
 
