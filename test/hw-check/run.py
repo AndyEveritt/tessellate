@@ -123,7 +123,7 @@ def keep_terminal(check: Check) -> tuple[str, dict[str, Json]] | None:
     if active is None:
         return None
     window = obj(active)
-    if not check.ui.confirm(f"Keep this terminal ({window.get('caption')}) on top and on every desktop until the end?"):
+    if not check.ui.confirm("terminal", f"Keep this terminal ({window.get('caption')}) on top and on every desktop until the end?"):
         check.ui.say("Then move it to the new desktop yourself (window menu, Move to Desktop).")
         return None
     terminal = str(window.get("id"))

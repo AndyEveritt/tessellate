@@ -53,6 +53,7 @@ export interface ProbeWindow {
     tiled: boolean;
     /** Window.tile as a child-index path from its root tile; null if untiled. */
     tile: number[] | null;
+    keepAbove: boolean;
     // Spike S3 (hiding stack members).
     opacity: number;
     skipTaskbar: boolean;
