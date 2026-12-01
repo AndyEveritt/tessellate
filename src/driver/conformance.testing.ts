@@ -3,7 +3,7 @@
 //
 // Test data (not shipped): KWin tile-API scenarios with the state KWin
 // 6.8.3 reaches after each step, as recorded by spikes S1 and S8
-// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70). The same table runs against the
+// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70), and by the controller ticket (80). The same table runs against the
 // fake (fake-kwin.test.ts) and against a headless KWin
 // (test/integration/tile-conformance.itest.ts), so a KWin change or a fake
 // bug fails CI. Output 1600x900, default padding 4.
@@ -27,6 +27,8 @@ export type Step =
     | { op: "resizeByPixels"; at: Path; delta: number; edge: Edge }
     | { op: "manage" | "unmanage"; at: Path; window: string; returns?: boolean }
     | { op: "setMinimized"; window: string; minimized: boolean }
+    | { op: "setMaximized"; window: string; maximized: boolean }
+    | { op: "setFullScreen"; window: string; fullScreen: boolean }
     | { op: "close"; window: string }
     /** Forget the signals counted so far. */
     | { op: "clearEvents" }
@@ -62,6 +64,9 @@ export interface WindowState {
     /** The frame it opened with. */
     initial: Rect;
     minimized: boolean;
+    /** Fully maximised (KWin's maximizeMode 3). */
+    maximized: boolean;
+    fullScreen: boolean;
 }
 
 export interface State {
@@ -95,7 +100,7 @@ export function showState(s: State): string[] {
     for (const w of s.windows.slice().sort((a, b) => (a.name < b.name ? -1 : 1))) {
         let line = `${w.name} ${w.tile ? `[${w.tile.join(",")}]` : "-"}`;
         if (w.tile || rect(w.frame) !== rect(w.initial)) line += ` ${rect(w.frame)}`;
-        lines.push(line + (w.minimized ? " minimized" : ""));
+        lines.push(line + (w.minimized ? " minimized" : "") + (w.maximized ? " maximized" : "") + (w.fullScreen ? " fullscreen" : ""));
     }
     return lines;
 }
@@ -707,6 +712,37 @@ export const SCENARIOS: Scenario[] = [
                 "b [1] 802,4 794x892",
                 "c [1] 802,4 794x892",
             ] },
+        ],
+    },
+    {
+        name: "maximising a tiled window takes it out of its tile; managing it again unmaximises it",
+        notes: [80],
+        windows: ["a"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [0], window: "a" },
+            { op: "clearEvents" },
+            { op: "setMaximized", window: "a", maximized: true },
+            { op: "expect", state: [ROOT, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1", "a - 0,0 1600x900 maximized"] },
+            { op: "manage", at: [1], window: "a" },
+            { op: "expect", state: [ROOT, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1 [a]", "a [1] 802,4 794x892"] },
+        ],
+    },
+    {
+        name: "a fullscreen window stays in its tile; manage() refuses it, and unmanaging it gives it its pre-tile frame",
+        notes: [80],
+        windows: ["a"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [0], window: "a" },
+            { op: "setFullScreen", window: "a", fullScreen: true },
+            { op: "expect", state: [ROOT, "  h 0,0 0.5x1 [a]", "  h 0.5,0 0.5x1", "a [0] 0,0 1600x900 fullscreen"] },
+            { op: "manage", at: [1], window: "a", returns: false },
+            { op: "unmanage", at: [0], window: "a" },
+            // Back to the frame it opened with, though still fullscreen.
+            { op: "expect", state: [ROOT, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1", "a - fullscreen"] },
+            { op: "setFullScreen", window: "a", fullScreen: false },
+            { op: "expect", state: [ROOT, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1", "a - 4,4 794x892"] },
         ],
     },
 ];

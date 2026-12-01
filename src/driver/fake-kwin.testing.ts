@@ -10,10 +10,14 @@
 // come along: see KWIN-NOTES.md 1-6 and 21-26. conformance.testing.ts holds
 // the scenarios that check it against a real KWin.
 //
-// Not modelled (they throw): floating layouts, quick tiles, interactive
-// moves, maximised windows, desktop switches.
+// Not modelled (they throw): floating layouts, quick tiles, moving a window
+// by the pointer, half-maximised windows. For the controller's tests it also has the
+// workspace's and windows' signals, window types, outputs, activities and
+// desktop switches (which change no tile: tilemanager.cpp only re-emits
+// rootTileChanged).
 
-import { Edge, LayoutDirection, type Output, type RootTile, type Tile, type VirtualDesktop, type Window, type Workspace } from "kwin-api";
+import { Edge, LayoutDirection, type Output, type RootTile, type Tile, type VirtualDesktop, type Window } from "kwin-api";
+import type { Workspace } from "kwin-api/qml";
 import type { QPoint, QRect, QSize, Signal } from "kwin-api/qt";
 import type {} from "./kwin.js";
 
@@ -46,6 +50,10 @@ class RectF {
     }
 }
 
+/** ClientAreaOption values the fake answers (kwin-api enums.ts). */
+const MAXIMIZE_AREA = 2;
+const FULL_SCREEN_AREA = 4;
+
 /** std::round: halves away from zero. */
 const round = (x: number): number => Math.sign(x) * Math.round(Math.abs(x));
 
@@ -59,6 +67,12 @@ class FakeSignal<T extends Handler> implements Signal<T> {
     emit(...args: Parameters<T>): void {
         for (const h of this.handlers.slice()) (h as (...a: Parameters<T>) => void)(...args);
     }
+    get connections(): number { return this.handlers.length; }
+}
+
+/** Handlers connected to the FakeSignals that are properties of o. */
+function connectionsOf(o: object): number {
+    return Object.values(o).reduce<number>((n, v) => n + (v instanceof FakeSignal ? v.connections : 0), 0);
 }
 
 // Names test libraries look up on any object they print or compare.
@@ -82,6 +96,30 @@ function guarded<T>(impl: object, what: string): T {
 
 const notModelled = (what: string): Error => new Error(`FakeKWin: ${what} is not modelled`);
 
+/** What KWin reports about a window's type and size hints: a normal, resizable Wayland toplevel unless overridden. */
+export interface FakeWindowType {
+    managed: boolean;
+    deleted: boolean;
+    outline: boolean;
+    desktopWindow: boolean;
+    dock: boolean;
+    normalWindow: boolean;
+    dialog: boolean;
+    transient: boolean;
+    specialWindow: boolean;
+    popupWindow: boolean;
+    minSize: QSize;
+    maxSize: QSize;
+    pid: number;
+    resourceClass: string;
+}
+
+const NORMAL_WINDOW: FakeWindowType = {
+    managed: true, deleted: false, outline: false, desktopWindow: false, dock: false, normalWindow: true, dialog: false,
+    transient: false, specialWindow: false, popupWindow: false, minSize: { width: 150, height: 150 },
+    maxSize: { width: 2147483647, height: 2147483647 }, pid: 1000, resourceClass: "fake",
+};
+
 /** A window: KWin's side (the requested tile and geometry) and the client's (the frame it has acked). */
 class FakeWindow {
     readonly api: Window;
@@ -90,6 +128,17 @@ class FakeWindow {
     readonly frameGeometryChanged = new FakeSignal<(oldGeometry: QRect) => void>();
     readonly minimizedChanged = new FakeSignal<() => void>();
     readonly desktopsChanged = new FakeSignal<() => void>();
+    readonly outputChanged = new FakeSignal<() => void>();
+    readonly activitiesChanged = new FakeSignal<() => void>();
+    readonly closed = new FakeSignal<() => void>();
+    readonly interactiveMoveResizeStarted = new FakeSignal<() => void>();
+    readonly interactiveMoveResizeFinished = new FakeSignal<() => void>();
+    readonly maximizedAboutToChange = new FakeSignal<(mode: number) => void>();
+    readonly maximizedChanged = new FakeSignal<() => void>();
+    readonly fullScreenChanged = new FakeSignal<() => void>();
+    /** During an interactive move or resize (KWIN-NOTES.md 30). */
+    move = false;
+    resize = false;
     /** Window::moveResizeGeometry: what KWin asked for. */
     pending: RectF;
     frame: RectF;
@@ -100,14 +149,30 @@ class FakeWindow {
     /** A configure the client hasn't acked yet. */
     configuring = false;
     private minimizedValue = false;
+    /** Requested (KWin's side) and acked maximize modes and fullscreen states. */
+    private requestedMaximize = 0;
+    private maximizeValue = 0;
+    private requestedFullScreen = false;
+    private fullScreenValue = false;
+    private fullScreenRestore: RectF | null = null;
     private desktopsValue: VirtualDesktop[];
 
-    constructor(readonly kwin: FakeKWin, readonly caption: string, frame: QRect, desktops: VirtualDesktop[], id: number) {
+    constructor(readonly kwin: FakeKWin, readonly caption: string, frame: QRect, desktops: VirtualDesktop[], id: number,
+        public outputValue: Output, private activitiesValue: string[], private readonly type: FakeWindowType) {
+        Object.assign(this, type);
         this.pending = RectF.of(frame);
         this.frame = this.pending.copy();
         this.desktopsValue = desktops;
         this.internalId = { toString: () => `{fake-window-${id}}` };
         this.api = guarded<Window>(this, `Window "${caption}"`);
+    }
+
+    get output(): Output { return this.outputValue; }
+    /** Empty: on all activities. */
+    get activities(): string[] { return this.activitiesValue.slice(); }
+    set activities(a: string[]) {
+        this.activitiesValue = a.slice();
+        this.activitiesChanged.emit();
     }
 
     /** Window.tile is the requested tile; tileChanged comes with the client's ack (KWIN-NOTES.md 26, 33). */
@@ -132,6 +197,47 @@ class FakeWindow {
         this.desktopsChanged.emit();
     }
 
+    get onAllDesktops(): boolean { return this.desktopsValue.length === 0; }
+
+    /** XdgToplevelWindow::isResizable: not while fullscreen, nor with minimum size = maximum size. */
+    get resizable(): boolean {
+        const { minSize: min, maxSize: max } = this.type;
+        return !this.requestedFullScreen && (min.width < max.width || min.height < max.height);
+    }
+
+    get maximizeMode(): number { return this.maximizeValue; }
+
+    /**
+     * XdgToplevelWindow::maximize, full or none only: maximizedAboutToChange
+     * at once, then every tile forgets the window (exitQuickTileMode, no
+     * move) and it fills the work area; maximizedChanged comes with the ack.
+     * Unmaximised, it goes back to its pre-tile frame (geometryRestore).
+     */
+    setMaximize(vertical: boolean, horizontal: boolean): void {
+        if (vertical !== horizontal) throw notModelled("half-maximising");
+        const mode = vertical ? 3 : 0;
+        if (!this.resizable || mode === this.requestedMaximize) return;
+        this.maximizedAboutToChange.emit(mode);
+        this.requestedMaximize = mode;
+        if (mode === 0) {
+            this.moveResize(this.restore ?? this.pending);
+            return;
+        }
+        if (!this.requested) this.restore = this.pending.copy();
+        // Called through the api proxy: `this` is the proxy, not the FakeWindow tiles hold.
+        this.kwin.forgetWindow(this.kwin.impl(this.api));
+        this.moveResize(RectF.of(this.kwin.clientArea(MAXIMIZE_AREA, this.outputValue)));
+    }
+
+    get fullScreen(): boolean { return this.fullScreenValue; }
+    /** XdgToplevelWindow::setFullScreen: it keeps its tile; fullScreenChanged comes with the ack (KWIN-NOTES.md 80). */
+    set fullScreen(f: boolean) {
+        if (f === this.requestedFullScreen) return;
+        this.requestedFullScreen = f;
+        if (f) this.fullScreenRestore = this.pending.copy();
+        this.moveResize(f ? RectF.of(this.kwin.clientArea(FULL_SCREEN_AREA, this.outputValue)) : (this.fullScreenRestore ?? this.pending));
+    }
+
     isOnDesktop(d: VirtualDesktop): boolean {
         return this.desktopsValue.length === 0 || this.desktopsValue.indexOf(d) >= 0;
     }
@@ -148,6 +254,7 @@ class FakeWindow {
     /** Window::requestTile. */
     requestTile(tile: FakeTile | null): void {
         if (this.requested === tile) return;
+        if (tile && this.requestedMaximize !== 0) this.setMaximize(false, false);
         if (tile && !this.requested && !this.committed) this.restore = this.pending.copy();
         this.requested = tile;
         this.moveResize(tile ? tile.windowGeometry() : (this.restore ?? this.pending));
@@ -165,6 +272,14 @@ class FakeWindow {
         if (this.committed !== this.requested) {
             this.committed = this.requested;
             this.tileChanged.emit(this.committed);
+        }
+        if (this.maximizeValue !== this.requestedMaximize) {
+            this.maximizeValue = this.requestedMaximize;
+            this.maximizedChanged.emit();
+        }
+        if (this.fullScreenValue !== this.requestedFullScreen) {
+            this.fullScreenValue = this.requestedFullScreen;
+            this.fullScreenChanged.emit();
         }
     }
 }
@@ -525,6 +640,7 @@ class FakeTile implements Tile {
 
     /** Tile::manage: one tile per desktop holds a window; it moves only if this desktop is current (KWIN-NOTES.md 1, 25). */
     private manageWindow(w: FakeWindow): boolean {
+        if (!w.resizable) return false;
         if (this.managed.indexOf(w) >= 0) return true;
         if (!w.isOnDesktop(this.desktop)) return false;
         let evacuated = false;
@@ -623,6 +739,7 @@ interface FakeOutput {
     readonly geometry: QRect;
     /** workspace.clientArea(MaximizeArea, ...): the geometry minus panels. */
     readonly workArea: QRect;
+    readonly geometryChanged: FakeSignal<() => void>;
 }
 
 export interface FakeKWinOptions {
@@ -630,6 +747,8 @@ export interface FakeKWinOptions {
     outputs?: { name: string; geometry: QRect; workArea?: QRect }[];
     /** Number of virtual desktops; default 1. The first is current. */
     desktops?: number;
+    /** Activity ids; default one, "activity-1". The first is current. */
+    activities?: string[];
 }
 
 export interface FakeWindowOptions {
@@ -638,6 +757,49 @@ export interface FakeWindowOptions {
     frame?: QRect;
     /** Default: all desktops. */
     desktops?: VirtualDesktop[];
+    /** Default: the first output. */
+    output?: Output;
+    /** Default: [] (all activities). */
+    activities?: string[];
+    /** Overrides of a normal, resizable toplevel's type and size hints. */
+    type?: Partial<FakeWindowType>;
+    /**
+     * KWin activates it as it maps it, as it does every new window with focus
+     * stealing prevention at Low or below: windowActivated comes before
+     * windowAdded (workspace.cpp addWaylandWindow).
+     */
+    active?: boolean;
+}
+
+/** workspace's signals (kwin-api BaseWorkspace), emitted by the fake's own changes. */
+class WorkspaceSignals {
+    readonly windowAdded = new FakeSignal<(window: Window) => void>();
+    readonly windowRemoved = new FakeSignal<(window: Window) => void>();
+    readonly windowActivated = new FakeSignal<(window: Window | null) => void>();
+    readonly currentDesktopChanged = new FakeSignal<(previous: VirtualDesktop, current: VirtualDesktop, output: Output | null) => void>();
+    readonly desktopsChanged = new FakeSignal<() => void>();
+    readonly screensChanged = new FakeSignal<() => void>();
+    readonly virtualScreenGeometryChanged = new FakeSignal<() => void>();
+    readonly currentActivityChanged = new FakeSignal<(id: string) => void>();
+    readonly activitiesChanged = new FakeSignal<(id: string) => void>();
+}
+
+/** The scripting workspace: what the fake models of it. */
+class FakeWorkspace extends WorkspaceSignals {
+    constructor(private readonly kwin: FakeKWin) {
+        super();
+    }
+
+    get screens(): Output[] { return this.kwin.outputs.slice(); }
+    get desktops(): VirtualDesktop[] { return this.kwin.desktops.slice(); }
+    get currentDesktop(): VirtualDesktop { return this.kwin.currentDesktop; }
+    get activities(): string[] { return this.kwin.activities.slice(); }
+    get currentActivity(): string { return this.kwin.activity; }
+    get activeWindow(): Window | null { return this.kwin.active; }
+    currentDesktopForScreen(_output: Output): VirtualDesktop { return this.kwin.currentDesktop; }
+    clientArea(option: number, output: Output, _desktop?: VirtualDesktop): QRect { return this.kwin.clientArea(option, output); }
+    rootTile(output: Output, desktop: VirtualDesktop): RootTile { return this.kwin.rootTile(output, desktop); }
+    get windows(): Window[] { return this.kwin.windows; }
 }
 
 /**
@@ -650,7 +812,9 @@ export class FakeKWin {
     readonly workspace: Workspace;
     readonly outputs: Output[];
     readonly desktops: VirtualDesktop[];
-    readonly currentDesktop: VirtualDesktop;
+    readonly activities: string[];
+    /** workspace's signals. */
+    get signals(): WorkspaceSignals { return this.workspaceImpl; }
     /**
      * Every tile write made through the API since the fake was made, as
      * "<output>/<desktop> [path] <member> [window]"; clear it to count anew.
@@ -665,24 +829,68 @@ export class FakeKWin {
     private readonly fakeWindows: FakeWindow[] = [];
     private readonly impls = new WeakMap<Window, FakeWindow>();
     private nextId = 1;
+    private current: VirtualDesktop;
+    /** @internal */
+    activity: string;
+    /** @internal */
+    active: Window | null = null;
+    private readonly workspaceImpl: FakeWorkspace;
 
     constructor(opts: FakeKWinOptions = {}) {
         const specs = opts.outputs ?? [{ name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } }];
-        this.fakeOutputs = specs.map((o) => ({ name: o.name, geometry: o.geometry, workArea: o.workArea ?? o.geometry }));
+        this.fakeOutputs = specs.map((o) => ({ name: o.name, geometry: o.geometry, workArea: o.workArea ?? o.geometry, geometryChanged: new FakeSignal() }));
         this.outputs = this.fakeOutputs.map((o) => guarded<Output>(o, `Output "${o.name}"`));
         this.desktops = [];
         for (let i = 1; i <= (opts.desktops ?? 1); i++) {
             this.desktops.push(guarded<VirtualDesktop>({ id: `desktop-${i}`, name: `Desktop ${i}`, x11DesktopNumber: i }, `VirtualDesktop ${i}`));
         }
-        this.currentDesktop = this.desktops[0]!;
-        const kwin = () => this;
-        this.workspace = guarded<Workspace>({
-            get screens() { return kwin().outputs.slice(); },
-            get desktops() { return kwin().desktops.slice(); },
-            get currentDesktop() { return kwin().currentDesktop; },
-            rootTile: (output: Output, desktop: VirtualDesktop) => this.rootTile(output, desktop),
-            windowList: () => this.windows,
-        }, "workspace");
+        this.current = this.desktops[0]!;
+        this.activities = (opts.activities ?? ["activity-1"]).slice();
+        this.activity = this.activities[0]!;
+        this.workspaceImpl = new FakeWorkspace(this);
+        this.workspace = guarded<Workspace>(this.workspaceImpl, "workspace");
+    }
+
+    get currentDesktop(): VirtualDesktop {
+        return this.current;
+    }
+
+    /** Switches every output to desktop d: no tile changes, so no window moves (tilemanager.cpp, currentChanged). */
+    setCurrentDesktop(d: VirtualDesktop): void {
+        const previous = this.current;
+        if (previous === d) return;
+        this.current = d;
+        this.signals.currentDesktopChanged.emit(previous, d, null);
+    }
+
+    /** Switches activity: root tiles are shared by all activities, so nothing else changes (KWIN-NOTES.md 27). */
+    setCurrentActivity(a: string): void {
+        if (this.activity === a) return;
+        this.activity = a;
+        this.signals.currentActivityChanged.emit(a);
+    }
+
+    /** KWin activates the window: unminimised first, then windowActivated (KWIN-NOTES.md 49). */
+    activate(window: Window | null): void {
+        if (window) this.impl(window).minimized = false;
+        this.active = window;
+        this.signals.windowActivated.emit(window);
+    }
+
+    /** The window moves to another output (as sendClientToScreen does), keeping its tile. */
+    setOutput(window: Window, output: Output): void {
+        const w = this.impl(window);
+        w.outputValue = output;
+        w.outputChanged.emit();
+    }
+
+    /** @internal */
+    clientArea(option: number, output: Output): QRect {
+        const o = this.fakeOutputs[this.outputs.indexOf(output)];
+        if (!o) throw new Error("FakeKWin: unknown output");
+        if (option === MAXIMIZE_AREA) return { ...o.workArea };
+        if (option === FULL_SCREEN_AREA) return { ...o.geometry };
+        throw notModelled(`clientArea(${option})`);
     }
 
     /** workspace.rootTile(output, desktop). New roots are empty and horizontal; KWin's start with the user's layout. */
@@ -711,22 +919,31 @@ export class FakeKWin {
         return this.fakeWindows.map((w) => w.api);
     }
 
-    /** A new, untiled window, as if a client had just mapped it. */
+    /** A new, untiled window, as if a client had just mapped it; emits workspace.windowAdded (after windowActivated if `active`). */
     addWindow(opts: FakeWindowOptions): Window {
         const frame = opts.frame ?? { x: 100, y: 100, width: 300, height: 200 };
-        const w = new FakeWindow(this, opts.caption, frame, opts.desktops ?? [], this.nextId++);
+        const output = opts.output ?? this.outputs[0]!;
+        const w = new FakeWindow(this, opts.caption, frame, opts.desktops ?? [], this.nextId++, output, opts.activities ?? [], { ...NORMAL_WINDOW, ...opts.type });
         this.fakeWindows.push(w);
         this.impls.set(w.api, w);
+        if (opts.active) this.activate(w.api);
+        this.signals.windowAdded.emit(w.api);
         return w.api;
     }
 
-    /** The client closes: every tile drops the window (Tile listens to workspace.windowRemoved). */
+    /**
+     * The client closes: every tile drops the window (Tile listens to
+     * workspace.windowRemoved), then Window.closed and windowRemoved fire.
+     */
     closeWindow(window: Window): void {
         const w = this.impl(window);
         this.fakeWindows.splice(this.fakeWindows.indexOf(w), 1);
         const trees: FakeTile[] = this.removedTiles.slice();
         this.roots.forEach((root) => trees.push(root));
         trees.forEach((tree) => tree.visit((t) => { t.drop(w); }));
+        if (this.active === window) this.active = null;
+        w.closed.emit();
+        this.signals.windowRemoved.emit(window);
     }
 
     /**
@@ -740,12 +957,80 @@ export class FakeKWin {
         this.fakeWindows.slice().forEach((w) => w.ack());
     }
 
+    /** @internal Window::exitQuickTileMode: every tile forgets the window (Tile::forget), which doesn't move it. */
+    forgetWindow(w: FakeWindow): void {
+        this.roots.forEach((root) => root.visit((t) => { t.drop(w); }));
+        w.requested = null;
+    }
+
+    /**
+     * The user starts dragging the window's title bar: interactiveMoveResizeStarted
+     * with move true, then the first motion untiles it, back to its pre-tile
+     * frame (KWIN-NOTES.md 30, 31). finishMove() drops it where it is.
+     */
+    startMove(window: Window): void {
+        const w = this.impl(window);
+        w.move = true;
+        w.interactiveMoveResizeStarted.emit();
+        const tile = w.requested;
+        if (tile) {
+            tile.drop(w);
+            w.requestTile(null);
+        }
+    }
+
+    finishMove(window: Window): void {
+        const w = this.impl(window);
+        w.move = false;
+        w.interactiveMoveResizeFinished.emit();
+    }
+
+    /** The user drags an edge of a tiled window: resize true until finishResize (KWIN-NOTES.md 7, 30); tests resize its tile meanwhile. */
+    startResize(window: Window): void {
+        const w = this.impl(window);
+        w.resize = true;
+        w.interactiveMoveResizeStarted.emit();
+    }
+
+    finishResize(window: Window): void {
+        const w = this.impl(window);
+        w.resize = false;
+        w.interactiveMoveResizeFinished.emit();
+    }
+
+    /** The user drags a tile edge in the Meta+T editor (KWIN-NOTES.md 45): a relativeGeometry write from outside the script. */
+    editGeometry(tile: Tile, rect: QRect): void {
+        tile.relativeGeometry = rect;
+    }
+
+    /** The user splits a tile in the Meta+T editor (KWIN-NOTES.md 45). */
+    editSplit(tile: Tile, direction: LayoutDirection): void {
+        tile.split(direction);
+    }
+
+    /** The user drops a window in a custom tile with Shift held (KWIN-NOTES.md 8). */
+    dropInTile(tile: Tile, window: Window): void {
+        tile.manage(window);
+    }
+
     /** @internal A destroyed tile: windows' QPointers to it become null. */
     forgetTile(t: FakeTile): void {
         for (const w of this.fakeWindows) {
             if (w.requested === t) w.requested = null;
             if (w.committed === t) w.committed = null;
         }
+    }
+
+    /** Handlers connected to the window's signals (also once it has closed). */
+    windowConnections(window: Window): number {
+        const w = this.impls.get(window);
+        if (!w) throw new Error("FakeKWin: not a window of this FakeKWin");
+        return connectionsOf(w);
+    }
+
+    /** Handlers connected to the workspace's and the outputs' signals. */
+    workspaceConnections(): number {
+        return this.fakeOutputs.reduce((n, o) => n + connectionsOf(o), connectionsOf(this.workspaceImpl));
     }
 
     /** @internal */

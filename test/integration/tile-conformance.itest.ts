@@ -32,7 +32,7 @@ describeWithKWin("tile conformance: KWin reaches each scenario's recorded state"
             root: tile(s.tiles[s.activeScreen!]!),
             windows: s.windows.filter((w) => names.has(w.id)).map((w) => {
                 const name = names.get(w.id)!;
-                return { name, tile: w.tile, frame: w.frame, initial: initial.get(name)!, minimized: w.minimized };
+                return { name, tile: w.tile, frame: w.frame, initial: initial.get(name)!, minimized: w.minimized, maximized: w.maximizeMode === 3, fullScreen: w.fullScreen };
             }),
             events: s.events,
         };
@@ -64,6 +64,8 @@ describeWithKWin("tile conformance: KWin reaches each scenario's recorded state"
             case "setPadding": return void await probe.invoke("setPadding", { at: step.at, padding: step.padding });
             case "resizeByPixels": return void await probe.invoke("resizeByPixels", { at: step.at, delta: step.delta, edge: step.edge });
             case "setMinimized": return void await probe.invoke("setMinimized", { caption: caption(step.window), minimized: step.minimized });
+            case "setMaximized": return void await probe.invoke("setMaximize", { caption: caption(step.window), vertical: step.maximized, horizontal: step.maximized });
+            case "setFullScreen": return void await probe.invoke("setProps", { caption: caption(step.window), props: { fullScreen: step.fullScreen } });
             case "close": {
                 await windows.get(step.window)!.close();
                 windows.delete(step.window);

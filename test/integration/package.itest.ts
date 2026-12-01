@@ -4,19 +4,15 @@
 // The installable package (`make package`): kpackagetool6 installs it, KWin
 // starts it when it is enabled in kwinrc and stops it when it is disabled,
 // as System Settings' KWin Scripts page does; `make dev`, and `load` and
-// `unload` on a desktop, (re)load it over D-Bus without a logout. The
-// controller is a placeholder that only logs (src/controller).
+// `unload` on a desktop, (re)load it over D-Bus without a logout.
+// controller.itest.ts checks what it does once loaded.
 
-import { execFile } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { gvString, KWinSession, REPO_ROOT, sleep } from "../harness/index.js";
+import { KWinSession, REPO_ROOT } from "../harness/index.js";
+import { installPackage, messagesFromPackage as fromPackage, run, scripting as call, STARTED, STOPPED, until as waitUntil } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
-
-const STARTED = "Tessellate started";
-const STOPPED = "Tessellate stopped";
 
 describeWithKWin("the installable KWin script", () => {
     // Installed packages are listed once when KWin starts (KWIN-NOTES.md 61),
@@ -25,23 +21,10 @@ describeWithKWin("the installable KWin script", () => {
     let session: KWinSession;
     const log: string[] = [];
 
-    // Not execFileSync: KWin's output, which `make dev` waits for, reaches
-    // kwin.log only while this process's event loop runs.
-    const run = async (command: string, args: string[], env: Record<string, string> = {}): Promise<string> =>
-        (await promisify(execFile)(command, args, { cwd: REPO_ROOT, env: { ...process.env, ...env } })).stdout;
-
-    async function until(what: string, done: () => boolean, timeoutMs = 10_000): Promise<void> {
-        const deadline = Date.now() + timeoutMs;
-        while (!done()) {
-            if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}\n${session.tail()}`);
-            await sleep(50);
-        }
-    }
+    const until = (what: string, done: () => boolean): Promise<void> => waitUntil(session, what, done);
     const count = (marker: string): number => log.filter((l) => l.endsWith(marker)).length;
-    /** QML and JavaScript warnings and errors name the file they come from. */
-    const messagesFromPackage = (): string[] => session.lines.filter((l) => l.includes("/tessellate/contents/"));
-    const scripting = async (method: string, ...args: string[]): Promise<unknown> =>
-        (await session.bus.call("org.kde.KWin", "/Scripting", `org.kde.kwin.Scripting.${method}`, args.map(gvString)))[0];
+    const messagesFromPackage = (): string[] => fromPackage(session);
+    const scripting = (method: string, ...args: string[]): Promise<unknown> => call(session, method, ...args);
     /** Sets [Plugins] tessellateEnabled in the session's kwinrc. */
     const writeEnabled = (enabled: boolean): Promise<string> =>
         run("kwriteconfig6", ["--file", "kwinrc", "--group", "Plugins", "--key", "tessellateEnabled", String(enabled)],
@@ -55,9 +38,8 @@ describeWithKWin("the installable KWin script", () => {
     const hostTool = (command: "load" | "unload"): Promise<string> => run("python3", ["tools/kwinscript.py", command], session.clientEnv);
 
     beforeAll(async () => {
-        await run("make", ["--no-print-directory", "package"]);
         rmSync(data, { recursive: true, force: true });
-        await run("kpackagetool6", ["--type=KWin/Script", "--install", "build/tessellate.kwinscript"], { XDG_DATA_HOME: data });
+        await installPackage(data);
         session = await KWinSession.start({
             name: "package",
             extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}` },

@@ -2,38 +2,459 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Controller: turns KWin signals into engine commands, applied in one batch
-// per event-loop tick, then asks the driver to reconcile. It reads KWin but
-// never writes tiles (enforced by eslint.config.js).
+// per event-loop tick, then asks the driver to reconcile the workspaces on
+// screen (PLAN.md, Architecture). It reads KWin but never writes tiles
+// (enforced by eslint.config.js).
 
-import type { Workspace } from "kwin-api";
+import type { Tile, Window } from "kwin-api";
+import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
-import { Engine } from "../engine/index.js";
+import { Engine, wsKey, type Command, type ParkReason, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
 import { Driver } from "../driver/index.js";
 import { NO_UI, type Ui } from "../ui/index.js";
+import { Connections, Guard } from "./guard.js";
+import { Places } from "./places.js";
+import { classify, factsOf } from "./rules.js";
 
 // QML's console; src/ is type-checked without Node's or the DOM's types.
 declare const console: Console;
+
+/** ClientAreaOption.FullScreenArea (kwin-api enums.ts, a const enum the bundle can't import). */
+const FULL_SCREEN_AREA = 4;
 
 // Logged when the controller starts and stops; test/integration/package.itest.ts
 // and `make dev` look for these.
 const STARTED = "Tessellate started";
 const STOPPED = "Tessellate stopped";
 
-/** Placeholder until Phase 2: it only logs that it started and stopped. */
+export interface ControllerOptions {
+    /**
+     * Runs f once on a later turn of KWin's event loop, after the signal
+     * handlers of this one. main.qml passes Qt.callLater (KWIN-NOTES.md 76).
+     */
+    callLater(f: () => void): void;
+    /** Where errors go; default console.warn. */
+    log?(message: string): void;
+}
+
+/** A window the controller manages (tiled or floating), and its signal connections. */
+interface Tracked {
+    window: Window;
+    ref: WinRef;
+    /** The workspaces and floating flag last sent for it, as a string to compare. */
+    place: string;
+    activities: string[];
+    connections: Connections;
+    /** Why it is parked, as last sent to the engine (maximised, fullscreen, minimised). */
+    parked: ParkReason[];
+    /** An interactive move or resize in progress (KWIN-NOTES.md 30). */
+    moving: "move" | "resize" | null;
+}
+
+/** A root tile the controller watches for edits from outside (the Meta+T editor, edge drags). */
+interface Watched {
+    tile: Tile;
+    connections: Connections;
+}
+
 export class Controller {
     readonly engine = new Engine();
     readonly driver: Driver;
+    private readonly places: Places;
+    private readonly guard: Guard;
+    private readonly connections = new Connections();
+    private readonly tracked = new Map<WinRef, Tracked>();
+    /** Commands since the last tick. */
+    private queue: Command[] = [];
+    /** Workspaces whose layout KWin doesn't have yet: changed while off screen, or not yet applied. */
+    private readonly stale = new Set<string>();
+    /** Expected arrivals (PLAN.md, Engine interface): windows the engine already moved to this wsKey. */
+    private readonly expected = new Map<WinRef, string>();
+    private scheduled = false;
+    private disposed = false;
+    /** Work areas to send again: outputs, desktops or activities changed. */
+    private areasDirty = true;
+    /** A desktop or activity became current: apply every workspace on screen. */
+    private screensDirty = false;
+    /** Root tiles watched for edits, by rootKey (output, desktop). */
+    private readonly roots = new Map<string, Watched>();
+    /** Roots whose tiles changed from outside: read back on the next tick. */
+    private readonly edited = new Set<string>();
+    /** Windows whose tile or frame changed: still where the driver put them? */
+    private readonly suspects = new Set<WinRef>();
+    /** Windows opened since the last tick (not adopted or moved): they unmaximise their workspace's windows. */
+    private readonly opened = new Set<WinRef>();
+    /** Whether the focus frame is shown. */
+    private framed = false;
 
     /** `ui`: what main.qml draws for the controller (src/ui). */
-    constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI) {
-        // Placeholder WinRef: the window's internal id.
-        this.driver = new Driver(workspace, { window: (ref) => workspace.windowList().find((w) => String(w.internalId) === ref) ?? null });
+    constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI, private readonly options: ControllerOptions) {
+        this.guard = new Guard(options.log ?? ((m) => console.warn(m)));
+        this.places = new Places(workspace);
+        this.driver = new Driver(workspace, {
+            window: (ref) => this.tracked.get(ref)?.window ?? null,
+            ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
+        });
+        this.wire();
+        this.guard.run("adopting windows", () => this.adopt());
+        this.request();
         // info, not log: a Plasma session shows only info and above.
         console.info(STARTED);
     }
 
-    /** Called when KWin unloads the script. */
+    /**
+     * The shortcuts ticket's hook: the engine has already put win on ws (a
+     * moveTo), so when KWin reports it there, it needs no placement.
+     */
+    expectArrival(win: WinRef, ws: WorkspaceKey): void {
+        this.expected.set(win, wsKey(ws));
+    }
+
+    /**
+     * Called when KWin unloads the script: disconnects everything (later
+     * ticks do nothing), then puts back the user's own tile layouts, with
+     * the user's windows in their tiles and every other window Tessellate
+     * tiled back at its own size; parked windows stay as they are (PLAN.md,
+     * UX principles 4 and 5).
+     */
     dispose(): void {
+        this.disposed = true;
+        this.connections.disconnectAll();
+        this.tracked.forEach((t) => t.connections.disconnectAll());
+        this.roots.forEach((r) => r.connections.disconnectAll());
+        this.roots.clear();
+        this.guard.run("restoring the user's layouts", () => this.driver.restore());
+        this.tracked.clear();
+        this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
+        this.queue = [];
         console.info(STOPPED);
     }
+
+    // ---- Signals ----------------------------------------------------------
+
+    private wire(): void {
+        const ws = this.workspace;
+        const on = <A extends unknown[]>(signal: { connect(f: (...a: A) => void): void; disconnect(f: (...a: A) => void): void }, context: string, f: (...a: A) => void) =>
+            this.connections.connect(signal, this.guard.wrap(context, (...a: A) => {
+                f(...a);
+                this.request();
+            }));
+        on(ws.windowAdded, "windowAdded", (w: Window) => {
+            this.track(w);
+            if (this.tracked.has(refOf(w))) this.opened.add(refOf(w));
+        });
+        on(ws.windowRemoved, "windowRemoved", (w: Window) => this.untrack(w));
+        on(ws.windowActivated, "windowActivated", (w: Window | null) => {
+            const t = w && this.tracked.get(refOf(w));
+            if (t) this.queue.push({ kind: "focus", win: t.ref });
+        });
+        on(ws.currentDesktopChanged, "currentDesktopChanged", () => this.dirty(true, true));
+        on(ws.currentActivityChanged, "currentActivityChanged", () => this.dirty(true, true));
+        on(ws.desktopsChanged, "desktopsChanged", () => this.dirty(false, true));
+        on(ws.activitiesChanged, "activitiesChanged", () => this.dirty(false, true));
+        on(ws.screensChanged, "screensChanged", () => this.dirty(false));
+        on(ws.virtualScreenGeometryChanged, "virtualScreenGeometryChanged", () => this.dirty(false));
+        for (const o of ws.screens) on(o.geometryChanged, "output geometryChanged", () => this.dirty(false));
+    }
+
+    /** Areas to resend; with screens, every workspace on screen to apply; with places, every window's workspaces to check. */
+    private dirty(screens: boolean, places = false): void {
+        this.areasDirty = true;
+        if (screens) this.screensDirty = true;
+        if (places) this.tracked.forEach((t) => this.place(t));
+    }
+
+    // ---- Windows ----------------------------------------------------------
+
+    /** Every window KWin has, as if each had just opened and been focused, then the active one focused. */
+    private adopt(): void {
+        for (const w of this.workspace.windows) {
+            this.track(w);
+            const t = this.tracked.get(refOf(w));
+            if (t) this.queue.push({ kind: "focus", win: t.ref });
+        }
+        const active = this.workspace.activeWindow;
+        const t = active && this.tracked.get(refOf(active));
+        if (t) this.queue.push({ kind: "focus", win: t.ref });
+    }
+
+    private track(w: Window): void {
+        const ref = refOf(w);
+        if (this.tracked.has(ref) || classify(factsOf(w)).kind === "ignore") return;
+        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null };
+        this.tracked.set(ref, t);
+        const on = <A extends unknown[]>(signal: { connect(f: (...a: A) => void): void; disconnect(f: (...a: A) => void): void }, context: string, f: (...a: A) => void) =>
+            t.connections.connect(signal, this.guard.wrap(context, (...a: A) => {
+                f(...a);
+                this.request();
+            }));
+        on(w.closed, "closed", () => this.untrack(w));
+        on(w.outputChanged, "outputChanged", () => this.place(t));
+        on(w.desktopsChanged, "desktopsChanged", () => this.place(t));
+        on(w.activitiesChanged, "activitiesChanged", () => this.place(t));
+        // Echoes of the driver's own writes come later than its writes
+        // (KWIN-NOTES.md 26); the tick compares them with what it assigned.
+        on(w.tileChanged, "tileChanged", () => this.suspects.add(ref));
+        on(w.frameGeometryChanged, "frameGeometryChanged", () => {
+            this.suspects.add(ref);
+            if (this.workspace.activeWindow === w) this.showFocus();
+        });
+        // Parking. Maximising untiles the window at once (exitQuickTileMode), and
+        // the driver's manage() would unmaximise it (KWIN-NOTES.md 80), so it
+        // parks on maximizedAboutToChange, before any echo; the driver's own
+        // changes (its manage() unmaximising, its minimising of stack members)
+        // happen while it is applying.
+        on(w.maximizedAboutToChange, "maximizedAboutToChange", (mode: number) => {
+            if (!this.driver.applying) this.reason(t, "maximised", mode !== 0);
+        });
+        on(w.fullScreenChanged, "fullScreenChanged", () => this.reason(t, "fullscreen", w.fullScreen));
+        on(w.minimizedChanged, "minimizedChanged", () => {
+            if (!this.driver.applying) this.reason(t, "minimised", w.minimized);
+        });
+        on(w.interactiveMoveResizeStarted, "interactiveMoveResizeStarted", () => {
+            t.moving = w.move ? "move" : w.resize ? "resize" : null;
+            if (t.moving === "move") this.showFocus();
+        });
+        on(w.interactiveMoveResizeFinished, "interactiveMoveResizeFinished", () => this.moved(t));
+        this.place(t);
+        this.reason(t, "maximised", w.maximizeMode !== 0);
+        this.reason(t, "fullscreen", w.fullScreen);
+        this.reason(t, "minimised", w.minimized);
+        // KWin activates a new window before it announces it (KWIN-NOTES.md 78).
+        if (this.workspace.activeWindow === w) this.queue.push({ kind: "focus", win: ref });
+    }
+
+    /** Sends park or unpark when one of the window's reasons to be out of its tree starts or ends. */
+    private reason(t: Tracked, reason: ParkReason, on: boolean): void {
+        const i = t.parked.indexOf(reason);
+        if (on === i >= 0) return;
+        if (on) t.parked.push(reason);
+        else t.parked.splice(i, 1);
+        this.queue.push({ kind: on ? "park" : "unpark", win: t.ref, reason });
+    }
+
+    /**
+     * The end of an interactive move or resize. A drop (Phase 3 makes it
+     * rearrange) puts the window back in its slot, or on the output it was
+     * dropped on; KWin's own drop-time tiling happened before this signal, and
+     * the driver's manage() undoes it (KWIN-NOTES.md 32). A resize of a tiled
+     * window resized its tiles: read them back.
+     */
+    private moved(t: Tracked): void {
+        const was = t.moving;
+        t.moving = null;
+        if (was === "move") {
+            this.place(t);
+            this.suspects.add(t.ref);
+        } else if (was === "resize") {
+            for (const key of this.places.keysOf(t.window)) this.edited.add(rootKey(key));
+        }
+    }
+
+    private untrack(w: Window): void {
+        const t = this.tracked.get(refOf(w));
+        if (!t) return;
+        t.connections.disconnectAll();
+        this.tracked.delete(t.ref);
+        this.expected.delete(t.ref);
+        this.queue.push({ kind: "remove", win: t.ref });
+    }
+
+    /**
+     * Sends the window to its workspaces if they or its floating state
+     * changed: KWin or the user moved it to another output, desktop or
+     * activity. The engine moves a window when it is added on another
+     * workspace of the same activity; one that left an activity is removed
+     * and added again, since remove takes it out of every activity.
+     */
+    private place(t: Tracked): void {
+        const floating = classify(factsOf(t.window)).kind !== "tile";
+        const keys = this.places.keysOf(t.window);
+        const place = JSON.stringify([keys.map(wsKey), floating]);
+        // Not while it is being dragged: it is where the pointer is, not where it will land.
+        if (place === t.place || t.moving === "move") return;
+        const activities = keys.map((k) => k.activity);
+        if (t.activities.some((a) => activities.indexOf(a) < 0)) this.queue.push({ kind: "remove", win: t.ref });
+        t.place = place;
+        t.activities = activities;
+        for (const ws of keys) {
+            if (this.expected.get(t.ref) === wsKey(ws)) this.expected.delete(t.ref);
+            else this.queue.push({ kind: "add", ws, win: t.ref, floating, minimised: t.window.minimized, maximised: t.window.maximizeMode !== 0 });
+        }
+    }
+
+    // ---- The tick ---------------------------------------------------------
+
+    /** Applies the queue on the next tick (once, however many signals come first). */
+    private request(): void {
+        if (this.scheduled || this.disposed) return;
+        this.scheduled = true;
+        this.options.callLater(() => this.guard.run("tick", () => this.tick()));
+    }
+
+    /**
+     * One batch: work areas first, then the queued commands and what the
+     * user changed in KWin's tiles, then each changed workspace on screen to
+     * KWin, and the focus frame.
+     */
+    private tick(): void {
+        this.scheduled = false;
+        if (this.disposed) return;
+        const batch: Command[] = this.areasDirty ? this.places.areas() : [];
+        this.areasDirty = false;
+        const commands = batch.concat(this.queue.splice(0));
+        commands.forEach((cmd) => this.run(cmd));
+        this.readBack();
+        this.unmaximise();
+        this.checkSuspects();
+        if (this.screensDirty) {
+            this.screensDirty = false;
+            this.engine.state.workspaces.forEach((ws, k) => {
+                if (this.places.visible(ws.key)) this.stale.add(k);
+            });
+        }
+        const busy = this.dragged();
+        this.stale.forEach((k) => {
+            const ws = this.engine.state.workspaces.get(k);
+            if (!ws) this.stale.delete(k);
+            else if (this.places.visible(ws.key) && !busy.has(k)) {
+                this.stale.delete(k);
+                this.guard.run(`applying ${k}`, () => this.apply(ws));
+            }
+        });
+        this.showFocus();
+    }
+
+    private run(cmd: Command): void {
+        this.guard.run(`engine ${cmd.kind}`, () => this.engine.apply([cmd]).forEach((k) => this.stale.add(k)));
+    }
+
+    /**
+     * Applies ws's layout, then watches its root for edits. A fullscreen
+     * window the driver takes out of its tile is moved back to its pre-tile
+     * frame by KWin, fullscreen or not (KWIN-NOTES.md 80), so it is given
+     * the fullscreen area again in the same turn, before the client sees it.
+     */
+    private apply(ws: EngineWorkspace): void {
+        const fullscreen = [...this.tracked.values()].filter((t) => t.window.fullScreen && this.driver.assignedTile(t.ref));
+        this.driver.apply(ws.key, this.engine.layout(wsKey(ws.key)));
+        for (const t of fullscreen) {
+            const w = t.window;
+            if (!this.driver.assignedTile(t.ref)) w.frameGeometry = this.workspace.clientArea(FULL_SCREEN_AREA, w.output, this.workspace.currentDesktop);
+        }
+        this.watch(ws.key);
+    }
+
+    /** Watches the root tile of key's output and desktop: tile changes outside the driver's writes are the user's. */
+    private watch(key: WorkspaceKey): void {
+        const output = this.workspace.screens.find((o) => o.name === key.output);
+        const desktop = this.workspace.desktops.find((d) => d.id === key.desktop);
+        if (!output || !desktop) return;
+        const tile = this.workspace.rootTile(output, desktop);
+        const rk = rootKey(key);
+        const old = this.roots.get(rk);
+        if (old?.tile === tile) return;
+        old?.connections.disconnectAll();
+        const connections = new Connections();
+        connections.connect(tile.layoutModified, this.guard.wrap("layoutModified", () => {
+            if (this.driver.applying) return;
+            this.edited.add(rk);
+            this.request();
+        }));
+        this.roots.set(rk, { tile, connections });
+    }
+
+    /**
+     * Sizes the user changed in KWin's tiles (an edge drag, the Meta+T
+     * editor) go to the engine as `resized`; if they changed the tiles' shape
+     * instead, the workspace is applied again and the driver rebuilds it.
+     * Not during an edge drag: once, when it ends.
+     */
+    private readBack(): void {
+        if ([...this.tracked.values()].some((t) => t.moving === "resize")) return;
+        this.edited.forEach((rk) => {
+            const [output, desktop] = JSON.parse(rk) as [string, string];
+            const key = { activity: this.places.currentActivity(), output, desktop };
+            const cmd = this.driver.readBack(key);
+            if (cmd) this.run(cmd);
+            else if (this.engine.state.workspaces.has(wsKey(key))) this.stale.add(wsKey(key));
+        });
+        this.edited.clear();
+    }
+
+    /**
+     * A window whose tile isn't the one the driver gave it was moved out by
+     * KWin or the user (a drop, a quick tile): unless it is parked, floating
+     * or still being dragged, its workspace is applied again, which puts it
+     * back. Echoes of the driver's own writes match and change nothing.
+     */
+    private checkSuspects(): void {
+        this.suspects.forEach((ref) => {
+            const t = this.tracked.get(ref);
+            const ws = t && !t.moving ? this.tiledOn(ref) : null;
+            if (t && ws && this.places.visible(ws.key) && t.window.tile !== this.driver.assignedTile(ref)) this.stale.add(wsKey(ws.key));
+        });
+        this.suspects.clear();
+    }
+
+    /** COSMIC: a new tiled window unmaximises every maximised window on its workspace (rules doc §1 rule 2). */
+    private unmaximise(): void {
+        this.opened.forEach((ref) => {
+            const ws = this.tiledOn(ref);
+            if (!ws) return;
+            this.tracked.forEach((t) => {
+                if (t.ref !== ref && t.parked.indexOf("maximised") >= 0 && ws.parked.has(t.ref)) t.window.setMaximize(false, false);
+            });
+        });
+        this.opened.clear();
+    }
+
+    /** wsKeys of workspaces with a window being dragged: applying one would pull it back mid-drag. */
+    private dragged(): Set<string> {
+        const out = new Set<string>();
+        this.tracked.forEach((t) => {
+            if (t.moving === "move") this.engine.state.windows.get(t.ref)?.forEach((m) => out.add(m.ws));
+        });
+        return out;
+    }
+
+    /** The workspace of the current activity where ref is tiled (in the tree, not floating or parked); null if none. */
+    private tiledOn(ref: WinRef): EngineWorkspace | null {
+        for (const m of this.engine.state.windows.get(ref) ?? []) {
+            const ws = this.engine.state.workspaces.get(m.ws);
+            if (ws && !m.floating && !ws.parked.has(ref) && ws.key.activity === this.places.currentActivity()) return ws;
+        }
+        return null;
+    }
+
+    /**
+     * The focus frame goes around the active window when it is tiled, not
+     * fullscreen or being dragged, and its workspace isn't in monocle
+     * (PLAN.md, Visual integration); otherwise it is hidden. It is kept
+     * above that window (src/ui).
+     */
+    private showFocus(): void {
+        this.guard.run("focus frame", () => {
+            const w = this.workspace.activeWindow;
+            const t = w ? this.tracked.get(refOf(w)) : undefined;
+            const ws = t ? this.tiledOn(t.ref) : null;
+            if (w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move") {
+                this.ui.focus.show(w.frameGeometry, w.desktops, [w]);
+                this.framed = true;
+            } else if (this.framed) {
+                this.ui.focus.hide();
+                this.framed = false;
+            }
+        });
+    }
+}
+
+/** The driver's key for a root tile: output and desktop (activities share roots, KWIN-NOTES.md 27). */
+function rootKey(key: WorkspaceKey): string {
+    return JSON.stringify([key.output, key.desktop]);
+}
+
+/** A window's WinRef: its internal id, a QUuid, as a string. */
+function refOf(w: Window): WinRef {
+    return String(w.internalId);
 }

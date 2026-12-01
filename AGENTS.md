@@ -65,7 +65,9 @@ python3 tools/kwinscript.py unload   # stop it; nothing of it stays loaded
 `load` refuses a package older than the sources. It loads a fresh copy from
 `$XDG_RUNTIME_DIR/tessellate-dev-*` each time, under the id `tessellate`
 (so an installed copy's settings apply, `KWIN-NOTES.md` 72), and checks in
-the journal that it started; run it again after each `make package`.
+the journal that it started; run it again after each `make package`. Once
+loaded, every desktop and screen tiles; `unload` puts back the custom-tile
+layout each one had and leaves every window untiled on screen.
 `make dev` uses the same code against `make session`.
 
 ### Installing it
@@ -153,6 +155,11 @@ a headless KWin, answering on stdin.
 - Only the driver writes to KWin tiles.
 - `make lint` enforces the import and tile-write rules above
   (`eslint.config.js`). Engine invariants are listed in `INVARIANTS.md`.
+- Shipped code never assigns in a `return` or an arrow's expression body:
+  KWin's QML engine can drop the store (`KWIN-NOTES.md` 77; lint).
+- Controller signal handlers run under its `Guard` and connect through
+  `Connections`, so nothing throws into KWin and everything is disconnected
+  when its window goes and on `dispose`.
 - PRs stay under ~400 changed lines and include their tests.
 - Scripts (tools outside the TypeScript code and harness) are strictly typed
   Python: clean under `mypy --strict` and ruff (`pyproject.toml`, run by

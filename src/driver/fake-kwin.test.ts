@@ -80,6 +80,7 @@ class Probe {
             root: tile(this.root),
             windows: this.kwin.windows.map((w) => ({
                 name: w.caption, tile: pathOf(w.tile), frame: w.frameGeometry, initial: this.initial.get(w)!, minimized: w.minimized,
+                maximized: w.maximizeMode === 3, fullScreen: w.fullScreen,
             })),
             events: this.events,
         };
@@ -123,6 +124,8 @@ function run(scenario: Scenario): void {
             case "setPadding": return void (tileAt(step.at).padding = step.padding);
             case "resizeByPixels": return tileAt(step.at).resizeByPixels(step.delta, EDGES[step.edge]);
             case "setMinimized": return void (win(step.window).minimized = step.minimized);
+            case "setMaximized": return win(step.window).setMaximize(step.maximized, step.maximized);
+            case "setFullScreen": return void (win(step.window).fullScreen = step.fullScreen);
         }
     };
 
@@ -155,8 +158,8 @@ describe("fake KWin", () => {
         const { kwin, root } = setup();
         const w = kwin.addWindow({ caption: "a" });
         expect(w.caption).toBe("a");
-        expect(() => w.resourceClass).toThrow('Window "a".resourceClass is not modelled');
-        expect(() => kwin.workspace.activeWindow).toThrow("workspace.activeWindow is not modelled");
+        expect(() => w.windowRole).toThrow('Window "a".windowRole is not modelled');
+        expect(() => kwin.workspace.cursorPos).toThrow("workspace.cursorPos is not modelled");
         expect(() => root.split(LayoutDirection.Floating)).toThrow("a floating layout is not modelled");
         const [left] = root.split(LayoutDirection.Horizontal);
         left!.remove();

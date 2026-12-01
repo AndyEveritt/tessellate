@@ -1,0 +1,53 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import { describe, expect, it } from "vitest";
+import { classify, type WindowFacts } from "./rules.js";
+
+const INT_MAX = 2147483647;
+
+/** A normal, resizable Wayland toplevel on one desktop, as KWin reports a Qt window. */
+const normal: WindowFacts = {
+    managed: true, deleted: false, outline: false, desktopWindow: false, dock: false,
+    normalWindow: true, dialog: false, transient: false, specialWindow: false, popupWindow: false,
+    minSize: { width: 150, height: 150 }, maxSize: { width: INT_MAX, height: INT_MAX },
+    pid: 4242, resourceClass: "org.example.app", desktops: 1,
+};
+const kind = (facts: Partial<WindowFacts>) => classify({ ...normal, ...facts }).kind;
+
+describe("classify", () => {
+    it("tiles a normal, resizable window on one desktop", () => {
+        expect(kind({})).toBe("tile");
+        // A minimum size alone doesn't make it fixed.
+        expect(kind({ minSize: { width: 600, height: 400 } })).toBe("tile");
+        expect(kind({ minSize: { width: 600, height: 400 }, maxSize: { width: 600, height: 900 } })).toBe("tile");
+    });
+
+    it.each<[string, Partial<WindowFacts>]>([
+        ["not a client", { managed: false }],
+        ["deleted", { deleted: true }],
+        ["KWin's outline, or a tab bar marked as one (KWIN-NOTES 34, 40)", { outline: true }],
+        ["the desktop", { desktopWindow: true, normalWindow: false }],
+        ["a panel", { dock: true, normalWindow: false, specialWindow: true }],
+    ])("ignores %s", (_, facts) => {
+        expect(kind(facts)).toBe("ignore");
+    });
+
+    it.each<[string, Partial<WindowFacts>]>([
+        ["an X11 dialog", { dialog: true, normalWindow: false }],
+        ["a Wayland dialog, which is a normal-type transient (KWIN-NOTES 18)", { transient: true }],
+        ["a utility window", { normalWindow: false }],
+        ["a splash screen", { normalWindow: false, specialWindow: true }],
+        ["a popup", { popupWindow: true }],
+        ["a fixed-size window (minimum = maximum)", { minSize: { width: 300, height: 200 }, maxSize: { width: 300, height: 200 } }],
+        ["a KWin internal window (no client process)", { pid: -1, resourceClass: "" }],
+        ["a window on all desktops", { desktops: 0 }],
+        ["a window on two desktops", { desktops: 2 }],
+    ])("floats %s", (_, facts) => {
+        expect(kind(facts)).toBe("float");
+    });
+
+    it("says why", () => {
+        expect(classify({ ...normal, transient: true }).why).toBe("transient for another window");
+    });
+});

@@ -84,6 +84,7 @@ Item {
             managed: w.managed,
             minimized: w.minimized,
             fullScreen: w.fullScreen,
+            maximizeMode: w.maximizeMode,
             output: w.output ? w.output.name : null,
             desktops: toArray(w.desktops).map(d => d.id),
             activities: toArray(w.activities),
@@ -149,6 +150,8 @@ Item {
         w.desktopsChanged.connect(() => schedule("desktops"));
         w.activitiesChanged.connect(() => schedule("activities"));
         w.minimizedChanged.connect(() => schedule("minimized"));
+        w.maximizedChanged.connect(() => schedule("maximized"));
+        w.fullScreenChanged.connect(() => schedule("fullScreen"));
         w.keepAboveChanged.connect(() => schedule("keepAbove"));
         w.captionChanged.connect(() => schedule("caption"));
         w.stackingOrderChanged.connect(() => schedule("stacking"));
@@ -290,6 +293,7 @@ Item {
         setMoveHooks: a => { root.moveHooks = a; },
         // Hiding stack members (spike S3)
         setMinimized: a => { windowByCaption(a.caption).minimized = a.minimized; },
+        setMaximize: a => { windowByCaption(a.caption).setMaximize(a.vertical, a.horizontal); },
         setSkip: a => { Object.assign(windowByCaption(a.caption), a.skip); },
         setStackHooks: a => { root.stackHooks = a; root.shownMember = null; setPaintHidden([]); },
         // Show a member as if it had been activated (for a member that already is active).
