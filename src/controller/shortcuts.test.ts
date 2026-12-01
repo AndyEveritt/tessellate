@@ -4,7 +4,7 @@
 // The shortcut table and the KWin direction rules it relies on.
 
 import { describe, expect, it } from "vitest";
-import { outputInDirection } from "./directions.js";
+import { desktopInDirection, outputInDirection } from "./directions.js";
 import { SHORTCUTS } from "./shortcuts.js";
 
 describe("SHORTCUTS", () => {
@@ -34,5 +34,17 @@ describe("outputInDirection (KWin's findOutput, no wrap)", () => {
         expect([outputInDirection(all, b, "left")?.name, outputInDirection(all, a, "left")]).toEqual(["a", null]);
         // below spans all three: up from it goes to the one whose centre is lowest, c.
         expect([outputInDirection(all, a, "down")?.name, outputInDirection(all, below, "up")?.name, outputInDirection(all, a, "up")]).toEqual(["below", "c", null]);
+    });
+});
+
+describe("desktopInDirection (KWin's VirtualDesktopManager::toLeft and the rest)", () => {
+    const d = ["1", "2", "3", "4", "5"];
+
+    it("walks Plasma's grid row by row, skipping the short last row's empty cells, wrapping only if asked", () => {
+        expect([desktopInDirection(d, 3, "1", "right", false), desktopInDirection(d, 3, "1", "down", false), desktopInDirection(d, 3, "3", "right", false)]).toEqual(["2", "4", null]);
+        expect([desktopInDirection(d, 3, "3", "right", true), desktopInDirection(d, 3, "1", "up", true)]).toEqual(["1", "4"]);
+        // From 3, down is the empty cell under it: KWin keeps going, and wraps back to 3, so nowhere.
+        expect([desktopInDirection(d, 3, "3", "down", false), desktopInDirection(d, 3, "3", "down", true)]).toEqual([null, null]);
+        expect(desktopInDirection(["1"], 1, "1", "left", true)).toBe(null);
     });
 });

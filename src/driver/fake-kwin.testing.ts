@@ -749,6 +749,8 @@ export interface FakeKWinOptions {
     desktops?: number;
     /** Activity ids; default one, "activity-1". The first is current. */
     activities?: string[];
+    /** Columns of Plasma's desktop grid (workspace.desktopGridSize.width); default: every desktop in one row. */
+    desktopColumns?: number;
 }
 
 export interface FakeWindowOptions {
@@ -799,8 +801,15 @@ class FakeWorkspace extends WorkspaceSignals {
     set activeWindow(w: Window | null) { this.kwin.activate(w); }
     /** The active window's output, else the first. */
     get activeScreen(): Output { return this.kwin.active?.output ?? this.kwin.outputs[0]!; }
+    get desktopGridSize(): QSize {
+        const width = this.kwin.desktopColumns;
+        return { width, height: Math.ceil(this.kwin.desktops.length / width) };
+    }
     currentDesktopForScreen(_output: Output): VirtualDesktop { return this.kwin.currentDesktop; }
+    /** Desktops are not per output: every output switches (virtualdesktops.cpp setCurrent). */
+    setCurrentDesktopForScreen(desktop: VirtualDesktop, _output: Output): void { this.kwin.setCurrentDesktop(desktop); }
     sendClientToScreen(window: Window, output: Output): void { this.kwin.sendToOutput(window, output); }
+    raiseWindow(window: Window): void { this.kwin.raised.push(window.caption); }
     clientArea(option: number, output: Output, _desktop?: VirtualDesktop): QRect { return this.kwin.clientArea(option, output); }
     rootTile(output: Output, desktop: VirtualDesktop): RootTile { return this.kwin.rootTile(output, desktop); }
     get windows(): Window[] { return this.kwin.windows; }
@@ -810,6 +819,7 @@ class FakeWorkspace extends WorkspaceSignals {
 const PLASMA_ACTIONS = [
     "slotWindowQuickTileLeft", "slotWindowQuickTileRight", "slotWindowQuickTileTop", "slotWindowQuickTileBottom",
     "slotWindowToPrevScreen", "slotWindowToNextScreen",
+    "slotWindowToDesktopLeft", "slotWindowToDesktopRight", "slotWindowToDesktopUp", "slotWindowToDesktopDown",
     "slotSwitchToLeftScreen", "slotSwitchToRightScreen", "slotSwitchToAboveScreen", "slotSwitchToBelowScreen",
 ] as const;
 for (const name of PLASMA_ACTIONS) {
@@ -842,6 +852,10 @@ export class FakeKWin {
     readonly writes: string[] = [];
     /** KWin actions the script called (workspace.slot...), oldest first; the fake doesn't carry them out. */
     readonly plasma: string[] = [];
+    /** Captions of the windows the script raised (workspace.raiseWindow), oldest first. */
+    readonly raised: string[] = [];
+    /** @internal */
+    readonly desktopColumns: number;
     /** @internal Tiles removed since the last flush. */
     readonly removedTiles: FakeTile[] = [];
     private readonly fakeOutputs: FakeOutput[];
@@ -865,6 +879,7 @@ export class FakeKWin {
             this.desktops.push(guarded<VirtualDesktop>({ id: `desktop-${i}`, name: `Desktop ${i}`, x11DesktopNumber: i }, `VirtualDesktop ${i}`));
         }
         this.current = this.desktops[0]!;
+        this.desktopColumns = opts.desktopColumns ?? this.desktops.length;
         this.activities = (opts.activities ?? ["activity-1"]).slice();
         this.activity = this.activities[0]!;
         this.workspaceImpl = new FakeWorkspace(this);

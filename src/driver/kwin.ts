@@ -47,6 +47,10 @@ declare module "kwin-api/qml" {
         slotWindowQuickTileBottom(): void;
         slotWindowToPrevScreen(): void;
         slotWindowToNextScreen(): void;
+        slotWindowToDesktopLeft(): void;
+        slotWindowToDesktopRight(): void;
+        slotWindowToDesktopUp(): void;
+        slotWindowToDesktopDown(): void;
         slotSwitchToLeftScreen(): void;
         slotSwitchToRightScreen(): void;
         slotSwitchToAboveScreen(): void;

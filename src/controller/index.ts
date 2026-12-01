@@ -40,6 +40,12 @@ export interface ControllerOptions {
     log?(message: string): void;
     /** The gap setting in px (main.qml reads kwinrc [Script-tessellate] gap; default 8), clamped by gapFor. */
     gap?: unknown;
+    /**
+     * Whether moving to the next desktop past the edge of Plasma's desktop
+     * grid wraps around: KWin's rollOverDesktops option, which main.qml
+     * reads (KWIN-NOTES.md 85). Default false, KWin's default.
+     */
+    wrapDesktops?(): boolean;
 }
 
 /** A window the controller manages (tiled or floating), and its signal connections. */
@@ -54,6 +60,8 @@ interface Tracked {
     parked: ParkReason[];
     /** An interactive move or resize in progress (KWIN-NOTES.md 30). */
     moving: "move" | "resize" | null;
+    /** The user floated it (Meta+G): it floats whatever the rules say. */
+    floated: boolean;
 }
 
 /** A root tile the controller watches for edits from outside (the Meta+T editor, edge drags). */
@@ -111,6 +119,14 @@ export class Controller {
             expectArrival: (win, ws) => this.expectArrival(win, ws),
             window: (ref) => this.tracked.get(ref)?.window ?? null,
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
+            floated: (ref) => this.tracked.get(ref)?.floated ?? false,
+            setFloated: (ref, floated) => {
+                const t = this.tracked.get(ref);
+                if (!t) return;
+                t.floated = floated;
+                this.place(t);
+            },
+            wrapDesktops: () => options.wrapDesktops?.() ?? false,
         });
         this.wire();
         this.guard.run("adopting windows", () => this.adopt());
@@ -213,7 +229,7 @@ export class Controller {
     private track(w: Window): void {
         const ref = refOf(w);
         if (this.tracked.has(ref) || classify(factsOf(w)).kind === "ignore") return;
-        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null };
+        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false };
         this.tracked.set(ref, t);
         const on = <A extends unknown[]>(signal: { connect(f: (...a: A) => void): void; disconnect(f: (...a: A) => void): void }, context: string, f: (...a: A) => void) =>
             t.connections.connect(signal, this.guard.wrap(context, (...a: A) => {
@@ -300,7 +316,7 @@ export class Controller {
      * and added again, since remove takes it out of every activity.
      */
     private place(t: Tracked): void {
-        const floating = classify(factsOf(t.window)).kind !== "tile";
+        const floating = t.floated || classify(factsOf(t.window)).kind !== "tile";
         const keys = this.places.keysOf(t.window);
         const place = JSON.stringify([keys.map(wsKey), floating]);
         // Not while it is being dragged: it is where the pointer is, not where it will land.
@@ -335,7 +351,7 @@ export class Controller {
         const batch: Command[] = this.areasDirty ? this.places.areas() : [];
         this.areasDirty = false;
         batch.forEach((cmd) => this.run(cmd));
-        // Actions can queue commands: those run in this tick too.
+        // Actions can queue commands (a window floated): those run in this tick too.
         for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift()) {
             if (typeof next === "function") next();
             else this.run(next);

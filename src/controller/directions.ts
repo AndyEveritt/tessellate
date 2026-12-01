@@ -1,14 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-FileCopyrightText: 1999, 2000 Matthias Ettrich <ettrich@kde.org>
 // SPDX-FileCopyrightText: 2003 Lubos Lunak <l.lunak@kde.org>
+// SPDX-FileCopyrightText: 2009 Lucas Murray <lmurray@undefinedfire.com>
+// SPDX-FileCopyrightText: 2012 Martin Gräßlin <mgraesslin@kde.org>
 // SPDX-FileCopyrightText: 2019 Vlad Zahorodnii <vlad.zahorodnii@kde.org>
 // SPDX-FileCopyrightText: 2022 Natalie Clarius <natalie_clarius@yahoo.de>
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The screen in a direction, as KWin finds it for its own "Switch to Screen
-// to the Left" and "Window to Screen to the Left" actions, so Tessellate's
-// keys go where Plasma's would. Ported from KWin 6.8.3: Workspace::findOutput
-// (src/workspace.cpp). Pure: plain rectangles and lists in.
+// The screen and the virtual desktop in a direction, as KWin finds them for
+// its own "Switch to Screen to the Left", "Window to Screen to the Left" and
+// "Window One Desktop to the Left" actions, so Tessellate's keys go where
+// Plasma's would. Ported from KWin 6.8.3: Workspace::findOutput
+// (src/workspace.cpp) and VirtualDesktopManager::toLeft/toRight/above/below
+// (src/virtualdesktops.cpp). Pure: plain rectangles and lists in.
 
 import type { Direction, Rect } from "../engine/index.js";
 
@@ -34,4 +38,31 @@ export function outputInDirection<T extends { geometry: Rect }>(outputs: readonl
     if (index < 0) return null;
     const next = sorted[index + (dir === "right" || dir === "down" ? 1 : -1)];
     return next ?? null;
+}
+
+/**
+ * The desktop next to `from` in Plasma's desktop grid: `columns` wide,
+ * desktops filled row by row (VirtualDesktopGrid::update), skipping empty
+ * cells of a short last row. Past the grid's edge, the other end of the row
+ * or column if `wrap` (KWin's "rollOverDesktops" option, honoured by its
+ * Window One Desktop actions), else null.
+ */
+export function desktopInDirection<T>(desktops: readonly T[], columns: number, from: T, dir: Direction, wrap: boolean): T | null {
+    const width = Math.max(1, columns);
+    const height = Math.ceil(desktops.length / width);
+    const index = desktops.indexOf(from);
+    if (index < 0) return null;
+    let [x, y] = [index % width, Math.floor(index / width)];
+    const [dx, dy] = dir === "left" ? [-1, 0] : dir === "right" ? [1, 0] : dir === "up" ? [0, -1] : [0, 1];
+    for (;;) {
+        [x, y] = [x + dx, y + dy];
+        if (x < 0 || x >= width || y < 0 || y >= height) {
+            if (!wrap) return null;
+            x = x < 0 ? width - 1 : x >= width ? 0 : x;
+            y = y < 0 ? height - 1 : y >= height ? 0 : y;
+        }
+        const d = desktops[y * width + x];
+        // KWin loops until it finds a desktop: back at `from`, that is where it stops.
+        if (d !== undefined) return d === from ? null : d;
+    }
 }

@@ -50,7 +50,8 @@ Item {
     Component.onCompleted: controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame }, {
         callLater: f => Qt.callLater(f),
         // kwinrc [Script-tessellate] (KWIN-NOTES.md 72); the settings page writes it in Phase 6.
-        gap: KWin.readConfig("gap", 8)
+        gap: KWin.readConfig("gap", 8),
+        wrapDesktops: () => KWinComponents.Options.rollOverDesktops
     })
     Component.onDestruction: {
         if (controller) {

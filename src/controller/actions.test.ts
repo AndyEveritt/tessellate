@@ -150,9 +150,27 @@ describe("shortcuts: moving", () => {
         expect(t.kwin.plasma).toEqual(["slotWindowToPrevScreen"]);
     });
 
+    it("moves to the desktop that way in Plasma's grid and shows it; Plasma's action for a floating window", () => {
+        const t = keys({ desktops: 2 });
+        const [one, two] = t.kwin.desktops;
+        const [, b] = t.openAll(["a", "b"]);
+        t.press("Tessellate Move to Desktop Left");
+        expect(t.kwin.currentDesktop).toBe(one);
+        t.press("Tessellate Move to Desktop Right");
+        expect([t.kwin.currentDesktop, b!.desktops, t.tree(0, two), t.active()]).toEqual([two, [two], "b", "b"]);
+        // Desktop one's tiles are rewritten once it is on screen again (KWin keeps b in them meanwhile).
+        t.kwin.setCurrentDesktop(one!);
+        t.settle();
+        expect(t.tree(0, one)).toBe("a");
+        t.kwin.activate(t.kwin.windows[0]!);
+        t.open("dialog", { type: { transient: true } });
+        t.settle();
+        t.press("Tessellate Move to Desktop Left");
+        expect(t.kwin.plasma).toEqual(["slotWindowToDesktopLeft"]);
+    });
 });
 
-describe("shortcuts: selection, flip, resize, stack", () => {
+describe("shortcuts: selection, flip, resize, stack, float", () => {
     it("grows and shrinks the selection, highlighting it instead of the focused window; focus elsewhere ends it", () => {
         const t = keys();
         const [a, b, c] = t.openAll(["a", "b", "c"]);
@@ -201,6 +219,23 @@ describe("shortcuts: selection, flip, resize, stack", () => {
         expect(t.tree()).toBe("row[a, b]");
     });
 
+    it("floats the focused window or every selected one, raised, and tiles a window it floated again", () => {
+        const t = keys();
+        const [a, b, c] = t.openAll(["a", "b", "c"]);
+        t.press("Tessellate Toggle Float");
+        expect([t.tree(), c!.tile, c!.frameGeometry, t.kwin.raised]).toEqual(["row[a, b]", null, { x: 100, y: 100, width: 300, height: 200 }, ["c"]]);
+        t.press("Tessellate Toggle Float");
+        expect(t.tree()).toBe("row[a, column[b, c]]");
+        t.kwin.activate(b!);
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Toggle Float");
+        expect([t.tree(), t.kwin.raised]).toEqual(["a", ["c", "b", "c"]]);
+        // A window the rules float stays floating.
+        t.kwin.activate(a!);
+        const dialog = t.open("dialog", { type: { transient: true } });
+        t.press("Tessellate Toggle Float");
+        expect([t.tree(), dialog.tile]).toEqual(["a", null]);
+    });
 });
 
 describe("shortcuts: tiling on and off (Meta+Y)", () => {
