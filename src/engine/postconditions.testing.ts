@@ -6,7 +6,7 @@
 // (structuredClone) and the state after it.
 
 import type { Violation } from "./invariants.js";
-import { findNode, findWindow, forEachNode, nodeWindows } from "./tree.js";
+import { findNode, findWindow, treeWindows } from "./tree.js";
 import type { EngineState, Group, Node, WinRef } from "./types.js";
 
 const close = (a: number | undefined, b: number | undefined): boolean => a !== undefined && b !== undefined && Math.abs(a - b) < 1e-9;
@@ -20,7 +20,7 @@ export function checkRemoval(before: EngineState, after: EngineState, win: WinRe
         const fail = (invariant: number, message: string) => out.push({ invariant, message: `${key}: ${message}` });
         const { node, parent, index } = was;
         if (findWindow(root, win)) fail(9, `${win} is still tiled`);
-        if (tiledWindows(wsBefore.root).length === 1) {
+        if (treeWindows(wsBefore.root).length === 1) {
             if (root) fail(12, "the root is not null");
             return;
         }
@@ -56,8 +56,3 @@ export function checkRemoval(before: EngineState, after: EngineState, win: WinRe
     return out;
 }
 
-function tiledWindows(root: Node | null): WinRef[] {
-    const out: WinRef[] = [];
-    forEachNode(root, ({ node }) => out.push(...nodeWindows(node)));
-    return out;
-}

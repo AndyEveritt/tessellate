@@ -40,6 +40,16 @@ export function nodeWindows(node: Node): WinRef[] {
     return node.kind === "leaf" ? [node.window] : node.kind === "stack" ? node.windows : [];
 }
 
+/**
+ * Every window below root in tree order, stack members in tab order: what a
+ * selection stacks (§8), and the order monocle will cycle through.
+ */
+export function treeWindows(root: Node | null): WinRef[] {
+    const out: WinRef[] = [];
+    forEachNode(root, ({ node }) => out.push(...nodeWindows(node)));
+    return out;
+}
+
 /** The leaf or stack holding window win, or null. */
 export function findWindow(root: Node | null, win: WinRef): Location | null {
     return find(root, (node) => nodeWindows(node).indexOf(win) >= 0);
