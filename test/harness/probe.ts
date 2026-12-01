@@ -282,9 +282,28 @@ export function parseProbeLine(line: string): ProbeState | null {
     }
 }
 
-export interface WaitOptions { timeoutMs?: number; description?: string; }
+export interface WaitOptions {
+    timeoutMs?: number;
+    description?: string;
+    /** Cancels the wait: it rejects with the signal's reason and stops its timer. */
+    signal?: AbortSignal;
+}
 
-type Waiter = { pred: (s: ProbeState) => boolean; resolve: (s: ProbeState) => void };
+type Waiter = { pred: (s: ProbeState) => boolean; settle: (s: ProbeState) => void; error?: unknown };
+
+/**
+ * Whether `state` satisfies the waiter's predicate. A predicate that throws
+ * (say, on a window that hasn't mapped yet) doesn't match; its error is kept
+ * for the timeout message.
+ */
+function matches(waiter: Waiter, state: ProbeState): boolean {
+    try {
+        return waiter.pred(state);
+    } catch (err) {
+        waiter.error = err;
+        return false;
+    }
+}
 
 /** Ordered stream of probe states with predicate-based waiting. */
 export class StateStream {
@@ -295,10 +314,7 @@ export class StateStream {
         this.states.push(state);
         if (this.states.length > 1_000) this.states.splice(0, 500);
         for (const w of [...this.waiters]) {
-            if (w.pred(state)) {
-                this.waiters.delete(w);
-                w.resolve(state);
-            }
+            if (matches(w, state)) w.settle(state);
         }
     }
 
@@ -312,22 +328,30 @@ export class StateStream {
      * which is usually enough to see what went wrong.
      */
     waitFor(pred: (s: ProbeState) => boolean, opts: WaitOptions = {}): Promise<ProbeState> {
+        const waiter: Waiter = { pred, settle: () => {} };
         const current = this.latest();
-        if (current && pred(current)) return Promise.resolve(current);
+        if (current && matches(waiter, current)) return Promise.resolve(current);
+        const { signal } = opts;
+        if (signal?.aborted) return Promise.reject(signal.reason as Error);
         const timeoutMs = opts.timeoutMs ?? 10_000;
         return new Promise((resolve, reject) => {
-            const waiter: Waiter = {
-                pred,
-                resolve: (s) => { clearTimeout(timer); resolve(s); },
-            };
-            const timer = setTimeout(() => {
+            const done = () => {
+                clearTimeout(timer);
                 this.waiters.delete(waiter);
+                signal?.removeEventListener("abort", abort);
+            };
+            const abort = () => { done(); reject(signal!.reason as Error); };
+            waiter.settle = (s) => { done(); resolve(s); };
+            const timer = setTimeout(() => {
+                done();
                 const last = this.latest();
+                const error = waiter.error === undefined ? "" : `\nLast predicate error: ${String(waiter.error)}`;
                 reject(new Error(
-                    `Timed out after ${timeoutMs} ms waiting for ${opts.description ?? "probe state"}.\n` +
+                    `Timed out after ${timeoutMs} ms waiting for ${opts.description ?? "probe state"}.${error}\n` +
                     `Last state: ${last ? JSON.stringify(last, null, 2).slice(0, 4_000) : "(none)"}`,
                 ));
             }, timeoutMs);
+            signal?.addEventListener("abort", abort, { once: true });
             this.waiters.add(waiter);
         });
     }
@@ -403,12 +427,19 @@ export class Probe {
     /**
      * Invoke a probe shortcut and wait for the report it causes. The waiter
      * is registered first: the report can arrive, and be followed by another,
-     * before the D-Bus call returns.
+     * before the D-Bus call returns. If the call fails, the waiter is
+     * cancelled, so its timer doesn't outlive the request.
      */
     private async request(shortcut: string, pred: (s: ProbeState) => boolean, description: string): Promise<ProbeState> {
-        const reply = this.waitFor(pred, { description });
+        const cancel = new AbortController();
+        const reply = this.waitFor(pred, { description, signal: cancel.signal });
         reply.catch(() => { /* rethrown below, unless the invocation failed first */ });
-        await this.session.invokeShortcut(shortcut);
+        try {
+            await this.session.invokeShortcut(shortcut);
+        } catch (err) {
+            cancel.abort(err);
+            throw err;
+        }
         return reply;
     }
 

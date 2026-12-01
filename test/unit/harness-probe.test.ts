@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { describe, expect, it } from "vitest";
-import { contains, leaves, parseProbeLine, probeCommandFile, StateStream, type ProbeState, type ProbeTile } from "../harness/probe.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+    contains, leaves, parseProbeLine, Probe, PROBE_MARKER, probeCommandFile, StateStream, type ProbeState, type ProbeTile,
+} from "../harness/probe.js";
+import type { KWinSession } from "../harness/session.js";
 
 function state(seq: number, reason = "change", captions: string[] = []): ProbeState {
     return {
@@ -80,6 +83,60 @@ describe("StateStream.waitFor", () => {
         s.push(state(7, "change", ["only-this"]));
         await expect(s.waitFor(() => false, { timeoutMs: 20, description: "never" }))
             .rejects.toThrow(/never[\s\S]*only-this/);
+    });
+});
+
+describe("StateStream.waitFor, robustness", () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    const throwsUntil = (caption: string) => (x: ProbeState) => x.windows.find((w) => w.caption === caption)!.frame.width > 0;
+
+    it("treats a throwing predicate as no match, on the latest state and on later ones", async () => {
+        const s = new StateStream();
+        s.push(state(1, "change", ["a"]));
+        const b = s.waitFor(throwsUntil("b"));
+        const a = s.waitFor((x) => x.seq === 3);
+        s.push(state(2, "change", ["a"]));
+        s.push(state(3, "change", ["a", "b"]));
+        await expect(a).resolves.toMatchObject({ seq: 3 });
+        await expect(b).resolves.toMatchObject({ seq: 3 });
+    });
+
+    it("shows the predicate's last error on timeout", async () => {
+        const s = new StateStream();
+        s.push(state(1));
+        await expect(s.waitFor(throwsUntil("b"), { timeoutMs: 20 })).rejects.toThrow(/Last predicate error: TypeError/);
+    });
+
+    it("can be cancelled: it rejects with the reason, stops its timer and ignores later states", async () => {
+        vi.useFakeTimers();
+        const s = new StateStream();
+        const cancel = new AbortController();
+        const pending = s.waitFor((x) => x.seq === 2, { signal: cancel.signal });
+        expect(vi.getTimerCount()).toBe(1);
+        cancel.abort(new Error("gave up"));
+        await expect(pending).rejects.toThrow("gave up");
+        expect(vi.getTimerCount()).toBe(0);
+        s.push(state(2));
+        await expect(s.waitFor(() => true, { signal: cancel.signal })).resolves.toMatchObject({ seq: 2 });
+        await expect(s.waitFor(() => false, { signal: cancel.signal })).rejects.toThrow("gave up");
+    });
+});
+
+describe("Probe requests", () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("cancel their waiter when the shortcut can't be invoked", async () => {
+        vi.useFakeTimers();
+        let listener: (line: string) => void = () => {};
+        const session = {
+            onLine: (l: typeof listener) => { listener = l; },
+            loadScript: async () => { listener(`js: ${PROBE_MARKER}${JSON.stringify(state(1, "start"))}`); },
+            invokeShortcut: async () => { throw new Error("no kglobalaccel"); },
+        } as unknown as KWinSession;
+        const probe = await Probe.load(session);
+        await expect(probe.dump()).rejects.toThrow("no kglobalaccel");
+        expect(vi.getTimerCount()).toBe(0);
     });
 });
 
