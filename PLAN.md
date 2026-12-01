@@ -541,7 +541,7 @@ AI agents write the code; humans review every change and own anything that needs
 | Approve anything that changes user configuration (shortcut preset, loading Dim Inactive) | When touched |
 | Run the app and environment matrices; sign off each roadmap gate | Each gate / RC |
 
-**Licensing hygiene:** every file carries an SPDX `GPL-2.0-or-later` header; files derived from Polonium also keep its MIT notice. Reviewers reject code that looks copied from a source with an incompatible licence.
+**Licensing hygiene:** every file carries an SPDX `GPL-2.0-or-later` header; files derived from Polonium also keep its MIT notice. Code ported from KWin (such as the driver's fake tile tree, from `src/tiles/`) keeps KWin's `SPDX-FileCopyrightText` lines. Reviewers reject code that looks copied from a source with an incompatible licence.
 
 ## Optional upstream contributions
 

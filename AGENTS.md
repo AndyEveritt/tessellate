@@ -101,3 +101,6 @@ a headless KWin, answering on stdin.
   only, and external tools through `subprocess`.
 - Every file starts with an SPDX header (`GPL-2.0-or-later`). Formats with no
   comments (strict JSON) are listed in `REUSE.toml` instead.
+- Code ported or copied from another project keeps that project's
+  `SPDX-FileCopyrightText` lines next to ours (e.g. KWin's in
+  `src/driver/fake-kwin.testing.ts`).
