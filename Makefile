@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-.PHONY: install typecheck lint build test itest ci session clean
+.PHONY: install typecheck lint build test itest ci session shortcuts-doc clean
 
 # Installs exactly what package-lock.json pins. Use `npm install` yourself
 # when changing dependencies.
@@ -35,6 +35,10 @@ ci: typecheck lint build test itest
 # Manual session for spikes: prints the env to attach clients and gdbus.
 session:
 	npm run session -- --outputs 2 --probe
+
+# Spike S5: regenerate docs/plasma-shortcuts.md from a headless Plasma session.
+shortcuts-doc:
+	npm run shortcuts-doc
 
 clean:
 	rm -rf build test-artifacts node_modules

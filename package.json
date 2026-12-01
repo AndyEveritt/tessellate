@@ -14,7 +14,8 @@
     "build": "esbuild src/main.ts --bundle --format=esm --platform=neutral --target=es2016 --outfile=build/main.mjs",
     "test": "vitest run --config vitest.config.ts",
     "itest": "vitest run --config vitest.integration.config.ts",
-    "session": "tsx test/harness/cli.ts"
+    "session": "tsx test/harness/cli.ts",
+    "shortcuts-doc": "tsx test/spike/plasma-shortcuts.ts docs/plasma-shortcuts.md"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
