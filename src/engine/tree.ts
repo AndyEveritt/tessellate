@@ -1,0 +1,114 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Tree operations. They mutate the nodes they are given (the engine owns its
+// tree outright) and return what changed. Commands combine them and then call
+// normalise, which restores INVARIANTS.md items 1-4.
+
+import type { Group, Node, NodeId } from "./types.js";
+
+/** A node and where it sits: parent null (and index -1) for a root. */
+export interface Location {
+    node: Node;
+    parent: Group | null;
+    index: number;
+}
+
+/** Visits every node depth-first, parents before children, in tree order. */
+export function forEachNode(root: Node | null, visit: (loc: Location) => void): void {
+    const walk = (node: Node, parent: Group | null, index: number): void => {
+        visit({ node, parent, index });
+        if (node.kind === "group") node.children.forEach((child, i) => walk(child, node, i));
+    };
+    if (root) walk(root, null, -1);
+}
+
+export function findNode(root: Node | null, id: NodeId): Location | null {
+    let found: Location | null = null;
+    forEachNode(root, (loc) => {
+        if (!found && loc.node.id === id) found = loc;
+    });
+    return found;
+}
+
+/** Puts node in child slot index of parent, keeping the slot's weight. Returns the old child. */
+export function replaceChild(parent: Group, index: number, node: Node): Node {
+    const old = parent.children[index];
+    if (old === undefined) throw new RangeError(`no child ${index} in ${parent.id}`);
+    parent.children[index] = node;
+    return old;
+}
+
+/**
+ * Inserts node before child index (index = children.length appends). It gets
+ * the fraction weight (0 < weight < 1) of the group; the existing children
+ * share the rest in their current proportions, so weights still sum to 1.
+ */
+export function insertChild(parent: Group, index: number, node: Node, weight: number): void {
+    if (index < 0 || index > parent.children.length) throw new RangeError(`bad index ${index} in ${parent.id}`);
+    if (!(weight > 0 && weight < 1)) throw new RangeError(`bad weight ${weight}`);
+    parent.weights = parent.weights.map((w) => w * (1 - weight));
+    parent.children.splice(index, 0, node);
+    parent.weights.splice(index, 0, weight);
+}
+
+/**
+ * Removes child index of parent and returns it. The remaining children
+ * share the freed space via renormalise. The group may be left with 0 or 1
+ * children; normalise fixes that.
+ */
+export function removeChild(parent: Group, index: number): Node {
+    const old = parent.children[index];
+    if (old === undefined) throw new RangeError(`no child ${index} in ${parent.id}`);
+    parent.children.splice(index, 1);
+    parent.weights.splice(index, 1);
+    parent.weights = renormalise(parent.weights);
+    return old;
+}
+
+/**
+ * The one weight-redistribution rule: scale weights to sum to 1, keeping
+ * their proportions, so space freed by a removed child goes to its siblings
+ * in proportion to their sizes. Weights that can't be scaled (any non-finite
+ * or <= 0) are replaced by equal shares.
+ */
+export function renormalise(weights: number[]): number[] {
+    if (!weights.every((w) => Number.isFinite(w) && w > 0)) return weights.map(() => 1 / weights.length);
+    let sum = 0;
+    for (const w of weights) sum += w;
+    return weights.map((w) => w / sum);
+}
+
+/**
+ * Restores the tree-shape invariants below node and returns the node that
+ * should take its place (null if nothing is left):
+ * - empty stacks and empty groups are removed, and their parents' weights
+ *   renormalised;
+ * - a single-child group is replaced by its child, which takes the group's
+ *   slot and weight in the grandparent (the group's siblings are untouched);
+ * - a stack's active index is clamped into range;
+ * - weights are renormalised.
+ * Nested groups on the same axis are kept: COSMIC keeps them too.
+ */
+export function normalise(node: Node): Node | null {
+    if (node.kind === "leaf") return node;
+    if (node.kind === "stack") {
+        if (node.windows.length === 0) return null;
+        node.active = Math.min(Math.max(node.active, 0), node.windows.length - 1);
+        return node;
+    }
+    const children: Node[] = [];
+    const weights: number[] = [];
+    node.children.forEach((child, i) => {
+        const kept = normalise(child);
+        if (kept) {
+            children.push(kept);
+            weights.push(node.weights[i] ?? 0);
+        }
+    });
+    if (children.length === 0) return null;
+    if (children.length === 1) return children[0] ?? null;
+    node.children = children;
+    node.weights = renormalise(weights);
+    return node;
+}

@@ -3,7 +3,8 @@
 //
 // ESLint flat config. Besides typescript-eslint's recommended rules it
 // enforces the layer boundaries from AGENTS.md:
-//   - src/engine imports nothing outside src/engine (no KWin, no packages);
+//   - src/engine imports nothing outside src/engine (no KWin, no packages),
+//     except that its unit tests (*.test.ts) may import the test libraries;
 //   - only src/driver and src/controller may import kwin-api;
 //   - only src/driver may write KWin tiles (type-aware: any call of a
 //     mutating Tile method, assignment to a Tile property, or Window.tile).
@@ -18,6 +19,8 @@ const isInside = (dir, file) => {
     return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 };
 
+const testLibraries = new Set(["vitest", "fast-check"]);
+
 const engineBoundary = {
     meta: {
         type: "problem",
@@ -30,8 +33,8 @@ const engineBoundary = {
             const spec = source.type === "Literal" ? source.value : null;
             const ok =
                 typeof spec === "string" &&
-                spec.startsWith(".") &&
-                isInside(engineDir, path.resolve(path.dirname(context.filename), spec));
+                ((spec.startsWith(".") && isInside(engineDir, path.resolve(path.dirname(context.filename), spec))) ||
+                    (context.filename.endsWith(".test.ts") && testLibraries.has(spec)));
             if (!ok) context.report({ node: source, messageId: "outside", data: { spec: String(spec) } });
         };
         return {
