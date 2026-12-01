@@ -152,8 +152,10 @@ Item {
 
     function resetRoot() {
         const r = activeRoot();
-        while (r && r.tiles.length > 0) {
-            r.tiles[r.tiles.length - 1].remove();
+        // Remove a snapshot of the children, never loop on r.tiles: if
+        // remove() did not shrink the list, a while loop would hang KWin.
+        for (const t of toArray(r ? r.tiles : null).reverse()) {
+            t.remove();
         }
         schedule("tiles");
     }
