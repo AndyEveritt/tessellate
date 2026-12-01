@@ -138,4 +138,6 @@ export function align(existing: Existing[], wanted: Shape[]): Step[] {
     return steps;
 }
 
-const at = (cost: number[][], i: number, j: number): number => (cost[i] as number[])[j] as number;
+function at(cost: number[][], i: number, j: number): number {
+    return (cost[i] as number[])[j] as number;
+}

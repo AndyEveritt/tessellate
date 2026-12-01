@@ -6,6 +6,8 @@
 //   - src/engine imports nothing outside src/engine (no KWin, no packages),
 //     except that its tests and test helpers (*.test.ts, *.testing.ts) may
 //     import the test libraries;
+//   - in src/, no module-level const, let or class is used before its
+//     declaration (KWin's QML compiler warns about it in the bundle);
 //   - only src/driver and src/controller may import kwin-api;
 //   - only src/driver may write KWin tiles (type-aware: any call of a
 //     mutating Tile method, assignment to a Tile property, or Window.tile);
@@ -141,6 +143,14 @@ export default defineConfig(
     {
         files: ["src/engine/**/*.ts"],
         rules: { "tessellate/engine-boundary": "error" },
+    },
+    {
+        // KWin's QML compiler warns (qt.qml.usedbeforedeclared) when the bundle
+        // uses a module-level const, let or class before its declaration, even
+        // from inside a function declared earlier; package.itest.ts rejects any
+        // warning. Hoisted function declarations are fine.
+        files: ["src/**/*.ts"],
+        rules: { "@typescript-eslint/no-use-before-define": ["error", { functions: false, classes: true, variables: true, enums: true, typedefs: false, ignoreTypeReferences: true }] },
     },
     {
         files: ["src/**/*.ts"],
