@@ -11,7 +11,7 @@ import { rects } from "./geometry.js";
 import { monocleVisible } from "./layout.js";
 import { selectedNode } from "./selection.js";
 import { climb, findWindow, treeWindows, type Location } from "./tree.js";
-import { wsKey, type Axis, type Direction, type EngineState, type Node, type Rect, type WinRef, type Workspace } from "./types.js";
+import { axisOf, isForward, wsKey, type Direction, type EngineState, type Node, type Rect, type WinRef, type Workspace } from "./types.js";
 
 /**
  * Where directional focus goes: a window of the workspace to activate, or
@@ -59,8 +59,8 @@ export function focusTarget(state: EngineState, ws: Workspace, dir: Direction): 
  * geometry); with neither yet, every candidate ties and the first wins.
  */
 export function focusFrom(ws: Workspace, from: Location, dir: Direction): FocusTarget {
-    const axis: Axis = dir === "left" || dir === "right" ? "row" : "column";
-    const forward = dir === "right" || dir === "down";
+    const axis = axisOf(dir);
+    const forward = isForward(dir);
     const at = climb(ws.root, from, axis, forward);
     if (!at) return { kind: "edge", dir };
     let node = at.parent.children[at.index + (forward ? 1 : -1)] as Node;

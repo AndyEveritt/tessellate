@@ -225,7 +225,7 @@ type Command =                        // one variant per user action or KWin eve
       dialog?: boolean; minimised?: boolean; maximised?: boolean; floatingException?: boolean }  // flags: stack-join exclusions
   | { kind: "remove"; win: WinRef }
   | { kind: "focus"; win: WinRef }
-  | { kind: "move"; dir: Direction }  // acts on the selection, else the focused window
+  | { kind: "move"; ws: WorkspaceKey; dir: Direction }  // within ws's tree: the selection, else the focused window
   | { kind: "resize"; ws: WorkspaceKey; dir: Direction; step?: number }    // Meta+Shift+Alt+arrow, px (default 48)
   | { kind: "resized"; ws: WorkspaceKey; geometry: Map<NodeId, Rect> }      // tiles' relative geometry read back from KWin
   | { kind: "setArea"; ws: WorkspaceKey; area: Rect; output: Rect }        // work area; output's full geometry
@@ -240,10 +240,15 @@ interface Engine {
   layout(ws: WorkspaceKey | string): LayoutNode | null;  // monocle and stacks are already resolved here
   rects(ws: WorkspaceKey | string): Map<WinRef, Rect>;   // for directional queries and the UI
   focusTarget(ws: WorkspaceKey | string, dir: Direction): FocusTarget;  // Meta+arrow, from ws's focused window
+  moveTarget(ws: WorkspaceKey | string, dir: Direction): MoveTarget;    // Meta+Shift+arrow: move, or past the edge
 }
 
 type FocusTarget =                    // the controller activates win; at the edge, the screen in dir (D3)
   | { kind: "window"; win: WinRef }
+  | { kind: "edge"; dir: Direction };
+
+type MoveTarget =                     // tree: send move; edge: the controller moves to the screen in dir (D3)
+  | { kind: "tree" }
   | { kind: "edge"; dir: Direction };
 ```
 

@@ -13,6 +13,16 @@ export type Axis = "row" | "column";
 
 export type Direction = "left" | "right" | "up" | "down";
 
+/** The axis dir runs along: row for left and right, column for up and down. */
+export function axisOf(dir: Direction): Axis {
+    return dir === "left" || dir === "right" ? "row" : "column";
+}
+
+/** Whether dir points towards higher child indices (right, down). */
+export function isForward(dir: Direction): boolean {
+    return dir === "right" || dir === "down";
+}
+
 export interface Group {
     kind: "group";
     id: NodeId;

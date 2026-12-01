@@ -1,0 +1,116 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+import { describe, expect, it } from "vitest";
+import { checkInvariants, wsKey, type Direction } from "./index.js";
+import { canonMarked, scenario } from "./notation.testing.js";
+
+const D: Record<string, Direction> = { R: "right", L: "left", U: "up", D: "down" };
+
+/** Moves in each direction of dirs (e.g. "RRL"), checking the invariants and what each step reports. */
+function run(before: string, dirs: string) {
+    const s = scenario(before);
+    const targets = [...dirs].map((d) => {
+        const dir = D[d] as Direction;
+        const target = s.engine.moveTarget(s.key, dir);
+        const tree = s.marked();
+        const changed = s.engine.apply([{ kind: "move", ws: s.key, dir }]);
+        expect(checkInvariants(s.engine.state)).toEqual([]);
+        // The edge of the tree: the move does nothing, and the query says so.
+        if (target.kind === "edge") expect([changed, s.marked()]).toEqual([new Set(), tree]);
+        else expect(changed).toEqual(new Set([wsKey(s.key)]));
+        return target.kind;
+    });
+    return { ...s, targets };
+}
+
+const EDGE = "⇒ edge";
+
+// docs/cosmic-tiling-rules.md §3: [id, before, Move directions, after or EDGE].
+const cases: [string, string, string, string][] = [
+    // D3: Up/Down past the edge go to the screen in that direction, not a workspace.
+    ["M0-1", "a*", "R", EDGE],
+    ["M0-2", "a*", "U", EDGE],
+    ["M1-1", "column[a*, b]", "R", "row[b, a*]"],
+    ["M1-2", "column[a*, b]", "L", "row[a*, b]"],
+    ["M1-3", "column[a*, b, c]", "R", "row[column[b, c], a*]"],
+    ["M1-4", "row[a*, b]", "U", "column[a*, b]"],
+    ["M1-5", "row[x:0.4, column[a*:0.25, b:0.75]:0.6]", "R", "row[x:0.4, row[b:0.5, a*:0.5]:0.6]"],
+    ["M1-6", "row[x, column[a*, b]]", "L", "row[x, row[a*, b]]"],
+    ["M1-7", "column[row[b, row[c, a*]], d]", "R", "column[row[b, c, a*], d]"],
+    ["M1-8", "row[b, column[c, a*]]", "D", "column[row[b, c], a*]"],
+    // M2-1 is D2, below.
+    ["M2-2", "row[c:0.25, row[a*, b]:0.75]", "L", "row[c:1/6, a*:1/3, b:1/2]"],
+    ["M2-3", "row[row[b, c, a*], d]", "R", "row[row[b, c], a*, d]"],
+    ["M3-1", "row[a*, stack[+b, c]]", "R", "stack[a*, b, c]"],
+    ["M3-2", "row[stack[b, +c], a*]", "L", "stack[b, c, a*]"],
+    ["M3-3", "column[stack[+b], a*]", "U", "stack[b, a*]"],
+    ["M3-4", "row[x:0.3, column[a*, stack[+b]]:0.7]", "D", "row[x:0.3, stack[b, a*]:0.7]"],
+    ["M3-5", "row[a*, stack[+b], c]", "R", "row[row[a*, stack[+b]], c]"],
+    ["M3-6", "row[stack[a*], stack[+b]]", "R", "row[stack[+b], stack[a*]]"],
+    ["M3-7", "row[column[a, c]*, stack[+b]]", "R", "row[stack[+b], column[a, c]*]"],
+    ["M4a-1", "row[a*, row[b, c]]", "R", "row[a*, b, c]"],
+    ["M4a-2", "column[a*, column[b, c]]", "D", "column[a*, b, c]"],
+    ["M4b-1", "row[row[b, c], a*]", "L", "row[b, c, a*]"],
+    ["M4c-1", "row[a*, column[b, c]]", "R", "column[b, a*, c]"],
+    ["M4c-2", "column[a*, row[b, c]]", "D", "row[b, a*, c]"],
+    ["M4c-3", "row[a*, column[b:0.2, c:0.8]]", "R", "column[b:2/15, a*:1/3, c:8/15]"],
+    ["M4c-4", "column[x:0.3, row[a*, column[b, c]]:0.7]", "R", "column[x:0.3, column[b, a*, c]:0.7]"],
+    ["M4c-5", "row[column[a, b]*, column[c, d]]", "R", "column[c, column[a, b]*, d]"],
+    ["M4d-1", "row[a*, column[b, c, d]]", "R", "column[b, row[a*, c], d]"],
+    ["M4d-2", "row[column[b, c, d], a*]", "L", "column[b, row[c, a*], d]"],
+    ["M4d-3", "column[a*, row[b, c, d]]", "D", "row[b, column[a*, c], d]"],
+    ["M5-1", "row[a*:0.3, b:0.7]", "R", "row[b:0.7, a*:0.3]"],
+    ["M5-2", "column[x, row[b, a*]]", "L", "column[x, row[a*, b]]"],
+    ["M6-1", "row[a*, b, c]", "R", "row[row[a*, b]:0.5, c:0.5]"],
+    ["M6-2", "row[a*:0.2, b:0.3, c:0.5]", "R", "row[row[a*:0.5, b:0.5]:0.375, c:0.625]"],
+    ["M6-3", "row[a, b, c*]", "L", "row[a, row[b, c*]]"],
+    ["M6-4", "row[a, b*, c]", "R", "row[a, row[b*, c]]"],
+    ["M6-5", "row[a*, column[b, c], d]", "R", "row[row[a*, column[b, c]], d]"],
+    ["M6-6", "row[a*, b, c]", "RRR", "row[b, a*, c]"],
+    ["M7-1", "row[b, a*]", "R", EDGE],
+    ["M7-2", "row[b, row[c, a*]]", "R", "row[b, c, a*]"],
+    ["M7-3", "column[b, a*]", "D", EDGE],
+    ["M7-4", "column[b, a*]", "R", "row[b, a*]"],
+    ["M7-5", "row[b, a*]", "L", "row[a*, b]"],
+    ["M7-6", "row[b, row[x, row[c, a*]]]", "R", "row[b, row[x, c, a*]]"],
+];
+
+describe("directional move (rules doc §3)", () => {
+    it.each(cases)("%s: %s Move %s", (_id, before, dirs, after) => {
+        const s = run(before, dirs);
+        expect(s.targets).toEqual([...dirs].map(() => (after === EDGE ? "edge" : "tree")));
+        if (after !== EDGE) expect(s.marked()).toBe(canonMarked(after));
+    });
+    it("M6-6 goes through M6, M5 and M2", () => {
+        const s = scenario("row[a*, b, c]");
+        const steps = ["row[row[a*, b], c]", "row[row[b, a*], c]", "row[b, a*, c]"].map((after) => {
+            s.engine.apply([{ kind: "move", ws: s.key, dir: "right" }]);
+            return [s.marked(), canonMarked(after)];
+        });
+        steps.forEach(([got, want]) => expect(got).toBe(want));
+    });
+    it("D2: moving out of a subgroup to the right gives the moved window the fresh share (M2-1)", () => {
+        // COSMIC inserts the fresh 1/3 at the subgroup's index but puts a
+        // after it, so the subgroup (now b) gets 1/3 and a gets its 1/2:
+        // row[b:1/3, a*:1/2, c:1/6].
+        expect(run("row[row[b, a*]:0.75, c:0.25]", "R").marked()).toBe(canonMarked("row[b:1/2, a*:1/3, c:1/6]"));
+        // Down too, and backward was never affected (M2-2).
+        expect(run("column[column[b, a*]:0.75, c:0.25]", "D").marked()).toBe(canonMarked("column[b:1/2, a*:1/3, c:1/6]"));
+    });
+    it("does nothing, and reports the edge, with nothing tiled focused", () => {
+        const s = scenario("row[a, b]", { floating: ["f"], history: ["f", "a"] });
+        expect(s.engine.moveTarget(s.key, "left")).toEqual({ kind: "edge", dir: "left" });
+        expect(s.engine.apply([{ kind: "move", ws: s.key, dir: "left" }]).size).toBe(0);
+        expect(s.engine.moveTarget({ ...s.key, desktop: "none" }, "up")).toEqual({ kind: "edge", dir: "up" });
+        expect(s.engine.apply([{ kind: "move", ws: { ...s.key, desktop: "none" }, dir: "up" }]).size).toBe(0);
+    });
+    it("moves a selected group whole and keeps it selected; a selected root is at every edge", () => {
+        const s = run("row[x, column[a*, b]]", "");
+        s.engine.apply([{ kind: "selectOut", ws: s.key }, { kind: "move", ws: s.key, dir: "left" }]);
+        expect(s.marked()).toBe(canonMarked("row[column[a, b]*, x]"));
+        s.engine.apply([{ kind: "selectOut", ws: s.key }, { kind: "selectIn", ws: s.key }, { kind: "selectIn", ws: s.key }]);
+        expect(s.marked()).toBe(canonMarked("row[column[a*, b], x]"));
+        s.engine.apply([{ kind: "selectOut", ws: s.key }, { kind: "selectOut", ws: s.key }]);
+        expect(s.engine.moveTarget(s.key, "down")).toEqual({ kind: "edge", dir: "down" });
+    });
+});
