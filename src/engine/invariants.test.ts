@@ -8,7 +8,7 @@ import { checkInvariants, checkTiling } from "./invariants.js";
 import { checkRemoval } from "./postconditions.testing.js";
 import { selectedNode } from "./selection.js";
 import { findWindow, forEachNode, nodeWindows, treeWindows } from "./tree.js";
-import { createState, group, leaf, stack, workspace, wsKey, type EngineState, type Node, type Rect, type WorkspaceKey } from "./types.js";
+import { createState, group, leaf, stack, workspace, wsKey, type Direction, type EngineState, type Node, type Rect, type WorkspaceKey } from "./types.js";
 
 const key = (desktop: string, activity = "a") => ({ activity, output: "o", desktop });
 const area = { x: 0, y: 0, width: 100, height: 100 };
@@ -125,7 +125,7 @@ const areaArb = fc.record({
     width: fc.integer({ min: 1, max: 4000 }),
     height: fc.integer({ min: 1, max: 3000 }),
 });
-const dirArb = fc.constantFrom("left" as const, "right" as const, "up" as const, "down" as const);
+const dirArb = fc.constantFrom<Direction>("left", "right", "up", "down");
 const valueArb = fc.oneof(fc.double(), fc.integer({ min: -10, max: 2000 }));
 const reasonArb = fc.constantFrom("maximised" as const, "fullscreen" as const, "minimised" as const);
 const commandArb: fc.Arbitrary<Command> = fc.oneof(
@@ -161,6 +161,8 @@ const commandArb: fc.Arbitrary<Command> = fc.oneof(
                 .map((entries) => new Map(entries)),
         }),
     },
+    { weight: 3, arbitrary: fc.record({ kind: fc.constant("move" as const), ws: wsArb, dir: dirArb }) },
+    { weight: 2, arbitrary: fc.record({ kind: fc.constant("moveTo" as const), from: wsArb, to: wsArb, side: dirArb }) },
 );
 /** A valid read-back, made when the batch runs: the workspace's slots' rectangles, stretched by these factors. */
 const readBackArb = fc.record({ kind: fc.constant("readBack" as const), ws: wsArb, scale: fc.array(fc.double({ min: 0.5, max: 2, noNaN: true }), { minLength: 1, maxLength: 8 }) });
@@ -174,8 +176,18 @@ function readBack(engine: Engine, { ws, scale }: { ws: WorkspaceKey; scale: numb
     return { kind: "resized", ws, geometry };
 }
 
+/** Every placed window (tiled, floating or parked) with its activity, sorted: what moves must keep. */
+function placed(s: EngineState): string[] {
+    const out: string[] = [];
+    s.workspaces.forEach((ws) => {
+        const all = treeWindows(ws.root).concat([...ws.floating], [...ws.parked.keys()]);
+        out.push(...all.map((win) => `${ws.key.activity}/${win}`));
+    });
+    return out.sort();
+}
+
 describe("property: commands keep the invariants", () => {
-    it("holds after every batch (resizes and read-backs included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing", () => {
+    it("holds after every batch (resizes and read-backs included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing, moves lose and duplicate no window and do nothing exactly at the edge", () => {
         const batches = fc.array(fc.array(fc.oneof({ weight: 12, arbitrary: commandArb }, { weight: 1, arbitrary: readBackArb }), { minLength: 1, maxLength: 3 }), {
             maxLength: 100,
             size: "max",
@@ -184,7 +196,7 @@ describe("property: commands keep the invariants", () => {
             fc.property(batches, fc.boolean(), (batches, joinActiveStack) => {
                 const engine = new Engine({ joinActiveStack });
                 const layouts = () => new Map([...engine.state.workspaces.keys()].map((k) => [k, JSON.stringify(engine.layout(k))]));
-                for (const items of batches) {
+                for (const [n, items] of batches.entries()) {
                     const batch = items.map((c) => (c.kind === "readBack" ? readBack(engine, c) : c));
                     const before = structuredClone(engine.state);
                     const layoutsBefore = layouts();
@@ -194,6 +206,7 @@ describe("property: commands keep the invariants", () => {
                         if (layout !== (layoutsBefore.get(k) ?? "null")) expect(changed).toContain(k);
                     });
                     const [only] = batch;
+                    if (batch.every((cmd) => cmd.kind === "move" || cmd.kind === "moveTo")) expect(placed(engine.state)).toEqual(placed(before));
                     if (batch.length === 1 && (only?.kind === "remove" || only?.kind === "park")) expect(checkRemoval(before, engine.state, only.win)).toEqual([]);
                     // Park then unpark each tiled window parked nowhere, on a copy: the same trees (axes, order,
                     // weights exactly, unequal ones from resizes included), with new ids, and a stack member
@@ -230,9 +243,23 @@ describe("property: commands keep the invariants", () => {
                     engine.state.workspaces.forEach((ws) => engine.apply([{ kind: "toggleMonocle", ws: ws.key }]));
                     expect([trees(), layouts(), engine.state.selection]).toEqual([treesBefore, ...settled]);
                     expect([...engine.state.workspaces.values()].map((ws) => ws.monocle)).toEqual(flags);
+                    // Move each workspace's selected node (random moves rarely find one): it does
+                    // (the tree, not the layout: in monocle the layout is one slot either way)
+                    // nothing exactly when moveTarget reports the edge, and keeps every window.
+                    const dir = (["left", "up", "right", "down"] as const)[n % 4] as Direction;
+                    engine.state.workspaces.forEach((ws, k) => {
+                        if (!selectedNode(engine.state, ws)) return;
+                        const tree = () => JSON.stringify(ws.root);
+                        const was = [placed(engine.state), tree()];
+                        const edge = engine.moveTarget(k, dir).kind === "edge";
+                        engine.apply([{ kind: "move", ws: ws.key, dir }]);
+                        expect(checkInvariants(engine.state)).toEqual([]);
+                        expect([placed(engine.state), tree() === was[1]]).toEqual([was[0], edge]);
+                    });
                 }
             }),
             { numRuns: 200 },
         );
+
     }, 30_000); // ~1 s alone; seconds on a busy machine
 });

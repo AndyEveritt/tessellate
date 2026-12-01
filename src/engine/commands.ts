@@ -7,7 +7,7 @@
 // command is a new variant plus a new entry in `handlers`.
 
 import { focusWindow } from "./focus.js";
-import { move } from "./move.js";
+import { move, moveTo } from "./move.js";
 import { park, unpark } from "./parking.js";
 import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
@@ -168,6 +168,26 @@ export interface MoveCommand {
     dir: Direction;
 }
 
+/**
+ * Moves the selected node of the active workspace from to workspace to,
+ * whole (axes and weights kept), wrapping to's root on side 0.5/0.5 (rules
+ * doc §3, "Arriving on the other side"). side faces the source, opposite
+ * the direction of travel: a move right arrives on the left. One command
+ * for three actions:
+ * - Meta+Shift+arrow past the edge of the tree (Engine.moveTarget says
+ *   edge): to is the screen in that direction (PLAN.md D3);
+ * - Meta+Ctrl+Alt+arrow: the screen in that direction, from anywhere;
+ * - Meta+Ctrl+Shift+arrow: the adjacent desktop of the same screen.
+ * from and to are on one activity. The controller then sends the windows
+ * there, as expected arrivals that need no placement.
+ */
+export interface MoveToCommand {
+    kind: "moveTo";
+    from: WorkspaceKey;
+    to: WorkspaceKey;
+    side: Direction;
+}
+
 export type Command =
     | SetAreaCommand
     | AddCommand
@@ -183,7 +203,8 @@ export type Command =
     | UnparkCommand
     | ResizeCommand
     | ResizedCommand
-    | MoveCommand;
+    | MoveCommand
+    | MoveToCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -215,6 +236,7 @@ const handlers: Handlers = {
     resize,
     resized,
     move,
+    moveTo,
 };
 
 /**

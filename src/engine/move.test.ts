@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { describe, expect, it } from "vitest";
-import { checkInvariants, wsKey, type Direction } from "./index.js";
-import { canonMarked, scenario } from "./notation.testing.js";
+import { checkInvariants, wsKey, type Direction, type WorkspaceKey } from "./index.js";
+import { canonMarked, parseTree, scenario, showTree } from "./notation.testing.js";
+import { treeWindows } from "./tree.js";
+import { workspace } from "./types.js";
 
 const D: Record<string, Direction> = { R: "right", L: "left", U: "up", D: "down" };
 
@@ -124,5 +126,85 @@ describe("directional move (rules doc §3)", () => {
         expect(s.marked()).toBe(canonMarked("row[column[a*, b], x]"));
         s.engine.apply([{ kind: "selectOut", ws: s.key }, { kind: "selectOut", ws: s.key }]);
         expect(s.engine.moveTarget(s.key, "down")).toEqual({ kind: "edge", dir: "down" });
+    });
+});
+
+/** scenario(source) plus a second workspace to holding the tree in target, its windows registered. */
+function twoTrees(source: string, target: string, to: (key: WorkspaceKey) => WorkspaceKey = (key) => ({ ...key, output: "o2" })) {
+    const s = scenario(source);
+    const toKey = to(s.key);
+    const toWs = workspace(s.engine.state, toKey);
+    toWs.root = parseTree(s.engine.state, target).root;
+    treeWindows(toWs.root).forEach((win) => s.engine.state.windows.set(win, [{ ws: wsKey(toKey), floating: false }]));
+    const marked = () => {
+        const sel = s.engine.state.selection;
+        return showTree(toWs.root, sel?.ws === wsKey(toKey) ? { selected: sel.path[sel.path.length - 1] } : { focus: toWs.focusHistory[0] });
+    };
+    /** Moves from the source in direction dir, which must be past the edge of its tree, arriving on the opposite side. */
+    const moveOut = (dir: Direction) => {
+        expect(s.engine.moveTarget(s.key, dir)).toEqual({ kind: "edge", dir });
+        const side = ({ left: "right", right: "left", up: "down", down: "up" } as const)[dir];
+        const changed = s.engine.apply([{ kind: "moveTo", from: s.key, to: toKey, side }]);
+        expect(checkInvariants(s.engine.state)).toEqual([]);
+        return changed;
+    };
+    return { ...s, toKey, toWs, marked, moveOut };
+}
+
+describe("moving to another workspace (rules doc §3, Arriving on the other side)", () => {
+    // [id, tree arrived on, source tree, Move direction past the source's edge, target after].
+    const arrivals: [string, string, string, string, string][] = [
+        ["A-1", "x", "a*", "R", "row[a*, x]"],
+        ["A-2", "x", "a*", "L", "row[x, a*]"],
+        ["A-3", "row[x, y]", "a*", "R", "row[a*, row[x, y]]"],
+        ["A-4", "x", "row[y, column[a:0.3, b:0.7]*]", "R", "row[column[a:0.3, b:0.7]*, x]"],
+        ["A-5", "(empty)", "a*", "R", "a*"],
+        ["P14 by a move: Up", "x", "a*", "U", "column[x, a*]"],
+        ["P14 by a move: Down", "x", "a*", "D", "column[a*, x]"],
+    ];
+    it.each(arrivals)("%s: %s, %s moved %s", (_id, target, source, dir, after) => {
+        const s = twoTrees(source, target);
+        expect(s.moveOut(D[dir] as Direction)).toEqual(new Set([wsKey(s.key), wsKey(s.toKey)]));
+        expect(s.marked()).toBe(canonMarked(after));
+    });
+    it("closes up the source tree as a removal does, and moves the windows' registry and focus history", () => {
+        const s = twoTrees("row[x:0.2, column[a, b*]:0.5, y:0.3]", "z");
+        s.engine.apply([{ kind: "focus", win: "z" }, { kind: "focus", win: "a" }, { kind: "focus", win: "b" }, { kind: "selectOut", ws: s.key }]);
+        s.engine.apply([{ kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
+        expect(checkInvariants(s.engine.state)).toEqual([]);
+        expect([s.tree(), s.marked()]).toEqual([canonMarked("row[x:0.4, y:0.6]"), canonMarked("row[column[a, b]*, z]")]);
+        expect(s.engine.state.windows.get("a")).toEqual([{ ws: wsKey(s.toKey), floating: false }]);
+        expect([s.ws.focusHistory, s.toWs.focusHistory]).toEqual([[], ["b", "a", "z"]]);
+        // With no selection the focused window is the selected node: b moves back alone.
+        s.engine.apply([{ kind: "clearSelection" }, { kind: "moveTo", from: s.toKey, to: s.key, side: "right" }]);
+        expect(checkInvariants(s.engine.state)).toEqual([]);
+        expect([s.marked(), s.tree()]).toEqual([canonMarked("row[a*, z]"), canonMarked("row[row[x:0.4, y:0.6], b]")]);
+    });
+    it("moves a focused stack whole, and its members with it", () => {
+        const s = twoTrees("row[x, stack[a, b*]]", "z");
+        s.engine.apply([{ kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
+        expect([s.tree(), s.marked()]).toEqual(["x", canonMarked("row[stack[a, b*], z]")]);
+    });
+    it("keeps the selection on another screen, so the next move takes the same node; another desktop ends it", () => {
+        const s = twoTrees("row[x, column[a*, b]]", "z");
+        s.engine.apply([{ kind: "selectOut", ws: s.key }, { kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
+        expect(s.marked()).toBe(canonMarked("row[column[a, b]*, z]"));
+        s.engine.apply([{ kind: "move", ws: s.toKey, dir: "right" }]);
+        expect(s.marked()).toBe(canonMarked("row[z, column[a, b]*]"));
+        const desk = twoTrees("row[x, column[a*, b]]", "z", (key) => ({ ...key, desktop: "2" }));
+        desk.engine.apply([{ kind: "selectOut", ws: desk.key }, { kind: "moveTo", from: desk.key, to: desk.toKey, side: "left" }]);
+        expect(desk.engine.state.selection).toBeNull();
+        expect(desk.marked()).toBe(canonMarked("row[column[a*, b], z]"));
+    });
+    it("does nothing with nothing tiled focused, onto its own workspace, or onto another activity", () => {
+        const none = twoTrees("row[a, b]", "z");
+        none.engine.apply([{ kind: "focus", win: "z" }]);
+        const same = twoTrees("a*", "z", (key) => key);
+        const other = twoTrees("a*", "z", (key) => ({ ...key, activity: "b" }));
+        for (const s of [none, same, other]) {
+            const before = JSON.stringify([...s.engine.state.windows]);
+            expect(s.engine.apply([{ kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]).size).toBe(0);
+            expect(JSON.stringify([...s.engine.state.windows])).toBe(before);
+        }
     });
 });

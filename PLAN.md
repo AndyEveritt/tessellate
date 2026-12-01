@@ -205,9 +205,11 @@ The read-back command (`resized`) carries what the driver can observe: each KWin
 **Selection:** the selection is always one node: the focused window or one of its ancestors. Meta+U moves it one level up (focused stack member → the whole stack → its group → that group's parent … → root), and Meta+Shift+U moves it one level back down the recorded path, falling back to the first child; on a plain window it does nothing (rules U1–U11). With no selection, commands act on the focused window, so single-window behaviour is unchanged. Focusing another window, Esc, or completing a move to another desktop clears it. Every command that takes a node accepts the selected one:
 
 - **Move within the screen** (Meta+Shift+arrows): purely tree-based, with separate branches for moving across the parent's direction (wrap the parent), along it into a stack, into a neighbouring group or past a window (swap), out of a group of three or more (new subgroup with the neighbour), and at a group's edge (climb one level, into the parent's parent). The branches are rules M0–M7 and S1–S3 in the COSMIC rules doc. The climb goes at most one level: the next ancestor always takes the node (wrapped across, or beside the group it left), so a move leaves the tree only when the node is the root, or its parent is the root, runs in the move's direction, and the node is at its edge.
-- **Move to another screen** (Meta+Shift+arrows past the edge of the tree, in any of the four directions, or Meta+Ctrl+Alt+arrows from any position): the subtree wraps the target screen's root in a new 0.5/0.5 group, on the side facing the source, keeping its internal axes and weights.
-- **Move to another desktop** (Meta+Ctrl+Shift+arrows): same, into the adjacent desktop's tree for this screen. Adjacent follows Plasma's desktop grid, as KWin's own "Window to Desktop Left/Right/Up/Down" does.
+- **Move to another screen** (Meta+Shift+arrows past the edge of the tree, in any of the four directions, or Meta+Ctrl+Alt+arrows from any position): the subtree wraps the target screen's root in a new 0.5/0.5 group, on the side facing the source, keeping its internal axes and weights. The selection (or focus) moves with it.
+- **Move to another desktop** (Meta+Ctrl+Shift+arrows): same, into the adjacent desktop's tree for this screen, and the selection ends. Adjacent follows Plasma's desktop grid, as KWin's own "Window to Desktop Left/Right/Up/Down" does.
 - **Stack** (Meta+S) puts every selected window into one stack, with the first window active, as in COSMIC; **float** (Meta+G), **flip** (Meta+O, which flips the selected node's parent) and **resize** (Meta+Shift+Alt+arrows) also apply to the selection.
+
+The engine can't see other screens or desktops, so a move past the edge of the tree is a query result, as for focus: `moveTarget` says whether Meta+Shift+arrow stays in the tree (send `move`) or reaches the edge, where the controller picks the screen in that direction and sends `moveTo`. All three cross-workspace moves are that one `moveTo` command.
 
 Moving several windows to another screen or desktop must not trigger auto-placement for each window as it arrives. The controller records them as *expected arrivals*: the engine inserts the subtree first, then the driver sets each window's output (`workspace.sendClientToScreen`) or `desktops`, and the arrival handler skips placement for windows it was expecting.
 
@@ -226,6 +228,7 @@ type Command =                        // one variant per user action or KWin eve
   | { kind: "remove"; win: WinRef }
   | { kind: "focus"; win: WinRef }
   | { kind: "move"; ws: WorkspaceKey; dir: Direction }  // within ws's tree: the selection, else the focused window
+  | { kind: "moveTo"; from: WorkspaceKey; to: WorkspaceKey; side: Direction }  // that node, whole, wraps to's root on side
   | { kind: "resize"; ws: WorkspaceKey; dir: Direction; step?: number }    // Meta+Shift+Alt+arrow, px (default 48)
   | { kind: "resized"; ws: WorkspaceKey; geometry: Map<NodeId, Rect> }      // tiles' relative geometry read back from KWin
   | { kind: "setArea"; ws: WorkspaceKey; area: Rect; output: Rect }        // work area; output's full geometry
