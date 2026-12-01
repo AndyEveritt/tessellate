@@ -18,6 +18,8 @@ export async function screenshot(session: KWinSession, name: string, timeoutMs =
     const code = await new Promise<number | null>((resolve, reject) => {
         const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`spectacle timed out after ${timeoutMs} ms`)); }, timeoutMs);
         child.once("exit", (c) => { clearTimeout(timer); resolve(c); });
+        // A failed spawn (e.g. ENOENT) emits "error" and never "exit".
+        child.once("error", (err) => { clearTimeout(timer); reject(new Error(`could not run spectacle: ${err.message}`)); });
     });
     if (code !== 0 || !existsSync(file) || statSync(file).size === 0) {
         throw new Error(`screenshot failed (spectacle exit ${code}); see ${path.join(session.artifactsDir, "kwin.log")}`);

@@ -75,11 +75,16 @@ export class TestWindow {
     }
 
     /** Close the client and, if a probe is attached, wait until KWin has unmapped it. */
-    async close(): Promise<void> {
-        if (this.process.exitCode === null && this.process.signalCode === null) {
-            const exited = new Promise((r) => this.process.once("exit", r));
-            this.process.kill("SIGTERM");
-            await exited;
+    async close(graceMs = 5_000): Promise<void> {
+        const p = this.process;
+        if (p.pid !== undefined && p.exitCode === null && p.signalCode === null) {
+            await new Promise<void>((resolve) => {
+                const timer = setTimeout(() => p.kill("SIGKILL"), graceMs);
+                const done = () => { clearTimeout(timer); resolve(); };
+                p.once("exit", done);
+                p.once("error", done);
+                p.kill("SIGTERM");
+            });
         }
         await this.probe?.waitFor((s) => !s.windows.some((w) => w.caption === this.title), {
             description: `window "${this.title}" to close`,
