@@ -5,8 +5,10 @@
 // shortcut invocation all work. If this file fails, fix the environment
 // before trusting any other integration test.
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { KWinSession, openTestWindow, Probe, screenshot, windowByCaption } from "../harness/index.js";
+import { KWinSession, openTestWindow, Probe, PROBE_RESULT_FILE, screenshot, windowByCaption } from "../harness/index.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 describeWithKWin("headless KWin harness", () => {
@@ -54,6 +56,14 @@ describeWithKWin("headless KWin harness", () => {
         const state = probe.latest();
         expect(windowByCaption(state, "smoke-dlg (dialog)")).toMatchObject({ dialog: false, transient: true });
         await w.close();
+    });
+
+    it("passes any text to a command, and also writes the result to the result file", async () => {
+        const caption = 'no "such", \\window; x=1 [é]';
+        await expect(probe.invoke("activate", { caption })).rejects.toThrow(`no window ${caption}`);
+        await probe.invoke("tree");
+        const result = readFileSync(path.join(session.dirs.runtime, PROBE_RESULT_FILE), "utf8");
+        expect(result).toMatch(/^\[General\]\nresult="\{\\"id\\":\d+,\\"ok\\":true,\\"value\\":\{/);
     });
 
     it("captures a screenshot", async () => {

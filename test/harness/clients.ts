@@ -40,12 +40,15 @@ export function testWindowArgs(o: TestWindowOptions): string[] {
     return args;
 }
 
-/** The Qt 6 `qml` runtime: $TESSELLATE_QML_BIN, then qml6/qml on PATH, then Qt's libexec dir. */
+/**
+ * The Qt 6 `qml` runtime: $TESSELLATE_QML_BIN, then qml6, qml-qt6 (Fedora) or
+ * qml on PATH, then Qt's libexec dir. test/hw-check/run.sh mirrors this.
+ */
 export function resolveQmlRuntime(): string {
     const fromEnv = process.env.TESSELLATE_QML_BIN;
     if (fromEnv) return fromEnv;
     const dirs = (process.env.PATH ?? "").split(path.delimiter);
-    for (const name of ["qml6", "qml"]) {
+    for (const name of ["qml6", "qml-qt6", "qml"]) {
         for (const dir of dirs) {
             const candidate = path.join(dir, name);
             if (isExecutable(candidate)) return candidate;

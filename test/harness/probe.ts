@@ -9,9 +9,10 @@
 //
 // A KWin script can't host a D-Bus service, so stderr is the return channel
 // and global shortcuts (invoked over D-Bus) are the request channel. Command
-// arguments go through a file the probe reads when its "Run" shortcut fires.
+// arguments go through an INI file the probe reads with QSettings when its
+// "Run" shortcut fires ("Commands" in the probe says why).
 
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { KWinSession } from "./session.js";
@@ -237,7 +238,21 @@ export const PROBE_SHORTCUTS = {
 } as const;
 
 /** Where the probe reads its pending command, inside the session's XDG_RUNTIME_DIR. */
-export const PROBE_COMMAND_FILE = "tessellate-probe-command.json";
+export const PROBE_COMMAND_FILE = "tessellate-probe-command.ini";
+/** Where the probe also writes each command's result (the "result" of a ProbeState), as JSON under key "result". */
+export const PROBE_RESULT_FILE = "tessellate-probe-result.ini";
+
+/**
+ * The command file's text: QSettings INI with the command's JSON as one
+ * quoted value. QSettings re-reads a file only when its size or millisecond
+ * mtime changed, so if the text is as long as the previous one
+ * (`previousLength`, in bytes) it gets one more newline.
+ */
+export function probeCommandFile(command: { id: number; action: string; args: object }, previousLength = -1): string {
+    const quoted = JSON.stringify(command).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const text = `[General]\ncommand="${quoted}"\n`;
+    return Buffer.byteLength(text) === previousLength ? text + "\n" : text;
+}
 
 export const PROBE_MAIN_QML = fileURLToPath(new URL("../fixtures/probe-script/contents/ui/main.qml", import.meta.url));
 
@@ -304,6 +319,7 @@ export class StateStream {
 
 export class Probe {
     private commandId = 0;
+    private commandLength = -1;
     /** Commands share one file, so they run one at a time. */
     private commands: Promise<unknown> = Promise.resolve();
 
@@ -356,7 +372,12 @@ export class Probe {
 
     private async runCommand(action: string, args: object): Promise<unknown> {
         const id = ++this.commandId;
-        writeFileSync(path.join(this.session.dirs.runtime, PROBE_COMMAND_FILE), JSON.stringify({ id, action, args }));
+        const file = path.join(this.session.dirs.runtime, PROBE_COMMAND_FILE);
+        const text = probeCommandFile({ id, action, args }, this.commandLength);
+        this.commandLength = Buffer.byteLength(text);
+        // Renamed into place, so the probe never reads half a file.
+        writeFileSync(`${file}.tmp`, text);
+        renameSync(`${file}.tmp`, file);
         const state = await this.request(PROBE_SHORTCUTS.run, (s) => s.reason === "result" && s.result?.id === id, `result of ${action}`);
         const result = state.result!;
         if (!result.ok) throw new Error(`probe ${action}(${JSON.stringify(args)}) failed: ${result.error}`);

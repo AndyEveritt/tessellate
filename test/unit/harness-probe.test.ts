@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { contains, leaves, parseProbeLine, StateStream, type ProbeState, type ProbeTile } from "../harness/probe.js";
+import { contains, leaves, parseProbeLine, probeCommandFile, StateStream, type ProbeState, type ProbeTile } from "../harness/probe.js";
 
 function state(seq: number, reason = "change", captions: string[] = []): ProbeState {
     return {
@@ -42,6 +42,20 @@ describe("parseProbeLine", () => {
     it("ignores other lines and broken JSON", () => {
         expect(parseProbeLine("kwin_core: something else")).toBeNull();
         expect(parseProbeLine("js: TESSELLATE_PROBE {not json")).toBeNull();
+    });
+});
+
+describe("probeCommandFile", () => {
+    it("writes the command's JSON as one quoted INI value, escaping backslashes and quotes", () => {
+        const text = probeCommandFile({ id: 1, action: "activate", args: { caption: 'a "b", c\\d; é' } });
+        expect(text).toBe('[General]\ncommand="{\\"id\\":1,\\"action\\":\\"activate\\",\\"args\\":{\\"caption\\":\\"a \\\\\\"b\\\\\\", c\\\\\\\\d; é\\"}}"\n');
+    });
+
+    it("never has the previous file's length, so QSettings always re-reads it", () => {
+        const a = probeCommandFile({ id: 1, action: "tree", args: {} });
+        const b = probeCommandFile({ id: 2, action: "tree", args: {} }, Buffer.byteLength(a));
+        expect(Buffer.byteLength(b)).toBe(Buffer.byteLength(a) + 1);
+        expect(probeCommandFile({ id: 3, action: "tree", args: {} }, Buffer.byteLength(b))).toBe(a.replace(":1,", ":3,"));
     });
 });
 
