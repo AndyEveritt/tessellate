@@ -257,6 +257,25 @@ type MoveTarget =                     // tree: send move; edge: the controller m
 
 The controller supplies each output's work area (`workspace.clientArea`) through `setArea`, so the engine can compute the rectangles that directional queries and the UI need. The exact command list grows ticket by ticket. The shape is fixed: all state is inside the engine, `apply` is the only way to change it, and `layout` output is a pure function of that state.
 
+**Driver interface** (`src/driver/index.ts`): the controller hands it layouts and gets back what it needs to tell echoes from user actions.
+
+```typescript
+interface DriverOptions {
+  window(ref: WinRef): Window | null;   // the controller decides what a WinRef is
+  headerHeight?: number;                // stack tab bar, px (default 32, spike S4)
+}
+
+class Driver {
+  constructor(workspace: Workspace, options: DriverOptions);
+  apply(ws: WorkspaceKey, layout: LayoutNode | null): void;  // ws.output: Output.name, ws.desktop: VirtualDesktop.id
+  readonly applying: boolean;                                 // true inside apply: tile signals then are echoes
+  assignedTile(win: WinRef): Tile | null;                     // compare later tileChanged / frameGeometryChanged with it
+  readBack(ws: WorkspaceKey): ResizedCommand | null;          // after the user resized tiles; null if they changed shape
+}
+```
+
+`apply` makes the root tile of ws's output and desktop match the layout and puts every slot's windows in its tile, unmanaging any other window in that root's tiles; applying the same layout again writes nothing. Each engine node gets one tile: a split is a layout tile, a plain slot a leaf, a stack a column tile with a header leaf (kept at `headerHeight` px by rewriting its relative height, at most half the stack) and a body leaf that manages every member; the root stands for the top node, and a layout of one plain slot is the root's only child. The driver keeps, per root, the tiles it built and the shape each was built for, and diffs a group's children by edit distance on `LayoutNode` ids: same ids keep their tiles, reordered or renamed leaves are relabelled (their windows are reassigned, as above), a leaf becomes a group in place by splitting across its parent (then turning it, for same-direction nesting) and a group becomes a leaf by removing its children so KWin collapses it; only a change in count inserts tiles (by splitting a neighbouring leaf, or flattening and rebuilding a neighbour when there is none) or removes them (after taking their windows out, `KWIN-NOTES.md` 70). All splits and removals happen before any size is written, while KWin's tiling is still consistent; then sizes go top-down. The driver rebuilds a root from scratch the first time, when it holds another activity's layout (roots are shared by activities, `KWIN-NOTES.md` 27), and when its tiles changed behind it. Which member of a stack shows is the stack ticket's (`Driver.showMembers`).
+
 **Deliberate deviations from COSMIC** (each has its own engine test; everything else follows the COSMIC rules doc exactly):
 
 | # | COSMIC | Tessellate | Why |
@@ -278,7 +297,7 @@ Stacks are feasible as a script because a KWin tile can manage several windows a
 - a **header tile** whose relative height is recalculated on every geometry change, so it stays one tab-bar height in pixels;
 - a **body tile** that `manage()`s every member window, so KWin keeps them all the same size and resizing the stack's edges works natively.
 
-Spike S4 chose the header tile (`KWIN-NOTES.md` 43–45). A 32 px header works once the root's `minimumSize` is below it (22). Its pixel height drifts whenever the output's area changes (scale, resolution, panels) or the stack's top edge moves (the header absorbs the move, the body doesn't), so the driver writes the header's relative height back (tab-bar height / area height) after every output change and every `layoutModified` that touches a stack. The Meta+T editor lets users drag the header/body edge, split or delete either tile, or load a preset; the driver treats any such change to a stack's tiles as external and rebuilds the stack's subtree.
+Spike S4 chose the header tile (`KWIN-NOTES.md` 43–45). A 32 px header works once the root's `minimumSize` is below it (22). Its pixel height drifts whenever the output's area changes (scale, resolution, panels) or the stack's top edge moves (the header absorbs the move, the body doesn't), so the driver writes the header's relative height back (tab-bar height / area height) after every output change and every `layoutModified` that touches a stack. The Meta+T editor lets users drag the header/body edge, split or delete either tile, or load a preset; the driver treats any such change as external: a moved edge is rewritten on the next apply, and before each apply the driver checks that its tiles are still where it put them, rebuilding the root if not (rebuilding just the changed subtree is a possible refinement).
 
 The single-tile fallback (members not KWin-managed, `frameGeometry` set to the tile minus the header, window-edge resizes forwarded to `Tile.resizeByPixels()`) stays a fallback only. Setting `frameGeometry` on a window that a tile still manages is no shortcut: KWin applies it but resets the window to the tile on the tile's next layout (44), so the two would fight on every resize.
 
