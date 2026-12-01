@@ -5,7 +5,9 @@
 //   qml6 test-window.qml -- --tw-title=foo --tw-width=800 --tw-height=600
 // Flags: --tw-title, --tw-width, --tw-height, --tw-min-width, --tw-min-height,
 //        --tw-fixed (not resizable), --tw-dialog (also open a transient dialog),
-//        --tw-color. Harness side: test/harness/clients.ts.
+//        --tw-color, --tw-stubborn (never smaller than the minimum size, even
+//        when KWin asks: Qt accepts any size, some toolkits don't).
+//        Harness side: test/harness/clients.ts.
 
 import QtQuick
 import QtQuick.Window
@@ -17,6 +19,7 @@ Window {
     readonly property int initialWidth: Number(opts["width"] || 640)
     readonly property int initialHeight: Number(opts["height"] || 480)
     readonly property bool fixed: opts["fixed"] !== undefined
+    readonly property bool stubborn: opts["stubborn"] !== undefined
 
     function parseArgs(args) {
         const o = {};
@@ -38,6 +41,8 @@ Window {
     maximumHeight: fixed ? initialHeight : 16777215
     color: opts["color"] || "#3daee9"
     visible: true
+    onWidthChanged: if (stubborn && width < minimumWidth) Qt.callLater(() => { width = minimumWidth; })
+    onHeightChanged: if (stubborn && height < minimumHeight) Qt.callLater(() => { height = minimumHeight; })
 
     Text {
         anchors.centerIn: parent

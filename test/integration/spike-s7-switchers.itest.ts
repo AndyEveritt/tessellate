@@ -11,11 +11,11 @@
 // members only stacked below the visible one), "paint" (E: D, hidden by the
 // effect at paint level) and "lift" (A': opacity 0, 1 while a switcher is
 // open). Screenshots go to test-artifacts/spike-s7/. Findings: KWIN-NOTES.md,
-// entries 58-61.
+// entries 58-63 and 65.
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import {
-    inputFor, KWinSession, openTestWindow, Probe, screenshot, TestEffect, windowByCaption,
+    inputFor, KWinSession, OVERLAY_PREFIX, openTestWindow, Probe, screenshot, TestEffect, windowByCaption,
     type HideMode, type InputClient, type OverlayFlag, type ProbeHidingEvent, type ProbeState, type TestWindow,
 } from "../harness/index.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
@@ -69,7 +69,7 @@ describeWithKWin("spike S7: hiding stack members around Alt+Tab and Overview", (
     const since = (s: ProbeState, from: number) => s.hiding.filter((e) => e.n > from);
     const hiddenByEffect = () => [...(effect.latest()?.hidden ?? [])].sort();
 
-    async function open(title: string, extra: { color?: string } = {}): Promise<void> {
+    async function open(title: string, extra: { color?: string; minWidth?: number; stubborn?: boolean } = {}): Promise<void> {
         windows.push(await openTestWindow(session, { title, ...extra }, probe));
         await probe.waitFor((s) => s.activeWindow === windowByCaption(s, title)?.id, { description: `${title} active` });
     }
@@ -222,5 +222,109 @@ describeWithKWin("spike S7: hiding stack members around Alt+Tab and Overview", (
         const shown = members.find((c) => windowByCaption(s, c)!.opacity === 1)!;
         expect(windowByCaption(s, shown)!.id).toBe(s.activeWindow);
         expect(shown).not.toBe(members[0]);
+    });
+
+    it("D (raise) and E: a member that can't shrink to its tile peeks out (and takes clicks); a translucent one shows the others", async () => {
+        await probe.invoke("split", { dir: "h" });
+        const members = ["peek-0", "peek-1"];
+        await open(members[0]!, { color: COLORS[0] });
+        // Wider than the 640 px half: KWin can't make it fit.
+        await open(members[1]!, { color: COLORS[1], minWidth: 900, stubborn: true });
+        for (const caption of members) await probe.invoke("manage", { at: [0], caption });
+        // KWin centres the window that is too big on its tile.
+        const centred = (st: ProbeState, c: string) => {
+            const f = windowByCaption(st, c)!.frame;
+            const t = st.tiles[st.activeScreen!]!.children[0]!.abs;
+            return Math.abs(f.x + f.width / 2 - (t.x + t.width / 2)) <= 1;
+        };
+        let s = await probe.waitFor((st) => members.every((c) => centred(st, c)) && windowByCaption(st, members[1]!)!.frame.width >= 900,
+            { description: "tiled, peek-1 too big" });
+        const tile = s.tiles[s.activeScreen!]!.children[0]!.abs;
+        const big = windowByCaption(s, members[1]!)!.frame;
+        expect(windowByCaption(s, members[0]!)!.frame.width).toBeLessThan(640);
+        expect(big.x + big.width).toBeGreaterThan(tile.x + tile.width);
+
+        const hooks = async (mode: HideMode, caption: string) => {
+            await probe.invoke("setStackHooks", { members, mode });
+            await probe.invoke("showMember", { caption });
+        };
+        await hooks("raise", members[0]!);
+        await screenshot(session, "raise-peek");
+        await hooks("paint", members[0]!);
+        await effect.waitFor((e) => e.ev === "sync" && e.hidden.includes(members[1]!), "peek-1 hidden");
+        await screenshot(session, "paint-peek");
+        // Paint-level hiding doesn't stop input: a click where it peeks out activates it, which shows it.
+        await probe.invoke("activate", { caption: members[0]! });
+        await probe.waitFor((st) => st.activeWindow === windowByCaption(st, members[0]!)!.id, { description: "peek-0 active" });
+        await input.click({ x: (tile.x + tile.width + big.x + big.width) / 2, y: tile.y + tile.height / 2 });
+        await probe.waitFor((st) => st.activeWindow === windowByCaption(st, members[1]!)!.id, { description: "peek-1 clicked" });
+
+        // A translucent visible member (here window opacity; also apps that draw with alpha).
+        for (const mode of ["raise", "paint"] as const) {
+            await hooks(mode, members[0]!);
+            await probe.invoke("setProps", { caption: members[0]!, props: { opacity: 0.6 } });
+            s = await probe.waitFor((st) => windowByCaption(st, members[0]!)!.opacity === 0.6, { description: "translucent" });
+            await screenshot(session, `${mode}-translucent`);
+        }
+    });
+
+    it("tab bar on one desktop: a script can set an internal window's desktops; KWin then neither draws it nor sends it input elsewhere", async () => {
+        const rect = { x: 100, y: 60, width: 400, height: 32 };
+        await probe.invoke("createOverlay", { id: "bar", rect, flags: BAR_FLAGS, normalLayer: true });
+        await probe.waitFor((s) => !!s.overlays.bar?.kwin, { description: "bar mapped" });
+        const home = probe.latest().currentDesktop!;
+        const other = await probe.invoke("createDesktop", { name: "S7 other" }) as string;
+        try {
+            await probe.invoke("setWindowDesktops", { caption: `${OVERLAY_PREFIX}bar`, desktops: [home] });
+            const s = await probe.waitFor((st) => st.overlays.bar!.kwin!.onAllDesktops === false, { description: "bar on one desktop" });
+            expect(windowByCaption(s, `${OVERLAY_PREFIX}bar`)!.desktops).toEqual([home]);
+            await toggle("Overview", true);
+            await screenshot(session, "bar-desktops-overview");
+            await toggle("Overview", false);
+
+            await probe.invoke("setDesktop", { desktop: other });
+            await probe.waitFor((st) => st.currentDesktop === other, { description: "other desktop" });
+            const seen = probe.latest().overlayInput.at(-1)?.n ?? 0;
+            await input.click({ x: rect.x + 50, y: rect.y + 10 });
+            await screenshot(session, "bar-other-desktop");
+            expect((await probe.dump()).overlayInput.filter((e) => e.n > seen)).toEqual([]);
+        } finally {
+            await probe.invoke("setDesktop", { desktop: home });
+            await probe.invoke("removeDesktop", { desktop: other });
+            await probe.invoke("destroyOverlay", { id: "bar" });
+        }
+    });
+
+    // Last: it unloads and reloads the probe, and unloads the effect.
+    it("crash safety: unloading the script restores opacity (Component.onDestruction); without the bridge or the effect, members are just stacked", async () => {
+        let members = await stack("lift", "unload", 3);
+        expect(members.slice(1).map((c) => windowByCaption(probe.latest(), c)!.opacity)).toEqual([0, 0]);
+        const unloaded = new Promise<string>((resolve) => {
+            const off = session.onLine((line) => { if (line.includes("TESSELLATE_PROBE_UNLOADED")) { off(); resolve(line); } });
+        });
+        const from = lastEffect();
+        expect(await session.unloadScript(Probe.pluginName)).toBe(true);
+        expect(await unloaded).toContain("TESSELLATE_PROBE_UNLOADED 3");
+        // The bridge was the script's window, so the effect let go of it too.
+        await effect.waitFor((e) => e.ev === "detached", "the effect detached", from);
+        probe = await Probe.load(session);
+        const s = await probe.dump();
+        for (const c of members) expect(windowByCaption(s, c)).toMatchObject({ opacity: 1, minimized: false });
+        await Promise.all(windows.map((w) => w.close()));
+        windows = [];
+
+        await bridge();
+        members = await stack("paint", "fx-unload", 2);
+        await effect.waitFor((e) => e.ev === "sync" && e.hidden.length === 1, "one member hidden");
+        await probe.invoke("destroyOverlay", { id: "bridge" });
+        await effect.waitFor((e) => e.ev === "sync" && e.hidden.length === 0, "nothing hidden without the bridge");
+        await bridge();
+        await probe.invoke("showMember", { caption: members[0]! });
+        await effect.waitFor((e) => e.ev === "sync" && e.hidden.length === 1, "hidden again");
+        await effect.unload();
+        // Paint-level hiding lives only in the effect: once it is gone there
+        // is nothing to restore, and KWin's view never changed.
+        for (const c of members) expect(windowByCaption(await probe.dump(), c)).toMatchObject({ opacity: 1, minimized: false });
+        await screenshot(session, "paint-effect-unloaded");
     });
 });

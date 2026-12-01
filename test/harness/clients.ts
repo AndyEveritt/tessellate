@@ -23,6 +23,8 @@ export interface TestWindowOptions {
     minHeight?: number;
     /** Not resizable (min = max = size). Tessellate should float these. */
     fixed?: boolean;
+    /** Never smaller than minWidth x minHeight, even when KWin asks for less (as some toolkits behave). */
+    stubborn?: boolean;
     /** Also open a dialog transient to the main window, titled "<title> (dialog)". */
     dialog?: boolean;
     color?: string;
@@ -35,6 +37,7 @@ export function testWindowArgs(o: TestWindowOptions): string[] {
     if (o.minWidth !== undefined) args.push(`--tw-min-width=${o.minWidth}`);
     if (o.minHeight !== undefined) args.push(`--tw-min-height=${o.minHeight}`);
     if (o.fixed) args.push("--tw-fixed");
+    if (o.stubborn) args.push("--tw-stubborn");
     if (o.dialog) args.push("--tw-dialog");
     if (o.color) args.push(`--tw-color=${o.color}`);
     return args;
