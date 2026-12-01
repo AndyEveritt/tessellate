@@ -1,0 +1,219 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Tessellate's keyboard actions in a real KWin: the installed package with
+// two outputs side by side, each action triggered by name over D-Bus
+// (session.invokeShortcut, as any binding would) and the default-bound ones
+// by emulated key presses. Every assertion is on what the probe reports.
+// The tests share the session and run in order; screenshots go to
+// test-artifacts/shortcuts/.
+
+import { rmSync } from "node:fs";
+import path from "node:path";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import {
+    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, windowByCaption,
+    type InputClient, type Modifier, type ProbeState, type ProbeTile, type Rect,
+} from "../harness/index.js";
+import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
+import { describeWithKWin } from "../harness/require-kwin.js";
+import { SHORTCUTS } from "../../src/controller/shortcuts.js";
+
+const SELECTION = "Tessellate selection";
+/** Evdev KEY_SLASH: Meta+/ is Next; with Shift it arrives as Meta+? (KWIN-NOTES.md 37). */
+const SLASH = 53;
+
+/** A probe tile tree in setup.testing.ts's notation, as controller.itest.ts reads it. */
+function treeOf(s: ProbeState, output: string): string {
+    const captions = new Map(s.windows.map((w) => [w.id, w.caption]));
+    const show = (t: ProbeTile): string => {
+        if (t.children.length === 0) return t.windows.length > 0 ? t.windows.map((id) => captions.get(id) ?? id).sort().join("+") : "_";
+        return `${t.dir === "v" ? "column" : "row"}[${t.children.map(show).join(", ")}]`;
+    };
+    const root = s.tiles[output];
+    if (!root || root.children.length === 0) return "empty";
+    if (root.children.length === 1 && root.children[0]!.children.length === 0) return show(root.children[0]!);
+    return show(root);
+}
+
+/** A root's tiles without windows or pixels: the user's layout. */
+function shapeOf(t: ProbeTile | null | undefined): unknown {
+    const n = (x: number) => Math.round(x * 1e6) / 1e6;
+    return t && { dir: t.dir, rel: [t.rel.x, t.rel.y, t.rel.width, t.rel.height].map(n), children: t.children.map(shapeOf) };
+}
+
+function union(a: Rect, b: Rect): Rect {
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
+}
+
+describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
+    let session: KWinSession;
+    let probe: Probe;
+    let input: InputClient;
+    let userLayout: unknown;
+
+    const open = async (title: string) => openTestWindow(session, { title, width: 400, height: 300 }, probe);
+    const tree = (want: string, output = "Virtual-0") => probe.waitFor((s) => treeOf(s, output) === want, { description: `${output}: ${want}` });
+    const active = (caption: string) => probe.waitFor((s) => windowByCaption(s, caption)?.id === s.activeWindow, { description: `${caption} active` });
+    const activate = async (caption: string) => {
+        await probe.invoke("activate", { caption });
+        await active(caption);
+    };
+    /** Every window Tessellate tiled fills its tile: KWin has applied the layout. */
+    const settled = (s: ProbeState) => s.windows.every((w) => {
+        if (!w.tile || !w.output) return true;
+        const tile = w.tile.reduce<ProbeTile | null>((t, i) => t?.children[i] ?? null, s.tiles[w.output] ?? null);
+        return !tile || contains(tile.abs, w.frame, 0);
+    });
+    const press = (key: string | number, modifiers: Modifier[]) => input.keyPress(key, modifiers);
+
+    beforeAll(async () => {
+        const data = path.join(REPO_ROOT, "test-artifacts/.build/shortcuts-data");
+        rmSync(data, { recursive: true, force: true });
+        const mainQml = await installPackage(data);
+        session = await KWinSession.start({ name: "shortcuts", outputs: 2, width: 1600, height: 900 });
+        probe = await Probe.load(session);
+        userLayout = shapeOf((await probe.dump()).tiles["Virtual-0"]);
+        await session.loadScript(mainQml, "tessellate");
+        await until(session, STARTED, () => session.lines.some((l) => l.endsWith(STARTED)));
+        input = await inputFor(session);
+    });
+
+    afterAll(async () => {
+        await session?.stop();
+    });
+
+    it("registers every action with KGlobalAccel under KWin, with its text, binding only the conflict-free keys", async () => {
+        const all = (await globalShortcuts(session.bus)).filter((s) => s.component === "kwin" && s.action.startsWith("Tessellate "));
+        expect(all.map((s) => [s.action, s.actionName, s.keys]).sort()).toEqual(SHORTCUTS.map((s) => [s.name, s.text, s.key ? [s.key] : []]).sort());
+        // A script's shortcut has no declared default (KWIN-NOTES.md 83).
+        expect(all.every((s) => s.defaultKeys.length === 0)).toBe(true);
+        // KWin's rollOverDesktops, which main.qml passes on, is readable there (KWIN-NOTES.md 85).
+        const qml = "import QtQuick\nimport org.kde.kwin as KWinComponents\nQtObject { property var value: KWinComponents.Options.rollOverDesktops }";
+        expect(await probe.invoke("evalQml", { qml })).toBe("false");
+    });
+
+    it("moves a window within its tree and on to the other output, and focus follows the tree and crosses outputs", async () => {
+        await open("a");
+        await open("b");
+        await tree("row[a, b]");
+        await session.invokeShortcut("Tessellate Move Left");
+        await tree("row[b, a]");
+        await session.invokeShortcut("Tessellate Move Right");
+        await tree("row[a, b]");
+        await session.invokeShortcut("Tessellate Move Right");
+        await tree("a");
+        await tree("b", "Virtual-1");
+        const s = await probe.waitFor((x) => windowByCaption(x, "b")?.output === "Virtual-1" && settled(x), { description: "b fills Virtual-1" });
+        expect(windowByCaption(s, "b")?.frame.x).toBeGreaterThanOrEqual(1600);
+        await active("b");
+        await screenshot(session, "1-moved-to-other-output");
+        await session.invokeShortcut("Tessellate Focus Left");
+        await active("a");
+        await session.invokeShortcut("Tessellate Focus Right");
+        await active("b");
+    });
+
+    it("Meta+Ctrl+Alt+Left moves the window to the screen on the left, arriving on the side facing where it came from", async () => {
+        await press("Left", ["Meta", "Ctrl", "Alt"]);
+        await tree("row[a, b]");
+        await tree("empty", "Virtual-1");
+        await probe.waitFor((x) => windowByCaption(x, "b")?.output === "Virtual-0" && settled(x), { description: "b back on Virtual-0" });
+    });
+
+    it("moves the window to the desktop on the right and shows that desktop, then back", async () => {
+        const one = probe.latest().currentDesktop!;
+        const two = (await probe.invoke("createDesktop", { name: "Two" })) as string;
+        await session.invokeShortcut("Tessellate Move to Desktop Right");
+        let s = await probe.waitFor((x) => x.currentDesktop === two && treeOf(x, "Virtual-0") === "b", { description: "b alone on desktop Two, shown" });
+        expect(windowByCaption(s, "b")?.desktops).toEqual([two]);
+        await active("b");
+        await session.invokeShortcut("Tessellate Move to Desktop Left");
+        s = await probe.waitFor((x) => x.currentDesktop === one && treeOf(x, "Virtual-0") === "row[a, b]", { description: "b back on desktop one" });
+        expect(windowByCaption(s, "b")?.desktops).toEqual([one]);
+    });
+
+    it("Meta+U grows the selection and highlights it; Meta+Shift+U shrinks it back and the highlight goes", async () => {
+        await activate("b");
+        await open("c");
+        await tree("row[a, column[b, c]]");
+        await probe.waitFor(settled, { description: "c tiled" });
+        await press("U", ["Meta"]);
+        const s = await probe.waitFor((x) => {
+            const [h, b, c] = [SELECTION, "b", "c"].map((caption) => windowByCaption(x, caption));
+            return !!h && !!b && !!c && contains(h.frame, union(b.frame, c.frame), 0) && h.frame.x > windowByCaption(x, "a")!.frame.x + 400;
+        }, { description: "the selection highlight around b and c" });
+        expect(windowByCaption(s, "Tessellate focus frame")).toBeUndefined();
+        await screenshot(session, "2-selection");
+        await press("U", ["Meta", "Shift"]);
+        await probe.waitFor((x) => !windowByCaption(x, SELECTION) && !!windowByCaption(x, "Tessellate focus frame"), { description: "the highlight gone, the focus frame back" });
+    });
+
+    it("Meta+O flips the focused window's group; Meta+Alt+Shift+arrows resize its tile by 48 px", async () => {
+        await press("O", ["Meta"]);
+        await tree("row[a, row[b, c]]");
+        await press("O", ["Meta"]);
+        await tree("row[a, column[b, c]]");
+        await activate("a");
+        const width = (x: ProbeState) => x.tiles["Virtual-0"]!.children[0]!.abs.width;
+        const before = width(probe.latest());
+        await press("Right", ["Meta", "Alt", "Shift"]);
+        await probe.waitFor((x) => width(x) === before + 48, { description: "a 48 px wider" });
+        await press("Left", ["Meta", "Alt", "Shift"]);
+        await probe.waitFor((x) => width(x) === before && settled(x), { description: "a back" });
+    });
+
+    it("Meta+S stacks the focused window under a header tile and back; Meta+M puts every window in one tile, Meta+/ and Meta+? cycle", async () => {
+        await activate("c");
+        await press("S", ["Meta"]);
+        // Members aren't hidden yet (the stack ticket): the tree shows the header and body tiles.
+        await tree("row[a, column[b, column[_, c]]]");
+        await press("S", ["Meta"]);
+        await tree("row[a, column[b, c]]");
+        await press("M", ["Meta"]);
+        await tree("a+b+c");
+        await screenshot(session, "3-monocle");
+        await press(SLASH, ["Meta"]);
+        await active("a");
+        await press(SLASH, ["Meta", "Shift"]);
+        await active("c");
+        await press("M", ["Meta"]);
+        await tree("row[a, column[b, c]]");
+    });
+
+    it("floats the focused window at its own size, and tiles it again", async () => {
+        await session.invokeShortcut("Tessellate Toggle Float");
+        let s = await tree("row[a, b]");
+        s = await probe.waitFor((x) => windowByCaption(x, "c")?.tile === null && windowByCaption(x, "c")?.frame.width === 400, { description: "c floating at 400 px" });
+        expect(windowByCaption(s, "c")?.frame.height).toBeGreaterThanOrEqual(300);
+        // Tiled again as a new window is placed: it wraps a, the last focused tiled window.
+        await session.invokeShortcut("Tessellate Toggle Float");
+        await tree("row[column[a, c], b]");
+        await probe.waitFor(settled, { description: "c tiled again" });
+    });
+
+    it("Meta+Y gives the screen back to the user's layout with every window untiled, where keys fall back to Plasma's; again, it retiles", async () => {
+        await activate("a");
+        await press("Y", ["Meta"]);
+        await probe.waitFor((x) => JSON.stringify(shapeOf(x.tiles["Virtual-0"])) === JSON.stringify(userLayout), { description: "the user's layout back" });
+        await probe.waitFor((x) => ["a", "b", "c"].every((c) => windowByCaption(x, c)?.tile === null), { description: "every window untiled" });
+        await screenshot(session, "4-tiling-off");
+        // Focus: Plasma's Quick Tile Window to the Left.
+        await session.invokeShortcut("Tessellate Focus Left");
+        await probe.waitFor((x) => {
+            const a = windowByCaption(x, "a")!;
+            return a.tiled && a.frame.x < 50 && Math.abs(a.frame.width - 800) < 50;
+        }, { description: "a quick-tiled to the left half" });
+        // Move: Plasma's Window to Next Screen, where Tessellate tiles it.
+        await session.invokeShortcut("Tessellate Move Right");
+        await tree("a", "Virtual-1");
+        await activate("b");
+        await press("Y", ["Meta"]);
+        await tree("row[c, b]");
+        await probe.waitFor(settled, { description: "b and c tiled again" });
+        expect(messagesFromPackage(session)).toEqual([]);
+        expect(session.lines.filter((l) => l.includes("Tessellate:") && l.includes("failed"))).toEqual([]);
+    });
+});
