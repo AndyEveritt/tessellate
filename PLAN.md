@@ -140,7 +140,7 @@ The accent box is the shared source of truth. The driver writes it, while KWin's
 **Layers inside the script** (same split as Polonium, rewritten):
 
 1. **Engine** (`src/engine`): pure TypeScript with no KWin imports. Holds the n-ary tree of groups, windows and stacks per (output, desktop). All placement, removal, moves and drop-zone maths live here, so it can be unit-tested in Node.
-2. **Driver** (`src/driver`): reconciles the engine tree into KWin's tile tree. It diffs the shape (create, split, remove tiles; set relative sizes), then assigns windows to tiles with `Tile.manage()`. Reordering is done by reassigning windows to tile slots, not by moving tiles. The driver is the only code that writes to KWin tiles.
+2. **Driver** (`src/driver`): reconciles the engine tree into KWin's tile tree. It diffs the shape (create, split, remove tiles; set relative sizes), then assigns windows to tiles with `Tile.manage()`. Reordering is done by reassigning windows to tile slots, not by moving tiles. The driver is the only code that writes to KWin tiles. KWin's tile API constrains the diff (spike S1, `KWIN-NOTES.md` 2, 4, 21–24): lower the root's `minimumSize` before building a layout; `split()` only inserts right after the split tile, so build the shape, then assign windows; add tiles before removing others, because KWin collapses a group left with one leaf; flip a group's direction by setting it and then rewriting each child's geometry.
 3. **Controller** (`src/controller`): subscribes to KWin signals (`windowAdded`, `windowRemoved`, `windowActivated`, `currentDesktopChanged`, `screensChanged`, per-window `interactiveMoveResize*`, `tileChanged`, `maximizedChanged`, `fullScreenChanged`, `minimizedChanged`, `desktopsChanged`). It turns them into engine commands. All mutations go through one queue and are applied in a single batch per event-loop tick, which avoids configure storms and flicker.
 4. **UI** (`contents/ui`): QML for the tab bars, drop preview and focus frame, created as KWin internal windows. KWin treats internal windows with `Qt.WindowTransparentForInput` as click-through (verified in `src/internalwindow.cpp`), which is what the focus frame and drop preview need.
 
@@ -176,7 +176,7 @@ interface Selection {                 // at most one, on the active workspace
 interface RestoreHint { parent: NodeId; index: number; axis: Axis; weights: number[]; }
 ```
 
-**Activities:** the engine keys workspaces by activity as well as output and desktop, so a window that belongs only to another activity never takes up a tile on this one. If KWin's root tiles turn out to be shared across activities (spike S1), the driver rebuilds the root from the current activity's engine tree on `currentActivityChanged`. The weights are stored in the engine, so sizes survive the switch. A window on several activities sits in each activity's tree.
+**Activities:** the engine keys workspaces by activity as well as output and desktop, so a window that belongs only to another activity never takes up a tile on this one. KWin's root tiles are shared across activities (spike S1), so the driver rebuilds the root from the current activity's engine tree on `currentActivityChanged`. The weights are stored in the engine, so sizes survive the switch. A window on several activities sits in each activity's tree.
 
 Naming note: COSMIC calls a side-by-side split `Orientation::Vertical` (the divider is vertical), while KWin calls the same thing `LayoutDirection::Horizontal`. The engine uses `row` / `column` so neither convention leaks through.
 
@@ -193,7 +193,7 @@ COSMIC only nests on auto-placement; groups with more than two children come fro
 
 **Parking:** when a tiled window is maximised, made fullscreen or minimised, store a `RestoreHint` (parent, index, axis, weights) and take it out of the tree. Restoring re-inserts it in the same place if that parent still exists, else uses normal placement. This mirrors COSMIC's `RestoreTilingState`.
 
-**Sizes:** each group keeps per-child weights. The driver converts them to `relativeGeometry`. When the user resizes through KWin (dragging a tile edge or using the Meta+T editor), the controller reads the new relative geometry back into the weights. The driver sets an `applying` flag so it ignores echoes of its own writes.
+**Sizes:** each group keeps per-child weights. The driver converts them to `relativeGeometry`. When the user resizes through KWin (dragging a tile edge or using the Meta+T editor), the controller reads the new relative geometry back into the weights. The driver sets an `applying` flag so it ignores echoes of its own writes. That covers tile signals, which KWin emits during the write; `Window.tileChanged` and window geometry changes arrive later, so the controller compares them with the assignment the driver last made instead.
 
 **Directional queries** (focus, move, swap) use computed rectangles, not tree position, so they work across outputs and match what the user sees. Ties are broken by most-recently-focused, as in COSMIC.
 
@@ -451,7 +451,7 @@ flowchart TB
 
 **Phase 0 spikes** (each a spike test in `test/integration/` plus written findings in `KWIN-NOTES.md`). Agents run them in the devcontainer, using real input through libei and plasmashell, KRunner and Spectacle running inside the headless session. A human then checks on real hardware what a container can't show: screencasting apps, Orca, multi-monitor hotplug and how it feels:
 
-1. **S1 Tile API** (in progress: splitting the root and `manage()` are covered): splitting a child along its parent's direction (where the new sibling lands, and whether it can go at any index), removing a middle child, setting `relativeGeometry` on N siblings, changing direction with children, several windows in one tile, root tiles per desktop and per activity, padding maths.
+1. **S1 Tile API** (done; findings in `KWIN-NOTES.md` 1–6 and 21–29): splitting a child along its parent's direction (where the new sibling lands, and whether it can go at any index), removing a middle child, setting `relativeGeometry` on N siblings, changing direction with children, several windows in one tile, root tiles per desktop and per activity, padding maths.
 2. **S2 Drag:** `interactiveMoveResize*` timing, `showOutline` during a move, what KWin does to a tiled window on drag start, edge snap and Shift.
 3. **S3 Stack and monocle hiding:** opacity vs minimise, checked in Overview, Alt+Tab, task manager, screencast and screen reader.
 4. **S4 Tab bar:** internal QML window stacking relative to its stack and to floating windows; input handling; scale factors.
