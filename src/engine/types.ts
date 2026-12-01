@@ -97,7 +97,8 @@ export interface Workspace {
     outputGeometry: Rect | null;
     /**
      * Windows of this workspace (tiled and floating) by last focus, most
-     * recent first, as COSMIC's focus stack: placement looks at it.
+     * recent first, as COSMIC's focus stack: placement looks at it. A
+     * window floated, tiled or parked on the workspace keeps its place.
      */
     focusHistory: WinRef[];
 }

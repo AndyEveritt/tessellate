@@ -13,7 +13,7 @@
 import type { ParkCommand, UnparkCommand } from "./commands.js";
 import { showInMonocle } from "./focus.js";
 import { place, wrap } from "./placement.js";
-import { removeFromWorkspace } from "./removal.js";
+import { removeKeepingFocus } from "./removal.js";
 import { findNode, findWindow, insertChild } from "./tree.js";
 import { leaf, stack, workspacesOf, type EngineState, type ParkReason, type RestoreHint, type WinRef, type Workspace } from "./types.js";
 
@@ -28,10 +28,8 @@ export function park(state: EngineState, cmd: ParkCommand): string[] {
         }
         const hint = restoreHint(ws, cmd.win, cmd.reason);
         if (!hint) continue;
-        // It keeps its focus history: while it is the focused window, commands act on nothing behind it.
-        const history = ws.focusHistory.slice();
-        removeFromWorkspace(ws, cmd.win);
-        ws.focusHistory = history;
+        // While it is the focused window, commands act on nothing behind it.
+        removeKeepingFocus(ws, cmd.win);
         ws.parked.set(cmd.win, hint);
         changed.push(key);
     }

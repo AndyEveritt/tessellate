@@ -8,7 +8,7 @@
 import type { AddCommand } from "./commands.js";
 import { showInMonocle } from "./focus.js";
 import { rects } from "./geometry.js";
-import { removeFromWorkspace } from "./removal.js";
+import { removeFromWorkspace, removeKeepingFocus } from "./removal.js";
 import { findWindow, replaceChild, type Location } from "./tree.js";
 import { axisOf, group, isForward, leaf, workspace, wsKey, type Axis, type Direction, type EngineState, type Group, type Node, type Rect, type Workspace } from "./types.js";
 
@@ -21,7 +21,9 @@ export function addWindow(state: EngineState, cmd: AddCommand): string[] {
     if (old && old.ws === key && old.floating === floating) return [];
     const changed: string[] = [];
     const oldWs = old && state.workspaces.get(old.ws);
-    if (old && oldWs && removeFromWorkspace(oldWs, cmd.win)) changed.push(old.ws);
+    // Floated or tiled again, it stays on its workspace and keeps its focus.
+    const take = old?.ws === key ? removeKeepingFocus : removeFromWorkspace;
+    if (old && oldWs && take(oldWs, cmd.win)) changed.push(old.ws);
     state.windows.set(cmd.win, memberships.filter((m) => m !== old).concat([{ ws: key, floating }]));
 
     const ws = workspace(state, cmd.ws);
