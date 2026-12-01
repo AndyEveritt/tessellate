@@ -205,11 +205,11 @@ export class KWinSession {
         child.once("exit", () => this.children.delete(child));
         child.on("error", (err) => {
             this.children.delete(child);
-            this.log.write(`[${path.basename(command)}] failed to start: ${err.message}\n`);
+            this.writeLog(`[${path.basename(command)}] failed to start: ${err.message}\n`);
         });
         const prefix = `[${path.basename(command)} ${child.pid}] `;
         for (const stream of [child.stdout, child.stderr]) {
-            if (stream) createInterface({ input: stream }).on("line", (l) => this.log.write(prefix + l + "\n"));
+            if (stream) createInterface({ input: stream }).on("line", (l) => this.writeLog(prefix + l + "\n"));
         }
         return child;
     }
@@ -222,7 +222,7 @@ export class KWinSession {
     async stop(): Promise<void> {
         if (this.stopped) return;
         this.stopped = true;
-        for (const child of this.children) child.kill("SIGTERM");
+        await Promise.all([...this.children].map((child) => terminate(child, 2_000)));
         await terminate(this.kwin, 5_000);
         await terminate(this.dbusDaemon, 2_000);
         await new Promise<void>((resolve) => this.log.end(resolve));
@@ -231,13 +231,21 @@ export class KWinSession {
         }
     }
 
+    /**
+     * Output can still arrive after a process exits (its pipes close later),
+     * so never write once stop() has ended the log.
+     */
+    private writeLog(text: string): void {
+        if (!this.log.writableEnded && !this.log.destroyed) this.log.write(text);
+    }
+
     private pipe(proc: ChildProcess): void {
         for (const stream of [proc.stdout, proc.stderr]) {
             if (!stream) continue;
             createInterface({ input: stream }).on("line", (line) => {
                 this.lines.push(line);
                 if (this.lines.length > 20_000) this.lines.splice(0, 10_000);
-                this.log.write(line + "\n");
+                this.writeLog(line + "\n");
                 for (const l of this.listeners) l(line);
             });
         }
