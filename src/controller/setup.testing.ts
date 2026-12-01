@@ -7,7 +7,7 @@
 import { LayoutDirection, type Tile, type Window } from "kwin-api";
 import { vi } from "vitest";
 import { FakeKWin, type FakeKWinOptions, type FakeWindowOptions } from "../driver/fake-kwin.testing.js";
-import { NO_UI } from "../ui/index.js";
+import { FakeUi } from "../ui/fake.testing.js";
 import { Controller } from "./index.js";
 
 /**
@@ -34,9 +34,11 @@ export function setup(opts: FakeKWinOptions = {}, before: (kwin: FakeKWin) => vo
     vi.spyOn(console, "info").mockImplementation(() => {});
     const ticks: (() => void)[] = [];
     const log: string[] = [];
-    const controller = new Controller(kwin.workspace, NO_UI, { callLater: (f) => ticks.push(f), log: (m) => log.push(m) });
-    /** Runs the pending ticks, and lets clients ack, until none is left. */
+    const ui = new FakeUi();
+    const controller = new Controller(kwin.workspace, ui, { callLater: (f) => ticks.push(f), log: (m) => log.push(m) });
+    /** Lets clients ack, and runs the pending ticks, until none is left. */
     const settle = (): void => {
+        kwin.flush();
         for (let i = 0; ticks.length > 0; i++) {
             if (i > 20) throw new Error("the controller keeps scheduling ticks");
             ticks.splice(0).forEach((f) => f());
@@ -49,5 +51,5 @@ export function setup(opts: FakeKWinOptions = {}, before: (kwin: FakeKWin) => vo
     const open = (caption: string, opts: Partial<FakeWindowOptions> = {}): Window =>
         kwin.addWindow({ caption, desktops: [kwin.currentDesktop], active: true, ...opts });
     settle();
-    return { kwin, controller, ticks, log, settle, tree, open };
+    return { kwin, controller, ui, ticks, log, settle, tree, open };
 }
