@@ -89,6 +89,14 @@ describe("normalise", () => {
         const root = row(row(stack(s, []), row(a)), row());
         expect(normalise(root)).toBe(a);
     });
+    it("keeps the weights of a group that lost no child exactly, unless they are off", () => {
+        const g = group(s, "row", [leaf(s, "a"), leaf(s, "b"), leaf(s, "c")], [0.6, 0.3, 0.1]); // sums to 1 - 1e-16
+        normalise(g);
+        expect(g.weights).toEqual([0.6, 0.3, 0.1]);
+        g.weights = [0.5, 0.5, 1];
+        normalise(g);
+        expect(g.weights).toEqual([0.25, 0.25, 0.5]);
+    });
     it("drops an emptied child and renormalises", () => {
         const g = group(s, "row", [leaf(s, "a"), stack(s, []), leaf(s, "b")], [0.2, 0.5, 0.6]);
         normalise(g);
