@@ -7,7 +7,9 @@
 // command is a new variant plus a new entry in `handlers`.
 
 import { focusWindow } from "./focus.js";
-import { workspace, type EngineState, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
+import { addWindow } from "./placement.js";
+import { removeWindow } from "./removal.js";
+import { workspace, type Direction, type EngineState, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
  * The controller's per-output geometry for a workspace: the work area
@@ -22,13 +24,43 @@ export interface SetAreaCommand {
     output: Rect;
 }
 
+/**
+ * A window to manage on ws (or to move there, if it is on another workspace
+ * of the same activity). The flags are COSMIC's exclusions from joining the
+ * active stack (rules doc §1, rule 1); the controller supplies them.
+ */
+export interface AddCommand {
+    kind: "add";
+    ws: WorkspaceKey;
+    win: WinRef;
+    /** Goes to the floating set instead of the tree. */
+    floating?: boolean;
+    /**
+     * Wrap the root, the window on this side of it (dropped on a screen edge,
+     * or arriving by a directional move: on the side facing where it came
+     * from, so a window moved right arrives on the left).
+     */
+    side?: Direction;
+    dialog?: boolean;
+    minimised?: boolean;
+    maximised?: boolean;
+    /** Matches a floating-window rule (COSMIC's floating exception). */
+    floatingException?: boolean;
+}
+
+/** The window is no longer managed (closed, or unmanaged): leaves every workspace. */
+export interface RemoveCommand {
+    kind: "remove";
+    win: WinRef;
+}
+
 /** KWin activated the window. */
 export interface FocusCommand {
     kind: "focus";
     win: WinRef;
 }
 
-export type Command = SetAreaCommand | FocusCommand;
+export type Command = SetAreaCommand | AddCommand | RemoveCommand | FocusCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -39,6 +71,8 @@ const handlers: Handlers = {
         ws.outputGeometry = cmd.output;
         return [];
     },
+    add: addWindow,
+    remove: removeWindow,
     focus: focusWindow,
 };
 
