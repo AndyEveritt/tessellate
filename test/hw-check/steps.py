@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from probe import Json, Probe, ProbeError, Windows, obj, rect, wait_for
+from probe import Json, Probe, ProbeError, Windows, items, obj, rect, wait_for
 from ui import Ui
 
 PREFIX = "tessellate-hw"
@@ -118,6 +118,113 @@ def s3_anim_half(c: Check) -> None:
     c.ui.ask("s3-anim-half", "Minimise animation on tab switches, half-screen stack")
 
 
+def s3_anim_opacity(c: Check) -> None:
+    c.make_stack("opacity", "half", 3, "opacity")
+    c.ui.say("Here hidden members are invisible (opacity 0) instead: no animation is expected.")
+    c.ui.pause("Watch the left half: the script switches tabs 6 times")
+    c.cycle(2)
+    c.ui.say("If this looks much better than the previous check, say so: it argues for", "the fallback (PLAN.md, Window stacks).")
+    c.ui.ask("s3-anim-opacity", "Opacity hiding, for comparison")
+
+
+def s3_anim_monocle(c: Check) -> None:
+    c.make_stack("minimize", "full", 5, "monocle")
+    c.ui.pause("Watch: the script shows each of the 5 windows in turn")
+    c.cycle(1)
+    c.ui.say("Look for: the animation on every switch, over the whole screen. Acceptable?")
+    c.ui.ask("s3-anim-monocle", "Minimise animation in monocle")
+
+
+def s3_taskbar(c: Check) -> None:
+    c.make_stack("minimize", "half", 3, "tasks")
+    c.ui.say(
+        "Look at the task manager: one entry per member; the hidden ones look minimised.",
+        "Hover each entry: do the thumbnails show the window's content?",
+        "Click a hidden member's entry: it should become the visible tab, the others hidden.",
+        "Then click the visible member's entry: Plasma minimises it, so the stack shows",
+        "nothing. Note how that feels; Tessellate decides later what to do then.",
+    )
+    c.ui.ask("s3-taskbar", "Task manager entries, thumbnails and clicks")
+
+
+def s3_screencast(c: Check) -> None:
+    c.make_stack("minimize", "half", 3, "cast")
+    c.ui.say(
+        "Start a screencast of one window (OBS Studio's window capture, or a video call",
+        f"in a browser) and pick {c.stack[1]}, which is hidden. What does it show?",
+        "Then also try sharing the whole screen.",
+    )
+    c.ui.pause("Press Enter while it records: the script switches tabs 6 times")
+    c.cycle(2)
+    c.ui.ask("s3-screencast", "Screencast of a hidden member and of the whole screen")
+
+
+def s3_orca(c: Check) -> None:
+    c.make_stack("minimize", "half", 3, "orca")
+    c.ui.say("Start Orca (Meta+Alt+S, or run orca; sudo dnf install orca if it is missing).")
+    c.ui.pause("Then listen: the script switches tabs 3 times")
+    c.cycle(1)
+    c.ui.say("Look for: Orca announces each newly shown window's title.")
+    c.ui.ask("s3-orca", "Orca announces tab switches")
+
+
+def s3_krunner(c: Check) -> None:
+    c.make_stack("minimize", "half", 3, "krunner")
+    c.ui.say(
+        f"Open KRunner (Alt+Space), type krunner-2 and pick the window {PREFIX}-krunner-2.",
+        "It should become the visible tab, and the other members hidden.",
+    )
+    c.ui.ask("s3-krunner", "KRunner window search selects a hidden member")
+    c.ui.say(
+        "Press Meta+D (Show Desktop), then Meta+D again. Only the visible tab should",
+        "come back; the hidden members should stay minimised.",
+    )
+    c.ui.ask("s3-show-desktop", "Show Desktop and back with a stack")
+
+
+def s3_real_apps(c: Check) -> None:
+    c.ui.say(
+        "Open one window of a real app on this desktop: Firefox, a GTK4 app, an Electron",
+        "app (VS Code), or an Xwayland app (xterm). Only that window is touched; at the",
+        "end it is unminimised and untiled, and moves to another desktop. Rerun this step",
+        "for each app: make hw-check ARGS='--only s3-real-apps'",
+    )
+    c.ui.pause("Open it, then press Enter")
+    found = items(c.invoke("desktopWindows", **c.on_desktop()))
+    if not found or not isinstance(found[0], str):
+        c.ui.record("s3-real-apps", "Real app after unminimise", "skip", "no app window on the desktop")
+        return
+    app = found[0]
+    c.foreign.append(app)
+    caption = str(obj(c.invoke("window", caption=app)).get("caption"))
+    c.open(f"{PREFIX}-refit")
+    c.stack = [f"{PREFIX}-refit", app]
+    for member in c.stack:
+        c.invoke("manage", **c.on_desktop(at=[], caption=member))
+    # A real app may not fit its tile exactly (size increments, minimum sizes).
+    wait_for("both windows to be tiled", lambda: all(obj(c.invoke("window", caption=m)).get("tiled") for m in c.stack))
+    wait_for("the test window to fill its tile", lambda: c.frame(c.stack[0])[2:] != (300, 200))
+    c.hide_members("minimize")
+    _, _, w, h = c.frame(app)
+    # Splitting re-manages both into the left half; the minimised app misses the resize.
+    c.invoke("split", **c.on_desktop(dir="h"))
+    c.ui.pause(f"The stack now fills the left half. Press Enter to show {caption}")
+    c.show(app)
+    c.ui.say(f"Does it fill the left half (right), or keep its old {w}x{h} size (stale)?")
+    c.ui.ask("s3-real-apps-size", f"{caption}: size after unminimise")
+    c.ui.pause("Press Enter to re-fit it (unmanage, then manage, as the driver will); watch for flicker")
+    c.invoke("untile", caption=app)
+    c.invoke("manage", **c.on_desktop(at=[0], caption=app))
+    c.ui.ask("s3-real-apps-refit", f"{caption}: re-fit without flicker")
+
+
 STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s3-anim-half", "S3: tab switches in a half-screen stack (minimise)", s3_anim_half),
+    ("s3-anim-opacity", "S3, to compare: the same stack hidden by opacity (the fallback)", s3_anim_opacity),
+    ("s3-anim-monocle", "S3: tab switches in monocle, 5 windows (minimise)", s3_anim_monocle),
+    ("s3-taskbar", "S3: the stack in the task manager", s3_taskbar),
+    ("s3-screencast", "S3: screencasts of a hidden member and of the whole screen", s3_screencast),
+    ("s3-orca", "S3: Orca announcing a tab switch", s3_orca),
+    ("s3-krunner", "S3: KRunner window search and Show Desktop with a stack", s3_krunner),
+    ("s3-real-apps", "S3: real apps after unminimise: stale size and re-fit flicker", s3_real_apps),
 ]
