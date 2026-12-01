@@ -13,11 +13,11 @@ import { Driver } from "./index.js";
 
 const KEY: WorkspaceKey = { activity: "a", output: "Virtual-0", desktop: "desktop-1" };
 
-/** Direction, relative geometry, minimum size and windows of every tile, depth first. */
+/** Direction, relative geometry, minimum size, padding and windows of every tile, depth first. */
 function describeTiles(t: Tile, depth = 0): string[] {
     const r = t.relativeGeometry;
     const n = (x: number) => Math.round(x * 1e6) / 1e6;
-    const line = `${"  ".repeat(depth)}${t.layoutDirection} ${n(r.x)},${n(r.y)} ${n(r.width)}x${n(r.height)} min ${t.minimumSize.width} [${t.windows.map((w) => w.caption).join(",")}]`;
+    const line = `${"  ".repeat(depth)}${t.layoutDirection} ${n(r.x)},${n(r.y)} ${n(r.width)}x${n(r.height)} min ${t.minimumSize.width} pad ${t.padding} [${t.windows.map((w) => w.caption).join(",")}]`;
     return [line, ...t.tiles.flatMap((c) => describeTiles(c, depth + 1))];
 }
 
@@ -58,6 +58,23 @@ describe("Driver.restore", () => {
         expect(describeTiles(t.root)).toEqual(t.before);
         expect([...t.windows.values()].map((w) => w.frameGeometry)).toEqual(t.frames);
         expect(t.driver.assignedTile("a")).toBe(null);
+    });
+
+    it("puts back the user's padding, not the gap or a padding the user set meanwhile", () => {
+        const t = setup((root, windows) => {
+            columns(root, windows);
+            root.padding = 6;
+        });
+        t.driver.apply(KEY, ROW);
+        expect(t.root.padding).toBe(8);
+        t.root.padding = 10;
+        t.driver.apply(KEY, ROW);
+        t.kwin.writes.length = 0;
+        t.driver.restore();
+        t.kwin.flush();
+        expect(t.kwin.writes.filter((w) => w.endsWith("padding"))).toHaveLength(1);
+        expect(describeTiles(t.root)).toEqual(t.before);
+        expect(t.windows.get("b")!.frameGeometry.x).toBe(403);
     });
 
     it("empties a root that had no tiles, and leaves alone a root it never wrote", () => {

@@ -14,6 +14,7 @@ export interface Shown {
 }
 
 export class FakeHighlight implements Highlight {
+    readonly borderWidth = 3;
     /** What it shows now; null while hidden. */
     shown: Shown | null = null;
     /** Calls so far, oldest first. */

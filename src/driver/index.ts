@@ -15,9 +15,19 @@ import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, r
 import { rootShape, type Slot } from "./shape.js";
 import { minimumsOf, takeSnapshot, type Snapshot } from "./snapshot.js";
 
+/** Tessellate's gap in logical px when no other is given (PLAN.md, Visual integration). */
+export const DEFAULT_GAP = 8;
+
 export interface DriverOptions {
     /** The KWin window a WinRef names, or null if it has gone. The controller decides what a WinRef is. */
     window(ref: WinRef): Window | null;
+    /**
+     * The gap between windows and at the output's edges, in logical px
+     * (default DEFAULT_GAP): the padding of every root the driver takes
+     * over, which KWin gives in full at the output's edges and halves
+     * between tiles (KWIN-NOTES.md 6). The controller enforces its minimum.
+     */
+    gap?: number;
     /** A stack's tab-bar height in logical px (default 32, spike S4). */
     headerHeight?: number;
     /** The WinRef of a KWin window, or null if it isn't one of the controller's (default: none is). */
@@ -113,11 +123,11 @@ export class Driver {
      * Puts back the user's own layout (snapshot.ts) in every root the
      * driver has written, with the user's windows in their tiles; every
      * other window it had tiled goes back to its pre-tile frame. A
-     * maximised, fullscreen or minimised window is left as it is. Then the
-     * driver forgets everything, as if it had never applied a layout. A
-     * root holding a floating layout before can't be rebuilt: its windows
-     * are only untiled. Errors don't stop the other roots; the first one is
-     * thrown at the end.
+     * maximised, fullscreen or minimised window is left as it is. The root
+     * gets the user's padding back. Then the driver forgets everything, as
+     * if it had never applied a layout. A root holding a floating layout
+     * before can't be rebuilt: its windows are only untiled. Errors don't
+     * stop the other roots; the first one is thrown at the end.
      */
     restore(): void {
         let error: unknown = null;
@@ -144,22 +154,19 @@ export class Driver {
         const keep = (node: LayoutNode): LayoutNode => node.kind === "split"
             ? { ...node, children: node.children.map(keep) }
             : { ...node, windows: node.windows.filter(free) };
-        if (snapshot.layout === undefined) {
-            this.applyingNow = true;
-            try {
-                forEachTile(root, (t) => t.windows.forEach((w) => t.unmanage(w)));
-            } finally {
-                this.applyingNow = false;
-            }
-            return;
-        }
-        this.apply(ws, snapshot.layout && keep(snapshot.layout));
+        if (snapshot.layout !== undefined) this.apply(ws, snapshot.layout && keep(snapshot.layout));
         this.applyingNow = true;
         try {
-            for (const { tile, size } of minimumsOf(root, snapshot.minimums)) {
-                const min = tile.minimumSize;
-                if (min.width !== size.width || min.height !== size.height) tile.minimumSize = size;
+            if (snapshot.layout === undefined) {
+                forEachTile(root, (t) => t.windows.forEach((w) => t.unmanage(w)));
+            } else {
+                for (const { tile, size } of minimumsOf(root, snapshot.minimums)) {
+                    const min = tile.minimumSize;
+                    if (min.width !== size.width || min.height !== size.height) tile.minimumSize = size;
+                }
             }
+            // Reaches every tile (KWIN-NOTES.md 6); KWin saves it to kwinrc with the layout (28).
+            if (root.padding !== snapshot.padding) root.padding = snapshot.padding;
         } finally {
             this.applyingNow = false;
         }
@@ -189,9 +196,8 @@ export class Driver {
     private prepare(ws: WorkspaceKey, root: Tile): Built {
         let built = this.intact(ws, root);
         const key = rootKey(ws);
-        if (!built && !this.built.has(key) && !this.snapshots.has(key)) {
-            this.snapshots.set(key, { ws, snapshot: takeSnapshot(root, (w) => this.options.ref?.(w) ?? null) });
-        }
+        const first = !built && !this.built.has(key) && !this.snapshots.has(key);
+        if (first) this.snapshots.set(key, { ws, snapshot: takeSnapshot(root, (w) => this.options.ref?.(w) ?? null) });
         if (!built) {
             const tiles = root.tiles;
             for (let i = tiles.length - 1; i >= 0; i--) removeTile(tiles[i] as Tile);
@@ -201,6 +207,10 @@ export class Driver {
         // Before any split: new tiles copy the root's minimum size (KWIN-NOTES.md 22).
         const min = root.minimumSize;
         if (min.width !== MINIMUM_SIZE.width || min.height !== MINIMUM_SIZE.height) root.minimumSize = MINIMUM_SIZE;
+        // Once, on the empty root, so no window moves for it: new tiles copy it
+        // (KWIN-NOTES.md 6). Later the user's padding (the Meta+T editor's) stands.
+        const gap = this.options.gap ?? DEFAULT_GAP;
+        if (first && root.padding !== gap) root.padding = gap;
         return built;
     }
 

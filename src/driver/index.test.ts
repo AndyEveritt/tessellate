@@ -9,13 +9,13 @@ import { describe, expect, it } from "vitest";
 import { wsKey, type Command, type LayoutNode, type WorkspaceKey } from "../engine/index.js";
 import { scenario } from "../engine/notation.testing.js";
 import { FakeKWin, type FakeKWinOptions } from "./fake-kwin.testing.js";
-import { Driver } from "./index.js";
+import { Driver, type DriverOptions } from "./index.js";
 import { layoutMismatches } from "./layout-check.testing.js";
 
 const KEY: WorkspaceKey = { activity: "a", output: "Virtual-0", desktop: "desktop-1" };
 
 /** An engine holding the tree in text, a fake KWin with a window per WinRef (made on first use), and a driver between them. */
-function setup(text: string, opts: FakeKWinOptions = {}) {
+function setup(text: string, opts: FakeKWinOptions = {}, driverOptions: Partial<DriverOptions> = {}) {
     const s = scenario(text, { key: KEY });
     const kwin = new FakeKWin(opts);
     const windows = new Map<string, Window>();
@@ -24,7 +24,7 @@ function setup(text: string, opts: FakeKWinOptions = {}) {
         if (!w) windows.set(ref, (w = kwin.addWindow({ caption: ref })));
         return w;
     };
-    const driver = new Driver(kwin.workspace, { window });
+    const driver = new Driver(kwin.workspace, { window, ...driverOptions });
     const root = kwin.rootTile(kwin.outputs[0]!, kwin.currentDesktop);
     /** Applies the engine's layout of key and lets clients ack; returns the writes it took. */
     const apply = (key: WorkspaceKey = KEY, layout: LayoutNode | null = s.engine.layout(key)): string[] => {
@@ -52,6 +52,31 @@ describe("Driver.apply", () => {
             expect(t.apply(), "applying it again").toEqual([]);
         },
     );
+
+    it("pads the root with the gap (8 px) once, before any split: inner and outer gaps are equal, and re-applying writes nothing", () => {
+        const t = setup("row[a, column[b, c]]");
+        const frames = () => ["a", "b", "c"].map((w) => t.window(w).frameGeometry);
+        expect(t.apply().slice(0, 3)).toEqual(["[] minimumSize", "[] padding", "[] split"]);
+        expect(frames()).toEqual([
+            { x: 8, y: 8, width: 788, height: 884 },
+            { x: 804, y: 8, width: 788, height: 438 },
+            { x: 804, y: 454, width: 788, height: 438 },
+        ]);
+        expect(t.apply()).toEqual([]);
+        // The user's own padding (the Meta+T editor's) stands, through rebuilds too.
+        t.root.padding = 12;
+        t.root.tiles[1]!.tiles[0]!.remove();
+        t.run({ kind: "remove", win: "c" });
+        expect(t.apply()).not.toContain("[] padding");
+        expect(t.root.padding).toBe(12);
+    });
+
+    it("takes the gap from its options, and writes nothing for a root that already has it", () => {
+        expect(setup("row[a, b]", {}, { gap: 12 }).apply()).toContain("[] padding");
+        const t = setup("row[a, b]", {}, { gap: 4 });
+        expect(t.apply()).not.toContain("[] padding");
+        expect(t.window("b").frameGeometry).toEqual({ x: 802, y: 4, width: 794, height: 892 });
+    });
 
     it("empties the root for no layout, untiling its windows", () => {
         const t = setup("row[a, b]");

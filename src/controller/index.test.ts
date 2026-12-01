@@ -26,7 +26,7 @@ describe("Controller: windows", () => {
         const a = t.open("a");
         t.settle();
         expect(t.tree()).toBe("a");
-        expect(a.frameGeometry).toEqual({ x: 4, y: 4, width: 1592, height: 892 });
+        expect(a.frameGeometry).toEqual({ x: 8, y: 8, width: 1584, height: 884 });
         t.open("b");
         t.settle();
         expect(t.tree()).toBe("row[a, b]");
