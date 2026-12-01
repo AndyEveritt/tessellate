@@ -234,6 +234,8 @@ export interface ProbeActions extends OverlayActions {
     /** Unmanage the window from its tile, if it has one. */
     untile: { caption: string };
     currentDesktop: Record<never, never>;
+    /** Ids of all desktops, in order. */
+    desktops: Record<never, never>;
     /** Ids of the normal windows on `desktop` only. */
     desktopWindows: { desktop: string };
     screens: Record<never, never>;

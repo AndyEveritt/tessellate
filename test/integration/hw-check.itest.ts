@@ -132,7 +132,10 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
             if (marker === "HW_CHECK_ASK") {
                 asked.push(id);
                 expect(SCENARIOS[id], id).toBeDefined();
-                await stream.waitFor((s) => SCENARIOS[id]!(s) && kept(s), { description: `scenario ${id}, terminal kept` });
+                const s = await stream.waitFor((st) => SCENARIOS[id]!(st) && kept(st), { description: `scenario ${id}, terminal kept` });
+                // Something outside the check removes its desktop: the next step makes a new one.
+                if (id === "s3-anim-half") await busCall("--dest", "org.kde.KWin", "--object-path", "/VirtualDesktopManager",
+                    "--method", "org.kde.KWin.VirtualDesktopManager.removeDesktop", hwDesktop(s)!);
             }
             if (marker === "HW_CHECK_CONFIRM") {
                 confirmed.push(id);
@@ -153,6 +156,7 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         expect(text).toContain("| s4-orca | Orca and the bar | **skip** | no Orca here |");
         expect(text).toMatch(/\| s4-pointer \| .* \| \*\*ok\*\* \| auto: the bar got no events \|/);
         expect(text).not.toMatch(/\*\*error\*\*|Stopped|Interrupted/);
+        expect(text).toContain("Note: the check's desktop was removed by something else before s3-anim-opacity; made a new one");
 
         // Nothing left: the probe, its shortcuts, windows, overlays and the desktop.
         expect(await probeLoaded()).toBe(false);
