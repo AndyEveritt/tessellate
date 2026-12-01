@@ -46,6 +46,8 @@ export interface ProbeWindow {
     managed: boolean;
     minimized: boolean;
     fullScreen: boolean;
+    /** KWin::MaximizeMode: 0 none, 1 vertical, 2 horizontal, 3 both. */
+    maximizeMode: number;
     output: string | null;
     desktops: string[];
     activities: string[];
@@ -259,6 +261,8 @@ export interface ProbeActions extends OverlayActions {
     };
     // Hiding stack members (spike S3).
     setMinimized: { caption: string; minimized: boolean };
+    /** Window.setMaximize(vertical, horizontal). */
+    setMaximize: { caption: string; vertical: boolean; horizontal: boolean };
     setSkip: { caption: string; skip: { skipTaskbar?: boolean; skipSwitcher?: boolean; skipPager?: boolean } };
     /** Act like the controller: when a member (caption or window id) is activated, show it and hide the others; {} for none. */
     setStackHooks: { members?: string[]; mode?: HideMode };

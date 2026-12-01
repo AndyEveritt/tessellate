@@ -21,7 +21,7 @@ function state(seq: number, reason = "change", captions: string[] = []): ProbeSt
         cursor: { x: 0, y: 0 },
         windows: captions.map((caption, i) => ({
             id: `{${i}}`, caption, resourceClass: "qml", normal: true, dialog: false, transient: false,
-            managed: true, minimized: false, fullScreen: false, output: "Virtual-1", desktops: [], activities: [],
+            managed: true, minimized: false, fullScreen: false, maximizeMode: 0, output: "Virtual-1", desktops: [], activities: [],
             frame: { x: 0, y: 0, width: 100, height: 100 }, tiled: false, tile: null, keepAbove: false,
             opacity: 1, skipTaskbar: false, skipSwitcher: false, skipPager: false,
         })),

@@ -10,8 +10,8 @@
 // come along: see KWIN-NOTES.md 1-6 and 21-26. conformance.testing.ts holds
 // the scenarios that check it against a real KWin.
 //
-// Not modelled (they throw): floating layouts, quick tiles, interactive
-// moves, maximised windows. For the controller's tests it also has the
+// Not modelled (they throw): floating layouts, quick tiles, moving a window
+// by the pointer, half-maximised windows. For the controller's tests it also has the
 // workspace's and windows' signals, window types, outputs, activities and
 // desktop switches (which change no tile: tilemanager.cpp only re-emits
 // rootTileChanged).
@@ -49,6 +49,10 @@ class RectF {
         return r.left >= r.right || r.top >= r.bottom ? new RectF() : r;
     }
 }
+
+/** ClientAreaOption values the fake answers (kwin-api enums.ts). */
+const MAXIMIZE_AREA = 2;
+const FULL_SCREEN_AREA = 4;
 
 /** std::round: halves away from zero. */
 const round = (x: number): number => Math.sign(x) * Math.round(Math.abs(x));
@@ -129,6 +133,9 @@ class FakeWindow {
     readonly closed = new FakeSignal<() => void>();
     readonly interactiveMoveResizeStarted = new FakeSignal<() => void>();
     readonly interactiveMoveResizeFinished = new FakeSignal<() => void>();
+    readonly maximizedAboutToChange = new FakeSignal<(mode: number) => void>();
+    readonly maximizedChanged = new FakeSignal<() => void>();
+    readonly fullScreenChanged = new FakeSignal<() => void>();
     /** During an interactive move or resize (KWIN-NOTES.md 30). */
     move = false;
     resize = false;
@@ -142,10 +149,16 @@ class FakeWindow {
     /** A configure the client hasn't acked yet. */
     configuring = false;
     private minimizedValue = false;
+    /** Requested (KWin's side) and acked maximize modes and fullscreen states. */
+    private requestedMaximize = 0;
+    private maximizeValue = 0;
+    private requestedFullScreen = false;
+    private fullScreenValue = false;
+    private fullScreenRestore: RectF | null = null;
     private desktopsValue: VirtualDesktop[];
 
     constructor(readonly kwin: FakeKWin, readonly caption: string, frame: QRect, desktops: VirtualDesktop[], id: number,
-        public outputValue: Output, private activitiesValue: string[], type: FakeWindowType) {
+        public outputValue: Output, private activitiesValue: string[], private readonly type: FakeWindowType) {
         Object.assign(this, type);
         this.pending = RectF.of(frame);
         this.frame = this.pending.copy();
@@ -186,6 +199,45 @@ class FakeWindow {
 
     get onAllDesktops(): boolean { return this.desktopsValue.length === 0; }
 
+    /** XdgToplevelWindow::isResizable: not while fullscreen, nor with minimum size = maximum size. */
+    get resizable(): boolean {
+        const { minSize: min, maxSize: max } = this.type;
+        return !this.requestedFullScreen && (min.width < max.width || min.height < max.height);
+    }
+
+    get maximizeMode(): number { return this.maximizeValue; }
+
+    /**
+     * XdgToplevelWindow::maximize, full or none only: maximizedAboutToChange
+     * at once, then every tile forgets the window (exitQuickTileMode, no
+     * move) and it fills the work area; maximizedChanged comes with the ack.
+     * Unmaximised, it goes back to its pre-tile frame (geometryRestore).
+     */
+    setMaximize(vertical: boolean, horizontal: boolean): void {
+        if (vertical !== horizontal) throw notModelled("half-maximising");
+        const mode = vertical ? 3 : 0;
+        if (!this.resizable || mode === this.requestedMaximize) return;
+        this.maximizedAboutToChange.emit(mode);
+        this.requestedMaximize = mode;
+        if (mode === 0) {
+            this.moveResize(this.restore ?? this.pending);
+            return;
+        }
+        if (!this.requested) this.restore = this.pending.copy();
+        // Called through the api proxy: `this` is the proxy, not the FakeWindow tiles hold.
+        this.kwin.forgetWindow(this.kwin.impl(this.api));
+        this.moveResize(RectF.of(this.kwin.clientArea(MAXIMIZE_AREA, this.outputValue)));
+    }
+
+    get fullScreen(): boolean { return this.fullScreenValue; }
+    /** XdgToplevelWindow::setFullScreen: it keeps its tile; fullScreenChanged comes with the ack (KWIN-NOTES.md 80). */
+    set fullScreen(f: boolean) {
+        if (f === this.requestedFullScreen) return;
+        this.requestedFullScreen = f;
+        if (f) this.fullScreenRestore = this.pending.copy();
+        this.moveResize(f ? RectF.of(this.kwin.clientArea(FULL_SCREEN_AREA, this.outputValue)) : (this.fullScreenRestore ?? this.pending));
+    }
+
     isOnDesktop(d: VirtualDesktop): boolean {
         return this.desktopsValue.length === 0 || this.desktopsValue.indexOf(d) >= 0;
     }
@@ -202,6 +254,7 @@ class FakeWindow {
     /** Window::requestTile. */
     requestTile(tile: FakeTile | null): void {
         if (this.requested === tile) return;
+        if (tile && this.requestedMaximize !== 0) this.setMaximize(false, false);
         if (tile && !this.requested && !this.committed) this.restore = this.pending.copy();
         this.requested = tile;
         this.moveResize(tile ? tile.windowGeometry() : (this.restore ?? this.pending));
@@ -219,6 +272,14 @@ class FakeWindow {
         if (this.committed !== this.requested) {
             this.committed = this.requested;
             this.tileChanged.emit(this.committed);
+        }
+        if (this.maximizeValue !== this.requestedMaximize) {
+            this.maximizeValue = this.requestedMaximize;
+            this.maximizedChanged.emit();
+        }
+        if (this.fullScreenValue !== this.requestedFullScreen) {
+            this.fullScreenValue = this.requestedFullScreen;
+            this.fullScreenChanged.emit();
         }
     }
 }
@@ -579,6 +640,7 @@ class FakeTile implements Tile {
 
     /** Tile::manage: one tile per desktop holds a window; it moves only if this desktop is current (KWIN-NOTES.md 1, 25). */
     private manageWindow(w: FakeWindow): boolean {
+        if (!w.resizable) return false;
         if (this.managed.indexOf(w) >= 0) return true;
         if (!w.isOnDesktop(this.desktop)) return false;
         let evacuated = false;
@@ -708,10 +770,6 @@ export interface FakeWindowOptions {
      */
     active?: boolean;
 }
-
-/** ClientAreaOption values the fake answers (kwin-api enums.ts). */
-const MAXIMIZE_AREA = 2;
-const FULL_SCREEN_AREA = 4;
 
 /** workspace's signals (kwin-api BaseWorkspace), emitted by the fake's own changes. */
 class WorkspaceSignals {
@@ -897,6 +955,57 @@ export class FakeKWin {
     flush(): void {
         this.removedTiles.splice(0).forEach((t) => t.destroy());
         this.fakeWindows.slice().forEach((w) => w.ack());
+    }
+
+    /** @internal Window::exitQuickTileMode: every tile forgets the window (Tile::forget), which doesn't move it. */
+    forgetWindow(w: FakeWindow): void {
+        this.roots.forEach((root) => root.visit((t) => { t.drop(w); }));
+        w.requested = null;
+    }
+
+    /**
+     * The user starts dragging the window's title bar: interactiveMoveResizeStarted
+     * with move true, then the first motion untiles it, back to its pre-tile
+     * frame (KWIN-NOTES.md 30, 31). finishMove() drops it where it is.
+     */
+    startMove(window: Window): void {
+        const w = this.impl(window);
+        w.move = true;
+        w.interactiveMoveResizeStarted.emit();
+        const tile = w.requested;
+        if (tile) {
+            tile.drop(w);
+            w.requestTile(null);
+        }
+    }
+
+    finishMove(window: Window): void {
+        const w = this.impl(window);
+        w.move = false;
+        w.interactiveMoveResizeFinished.emit();
+    }
+
+    /** The user drags an edge of a tiled window: resize true until finishResize (KWIN-NOTES.md 7, 30); tests resize its tile meanwhile. */
+    startResize(window: Window): void {
+        const w = this.impl(window);
+        w.resize = true;
+        w.interactiveMoveResizeStarted.emit();
+    }
+
+    finishResize(window: Window): void {
+        const w = this.impl(window);
+        w.resize = false;
+        w.interactiveMoveResizeFinished.emit();
+    }
+
+    /** The user drags a tile edge in the Meta+T editor (KWIN-NOTES.md 45): a relativeGeometry write from outside the script. */
+    editGeometry(tile: Tile, rect: QRect): void {
+        tile.relativeGeometry = rect;
+    }
+
+    /** The user splits a tile in the Meta+T editor (KWIN-NOTES.md 45). */
+    editSplit(tile: Tile, direction: LayoutDirection): void {
+        tile.split(direction);
     }
 
     /** @internal A destroyed tile: windows' QPointers to it become null. */
