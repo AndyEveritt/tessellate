@@ -13,7 +13,7 @@
 // "Run" shortcut fires ("Commands" in the probe says why). test/hw-check
 // drives the probe the same way from Python (probe.py).
 
-import { renameSync, writeFileSync } from "node:fs";
+import { renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { KWinSession } from "./session.js";
@@ -166,6 +166,8 @@ export interface ProbeOverlay {
     } | null;
     /** Only for a bridge overlay (spike S7): its shared properties with test/fixtures/s7-effect. */
     bridge: { attached: boolean; switcherActive: boolean; paintHidden: string[] } | null;
+    /** Id of the window it follows (createOverlay's `follow`), until that window closes; else null. */
+    follows: string | null;
 }
 
 export interface ProbeOverlayInput {
@@ -188,12 +190,21 @@ export const OVERLAY_PREFIX = "tessellate-overlay-";
 export type OverlayFlag = "FramelessWindowHint" | "WindowTransparentForInput" | "BypassWindowManagerHint"
     | "WindowDoesNotAcceptFocus" | "ToolTip" | "Popup" | "Tool" | "WindowStaysOnTopHint";
 
+/**
+ * Keeps an overlay on a window's top edge, as the driver keeps a tab bar (PLAN.md, Tab-bar window): its
+ * top `height` px, `offset` px lower (default 0), moved on every frame geometry or output change.
+ */
+export interface OverlayFollow { caption: string; height: number; offset?: number; }
+
 export interface OverlayActions {
     /**
-     * `bridge`: the overlay is the S7 effect's bridge (tessellateBridge). `tabs`: accessible tabs (a
-     * PageTabList of PageTabs, the first selected), as a screen reader would see a tab bar.
+     * At `rect`, or following a window (caption or id): give one of the two. `bridge`: the overlay is the
+     * S7 effect's bridge (tessellateBridge). `tabs`: accessible tabs (a PageTabList of PageTabs, the first
+     * selected), as a screen reader would see a tab bar.
      */
-    createOverlay: { id: string; rect: Rect; flags?: OverlayFlag[]; normalLayer?: boolean; bridge?: boolean; tabs?: string[] };
+    createOverlay: { id: string; flags?: OverlayFlag[]; normalLayer?: boolean; bridge?: boolean; tabs?: string[] }
+        & ({ rect: Rect; follow?: never } | { follow: OverlayFollow; rect?: never });
+    /** Also stops it following its window. */
     moveOverlay: { id: string; rect: Rect };
     destroyOverlay: { id: string };
     /** workspace.constrain(below, above): keep `above` stacked over `below` (windows by caption). */
@@ -258,6 +269,8 @@ export interface ProbeActions extends OverlayActions {
     /** Ids of the normal windows on `desktop` only. */
     desktopWindows: { desktop: string };
     screens: Record<never, never>;
+    /** Name of the active output (it follows the pointer by default), or null. */
+    activeScreen: Record<never, never>;
     overlayInput: Record<never, never>;
     /** {id, caption, keepAbove, onAllDesktops} of the active window, or null. */
     activeWindow: Record<never, never>;
@@ -403,7 +416,6 @@ export class StateStream {
 
 export class Probe {
     private commandId = 0;
-    private commandLength = -1;
     /** Commands share one file, so they run one at a time. */
     private commands: Promise<unknown> = Promise.resolve();
 
@@ -413,15 +425,24 @@ export class Probe {
 
     /** Load the probe script into `session` and wait for its first report. */
     static async load(session: KWinSession, opts: WaitOptions = {}): Promise<Probe> {
+        const probe = Probe.attach(session);
+        await session.loadScript(PROBE_MAIN_QML, Probe.pluginName);
+        // Since 0: other reports can follow "start" before loadScript returns.
+        await probe.waitFor((s) => s.reason === "start", { since: 0, timeoutMs: opts.timeoutMs ?? 15_000, description: "probe start" })
+            .catch((err: Error) => { throw new Error(`${err.message}\n--- kwin output ---\n${session.tail()}`); });
+        return probe;
+    }
+
+    /**
+     * Drive a probe that something else loads into `session`, as test/hw-check's run.py loads its own
+     * copy: its reports and the command files are the same. Reports count from now on.
+     */
+    static attach(session: KWinSession): Probe {
         const stream = new StateStream();
         session.onLine((line) => {
             const state = parseProbeLine(line);
             if (state) stream.push(state);
         });
-        await session.loadScript(PROBE_MAIN_QML, Probe.pluginName);
-        // Since 0: other reports can follow "start" before loadScript returns.
-        await stream.waitFor((s) => s.reason === "start", { since: 0, timeoutMs: opts.timeoutMs ?? 15_000, description: "probe start" })
-            .catch((err: Error) => { throw new Error(`${err.message}\n--- kwin output ---\n${session.tail()}`); });
         return new Probe(session, stream);
     }
 
@@ -467,8 +488,8 @@ export class Probe {
     private async runCommand(action: string, args: object): Promise<unknown> {
         const id = ++this.commandId;
         const file = path.join(this.session.dirs.runtime, PROBE_COMMAND_FILE);
-        const text = probeCommandFile({ id, action, args }, this.commandLength);
-        this.commandLength = Buffer.byteLength(text);
+        // The file as it is, not as this Probe last wrote it: another driver may share it (attach()).
+        const text = probeCommandFile({ id, action, args }, fileSize(file));
         // Renamed into place, so the probe never reads half a file.
         writeFileSync(`${file}.tmp`, text);
         renameSync(`${file}.tmp`, file);
@@ -499,6 +520,14 @@ export class Probe {
 
     get packageDir(): string {
         return path.dirname(path.dirname(path.dirname(PROBE_MAIN_QML)));
+    }
+}
+
+function fileSize(file: string): number {
+    try {
+        return statSync(file).size;
+    } catch {
+        return -1;
     }
 }
 

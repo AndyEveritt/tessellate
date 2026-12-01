@@ -12,6 +12,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import cast
 
 from probe import Json, Probe, ProbeError, Windows, items, obj, rect, wait_for
 from ui import Ui
@@ -21,6 +22,7 @@ COLORS = ("#c0392b", "#27ae60", "#2980b9", "#8e44ad", "#d35400", "#16a085")
 BAR = "tessellate-overlay-bar"
 #: Flags of Tessellate's tab bar (PLAN.md, Tab-bar window).
 BAR_FLAGS: list[Json] = ["FramelessWindowHint", "BypassWindowManagerHint"]
+BAR_HEIGHT = 32
 SMALL = ("--tw-width=300", "--tw-height=200")
 
 
@@ -32,6 +34,8 @@ class Check:
     windows: Windows
     ui: Ui
     desktop: str = ""
+    #: The output the current step tiles on (begin() picks it).
+    output: str = ""
     #: Captions of the current stack's members (or window ids, for a real app).
     stack: list[str] = field(default_factory=list)
     overlays: list[str] = field(default_factory=list)
@@ -41,6 +45,21 @@ class Check:
     def on_desktop(self, **args: Json) -> dict[str, Json]:
         """Arguments addressing the check's desktop, so no other desktop's tiles are touched."""
         return {"desktop": self.desktop, **args}
+
+    def in_tiles(self, **args: Json) -> dict[str, Json]:
+        """Arguments addressing the step's tiles: the check's desktop on the step's output.
+        Without an output the probe takes the active one, which follows the pointer, so a
+        step's split and manage could land on different outputs."""
+        return self.on_desktop(output=self.output, **args)
+
+    def begin(self) -> None:
+        """Before a step: puts the desktop back and picks the output the step tiles on,
+        the active one now. Windows that open on another output move to it when managed."""
+        self.reset()
+        output = self.invoke("activeScreen")
+        if not isinstance(output, str):
+            raise ProbeError("KWin has no active output")
+        self.output = output
 
     def invoke(self, action: str, **args: Json) -> Json:
         return self.probe.invoke(action, args)
@@ -60,7 +79,9 @@ class Check:
         self.windows.close_all()
         if self.desktop:
             try:
-                self.probe.invoke("reset", self.on_desktop())
+                # Every output's tiles: the active output may have changed since a step split one.
+                for screen in items(self.probe.invoke("screens")):
+                    self.probe.invoke("reset", self.on_desktop(output=obj(screen).get("name")))
             except ProbeError as error:
                 print(f"  (cleanup: {error})", flush=True)
 
@@ -74,10 +95,22 @@ class Check:
         """Activates a window, as a tab click will; the stack hooks then hide the others."""
         self.invoke("activate", caption=caption)
 
-    def same_frames(self, *captions: str) -> bool:
-        """Every window has the same frame, which isn't the 300x200 it opened with."""
-        frames = {self.frame(c) for c in captions}
-        return len(frames) == 1 and frames.pop()[2:] != (300, 200)
+    def fills(self, caption: str, at: list[Json]) -> bool:
+        """The window is in the tile at `at` on the step's output and fills it: inside it,
+        short only by its padding (`fills` in the itests). KWin assigns the tile at once, but
+        the frame only changes once the client has acked the new size: until then the
+        window keeps its floating frame, which a bar placed then would be left on."""
+        window = obj(self.invoke("window", caption=caption))
+        tile = obj(self.invoke("tree", **self.in_tiles()))
+        for i in at:
+            tile = obj(items(tile.get("children"))[cast(int, i)])
+        x, y, w, h = rect(window.get("frame"))
+        tx, ty, tw, th = rect(tile.get("abs"))
+        pad = cast(float, tile.get("padding"))
+        # rect() truncates to whole pixels: allow 2 px either way.
+        inside = x >= tx - 2 and y >= ty - 2 and x + w <= tx + tw + 2 and y + h <= ty + th + 2
+        full = w >= tw - 2 * pad - 2 and h >= th - 2 * pad - 2
+        return window.get("output") == self.output and window.get("tile") == at and inside and full
 
     def make_stack(self, mode: str, area: str, n: int, name: str) -> None:
         """n windows in one tile ("half": the left half, "full": the whole output), hidden by
@@ -85,14 +118,14 @@ class Check:
         controller; the first one shown."""
         at: list[Json] = []
         if area == "half":
-            self.invoke("split", **self.on_desktop(dir="h"))
+            self.invoke("split", **self.in_tiles(dir="h"))
             at = [0]
         for i in range(1, n + 1):
             caption = f"{PREFIX}-{name}-{i}"
             self.stack.append(caption)
             self.open(caption, f"--tw-color={COLORS[i % len(COLORS)]}")
-            self.invoke("manage", **self.on_desktop(at=at, caption=caption))
-        wait_for("the stack to fill its tile", lambda: self.same_frames(*self.stack))
+            self.invoke("manage", **self.in_tiles(at=at, caption=caption))
+        wait_for("the stack to fill its tile", lambda: all(self.fills(c, at) for c in self.stack))
         self.hide_members(mode)
         self.ui.say(f"The stack: {' '.join(self.stack)}.")
 
@@ -108,28 +141,38 @@ class Check:
                 self.show(member)
                 time.sleep(self.ui.delay)
 
-    def bar(self, overlay: str, x: int, y: int, width: int, height: int, tabs: list[Json] | None = None) -> None:
-        """A tab bar as Tessellate makes it, in the normal layer (PLAN.md, Tab-bar window);
-        `tabs` makes it a list of accessible tabs, the first one selected."""
-        box: dict[str, Json] = {"x": x, "y": y, "width": width, "height": height}
-        self.invoke("createOverlay", id=overlay, rect=box, flags=BAR_FLAGS, normalLayer=True, tabs=tabs or [])
+    def bar(
+        self, overlay: str, box: tuple[int, int, int, int] | None = None, follow: str | None = None, tabs: list[Json] | None = None
+    ) -> None:
+        """A tab bar as Tessellate makes it, in the normal layer (PLAN.md, Tab-bar window):
+        at `box` (x, y, width, height), or on the top edge of the window `follow`, moved
+        with it whenever its geometry or output changes, as the driver will. `tabs` makes
+        it a list of accessible tabs, the first one selected."""
+        place: dict[str, Json]
+        if follow is not None:
+            place = {"follow": {"caption": follow, "height": BAR_HEIGHT}}
+        elif box is not None:
+            place = {"rect": dict(zip(("x", "y", "width", "height"), box, strict=True))}
+        else:
+            raise ValueError("a bar needs a box or a window to follow")
+        self.invoke("createOverlay", id=overlay, flags=BAR_FLAGS, normalLayer=True, tabs=tabs or [], **place)
         if overlay not in self.overlays:
             self.overlays.append(overlay)
         wait_for(f"tab bar {overlay}", lambda: self.invoke("window", caption=f"tessellate-overlay-{overlay}"))
 
     def place_bar(self, tabs: list[Json] | None = None) -> None:
-        """The bar over the tiled window's top 32 px, constrained to stay right above it."""
-        x, y, w, _ = self.frame(f"{PREFIX}-tiled")
-        self.bar("bar", x, y, w, 32, tabs)
+        """The bar over the tiled window's top 32 px, following it, and constrained to stay
+        right above it."""
+        self.bar("bar", follow=f"{PREFIX}-tiled", tabs=tabs)
         self.invoke("constrain", below=f"{PREFIX}-tiled", above=BAR)
 
     def tab_bar_stack(self, floating: bool = False, tabs: list[Json] | None = None) -> None:
         """A window tiled in the left half with its tab bar; with `floating`, also a
         floating window over the bar's right half."""
-        self.invoke("split", **self.on_desktop(dir="h"))
+        self.invoke("split", **self.in_tiles(dir="h"))
         self.open(f"{PREFIX}-tiled")
-        self.invoke("manage", **self.on_desktop(at=[0], caption=f"{PREFIX}-tiled"))
-        wait_for("the window to fill its tile", lambda: self.same_frames(f"{PREFIX}-tiled"))
+        self.invoke("manage", **self.in_tiles(at=[0], caption=f"{PREFIX}-tiled"))
+        wait_for("the window to fill its tile", lambda: self.fills(f"{PREFIX}-tiled", [0]))
         self.place_bar(tabs)
         if floating:
             x, y, w, h = self.frame(f"{PREFIX}-tiled")
@@ -233,21 +276,21 @@ def s3_real_apps(c: Check) -> None:
     c.open(f"{PREFIX}-refit")
     c.stack = [f"{PREFIX}-refit", app]
     for member in c.stack:
-        c.invoke("manage", **c.on_desktop(at=[], caption=member))
+        c.invoke("manage", **c.in_tiles(at=[], caption=member))
     # A real app may not fit its tile exactly (size increments, minimum sizes).
     wait_for("both windows to be tiled", lambda: all(obj(c.invoke("window", caption=m)).get("tiled") for m in c.stack))
-    wait_for("the test window to fill its tile", lambda: c.frame(c.stack[0])[2:] != (300, 200))
+    wait_for("the test window to fill its tile", lambda: c.fills(c.stack[0], []))
     c.hide_members("minimize")
     _, _, w, h = c.frame(app)
     # Splitting re-manages both into the left half; the minimised app misses the resize.
-    c.invoke("split", **c.on_desktop(dir="h"))
+    c.invoke("split", **c.in_tiles(dir="h"))
     c.ui.pause(f"The stack now fills the left half. Press Enter to show {caption}")
     c.show(app)
     c.ui.say(f"Does it fill the left half (right), or keep its old {w}x{h} size (stale)?")
     c.ui.ask("s3-real-apps-size", f"{caption}: size after unminimise")
     c.ui.pause("Press Enter to re-fit it (unmanage, then manage, as the driver will); watch for flicker")
     c.invoke("untile", caption=app)
-    c.invoke("manage", **c.on_desktop(at=[0], caption=app))
+    c.invoke("manage", **c.in_tiles(at=[0], caption=app))
     c.ui.ask("s3-real-apps-refit", f"{caption}: re-fit without flicker")
 
 
@@ -272,7 +315,7 @@ def s4_scale_mixed(c: Check) -> None:
     for screen in items(c.invoke("screens")):
         s = obj(screen)
         x, y, _, _ = rect(s.get("geometry"))
-        c.bar(f"bar-{s.get('name')}", x + 40, y + 40, 360, 32)
+        c.bar(f"bar-{s.get('name')}", (x + 40, y + 40, 360, BAR_HEIGHT))
         outputs.append(f"{s.get('name')} (scale {s.get('scale')})")
     c.ui.say(
         f"Each output shows a red bar named after it, near its top-left corner: {', '.join(outputs)}.",
