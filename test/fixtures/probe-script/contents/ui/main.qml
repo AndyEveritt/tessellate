@@ -74,7 +74,7 @@ Item {
     }
 
     function windowToJson(w) {
-        return {
+        return Object.assign({
             id: String(w.internalId),
             caption: w.caption,
             resourceClass: w.resourceClass,
@@ -90,7 +90,7 @@ Item {
             frame: rect(w.frameGeometry),
             tiled: !!w.tile,
             tile: pathOf(w.tile),
-        };
+        }, hidingFields(w));
     }
 
     function snapshot(reason) {
@@ -116,6 +116,7 @@ Item {
             tiles: tiles,
             events: root.events,
             moves: root.moves,
+            hiding: root.hidingLog,
             outline: outlineRect(),
             overlays: overlaysToJson(),
             overlayInput: root.overlayInput,
@@ -148,6 +149,7 @@ Item {
         w.interactiveMoveResizeStarted.connect(() => onMove("start", w));
         w.interactiveMoveResizeStepped.connect(() => onMove("step", w));
         w.interactiveMoveResizeFinished.connect(() => onMove("finish", w));
+        watchHiding(w);
     }
 
     // ---- Signal counters ---------------------------------------------------
@@ -247,9 +249,13 @@ Item {
         createDesktop: a => KWin.Workspace.createDesktop(a.position, a.name),
         setDesktop: a => { KWin.Workspace.currentDesktop = toArray(KWin.Workspace.desktops).find(d => d.id === a.desktop); },
         setActivity: a => { KWin.Workspace.currentActivity = a.activity; },
-        clearEvents: () => { root.events = {}; root.moves = []; },
+        clearEvents: () => { root.events = {}; root.moves = []; root.hidingLog = []; },
         hideOutline: () => KWin.Workspace.hideOutline(),
         setMoveHooks: a => { root.moveHooks = a; },
+        // Hiding stack members (spike S3)
+        setMinimized: a => { windowByCaption(a.caption).minimized = a.minimized; },
+        setSkip: a => { Object.assign(windowByCaption(a.caption), a.skip); },
+        setStackHooks: a => { root.stackHooks = a; },
     })
 
     function run() {
@@ -448,6 +454,69 @@ Item {
                 onPressed: m => root.logOverlay(overlay.overlayId, "press", m.button, m.x, m.y, 0)
                 onReleased: m => root.logOverlay(overlay.overlayId, "release", m.button, m.x, m.y, 0)
                 onWheel: w => root.logOverlay(overlay.overlayId, "wheel", 0, w.x, w.y, w.angleDelta.y)
+            }
+        }
+    }
+
+    // ---- Hiding stack members (spike S3) -----------------------------------
+    // Windows report opacity and their skip* flags. `hidingLog` (last 40,
+    // cleared by clearEvents) lists, in order, the signals that tell a
+    // controller a hidden member was activated or changed. setStackHooks
+    // makes the probe act like the controller: {members: [captions], mode}
+    // shows a member when it is activated and hides the others, with mode
+    // "opacity" (approach A: opacity 0, kept below the visible member),
+    // "minimize" (B) or "skip" (C: A plus skipSwitcher/skipTaskbar/skipPager).
+
+    property var hidingLog: []
+    property int hidingCount: 0
+    property var stackHooks: ({})
+
+    function hidingFields(w) {
+        return { opacity: w.opacity, skipTaskbar: w.skipTaskbar, skipSwitcher: w.skipSwitcher, skipPager: w.skipPager };
+    }
+
+    function logHiding(sig, w) {
+        const active = KWin.Workspace.activeWindow;
+        root.hidingCount += 1;
+        root.hidingLog = root.hidingLog.concat([{
+            n: root.hidingCount, sig: sig, caption: w ? w.caption : null, active: active ? active.caption : null,
+            minimized: w ? w.minimized : null, opacity: w ? w.opacity : null,
+        }]).slice(-40);
+        schedule("hiding");
+    }
+
+    function watchHiding(w) {
+        for (const sig of ["opacityChanged", "minimizedChanged", "activeChanged", "stackingOrderChanged", "skipSwitcherChanged", "skipTaskbarChanged"]) {
+            w[sig].connect(() => logHiding(sig, w));
+        }
+    }
+
+    function stackMembers() {
+        return toArray(KWin.Workspace.windows).filter(x => !x.deleted && (root.stackHooks.members || []).indexOf(x.caption) >= 0);
+    }
+
+    // Show `w` first, then hide the other members, so the previous one is
+    // still covered while it hides and KWin never has to pick another window.
+    function showMember(w) {
+        const mode = root.stackHooks.mode;
+        Object.assign(w, { minimized: false, opacity: 1 }, mode === "skip" ? { skipSwitcher: false, skipTaskbar: false, skipPager: false } : {});
+        KWin.Workspace.raiseWindow(w);
+        for (const m of stackMembers().filter(x => x !== w)) {
+            if (mode === "minimize") {
+                m.minimized = true;
+            } else {
+                Object.assign(m, { opacity: 0 }, mode === "skip" ? { skipSwitcher: true, skipTaskbar: true, skipPager: true } : {});
+            }
+        }
+        logHiding("shown", w);
+    }
+
+    Connections {
+        target: KWin.Workspace
+        function onWindowActivated(window) {
+            root.logHiding("windowActivated", window);
+            if (window && root.stackHooks.mode && stackMembers().indexOf(window) >= 0) {
+                root.showMember(window);
             }
         }
     }

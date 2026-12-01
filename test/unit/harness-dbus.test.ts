@@ -21,6 +21,7 @@ describe("parseGVariant", () => {
         ["(0.5, 'x')", [0.5, "x"]],
         ["(<['a', 'b']>,)", [["a", "b"]]],
         ["(<'a>b'>,)", ["a>b"]],
+        ["(<@as []>,)", [[]]],
     ])("parses %s", (text, expected) => {
         expect(parseGVariant(text + "\n")).toEqual(expected);
     });

@@ -51,6 +51,11 @@ export interface ProbeWindow {
     tiled: boolean;
     /** Window.tile as a child-index path from its root tile; null if untiled. */
     tile: number[] | null;
+    // Spike S3 (hiding stack members).
+    opacity: number;
+    skipTaskbar: boolean;
+    skipSwitcher: boolean;
+    skipPager: boolean;
 }
 
 export interface ProbeState {
@@ -74,6 +79,8 @@ export interface ProbeState {
     events: Record<string, number>;
     /** interactiveMoveResize* signals since the last clearEvents (at most 40), oldest first. */
     moves: ProbeMove[];
+    /** Hiding-related signals since the last clearEvents (at most 40), oldest first (spike S3). */
+    hiding: ProbeHidingEvent[];
     /** Frame of KWin's outline (an internal window) while it is shown. */
     outline: Rect | null;
     /** Overlays the probe created (createOverlay), by id. */
@@ -104,6 +111,22 @@ export interface ProbeMove {
     /** RootTile.pick(cursorPos) on the output under the cursor. */
     pick: TileRefPath | null;
 }
+
+/** One signal as its handler saw it (spike S3); "shown" is logged after the stack hooks showed a member. */
+export interface ProbeHidingEvent {
+    n: number;
+    sig: "windowActivated" | "stackingOrderChanged" | "opacityChanged" | "minimizedChanged" | "activeChanged"
+        | "skipSwitcherChanged" | "skipTaskbarChanged" | "shown";
+    /** The window the signal is about. */
+    caption: string | null;
+    /** workspace.activeWindow's caption when the handler ran. */
+    active: string | null;
+    minimized: boolean | null;
+    opacity: number | null;
+}
+
+/** How hidden stack members are hidden: A, B, or C (A plus skip flags). */
+export type HideMode = "opacity" | "minimize" | "skip";
 
 export type When = "now" | "later";
 
@@ -196,6 +219,11 @@ export interface ProbeActions extends OverlayActions {
         /** On finish, manage the window into the tile under the cursor or the one it started in. */
         manage?: { target: "pick" | "origin"; when: When };
     };
+    // Hiding stack members (spike S3).
+    setMinimized: { caption: string; minimized: boolean };
+    setSkip: { caption: string; skip: { skipTaskbar?: boolean; skipSwitcher?: boolean; skipPager?: boolean } };
+    /** Act like the controller: when a member is activated, show it and hide the others; {} for none. */
+    setStackHooks: { members?: string[]; mode?: HideMode };
 }
 
 export const PROBE_MARKER = "TESSELLATE_PROBE ";
