@@ -143,7 +143,7 @@ const commandArb: fc.Arbitrary<Command> = fc.oneof(
     { weight: 2, arbitrary: fc.record({ kind: fc.constant("remove" as const), win: winArb }) },
     { weight: 3, arbitrary: fc.record({ kind: fc.constant("focus" as const), win: winArb }) },
     { weight: 1, arbitrary: fc.record({ kind: fc.constant("setArea" as const), ws: wsArb, area: areaArb, output: areaArb }) },
-    { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const), ws: wsArb }) },
+    { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const, "toggleMonocle" as const), ws: wsArb }) },
     { weight: 1, arbitrary: fc.constant({ kind: "clearSelection" as const }) },
     { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("park" as const, "unpark" as const), win: winArb, reason: reasonArb }) },
     {
@@ -175,7 +175,7 @@ function readBack(engine: Engine, { ws, scale }: { ws: WorkspaceKey; scale: numb
 }
 
 describe("property: commands keep the invariants", () => {
-    it("holds after every batch (resizes and read-backs included), reports every layout change, removal and parking meet items 9-12, flip or stacking a window twice and park then unpark change nothing", () => {
+    it("holds after every batch (resizes and read-backs included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing", () => {
         const batches = fc.array(fc.array(fc.oneof({ weight: 12, arbitrary: commandArb }, { weight: 1, arbitrary: readBackArb }), { minLength: 1, maxLength: 3 }), {
             maxLength: 100,
             size: "max",
@@ -222,6 +222,14 @@ describe("property: commands keep the invariants", () => {
                         engine.apply([{ kind: "toggleStack", ws: ws.key }]);
                     });
                     expect([layouts(), engine.state.selection]).toEqual(settled);
+                    // Monocle on leaves every tree as it is, and on then off gives back the same layouts (item 8).
+                    const trees = () => [...engine.state.workspaces.values()].map((ws) => JSON.stringify([ws.root, ws.focusHistory]));
+                    const [treesBefore, flags] = [trees(), [...engine.state.workspaces.values()].map((ws) => ws.monocle)];
+                    engine.state.workspaces.forEach((ws) => engine.apply([{ kind: "toggleMonocle", ws: ws.key }]));
+                    expect(trees()).toEqual(treesBefore);
+                    engine.state.workspaces.forEach((ws) => engine.apply([{ kind: "toggleMonocle", ws: ws.key }]));
+                    expect([trees(), layouts(), engine.state.selection]).toEqual([treesBefore, ...settled]);
+                    expect([...engine.state.workspaces.values()].map((ws) => ws.monocle)).toEqual(flags);
                 }
             }),
             { numRuns: 200 },
