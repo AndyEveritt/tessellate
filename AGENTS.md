@@ -51,8 +51,26 @@ otherwise keep running the first one it loaded, `KWIN-NOTES.md` 56) and
 waits until the controller has logged that it started. Its output is in
 `test-artifacts/manual/kwin.log`.
 
-To install it on a Plasma desktop (outside the devcontainer), from a
-`make package` build:
+### Trying it on your desktop
+
+To try a build on your own Plasma session, with no logout: run
+`make package` in the devcontainer, then in a terminal on the host (Python
+3.14 only, no Node), in the repository:
+
+```sh
+python3 tools/kwinscript.py load     # load build/tessellate/, replacing any running Tessellate
+python3 tools/kwinscript.py unload   # stop it; nothing of it stays loaded
+```
+
+`load` refuses a package older than the sources. It loads a fresh copy from
+`$XDG_RUNTIME_DIR/tessellate-dev-*` each time, under the id `tessellate`
+(so an installed copy's settings apply, `KWIN-NOTES.md` 72), and checks in
+the journal that it started; run it again after each `make package`.
+`make dev` uses the same code against `make session`.
+
+### Installing it
+
+For daily use, install it from a `make package` build:
 
 ```sh
 kpackagetool6 --type=KWin/Script --install build/tessellate.kwinscript   # first time
@@ -66,11 +84,12 @@ kwriteconfig6 --file kwinrc --group Plugins --key tessellateEnabled true
 qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start
 ```
 
-After an upgrade, log out and in: until KWin restarts it keeps running the
-version it loaded first. The script logs `Tessellate started` to KWin's
-output, which a Plasma session sends to the journal
-(`journalctl --user -b -g Tessellate`). To remove it, disable it the same
-way (`false`, then `start` again) and run
+An upgraded installed copy takes effect only after you log out and in:
+KWin keeps running the version it loaded first from that path
+(`KWIN-NOTES.md` 56). `load` and `unload` don't have this problem. The
+script logs `Tessellate started` to KWin's output, which a Plasma session
+sends to the journal (`journalctl --user -b -g Tessellate`). To remove it,
+disable it the same way (`false`, then `start` again) and run
 `kpackagetool6 --type=KWin/Script --remove tessellate`.
 
 ## How integration tests work
