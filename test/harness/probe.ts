@@ -200,13 +200,18 @@ export interface OverlayActions {
     /**
      * At `rect`, or following a window (caption or id): give one of the two. `bridge`: the overlay is the
      * S7 effect's bridge (tessellateBridge). `tabs`: accessible tabs (a PageTabList of PageTabs, the first
-     * selected), as a screen reader would see a tab bar.
+     * selected), as a screen reader would see a tab bar. Or `qml`: an instance of that component (a file
+     * path) with properties `props`, which owns its window, such as Tessellate's FocusFrame.qml; its title
+     * is set to OVERLAY_PREFIX + id. Drive it with showFrame and hideFrame.
      */
     createOverlay: { id: string; flags?: OverlayFlag[]; normalLayer?: boolean; bridge?: boolean; tabs?: string[] }
-        & ({ rect: Rect; follow?: never } | { follow: OverlayFollow; rect?: never });
+        & ({ rect: Rect; follow?: never } | { follow: OverlayFollow; rect?: never } | { qml: string; props?: Record<string, unknown> });
     /** Also stops it following its window. */
     moveOverlay: { id: string; rect: Rect };
     destroyOverlay: { id: string };
+    /** A `qml` overlay's show(rect, desktops, above): desktops by id ([] = all), `above` windows by caption. */
+    showFrame: { id: string; rect: Rect; desktops?: string[]; above?: string[] };
+    hideFrame: { id: string };
     /** workspace.constrain(below, above): keep `above` stacked over `below` (windows by caption). */
     constrain: { below: string; above: string };
     unconstrain: { below: string; above: string };
