@@ -8,3 +8,4 @@ export * from "./clients.js";
 export * from "./screenshot.js";
 export * from "./input.js";
 export * from "./shortcuts.js";
+export * from "./effect.js";
