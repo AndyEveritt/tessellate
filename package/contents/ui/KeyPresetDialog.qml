@@ -14,7 +14,7 @@
 // are on the accessibility bus by their labels.
 // KWin gives an internal window its size when it is first shown, and takes
 // any later size it asks for as the size with the title bar, cutting the
-// content short (KWIN-NOTES.md 152). So the dialog is shown only once its
+// content short (KWIN-NOTES.md 137). So the dialog is shown only once its
 // height is known, and its text is laid out without Qt Quick Layouts,
 // which settle only once a window is shown: each text has an explicit
 // width, so its height is known at once.

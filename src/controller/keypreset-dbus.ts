@@ -3,8 +3,8 @@
 //
 // Applying the COSMIC key preset and restoring Plasma's shortcuts
 // (keypreset.ts) through KGlobalAccel's D-Bus interface, as System Settings
-// saves a shortcut (KWIN-NOTES.md 150), with the record of the originals
-// kept in Tessellate's own state file (KWIN-NOTES.md 151). KeyPreset.qml
+// saves a shortcut (KWIN-NOTES.md 135), with the record of the originals
+// kept in Tessellate's own state file (KWIN-NOTES.md 136). KeyPreset.qml
 // gives it both, and calls it only when the user asks: the consent dialog's
 // Apply, or the Restore action.
 //

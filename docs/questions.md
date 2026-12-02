@@ -122,7 +122,7 @@ drags don't flash it.
 ## Q8. The key preset's dialog without a pointer
 
 **Context:** a KWin script's own windows never get keyboard focus
-(`KWIN-NOTES.md` 152), so the COSMIC keys consent dialog's buttons can
+(`KWIN-NOTES.md` 137), so the COSMIC keys consent dialog's buttons can
 only be clicked or tapped, not reached with Tab and Enter. Restore needs
 no dialog: KRunner runs "Tessellate: Restore Plasma Shortcuts" by name
 (153).

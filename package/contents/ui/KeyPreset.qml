@@ -17,7 +17,7 @@
 // a QList<int>, which a plain JavaScript array isn't (it goes as a list of
 // variants, and no method matches): the values go through list<string> and
 // list<int> properties, which DBusCall sends as `as` and `ai`
-// (KWIN-NOTES.md 150). The record and the dialog's answer are kept in
+// (KWIN-NOTES.md 135). The record and the dialog's answer are kept in
 // Tessellate's state file (StateFile.qml, group KeyPreset).
 
 import QtQuick

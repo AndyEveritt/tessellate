@@ -7,7 +7,7 @@
 // (KWIN-NOTES.md 82), and QSettings mustn't write kwinrc, which is
 // KConfig's; this file is written only through QtCore's Settings, which
 // QSettings syncs to disk atomically (a new file renamed over the old,
-// KWIN-NOTES.md 151). Each read syncs first, so a change made by another
+// KWIN-NOTES.md 136). Each read syncs first, so a change made by another
 // process (a test, the settings page) is seen. Settings has no remove: a
 // removed value is written empty, which reads as none.
 

@@ -192,7 +192,7 @@ first starts (Not Now asks again at the next start; Apply or Don't Ask
 Again never), and whenever its shortcut action "Tessellate: Apply COSMIC
 Keys…" is triggered. "Tessellate: Restore Plasma Shortcuts" puts back
 what it changed, at once. Both actions have no key: KRunner runs them by
-name (type "Restore Plasma", `KWIN-NOTES.md` 153), System Settings →
+name (type "Restore Plasma", `KWIN-NOTES.md` 138), System Settings →
 Shortcuts can bind them, and the applet will trigger them with
 `invokeShortcut`. The settings page can't (it is a form of settings only,
 131). Both say how it went on Plasma's OSD. The dialog is used with the
@@ -201,7 +201,7 @@ pointer: a script's window never has keyboard focus (152).
 Applying takes each preset key from exactly the actions that have it (each
 keeps its other keys) and gives it to Tessellate's action, through
 KGlobalAccel's D-Bus interface as System Settings saves a shortcut
-(`KWIN-NOTES.md` 150; `src/controller/keypreset.ts` plans it,
+(`KWIN-NOTES.md` 135; `src/controller/keypreset.ts` plans it,
 `keypreset-dbus.ts` does it). First it writes a record of every action it
 will change, with its keys before and after, to Tessellate's own state
 file, `~/.config/tessellaterc` group `[KeyPreset]` key `record` (JSON,
