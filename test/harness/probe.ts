@@ -420,7 +420,7 @@ export class StateStream {
                 const error = waiter.error === undefined ? "" : `\nLast predicate error: ${String(waiter.error)}`;
                 reject(new Error(
                     `Timed out after ${timeoutMs} ms waiting for ${opts.description ?? "probe state"}.${error}\n` +
-                    `Last state: ${last ? JSON.stringify(last, null, 2).slice(0, 4_000) : "(none)"}`,
+                    `Last state: ${last ? `${summarize(last)}\n${JSON.stringify(last).slice(0, 4_000)}` : "(none)"}`,
                 ));
             }, timeoutMs);
             signal?.addEventListener("abort", abort, { once: true });
@@ -546,6 +546,30 @@ function fileSize(file: string): number {
     }
 }
 
+/**
+ * The parts of a state a failed wait usually turns on, one line each: the
+ * desktop, the active window, every window (caption, output, frame, tile,
+ * flags) and every tile tree with its windows, which the raw JSON cut to
+ * length often loses.
+ */
+export function summarize(s: ProbeState): string {
+    const captions = new Map(s.windows.map((w) => [w.id, w.caption]));
+    const rect = (r: Rect) => `${r.x},${r.y} ${r.width}x${r.height}`;
+    const n = (x: number) => Math.round(x * 1e4) / 1e4;
+    const tile = (t: ProbeTile): string => {
+        const windows = t.windows.map((id) => captions.get(id) ?? id).join("+");
+        const own = `${t.dir} [${n(t.rel.x)},${n(t.rel.y)} ${n(t.rel.width)}x${n(t.rel.height)}] ${rect(t.abs)} min ${n(t.min.width)}x${n(t.min.height)}${windows ? ` {${windows}}` : ""}`;
+        return t.children.length === 0 ? own : `${own} (${t.children.map(tile).join(", ")})`;
+    };
+    const flags = (w: ProbeWindow) => [w.minimized && "minimized", w.maximizeMode !== 0 && `max${w.maximizeMode}`, w.fullScreen && "fullscreen"].filter(Boolean).join(" ");
+    return [
+        `seq ${s.seq} (${s.reason}), desktop ${s.currentDesktop}, active ${s.activeWindow ? (captions.get(s.activeWindow) ?? s.activeWindow) : "none"}, cursor ${s.cursor.x},${s.cursor.y}`,
+        ...s.windows.map((w) => `  window "${w.caption}" on ${w.output} desktops [${w.desktops.join(",")}] frame ${rect(w.frame)} tile ${JSON.stringify(w.tile)} ${flags(w)}`),
+        ...Object.entries(s.tiles).map(([output, t]) => `  tiles ${output}: ${t ? tile(t) : "none"}`),
+        `  stacking ${s.stackingOrder.map((id) => captions.get(id) ?? id).join(" < ")}`,
+    ].join("\n");
+}
+
 // ---- Query helpers -------------------------------------------------------
 
 export function windowByCaption(state: ProbeState, caption: string): ProbeWindow | undefined {
@@ -561,4 +585,45 @@ export function contains(outer: Rect, inner: Rect, tolerance = 1): boolean {
         && inner.y >= outer.y - tolerance
         && inner.x + inner.width <= outer.x + outer.width + tolerance
         && inner.y + inner.height <= outer.y + outer.height + tolerance;
+}
+
+/**
+ * Where KWin puts a window managed by `tile` (Tile::windowGeometry,
+ * KWIN-NOTES.md 6): the tile's rectangle within its output, less the
+ * padding, full at the output's edges and half between tiles.
+ */
+export function tileWindowRect(tile: ProbeTile, output: Rect): Rect {
+    const r = tile.rel;
+    const a = tile.abs;
+    const p = tile.padding;
+    const x0 = Math.max(a.x, output.x) + (r.x > 1e-9 ? p / 2 : p);
+    const y0 = Math.max(a.y, output.y) + (r.y > 1e-9 ? p / 2 : p);
+    const x1 = Math.min(a.x + a.width, output.x + output.width) - (r.x + r.width < 1 - 1e-9 ? p / 2 : p);
+    const y1 = Math.min(a.y + a.height, output.y + output.height) - (r.y + r.height < 1 - 1e-9 ? p / 2 : p);
+    return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/**
+ * Whether every window shown in a tile of the current desktop has that
+ * tile's window rectangle (give or take a pixel of rounding, KWIN-NOTES.md
+ * 43): KWin has applied the layout and each client has acked its size.
+ * Containment isn't enough: a window that was floating keeps its own,
+ * smaller frame inside its new tile until its client acks the configure
+ * (26), and its title bar is elsewhere until then. Minimised windows
+ * (hidden stack members) keep their old frame, so they are left out, as
+ * are windows of clients that don't take the tile's size (a minimum size):
+ * pass `except` for those.
+ */
+export function tilesFilled(s: ProbeState, except: string[] = []): boolean {
+    const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1
+        && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
+    const byId = new Map(s.windows.map((w) => [w.id, w]));
+    return Object.entries(s.tiles).every(([name, root]) => {
+        const screen = s.screens.find((o) => o.name === name);
+        if (!root || !screen) return true;
+        return leaves(root).every((leaf) => leaf.windows.every((id) => {
+            const w = byId.get(id);
+            return !w || w.minimized || except.indexOf(w.caption) >= 0 || near(w.frame, tileWindowRect(leaf, screen.geometry));
+        }));
+    });
 }
