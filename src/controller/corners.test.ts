@@ -80,6 +80,14 @@ describe("frameCorners", () => {
         expect(frameCorners(a.frameGeometry, [a], { radius: -1, decoration: { top: 0, bottom: 0 } })).toEqual(SQUARE);
     });
 
+    it("rounds a floating window's corners as a tiled one's: Breeze's round, its own title bar's square", () => {
+        // The frame round the active floating window goes round its frame wherever it is (controller: focusRect).
+        const dialog = decorated(413.5, 207, 500, 400);
+        expect(frameCorners(dialog.frameGeometry, [dialog], MATCH)).toEqual({ topLeft: 5, topRight: 5, bottomRight: 5, bottomLeft: 5 });
+        const own = undecorated(413.5, 207, 500, 400);
+        expect(frameCorners(own.frameGeometry, [own], MATCH)).toEqual(SQUARE);
+    });
+
     it("squares the top corners over a stack's tab bar, which is square", () => {
         // The bar, 32 px high, over the member shown: the frame goes round both.
         const member = decorated(644, 40, 628, 356);

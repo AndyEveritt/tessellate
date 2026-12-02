@@ -173,12 +173,12 @@ describe("Controller: the focus frame", () => {
         expect(t.ui.selection.calls).toEqual([]);
     });
 
-    it("is hidden for a floating, fullscreen or dragged window, and when nothing is focused", () => {
+    it("is hidden for a floating window outside the floating layer, a fullscreen or dragged window, and when nothing is focused (floating windows: frame.test.ts)", () => {
         const t = two();
-        const dialog = t.open("dialog", { type: { transient: true } });
+        const osd = t.open("osd", { type: { specialWindow: true } });
         t.settle();
         expect(t.ui.focus.shown).toBe(null);
-        t.kwin.closeWindow(dialog);
+        t.kwin.closeWindow(osd);
         t.kwin.activate(t.b);
         t.settle();
         expect(t.ui.focus.shown).not.toBe(null);

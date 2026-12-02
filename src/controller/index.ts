@@ -84,6 +84,8 @@ interface Tracked {
     own: { width: number; height: number } | null;
     /** Floated by Meta+F: once the driver has let go of it, it gets its own size back (refit). */
     refit: boolean;
+    /** Floating, given a frame by Tessellate (refit, a tab dropped) that KWin hasn't reported yet: the focus frame waits for it. */
+    placing: boolean;
 }
 
 /** A root tile the controller watches for edits from outside (the Meta+T editor, edge drags). */
@@ -407,7 +409,7 @@ export class Controller {
     private track(w: Window): void {
         const ref = refOf(w);
         if (this.tracked.has(ref) || classify(factsOf(w)).kind === "ignore") return;
-        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false, own: null, refit: false };
+        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false, own: null, refit: false, placing: false };
         this.noteOwnSize(t);
         this.tracked.set(ref, t);
         const on = <A extends unknown[]>(signal: { connect(f: (...a: A) => void): void; disconnect(f: (...a: A) => void): void }, context: string, f: (...a: A) => void) =>
@@ -432,6 +434,7 @@ export class Controller {
         on(w.frameGeometryChanged, "frameGeometryChanged", () => {
             this.suspects.add(ref);
             this.reframed.add(ref);
+            t.placing = false;
             if (t.refit) this.refit(t);
             else this.noteOwnSize(t);
             if (this.workspace.activeWindow === w) this.showHighlights();
@@ -467,6 +470,7 @@ export class Controller {
         on(w.interactiveMoveResizeStarted, "interactiveMoveResizeStarted", () => {
             t.moving = w.move ? "move" : w.resize ? "resize" : null;
             t.refit = false;
+            t.placing = false;
             if (t.moving === "resize") this.driver.resizing(ref, this.workspace.cursorPos);
             if (t.moving !== "move") return;
             // Still tiled here; KWin untiles it right after (KWIN-NOTES.md 31). A floating window moves as KWin moves it.
@@ -514,7 +518,19 @@ export class Controller {
         const height = Math.min(own.height, area.height);
         const x = Math.min(Math.max(Math.round(f.x + (f.width - width) / 2), area.x), area.x + area.width - width);
         const y = Math.min(Math.max(Math.round(f.y + (f.height - height) / 2), area.y), area.y + area.height - height);
-        w.frameGeometry = { x, y, width, height };
+        this.placeFloating(t, { x, y, width, height });
+    }
+
+    /**
+     * Gives a floating window a frame: until KWin reports it (a resize waits
+     * for the client's ack), the focus frame doesn't start on the window,
+     * which would show it where the window was and then jump.
+     */
+    private placeFloating(t: Tracked, r: Rect): void {
+        const f = t.window.frameGeometry;
+        if (f.x === r.x && f.y === r.y && f.width === r.width && f.height === r.height) return;
+        t.placing = true;
+        t.window.frameGeometry = r;
     }
 
     /** Sends park or unpark when one of the window's reasons to be out of its tree starts or ends. */
@@ -853,7 +869,7 @@ export class Controller {
             const height = Math.min(own.height, area.height);
             const x = Math.min(Math.max(Math.round(dropped.at.x - width / 2), area.x), area.x + area.width - width);
             const y = Math.min(Math.max(Math.round(dropped.at.y - TITLE_GRAB), area.y), area.y + area.height - height);
-            w.frameGeometry = { x, y, width, height };
+            this.placeFloating(t, { x, y, width, height });
         }
         if (!w.minimized && this.workspace.activeWindow !== w) this.workspace.activeWindow = w;
     }
@@ -996,6 +1012,15 @@ export class Controller {
         return null;
     }
 
+    /** A workspace on screen with tiling on where ref floats (not parked); null if none. */
+    private floatingOn(ref: WinRef): EngineWorkspace | null {
+        for (const m of this.engine.state.windows.get(ref) ?? []) {
+            const ws = this.engine.state.workspaces.get(m.ws);
+            if (ws && ws.tiling && m.floating && !ws.parked.has(ref) && this.places.visible(ws.key)) return ws;
+        }
+        return null;
+    }
+
     /** The frames of the floating windows on key's workspace that show, topmost first (ActionHost.floatingFrames). */
     private floatingFrames(key: WorkspaceKey): Map<WinRef, Rect> {
         const ws = this.engine.state.workspaces.get(wsKey(key));
@@ -1022,8 +1047,8 @@ export class Controller {
      * tiles) while there is a selection on a workspace on screen, not in
      * monocle; the focus frame is hidden meanwhile. Otherwise the focus
      * frame goes around the active window when the highlight setting draws
-     * it, the window is tiled, not fullscreen or being dragged, and its
-     * workspace isn't in monocle (PLAN.md, Visual integration). The
+     * it and the window isn't fullscreen, as focusRect says: tiled, or
+     * floating where tiling is on (PLAN.md, Visual integration). The
      * selection highlight shows whatever the setting: it is how a
      * selection is shown. Each is kept above the windows it highlights (src/ui).
      * A stack's member shown is highlighted with its tab bar, as one block.
@@ -1047,17 +1072,39 @@ export class Controller {
         this.guard.run("focus frame", () => {
             const w = this.workspace.activeWindow;
             const t = w ? this.tracked.get(refOf(w)) : undefined;
-            const ws = t ? this.tiledOn(t.ref) : null;
-            // It starts on a window only once the window is in its tile, not where it opened or was dropped (KWIN-NOTES.md 69, 144).
-            const placed = !!w && (this.framed === w || (!!w.tile && within(w.frameGeometry, w.tile.absoluteGeometry)));
-            if (showsBorder(this.settings.highlight) && w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted && placed) {
-                this.ui.focus.show(this.withBar(w), w.desktops, [w]);
+            const rect = t && showsBorder(this.settings.highlight) && !this.highlighted && !t.window.fullScreen ? this.focusRect(t) : null;
+            if (w && rect) {
+                this.ui.focus.show(rect, w.desktops, [w]);
                 this.framed = w;
             } else if (this.framed) {
                 this.ui.focus.hide();
                 this.framed = null;
             }
         });
+    }
+
+    /**
+     * Where the focus frame goes round t's window, the active one, if it
+     * goes round it at all. Tiled: round it (and its tab bar) once it is in
+     * its tile, not where it opened or was dropped (KWIN-NOTES.md 69, 144),
+     * but not in monocle or while it is dragged. Floating on a workspace on
+     * screen with tiling on (in the floating layer only, layers.ts): round
+     * its frame, wherever it is, monocle or not, but not while the user
+     * drags or resizes it, nor maximised, as the band would fall outside the
+     * work area; not until a frame Tessellate gave it has reached KWin (a
+     * window floated by Meta+F, a tab dropped floating), unless it is
+     * framed already and so follows it there.
+     */
+    private focusRect(t: Tracked): Rect | null {
+        const w = t.window;
+        const tiled = this.tiledOn(t.ref);
+        if (tiled) {
+            const placed = this.framed === w || (!!w.tile && within(w.frameGeometry, w.tile.absoluteGeometry));
+            return !tiled.monocle && t.moving !== "move" && placed ? this.withBar(w) : null;
+        }
+        if (!this.floatingOn(t.ref) || !inFloatingLayer(w) || t.moving || w.maximizeMode !== 0 || w.minimized) return null;
+        const placing = t.refit || t.placing || !!this.driver.assignedTile(t.ref);
+        return this.framed === w || !placing ? w.frameGeometry : null;
     }
 }
 
