@@ -980,6 +980,7 @@ export class FakeKWin {
     readonly removedTiles: FakeTile[] = [];
     private readonly fakeOutputs: FakeOutput[];
     private readonly roots = new Map<string, FakeRootTile>();
+    private readonly unplugged = new Map<Output, FakeOutput>();
     private readonly fakeWindows: FakeWindow[] = [];
     private readonly impls = new WeakMap<Window, FakeWindow>();
     private nextId = 1;
@@ -1053,6 +1054,31 @@ export class FakeKWin {
         const w = this.impl(window);
         w.outputValue = output;
         w.outputChanged.emit();
+    }
+
+    /**
+     * The output is unplugged (or disabled): KWin moves each of its windows
+     * to the first output left, as sendToOutput does, drops the output and
+     * emits screensChanged (KWIN-NOTES.md 163).
+     */
+    unplug(output: Output): void {
+        const i = this.outputs.indexOf(output);
+        const to = this.outputs.find((o) => o !== output);
+        if (i < 0 || !to) return;
+        for (const w of this.fakeWindows) if (w.outputValue === output) this.sendToOutput(w.api, to);
+        this.unplugged.set(output, this.fakeOutputs.splice(i, 1)[0]!);
+        this.outputs.splice(i, 1);
+        this.workspaceImpl.screensChanged.emit();
+    }
+
+    /** The output is plugged in again, last; KWin then moves its windows back (sendToOutput each). */
+    plug(output: Output): void {
+        const fake = this.unplugged.get(output);
+        if (!fake) return;
+        this.unplugged.delete(output);
+        this.fakeOutputs.push(fake);
+        this.outputs.push(output);
+        this.workspaceImpl.screensChanged.emit();
     }
 
     /** The pointer moves onto output: it becomes KWin's active output (KWIN-NOTES.md 94). */

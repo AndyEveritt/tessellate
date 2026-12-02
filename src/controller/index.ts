@@ -6,7 +6,7 @@
 // screen (PLAN.md, Architecture). It reads KWin but never writes tiles
 // (enforced by eslint.config.js).
 
-import type { Tile, Window } from "kwin-api";
+import type { Output, Tile, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
 import { Engine, wsKey, type Command, type EngineOptions, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
@@ -119,6 +119,10 @@ export class Controller {
     private areasSent = false;
     /** A desktop or activity became current: apply every workspace on screen. */
     private screensDirty = false;
+    /** The outputs' names at the last tick that sent areas: those gone since are unplugged. */
+    private outputs: string[] = [];
+    /** The windows each unplugged output had, by output name, until it comes back. */
+    private readonly unplugged = new Map<string, WinRef[]>();
     /** Root tiles watched for edits, by rootKey (output, desktop). */
     private readonly roots = new Map<string, Watched>();
     /** Roots whose tiles changed from outside: read back on the next tick. */
@@ -394,9 +398,21 @@ export class Controller {
         on(ws.currentActivityChanged, "currentActivityChanged", () => this.dirty(true, true));
         on(ws.desktopsChanged, "desktopsChanged", () => this.dirty(false, true));
         on(ws.activitiesChanged, "activitiesChanged", () => this.dirty(false, true));
-        on(ws.screensChanged, "screensChanged", () => this.dirty(false));
+        // An output plugged in later is a new Output: its geometry is watched from then on.
+        const watched = new Set<Output>();
+        const watchOutputs = () => {
+            for (const o of ws.screens) {
+                if (watched.has(o)) continue;
+                watched.add(o);
+                on(o.geometryChanged, "output geometryChanged", () => this.dirty(false));
+            }
+        };
+        on(ws.screensChanged, "screensChanged", () => {
+            watchOutputs();
+            this.dirty(false);
+        });
         on(ws.virtualScreenGeometryChanged, "virtualScreenGeometryChanged", () => this.dirty(false));
-        for (const o of ws.screens) on(o.geometryChanged, "output geometryChanged", () => this.dirty(false));
+        watchOutputs();
     }
 
     /** Areas to resend; with screens, every workspace on screen to apply; with places, every window's workspaces to check. */
@@ -863,6 +879,7 @@ export class Controller {
         const batch = areas ? this.places.areas() : [];
         this.areasDirty = false;
         batch.forEach((cmd) => this.run(cmd));
+        if (areas) this.guard.run("outputs gone and back", () => this.outputsChanged());
         // Saved flags go back on each workspace once it exists (its first setArea).
         if (areas) this.guard.run("restoring saved flags", () => this.memory.restoreFlags(this.engine, batch.map((cmd) => cmd.ws)).forEach((cmd) => this.run(cmd)));
         // Actions can queue commands (a window floated): those run in this tick too.
@@ -871,6 +888,60 @@ export class Controller {
             else this.run(next);
         }
         return areas;
+    }
+
+    /**
+     * Outputs unplugged since the last tick (an output change sets
+     * areasDirty): Memory keeps their trees, and the windows the engine had
+     * on them are noted. When one comes back, those windows go back to it
+     * (KWin's own placement tracking moves back only windows whose state it
+     * finds as it left it, KWIN-NOTES.md 163), and their trees come back
+     * with them (docs/questions.md Q20). Runs after the areas (an output
+     * back has its workspaces) and before the tick's queue: the engine
+     * still has the windows where they were.
+     */
+    private outputsChanged(): void {
+        const screens = this.workspace.screens;
+        const now = screens.map((o) => o.name);
+        const gone = this.outputs.filter((name) => now.indexOf(name) < 0);
+        this.outputs = now;
+        if (gone.length > 0) this.memory.outputsGone(gone);
+        for (const name of gone) {
+            const refs: WinRef[] = [];
+            this.engine.state.windows.forEach((memberships, ref) => {
+                if (memberships.some((m) => this.engine.state.workspaces.get(m.ws)?.key.output === name)) refs.push(ref);
+            });
+            this.unplugged.set(name, refs);
+        }
+        for (const output of screens) {
+            const refs = this.unplugged.get(output.name);
+            if (!refs) continue;
+            this.unplugged.delete(output.name);
+            for (const ref of refs) this.sendBack(ref, output);
+        }
+    }
+
+    /**
+     * A window of an output that came back goes back to it, as an
+     * expected arrival (as a move to another screen does, actions.ts
+     * moveTo): the engine adds it there first, so the driver doesn't put it
+     * back in the tile it is leaving, and KWin's report of it there places
+     * nothing. Not one KWin has moved back already, or one gone since.
+     */
+    private sendBack(ref: WinRef, output: Output): void {
+        const w = this.tracked.get(ref)?.window;
+        const memberships = this.engine.state.windows.get(ref) ?? [];
+        if (!w || w.output?.name === output.name) return;
+        let to: WorkspaceKey | null = null;
+        for (const m of memberships) {
+            const from = this.engine.state.workspaces.get(m.ws)?.key;
+            if (!from) continue;
+            to = { activity: from.activity, output: output.name, desktop: from.desktop };
+            this.run({ kind: "add", ws: to, win: ref, floating: m.floating });
+        }
+        if (!to) return;
+        this.expectArrival(ref, to);
+        this.workspace.sendClientToScreen(w, output);
     }
 
     /** A window's app id (KWin's resourceClass: the Wayland app id, or X11's WM_CLASS class), or null. */
