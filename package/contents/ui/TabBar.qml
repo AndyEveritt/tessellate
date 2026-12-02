@@ -24,7 +24,9 @@
 //     applied again whenever KWin adds it;
 //   - recreated when the largest output scale changes;
 //   - a page tab list on the accessibility bus, each tab a page tab named
-//     after its window, the one shown selected.
+//     after its window, the one shown selected; the window's caption is
+//     "Tabs" once KWin has it, and a caption unique to the bar until then,
+//     which is how the bar finds its KWin window (123).
 
 import QtQuick
 import QtQuick.Window
@@ -35,11 +37,14 @@ import org.kde.kwin as KWin
 QtObject {
     id: tabBar
 
-    /** The stack's node id: the window's caption tells the bars apart. */
+    /** The stack's node id: the window's caption tells the bars apart until KWin has it. */
     required property string stackId
     /** Where the user's input goes (src/ui TabBarHandlers); null: nowhere yet. */
     property var handlers: null
-    readonly property string title: "Tessellate tab bar " + stackId
+    /** The caption KWin's window is told apart by, and the one it has once found: what a screen reader reads. */
+    readonly property string token: "Tessellate tab bar " + stackId
+    readonly property string readable: i18nd("tessellate", "Tabs")
+    property string caption: token
 
     /** The tabs ({window, title}, in order) and the index of the selected one, as last shown. */
     property var tabs: []
@@ -103,6 +108,7 @@ QtObject {
             old.destroy();
         }
         kwinWindow = null;
+        caption = token;
         constrained = null;
         window = windowComponent.createObject(null, { renderScale: stacking.renderScale() });
     }
@@ -133,8 +139,9 @@ QtObject {
         target: KWin.Workspace
 
         function onWindowAdded(w) {
-            if (tabBar.window && tabBar.window.visible && !tabBar.kwinWindow && w.caption === tabBar.title && !w.deleted) {
+            if (tabBar.window && tabBar.window.visible && !tabBar.kwinWindow && w.caption === tabBar.token && !w.deleted) {
                 tabBar.kwinWindow = w;
+                tabBar.caption = tabBar.readable;
                 tabBar.apply();
             }
         }
@@ -142,6 +149,7 @@ QtObject {
         function onWindowRemoved(w) {
             if (w === tabBar.kwinWindow) {
                 tabBar.kwinWindow = null;
+                tabBar.caption = tabBar.token;
                 tabBar.constrained = null;
             }
             if (w === tabBar.constrained) {
@@ -162,7 +170,7 @@ QtObject {
             // KWin's outline marker: the normal layer, not the overlay one (KWIN-NOTES.md 40).
             property bool __kwin_outline: true
 
-            title: tabBar.title
+            title: tabBar.caption
             flags: Qt.FramelessWindowHint | Qt.BypassWindowManagerHint
             color: "transparent"
             width: 1

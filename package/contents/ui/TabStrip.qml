@@ -31,7 +31,7 @@ Rectangle {
     LayoutMirroring.childrenInherit: true
 
     Accessible.role: Accessible.PageTabList
-    Accessible.name: qsTr("Tabs")
+    Accessible.name: i18nd("tessellate", "Tabs")
 
     /** The index a tab dragged to `center` (in the row's coordinates) lands at. */
     function dropIndex(center) {
@@ -163,7 +163,7 @@ Rectangle {
                     PlasmaComponents3.ToolButton {
                         icon.name: "window-close-symbolic"
                         display: PlasmaComponents3.AbstractButton.IconOnly
-                        text: qsTr("Close %1").arg(tab.modelData.title)
+                        text: i18nd("tessellate", "Close %1", tab.modelData.title)
                         Layout.preferredWidth: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing * 2
                         Layout.preferredHeight: Layout.preferredWidth
                         // Shown while the pointer is over the tab; it keeps its place, so the title never jumps.
