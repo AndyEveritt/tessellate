@@ -70,11 +70,11 @@ interface Tracked {
     parked: ParkReason[];
     /** An interactive move or resize in progress (KWIN-NOTES.md 30). */
     moving: "move" | "resize" | null;
-    /** The user floated it (Meta+G): it floats whatever the rules say. */
+    /** The user floated it (Meta+F): it floats whatever the rules say. */
     floated: boolean;
     /** Its own size: its frame while untiled and floating, not maximised or fullscreen. */
     own: { width: number; height: number } | null;
-    /** Floated by Meta+G: once the driver has let go of it, it gets its own size back (refit). */
+    /** Floated by Meta+F: once the driver has let go of it, it gets its own size back (refit). */
     refit: boolean;
 }
 
@@ -468,7 +468,7 @@ export class Controller {
     }
 
     /**
-     * A window the user floated (Meta+G) gets the frame KWin keeps from
+     * A window the user floated (Meta+F) gets the frame KWin keeps from
      * before it was tiled, which a move to another screen while tiled, or a
      * slow client's late acks, can leave at a tile's size (KWIN-NOTES.md 81,
      * 101). When its client has acked the frame KWin gives it as the driver

@@ -63,7 +63,7 @@ export interface ActionHost {
     window(ref: WinRef): Window | null;
     /** The WinRef of a window the controller manages; null for any other. */
     ref(w: Window): WinRef | null;
-    /** Whether the user floated the window (Meta+G). */
+    /** Whether the user floated the window (Meta+F). */
     floated(ref: WinRef): boolean;
     /** The user floats the window, or tiles it again. */
     setFloated(ref: WinRef, floated: boolean): void;
@@ -289,7 +289,7 @@ export class Actions {
     }
 
     /**
-     * Meta+G: floats every window of the selection, or the active tiled
+     * Meta+F: floats every window of the selection, or the active tiled
      * window, raised over the tiles (KWin gives each its pre-tile frame back
      * as the driver lets go of it, and the controller its own size if KWin
      * kept a tile's); tiles again a window the user floated.

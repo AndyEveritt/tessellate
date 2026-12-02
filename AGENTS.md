@@ -180,23 +180,25 @@ as Tessellate's loading isn't saved). Tessellate unloads it when it stops,
 or the setting changes, only if Tessellate loaded it and you haven't turned
 it on there meanwhile (`KWIN-NOTES.md` 128, 129).
 
-### The COSMIC key preset
+### The key preset (tiling keys)
 
-Focus, move, move to desktop and float have no keys of their own: their
-COSMIC keys (Meta+arrows, Meta+Shift+arrows, Meta+Ctrl+Shift+arrows, Meta+G)
-are Plasma's. The opt-in preset (`PLAN.md`, Keyboard shortcuts) gives them
-to Tessellate. Nothing changes until the user presses Apply in its consent
-dialog (`package/contents/ui/KeyPresetDialog.qml`), which lists each key,
-what it does now and what it will do. Tessellate opens it once, when it
-first starts (Not Now asks again at the next start; Apply or Don't Ask
-Again never), and whenever its shortcut action "Tessellate: Apply COSMIC
-Keys…" is triggered. "Tessellate: Restore Plasma Shortcuts" puts back
-what it changed, at once. Both actions have no key: KRunner runs them by
-name (type "Restore Plasma", `KWIN-NOTES.md` 138), System Settings →
-Shortcuts can bind them, and the applet will trigger them with
-`invokeShortcut`. The settings page can't (it is a form of settings only,
-131). Both say how it went on Plasma's OSD. The dialog is used with the
-pointer: a script's window never has keyboard focus (152).
+Focus, move and move to desktop have no keys of their own: their COSMIC
+keys (Meta+arrows, Meta+Shift+arrows, Meta+Ctrl+Shift+arrows) are
+Plasma's. (Float has Meta+F, which Plasma leaves free.) The opt-in preset
+(`PLAN.md`, Keyboard shortcuts), which users see as "tiling keys", gives
+them to Tessellate. Nothing changes until the user presses Apply in its
+consent dialog (`package/contents/ui/KeyPresetDialog.qml`, "Tessellate:
+Tiling Keys"), which lists each key, what it does now and what it will do.
+Tessellate opens it once, when it first starts (Not Now asks again at the
+next start; Apply or Don't Ask Again never), and whenever its shortcut
+action "Tessellate: Apply Tiling Keys…" is triggered. "Tessellate: Restore
+Plasma Shortcuts" puts back what it changed, at once. Both actions have no
+key: KRunner runs them by name (type "Restore Plasma", `KWIN-NOTES.md`
+138), System Settings → Shortcuts can bind them, and the applet will
+trigger them with `invokeShortcut`. The settings page can't (it is a form
+of settings only, 131). Both say how it went on Plasma's OSD. The dialog is
+used with the pointer: a script's window never has keyboard focus (137).
+User-facing text never names COSMIC.
 
 Applying takes each preset key from exactly the actions that have it (each
 keeps its other keys) and gives it to Tessellate's action, through
@@ -205,7 +207,7 @@ KGlobalAccel's D-Bus interface as System Settings saves a shortcut
 `keypreset-dbus.ts` does it). First it writes a record of every action it
 will change, with its keys before and after, to Tessellate's own state
 file, `~/.config/tessellaterc` group `[KeyPreset]` key `record` (JSON,
-written atomically by QtCore's `Settings`, `StateFile.qml`, 151), and checks
+written atomically by QtCore's `Settings`, `StateFile.qml`, 136), and checks
 it is saved; it marks it complete at the end. Restore gives the keys back
 from the record, keeping changes the user made since, then removes it, so
 an interrupted apply is restored exactly. `answered=true` there records

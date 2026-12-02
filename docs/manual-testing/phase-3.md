@@ -45,7 +45,7 @@ checked on real hardware.)
       window to that monitor's layout.
 - [ ] Releasing over the window's own slot, or pressing Escape mid-drag,
       cancels: the window goes back where it was.
-- [ ] Pressing the float key (your Toggle Float binding) mid-drag hides the
+- [ ] Pressing Meta+F (float) mid-drag hides the
       outline; releasing leaves the window floating there. Pressing it again
       mid-drag undoes it.
 - [ ] Dragging to a screen edge or holding Shift: KWin's own snap outline is

@@ -70,7 +70,7 @@ python3 test/hw-check/run.py --only ui-stacks,ui-tab-bar,ui-focus-frame
 - [ ] Dragging back over the bar and releasing cancels (it reorders as
       before); Escape cancels mid-drag (only while dragging: Escape works
       normally in apps otherwise).
-- [ ] Your float key mid-drag drops the tab floating under the pointer.
+- [ ] Meta+F (float) mid-drag drops the tab floating under the pointer.
 
 ### Monocle
 
