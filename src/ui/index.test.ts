@@ -10,6 +10,7 @@ describe("the controller's UI", () => {
     it("NO_UI, the controller's default, draws nothing", () => {
         expect(() => NO_UI.focus.show({ x: 0, y: 0, width: 1, height: 1 }, [], [])).not.toThrow();
         expect(() => NO_UI.selection.hide()).not.toThrow();
+        expect(() => NO_UI.tabBars.hide("n1")).not.toThrow();
     });
 
     it("FakeUi records the last show and hide of each highlight", () => {

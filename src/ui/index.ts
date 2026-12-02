@@ -36,11 +36,58 @@ export interface Highlight {
     hide(): void;
 }
 
+/** One tab of a stack's tab bar: a member and the title it shows (its icon is the window's). */
+export interface Tab {
+    readonly window: Window;
+    /** The window's caption when the controller last looked. */
+    readonly title: string;
+}
+
+/** What a stack's tab bar shows (TabBar.qml; PLAN.md, "Window stacks"). */
+export interface TabBarView {
+    /** Where it goes, in global logical px: over the stack's header tile (Driver.tabBarRect). */
+    readonly rect: Rect;
+    /** The stack's desktop: KWin draws the bar and gives it input there only (KWIN-NOTES.md 65). */
+    readonly desktops: readonly VirtualDesktop[];
+    /** The member shown: the bar is kept directly above it, so a window raised over the stack covers both. */
+    readonly above: Window;
+    /** The members, in tab order. */
+    readonly tabs: readonly Tab[];
+    /** Index in tabs of the member shown (the engine's active member): the selected tab. */
+    readonly active: number;
+}
+
+/** What a tab bar asks for on the user's input; the controller acts on it on its next tick. */
+export interface TabBarHandlers {
+    /** A click on a tab: activate that member, which makes it the tab shown. */
+    select(window: Window): void;
+    /** A middle click on a tab, or its close button: close that member. */
+    close(window: Window): void;
+    /** The wheel over the bar of the stack holding window: the next or previous tab, wrapping. */
+    cycle(window: Window, dir: "next" | "previous"): void;
+    /** A tab dragged within its bar and dropped so that it ends up at index, in tab order. */
+    reorder(window: Window, index: number): void;
+}
+
+/** One tab bar per stack (TabBars.qml), by the stack's node id. */
+export interface TabBars {
+    /** Where the bars send the user's input; the controller calls it once, when it starts. */
+    bind(handlers: TabBarHandlers): void;
+    /** Shows stack id's bar as view says, making it the first time. Call it again on any change. */
+    show(id: string, view: TabBarView): void;
+    /** Hides it (its stack is off screen, in monocle or not tiled now), keeping it for later. */
+    hide(id: string): void;
+    /** Destroys it: its stack is gone. */
+    remove(id: string): void;
+}
+
 export interface Ui {
     /** The active-window highlight: a border in the gap around the window. */
     readonly focus: Highlight;
     /** The selection highlight: a thicker border and a translucent accent fill. */
     readonly selection: Highlight;
+    /** The stacks' tab bars. */
+    readonly tabBars: TabBars;
 }
 
 function noHighlight(): Highlight {
@@ -48,4 +95,4 @@ function noHighlight(): Highlight {
 }
 
 /** A UI that draws nothing, for a controller constructed without one. */
-export const NO_UI: Ui = { focus: noHighlight(), selection: noHighlight() };
+export const NO_UI: Ui = { focus: noHighlight(), selection: noHighlight(), tabBars: { bind() {}, show() {}, hide() {}, remove() {} } };
