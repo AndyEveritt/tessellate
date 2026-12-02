@@ -124,7 +124,8 @@ describe("Driver.apply", () => {
         expect(t.root.tiles[0]!.tiles[0]!.relativeGeometry.height).toBeCloseTo(32 / 800, 12);
         expect(t.root.tiles[0]!.tiles[0]!.absoluteGeometry.height).toBe(32);
         t.run({ kind: "toggleStack", ws: KEY });
-        expect(t.apply()).toEqual(["[0,0] remove"]);
+        // The body's windows come out before KWin collapses the column into it (KWIN-NOTES.md 105).
+        expect(t.apply()).toEqual(["[0,1] unmanage a", "[0,0] remove", "[0] manage a"]);
         expect(t.check()).toEqual([]);
     });
 

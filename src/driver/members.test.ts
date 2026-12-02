@@ -139,3 +139,13 @@ describe("Driver: one member shown", () => {
         expect(t.driver.hidden("a")).toBe(false);
     });
 });
+
+describe("Driver: giving a stack back", () => {
+    it("release() leaves no member tiled: the body's windows come out before KWin collapses the stack's column (KWIN-NOTES.md 105)", () => {
+        const t = setup("row[a, stack[b, +c]]");
+        t.apply();
+        t.driver.release(KEY);
+        t.kwin.flush();
+        expect(["a", "b", "c"].map((r) => t.window(r).tile)).toEqual([null, null, null]);
+    });
+});

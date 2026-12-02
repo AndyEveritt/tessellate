@@ -220,15 +220,17 @@ export class Reconciler {
 
     /**
      * Makes a (non-root) group a leaf: one child stays, the others go, and KWin
-     * collapses the group, giving it the child's windows (KWIN-NOTES.md 23).
-     * The leaf with the most windows stays (a stack's body), else the first
-     * child, flattened.
+     * collapses the group (KWIN-NOTES.md 23). The leaf with the most windows
+     * stays (a stack's body), else the first child, flattened. Its windows
+     * come out first, as from any removed tile: KWin would re-tile them
+     * under their centre, which can outlast the driver's assignment (105).
      */
     private flatten(m: Mirror): void {
         this.unlock();
         const leaves = m.children.filter((c) => c.children.length === 0);
         const keep = leaves.reduce<Mirror | undefined>((a, b) => (!a || b.tile.windows.length > a.tile.windows.length ? b : a), undefined) ?? (m.children[0] as Mirror);
         if (keep.children.length > 0) this.flatten(keep);
+        keep.tile.windows.forEach((w) => keep.tile.unmanage(w));
         for (let i = m.children.length - 1; i >= 0; i--) if (m.children[i] !== keep) removeTile((m.children[i] as Mirror).tile);
         if (m.tile.tiles.length > 0) throw new Error("Driver: KWin didn't collapse a group left with one leaf");
         m.children = [];
