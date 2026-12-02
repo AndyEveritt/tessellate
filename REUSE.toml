@@ -1,11 +1,17 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Licensing for files whose format allows no comments (strict JSON).
+# Licensing for files whose format allows no comments (strict JSON, images).
 
 version = 1
 
 [[annotations]]
 path = ["package.json", "package-lock.json", "package/metadata.json", "test/fixtures/probe-script/metadata.json", "test/fixtures/s7-effect/metadata.json", "package-anim/metadata.json", "applet/metadata.json"]
+SPDX-FileCopyrightText = "2026 Tessellate contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Screenshots from the integration tests' artifacts, for the README.
+[[annotations]]
+path = "docs/images/*.png"
 SPDX-FileCopyrightText = "2026 Tessellate contributors"
 SPDX-License-Identifier = "GPL-2.0-or-later"
