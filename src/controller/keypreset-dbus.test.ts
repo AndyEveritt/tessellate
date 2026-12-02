@@ -123,6 +123,15 @@ describe("KeyPreset", () => {
         expect(store.read(RECORD_KEY)).toBe(record);
     });
 
+    it("writes no record when there is nothing to change", () => {
+        const { accel, store, preset, apply } = setup();
+        for (const p of PRESET) accel.actions.find((a) => a.id.action === p.action)!.keys = [[p.key]];
+        for (const a of accel.actions) if (!a.id.action.startsWith("Tessellate ")) a.keys = [];
+        expect(apply()).toMatchObject({ kind: "applied", changed: 0 });
+        expect(store.values.has(RECORD_KEY)).toBe(false);
+        expect(preset.applied).toBe(false);
+    });
+
     it("restores exactly what the user had, a customised binding included, and removes the record", () => {
         const { accel, store, preset, apply, restore } = setup();
         accel.actions.find((a) => a.id.action === "Window Quick Tile Left")!.keys.push([keyCode("Ctrl+Alt+Left")]);

@@ -144,6 +144,11 @@ export class KeyPreset {
                 if (!bindings) return finish({ kind: "failed", reason: "KGlobalAccel didn't answer; nothing changed" });
                 const plan = planApply(bindings, this.preset);
                 for (const t of plan.takings) if (t.blocked) this.log(`Tessellate: key preset leaves ${t.key.keyText} where it is (${t.blocked})`);
+                if (plan.changes.length === 0) {
+                    // Nothing to change: no record to start, and an interrupted one is now complete.
+                    if (old && !old.complete && !this.store.write(RECORD_KEY, recordToText(mergeRecord(old, [], true)))) this.log("Tessellate: could not mark the key preset's record complete");
+                    return finish({ kind: "applied", changed: 0, plan });
+                }
                 const record = mergeRecord(old, plan.changes, false);
                 if (!this.store.write(RECORD_KEY, recordToText(record))) return finish({ kind: "failed", reason: "the record of the original shortcuts couldn't be saved; nothing changed" });
                 this.change(plan.changes, finish, () => {
