@@ -254,7 +254,7 @@ will change, with its keys before and after, to Tessellate's own state
 file, `~/.config/tessellaterc` group `[KeyPreset]` key `record` (JSON,
 written atomically by QtCore's `Settings`, `StateFile.qml`, 136), and checks
 it is saved (while a lock file a crash left there can't be taken over yet,
-the write is refused and nothing changes, 147); it marks it complete at the end. Restore gives the keys back
+the write is refused and nothing changes, 148); it marks it complete at the end. Restore gives the keys back
 from the record, keeping changes the user made since, then removes it, so
 an interrupted apply is restored exactly. `answered=true` there records
 that the dialog was answered (a script can't write its kwinrc group, and
@@ -305,9 +305,9 @@ kactivitymanagerd), the output the connector name (`Output.name`, as QML's
 150); an app id is the window's `resourceClass` (133). A reader must
 expect anything: a missing file or key, a value that isn't a string or
 isn't JSON, another `version` (read as nothing), and must never write the
-file: a write takes its lock, which blocks KWin while held (147). To follow
+file: a write takes its lock, which blocks KWin while held (148). To follow
 changes, call `sync()` about once a second and read again: it rereads the
-file only when it changed (149).
+file only when it changed (150).
 
 ## How integration tests work
 

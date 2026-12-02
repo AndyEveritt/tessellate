@@ -166,7 +166,7 @@ describeWithKWin("Tessellate remembers tiling, monocle and trees across logouts"
         await unload();
         const before = readFileSync(file, "utf8");
         const lock = `${file}.lock`;
-        // Empty, as a crash while it was being made leaves it: Settings waits until it is 30 s old (KWIN-NOTES.md 147).
+        // Empty, as a crash while it was being made leaves it: Settings waits until it is 30 s old (KWIN-NOTES.md 148).
         writeFileSync(lock, "");
         const t0 = Date.now();
         await load();

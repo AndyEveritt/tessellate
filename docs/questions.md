@@ -173,7 +173,7 @@ from a window beside it, or with Alt+Tab.
 **Context:** the plan had a small C++ D-Bus service, installed from distro
 packages only, to keep per-desktop tiling, layout weights and stacks across
 logouts, signal the panel applet when they change, and hold the key
-preset's undo record. Spike S9 (`KWIN-NOTES.md` 136, 147-150) found the script
+preset's undo record. Spike S9 (`KWIN-NOTES.md` 136, 148-151) found the script
 can keep that state itself: QtCore's `Settings` writes
 `~/.local/state/tessellate/state.ini` whole (a crash leaves the old or the
 new file), it survives script reloads and KWin restarts, and the applet can
