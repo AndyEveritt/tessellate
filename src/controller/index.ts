@@ -945,7 +945,8 @@ export class Controller {
             this.roots.delete(rk);
             return;
         }
-        const fullscreen = [...this.tracked.values()].filter((t) => t.window.fullScreen && this.driver.assignedTile(t.ref));
+        // Only the windows in this root's tiles: each read of a window's property is a call into KWin.
+        const fullscreen = this.driver.assignedIn(ws.key).map((ref) => this.tracked.get(ref)).filter((t): t is Tracked => !!t && t.window.fullScreen);
         this.driver.apply(ws.key, this.engine.layout(wsKey(ws.key)));
         for (const t of fullscreen) {
             const w = t.window;

@@ -80,16 +80,28 @@ function connectionsOf(o: object): number {
 // Names test libraries look up on any object they print or compare.
 const INSPECTED = ["then", "toJSON", "asymmetricMatch", "nodeType", "tagName", "constructor"];
 
+/**
+ * Property reads and writes (method calls included) on the fake's windows,
+ * outputs and workspace: in a real KWin each is a call into C++ through
+ * the QML engine, the main cost of a tick there. Tiles and desktops aren't
+ * counted, and the workspace's own methods add a few reads of their own.
+ */
+export const kwinAccesses = { count: 0 };
+
 /** `impl` as a T: using a member `impl` lacks throws, so a test fails when code relies on something the fake doesn't model. */
 function guarded<T>(impl: object, what: string): T {
+    // The fake reads its own desktops through their proxies too.
+    const counted = !what.startsWith("VirtualDesktop");
     const known = (target: object, key: string | symbol) =>
         typeof key === "symbol" || key in target || INSPECTED.indexOf(key) >= 0 || /^[$@_]/.test(key);
     return new Proxy(impl, {
         get(target, key) {
+            if (counted) kwinAccesses.count++;
             if (known(target, key)) return Reflect.get(target, key) as unknown;
             throw new Error(`FakeKWin: ${what}.${String(key)} is not modelled`);
         },
         set(target, key, value) {
+            if (counted) kwinAccesses.count++;
             if (known(target, key)) return Reflect.set(target, key, value);
             throw new Error(`FakeKWin: ${what}.${String(key)} is not modelled`);
         },
