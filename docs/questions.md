@@ -349,6 +349,16 @@ account's name, lower-cased, as Fedora and openSUSE account names are.
 
 **Assumed for now:** A, with C's advice in `AGENTS.md`.
 
+## Q18. The docs' media: their look
+
+**Context:** `make media` films the README's screenshots and GIFs in a headless KWin. GIFs of windows sliding over Plasma's default wallpaper (Next) came out at 2.5-4 MB each, as its gradients and detail change in every frame once windows move or fade over it; over a plain colour they are 1-2 MB. The screen is 832x520, about as wide as GitHub shows a README image, so they show 1:1 (a larger screen is shrunk by the browser, and a 2x one is four times the size). The windows are stand-ins that look like apps (an editor, a terminal, notes, a file manager), not real KDE apps, so every run draws the same pixels; Konsole and Dolphin are in the image but show the time, free space and the like. Keyboard steps show the keys as keycaps at the bottom of the screen just before they are pressed, pointer steps "Click", "Drag" and "Drop".
+
+**Options:**
+- A. As built: plain blue-grey wallpaper, 832x520 at scale 1, stand-in windows, key cues.
+- B. As A, but Plasma's Next wallpaper, with GIFs of 2.5-4 MB.
+- C. As A, but a 2x screen (1664x1040) for HiDPI displays, as WebP or MP4 rather than GIF to stay small.
+- D. As A, without the key cues (captions in the README instead).
+
 ## Q20. A monitor unplugged and plugged in again
 
 **Context:** the plan doesn't say what happens to a screen's windows and layout when its monitor goes and comes back (a laptop leaving its dock, a monitor switched off, a resume that wakes it late). KWin moves the windows of an output that goes to another output, and back when it returns, but only windows whose state it finds as it left it (its placement tracker, `KWIN-NOTES.md` 163): tiled windows Tessellate laid out on the other screen meanwhile often stay there. While the output is gone its windows are tiled on the screens left, each next to the window focused there, like any window moved to a screen.
