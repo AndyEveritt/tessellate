@@ -759,14 +759,14 @@ export class Controller {
         this.areasDirty = false;
         batch.forEach((cmd) => this.run(cmd));
         // Saved flags go back on each workspace once it exists (its first setArea).
-        if (areas) this.memory.restoreFlags(this.engine, batch.map((cmd) => cmd.ws)).forEach((cmd) => this.run(cmd));
+        if (areas) this.guard.run("restoring saved flags", () => this.memory.restoreFlags(this.engine, batch.map((cmd) => cmd.ws)).forEach((cmd) => this.run(cmd)));
         // Actions can queue commands (a window floated): those run in this tick too.
         for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift()) {
             if (typeof next === "function") next();
             else this.run(next);
         }
         this.readBack();
-        this.memory.restoreTrees(this.engine, this.appOf).forEach((cmd) => this.run(cmd));
+        this.guard.run("restoring saved trees", () => this.memory.restoreTrees(this.engine, this.appOf).forEach((cmd) => this.run(cmd)));
         this.unmaximise();
         this.checkSuspects();
         if (this.screensDirty) {
