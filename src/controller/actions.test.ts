@@ -105,26 +105,46 @@ describe("shortcuts: focus", () => {
 });
 
 describe("shortcuts: moving", () => {
-    it("moves within the tree, and past its edge to the screen that way, wrapping that screen's root on the near side, with no placement", () => {
+    it("moves within the tree; at the edge of the layout it regroups the rest, then does nothing, never leaving the screen (D8)", () => {
         const t = keys();
-        t.openAll(["a", "b"]);
+        const [a, b] = t.openAll(["a", "b"]);
         t.openAll(["x"], 1);
-        const b = t.kwin.windows[1]!;
-        t.kwin.activate(b);
+        t.kwin.activate(b!);
         t.press("Tessellate Move Left");
         expect(t.tree()).toBe("row[b, a]");
         t.press("Tessellate Move Right");
         expect(t.tree()).toBe("row[a, b]");
+        // Two children: the edge. Nothing moves, and no Plasma action runs.
         t.press("Tessellate Move Right");
-        expect([t.tree(), t.tree(1), b.output.name, t.active()]).toEqual(["a", "row[b, x]", "Virtual-1", "b"]);
+        expect([t.tree(), t.tree(1), b!.output.name, t.active(), t.kwin.plasma]).toEqual(["row[a, b]", "x", "Virtual-0", "b", []]);
+        // row[a, b, c] (c opens beside b, flips into a row, a enters it: M4a).
+        t.openAll(["c"]);
+        t.press("Tessellate Toggle Orientation");
+        t.kwin.activate(a!);
+        t.press("Tessellate Move Right");
+        expect(t.tree()).toBe("row[a, b, c]");
+        // Three children: b and c regroup, a staying at the left edge, and no window moves.
+        const frames = () => t.kwin.windows.slice(0, 3).map((w) => w.frameGeometry);
+        const before = frames();
+        t.press("Tessellate Move Left");
+        expect([t.tree(), frames()]).toEqual(["row[a, row[b, c]]", before]);
+        t.press("Tessellate Move Left");
+        expect([t.tree(), t.tree(1), a!.output.name, t.kwin.plasma]).toEqual(["row[a, row[b, c]]", "x", "Virtual-0", []]);
+    });
+
+    it("moves past the edge of the layout to the screen that way only with the setting on (D8's seam for Phase 6)", () => {
+        const t = setup({ outputs: TWO_OUTPUTS }, () => {}, { moveCrossesScreens: () => true });
+        t.open("a", { output: t.kwin.outputs[0] });
+        t.settle();
+        const b = t.open("b", { output: t.kwin.outputs[0] });
+        t.settle();
+        t.open("x", { output: t.kwin.outputs[1] });
+        t.settle();
+        t.kwin.activate(b);
+        t.controller.trigger("Tessellate Move Right");
+        t.settle();
+        expect([t.tree(), t.tree(1), b.output.name, t.kwin.workspace.activeWindow?.caption]).toEqual(["a", "row[b, x]", "Virtual-1", "b"]);
         expect(t.controller.engine.state.windows.get(String(b.internalId))).toEqual([{ ws: wsKey({ activity: "activity-1", output: "Virtual-1", desktop: "desktop-1" }), floating: false }]);
-        // Past every screen: Plasma's Window to Next Screen; Up has no Plasma action.
-        t.press("Tessellate Move Right");
-        t.press("Tessellate Move Right");
-        t.press("Tessellate Move Up");
-        expect(t.tree(1)).toBe("column[b, x]");
-        t.press("Tessellate Move Up");
-        expect([t.tree(1), t.kwin.plasma]).toEqual(["column[b, x]", ["slotWindowToNextScreen"]]);
     });
 
     it("moves the whole selection to another screen, keeping its shape, and keeps it selected there", () => {

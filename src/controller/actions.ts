@@ -66,6 +66,8 @@ export interface ActionHost {
     setFloated(ref: WinRef, floated: boolean): void;
     /** Whether a move to the next desktop past the grid's edge wraps around (KWin's rollOverDesktops). */
     wrapDesktops(): boolean;
+    /** Whether Meta+Shift+arrow past the edge of the tree goes on to the screen that way (PLAN.md D8: no, until Phase 6's setting). */
+    moveCrossesScreens(): boolean;
 }
 
 /** Where the keys act: the workspace, its engine state, the active window, and whether it (or a selection) is tiled there. */
@@ -166,21 +168,20 @@ export class Actions {
     }
 
     /**
-     * Meta+Shift+arrow: within the tree, or past its edge to the screen that
-     * way. Past every screen, or for a window Tessellate doesn't tile,
-     * Plasma's Window to Previous/Next Screen (Left, Right); with a
-     * selection, nothing.
+     * Meta+Shift+arrow: within the tree; past its edge, nothing (PLAN.md
+     * D8: crossing screens is Meta+Ctrl+Alt+arrow's), unless the host's
+     * setting sends it on to the screen that way. For a window Tessellate
+     * doesn't tile, Plasma's Window to Previous/Next Screen (Left, Right).
      */
     private move(c: Context, dir: Direction): void {
-        const fallback = TO_SCREEN[dir];
         if (!c.acting) {
+            const fallback = TO_SCREEN[dir];
             if (fallback) this.plasma(fallback);
             return;
         }
         if (this.host.engine.moveTarget(c.key, dir).kind === "tree") return this.host.run({ kind: "move", ws: c.key, dir });
-        const output = this.outputFrom(c.key, dir);
+        const output = this.host.moveCrossesScreens() ? this.outputFrom(c.key, dir) : null;
         if (output) this.moveTo(c.key, this.host.places.keyOf(output), dir, { output });
-        else if (fallback && !this.host.engine.selection(c.key)) this.plasma(fallback);
     }
 
     /** Meta+Ctrl+Alt+arrow: the selection or tiled window to the screen that way; any other window too, where KWin puts it. */

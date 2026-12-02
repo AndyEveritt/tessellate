@@ -95,7 +95,7 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         expect(await probe.invoke("evalQml", { qml })).toBe("false");
     });
 
-    it("moves a window within its tree and on to the other output, and focus follows the tree and crosses outputs", async () => {
+    it("moves a window within its tree but never past its edge (D8); Meta+Ctrl+Alt+Right takes it to the other output, and focus follows the tree and crosses outputs", async () => {
         await open("a");
         await open("b");
         await tree("row[a, b]");
@@ -103,7 +103,15 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await tree("row[b, a]");
         await session.invokeShortcut("Tessellate Move Right");
         await tree("row[a, b]");
+        // At the edge, nothing: shortcuts run in order, so had either moved b away, Left would not give row[b, a] here.
         await session.invokeShortcut("Tessellate Move Right");
+        await session.invokeShortcut("Tessellate Move Right");
+        await session.invokeShortcut("Tessellate Move Left");
+        await tree("row[b, a]");
+        expect(windowByCaption(probe.latest(), "b")?.output).toBe("Virtual-0");
+        await session.invokeShortcut("Tessellate Move Right");
+        await tree("row[a, b]");
+        await press("Right", ["Meta", "Ctrl", "Alt"]);
         await tree("a");
         await tree("b", "Virtual-1");
         const s = await probe.waitFor((x) => windowByCaption(x, "b")?.output === "Virtual-1" && settled(x), { description: "b fills Virtual-1" });

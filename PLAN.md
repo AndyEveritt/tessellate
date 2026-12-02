@@ -68,7 +68,7 @@ Every v1 feature maps onto an existing KWin mechanism except three: stacks, drag
 | Removal / collapse | Closing a window removes its node; a group left with one child collapses into its parent | Engine normalises; driver diffs and calls `CustomTile.remove()` | 2 |
 | Focus navigation | Super+arrows / HJKL moves focus by direction across tiles and monitors | COSMIC's tree walk in the engine; onto another screen it focuses that screen's last-focused window; `workspace.activeWindow = w` | 2 |
 | Multi-window selection | Super+U selects more of the tree, Super+I selects less | Meta+U grows the selection to the parent group; Meta+Shift+U shrinks it back toward the focused window. Move, stack, float, flip and resize act on the whole selection | 2 |
-| Move within / across screens | Super+Shift+arrows moves the window or group, then on to the next display | Engine moves the selected node; at the screen edge it moves to the next screen, keeping its internal layout. Meta+Ctrl+Alt+arrows jumps straight to the screen in that direction from any position | 2 |
+| Move within / across screens | Super+Shift+arrows moves the window or group, then on to the next display | Engine moves the selected node within its screen; at the edge of the layout the other windows regroup, and the move never leaves the screen (D8). Meta+Ctrl+Alt+arrows moves it to the screen in that direction from any position, keeping its internal layout | 2 |
 | Move between desktops | Super+Ctrl+Shift+arrows | Meta+Ctrl+Shift+arrows moves the selection to the adjacent desktop (Plasma's desktop grid), keeping its layout | 2 |
 | Toggle orientation | Flip the parent group of the focused window (or of the selected node) between horizontal and vertical, keeping its sizes | Engine flips; the driver sets the direction, then rewrites each child's geometry (`KWIN-NOTES.md` 4) | 2 |
 | Float a window | Super+G toggles one window between tiled and floating | `Tile.unmanage()`, restore previous geometry, keep it raised | 2 |
@@ -204,12 +204,12 @@ The read-back command (`resized`) carries what the driver can observe: each KWin
 
 **Selection:** the selection is always one node: the focused window or one of its ancestors. Meta+U moves it one level up (focused stack member → the whole stack → its group → that group's parent … → root), and Meta+Shift+U moves it one level back down the recorded path, falling back to the first child; on a plain window it does nothing (rules U1–U11). With no selection, commands act on the focused window, so single-window behaviour is unchanged. Focusing another window, Meta+Shift+U back down to a window, or completing a move to another desktop clears it. Esc doesn't: a script can bind Esc only globally, which would take it from every application while a selection exists (`KWIN-NOTES.md` 86). Every command that takes a node accepts the selected one:
 
-- **Move within the screen** (Meta+Shift+arrows): purely tree-based, with separate branches for moving across the parent's direction (wrap the parent), along it into a stack, into a neighbouring group or past a window (swap), out of a group of three or more (new subgroup with the neighbour), and at a group's edge (climb one level, into the parent's parent). The branches are rules M0–M7 and S1–S3 in the COSMIC rules doc. The climb goes at most one level: the next ancestor always takes the node (wrapped across, or beside the group it left), so a move leaves the tree only when the node is the root, or its parent is the root, runs in the move's direction, and the node is at its edge.
-- **Move to another screen** (Meta+Shift+arrows past the edge of the tree, in any of the four directions, or Meta+Ctrl+Alt+arrows from any position): the subtree wraps the target screen's root in a new 0.5/0.5 group, on the side facing the source, keeping its internal axes and weights. The selection (or focus) moves with it.
+- **Move within the screen** (Meta+Shift+arrows): purely tree-based, with separate branches for moving across the parent's direction (wrap the parent), along it into a stack, into a neighbouring group or past a window (swap), out of a group of three or more (new subgroup with the neighbour), and at a group's edge (climb one level, into the parent's parent). The branches are rules M0–M7 and S1–S3 in the COSMIC rules doc. The climb goes at most one level: the next ancestor always takes the node (wrapped across, or beside the group it left), so a move reaches the edge of the tree only when the node is the root, or its parent is the root, runs in the move's direction, and the node is at its edge. There, if the root has three or more children, the others regroup into a new group along the root's axis, the node staying at its edge (`row[a, b, c*]` + Right gives `row[row[a, b], c*]`, nothing moving on screen); otherwise the move does nothing (D8). It never leaves the screen.
+- **Move to another screen** (Meta+Ctrl+Alt+arrows, from any position): the subtree wraps the target screen's root in a new 0.5/0.5 group, on the side facing the source, keeping its internal axes and weights. The selection (or focus) moves with it.
 - **Move to another desktop** (Meta+Ctrl+Shift+arrows): same, into the adjacent desktop's tree for this screen, and the selection ends. Adjacent follows Plasma's desktop grid, as KWin's own "Window to Desktop Left/Right/Up/Down" does.
 - **Stack** (Meta+S) puts every selected window into one stack, with the first window active, as in COSMIC; **float** (Meta+G), **flip** (Meta+O, which flips the selected node's parent) and **resize** (Meta+Shift+Alt+arrows) also apply to the selection.
 
-The engine can't see other screens or desktops, so a move past the edge of the tree is a query result, as for focus: `moveTarget` says whether Meta+Shift+arrow stays in the tree (send `move`) or reaches the edge, where the controller picks the screen in that direction and sends `moveTo`. All three cross-workspace moves are that one `moveTo` command.
+`moveTarget` says whether Meta+Shift+arrow changes the tree (send `move`) or is at the edge, where nothing happens (D8). The engine can't see other screens or desktops, so the controller picks the screen or desktop for the cross-workspace moves, and both are one `moveTo` command. The controller keeps a seam (`moveCrossesScreens`, off) for a Phase 6 setting that sends Meta+Shift+arrow at the edge on to the screen in that direction, as COSMIC does.
 
 Moving several windows to another screen or desktop must not trigger auto-placement for each window as it arrives. The controller records them as *expected arrivals*: the engine inserts the subtree first, then the driver sets each window's output (`workspace.sendClientToScreen`) or `desktops`, and the arrival handler skips placement for windows it was expecting.
 
@@ -243,14 +243,14 @@ interface Engine {
   layout(ws: WorkspaceKey | string): LayoutNode | null;  // monocle and stacks are already resolved here
   rects(ws: WorkspaceKey | string): Map<WinRef, Rect>;   // for directional queries and the UI
   focusTarget(ws: WorkspaceKey | string, dir: Direction): FocusTarget;  // Meta+arrow, from ws's focused window
-  moveTarget(ws: WorkspaceKey | string, dir: Direction): MoveTarget;    // Meta+Shift+arrow: move, or past the edge
+  moveTarget(ws: WorkspaceKey | string, dir: Direction): MoveTarget;    // Meta+Shift+arrow: move, or at the edge (nothing)
 }
 
 type FocusTarget =                    // the controller activates win; at the edge, the screen in dir (D3)
   | { kind: "window"; win: WinRef }
   | { kind: "edge"; dir: Direction };
 
-type MoveTarget =                     // tree: send move; edge: the controller moves to the screen in dir (D3)
+type MoveTarget =                     // tree: send move; edge: nothing to do (D8)
   | { kind: "tree" }
   | { kind: "edge"; dir: Direction };
 ```
@@ -289,6 +289,7 @@ class Driver {
 | D5 | Maximising doesn't take a window out of the tree (unconfirmed) | Maximise, fullscreen and minimise all park the window | Lets KWin's maximise work on a tiled window without the tile fighting it |
 | D6 | Keyboard resize is a mode (Super+R), 12–20 px steps | Direct Meta+Shift+Alt+arrows, 48 px steps; same choice of split | UX principle 3: no modes |
 | D7 | Sizes are whole pixels, rounding error on the last child | Weights; tests compare with a tolerance | KWin tiles take relative geometry |
+| D8 | Meta+Shift+arrow at the edge of the layout (MoveFurther: the node's parent is the root, runs that way, and the node is at its edge) moves the node to another output or workspace | It stays on the screen: if the root has three or more children the others regroup into a new same-direction group, keeping their sizes, with the node at its edge (`row[a, b, c*]` + Right gives `row[row[a, b], c*]`); otherwise nothing. Crossing screens is Meta+Ctrl+Alt+arrows only | Dogfooding: holding Meta+Shift+arrow threw windows onto the next screen; the regroup gives the moved window half the screen next to everything else |
 
 ## Window stacks
 
@@ -367,13 +368,13 @@ Dragging a tiled window rearranges the layout with no modifier held, previewed b
 
 COSMIC's bindings collide with several Plasma defaults. The plan is an opt-in "COSMIC key preset" that takes over those keys and falls back to the original Plasma action whenever tiling is off or there's nowhere to go. All actions are registered as global shortcuts (a `ShortcutHandler` per entry of `src/controller/shortcuts.ts`, made by `main.qml`; `KWIN-NOTES.md` 83), named `Tessellate …` (for example `Tessellate Focus Left`), so they appear in System Settings → Shortcuts → KWin as "Tessellate: …" and can be rebound like any Plasma shortcut. KGlobalAccel records them with no declared default, so "Defaults" there unbinds them.
 
-**Fallback rule:** a shortcut taken from Plasma calls the original action when ours has nothing to do. For example, Meta+Left on a floating desktop calls `workspace.slotWindowQuickTileLeft()`, and Meta+Shift+Right at the right-most tile calls `slotWindowToNextScreen()`. Users lose nothing by applying the preset.
+**Fallback rule:** a shortcut taken from Plasma calls the original action when ours has nothing to do. For example, Meta+Left on a desktop with tiling off calls `workspace.slotWindowQuickTileLeft()`, and Meta+Shift+Right on a maximised window calls `slotWindowToNextScreen()`. Users lose nothing by applying the preset.
 
 | Action | Binding | Plasma 6.8 conflict ([tested](docs/plasma-shortcuts.md)) | Fallback when not applicable |
 | --- | --- | --- | --- |
 | Toggle tiling on this desktop | Meta+Y | None | — |
 | Focus left/down/up/right | Meta+arrows | Meta+arrows = quick tile | Quick tile |
-| Move window or selection | Meta+Shift+arrows | Meta+Shift+Left/Right = move to previous/next screen | Move to previous/next screen |
+| Move window or selection within its screen (never to another screen, D8) | Meta+Shift+arrows | Meta+Shift+Left/Right = move to previous/next screen | Move to previous/next screen (untiled windows; tiled ones at the edge of the layout stay put) |
 | Move window or selection to the screen in that direction, from anywhere | Meta+Ctrl+Alt+arrows | None | Floating windows move to that screen too, keeping their relative position; no screen that way = no-op |
 | Move window or selection to adjacent desktop | Meta+Ctrl+Shift+arrows | Same keys = KWin's "Window to Desktop Left/Right/Up/Down" | KWin's own action (floating windows, tiling off) |
 | Resize window or selection | Meta+Shift+Alt+arrows | None | — |
@@ -392,8 +393,8 @@ The conflict column was checked in spike S5 against a fresh Plasma 6.8.3 session
 **Behaviour of each action** (`src/controller/actions.ts`). They act on the workspace of the active window (else the active screen's current desktop), on the selection there if any, else on the active window. Tessellate "has nothing to do" when tiling is off there or the active window isn't one it tiles (floating, parked, or not managed); then:
 
 - Focus: the tree walk (`focusTarget`); past the edge, the most recently focused window on the screen in that direction (KWin's own rule for "the screen to the left", `Workspace::findOutput`, without wrapping), or KWin's Switch to Screen if it has none; no screen that way, nothing. Fallback: Quick Tile in that direction. In monocle the arrows cycle.
-- Move: within the tree (`move`), or past its edge to the screen in that direction (`moveTo`, then `sendClientToScreen` for each moved window as an expected arrival). Past every screen with no selection, and as the fallback: Window to Previous/Next Screen for Left/Right; Up and Down have no Plasma action.
-- Move to screen (Meta+Ctrl+Alt+arrows): as move past the edge, from anywhere; a floating window, or any window with tiling off, goes there through `sendClientToScreen`, keeping its relative position. No screen that way: nothing.
+- Move: within the tree (`move`, which regroups at the edge of the layout); at the edge, nothing: it never leaves the screen (D8). Fallback: Window to Previous/Next Screen for Left/Right; Up and Down have no Plasma action.
+- Move to screen (Meta+Ctrl+Alt+arrows): `moveTo` the screen in that direction, from anywhere, then `sendClientToScreen` for each moved window as an expected arrival; a floating window, or any window with tiling off, goes there through `sendClientToScreen`, keeping its relative position. No screen that way: nothing.
 - Move to desktop: `moveTo` the desktop in that direction in Plasma's grid (wrapping only with KWin's "navigation wraps around", as KWin's own action does), each window's desktops set as an expected arrival, then that desktop is shown. Fallback: KWin's Window One Desktop in that direction.
 - Resize (48 px), grow and shrink the selection, flip, stack: the engine command, when there is something tiled to act on; no fallback. The selection highlight goes around the bounding box of the selected windows' frames, and the focus frame is hidden while it shows.
 - Next and previous: `cycleTarget`, then activate. Monocle: per workspace, also on an empty one.
@@ -629,7 +630,8 @@ No open questions remain. Each design question raised in this plan is settled be
 | Phase 0 and Phase 1 order | In parallel; Phase 0 gates the driver (Phase 2) and stack/monocle code, not the engine |
 | Activities | Engine trees are per (activity, output, desktop); the driver rebuilds the KWin root on activity switch if KWin's roots are shared |
 | New window with a stack focused | Joining the active stack (when enabled) takes precedence over wrapping the focused node |
-| COSMIC parity | `docs/cosmic-tiling-rules.md` is the engine's behaviour spec; deviations D1–D7 are deliberate and tested |
+| COSMIC parity | `docs/cosmic-tiling-rules.md` is the engine's behaviour spec; deviations D1–D7 are deliberate and tested, and D8 onwards come from dogfooding Phase 2 |
+| Meta+Shift+arrows at the edge of the layout (dogfooding) | Never leaves the screen: regroups the other windows when there are three or more side by side, else does nothing (D8). Meta+Ctrl+Alt+arrows crosses screens; a Phase 6 setting may let Meta+Shift+arrows cross again |
 | HJKL focus keys | None: Meta+L is Plasma's Lock Session, so focus uses the arrow keys only (users can bind HJKL themselves) |
 | Directional focus | COSMIC's tree walk, not a rectangle search with a most-recently-focused tie-break |
 | Stack geometry (spike S4) | Header tile plus body tile; the driver rewrites the header's relative height on output and stack changes. Single-tile fallback only if the header proves fragile in use |
