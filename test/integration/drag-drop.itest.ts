@@ -67,9 +67,30 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
     });
     const frame = (caption: string, want: Rect) =>
         probe.waitFor((s) => same(windowByCaption(s, caption)?.frame, want), { description: `${caption} at ${JSON.stringify(want)}` });
-    const outline = (want: Rect | null) => probe.waitFor((s) => (want ? same(s.outline, want) : s.outline === null), {
-        since: probe.mark(), description: `outline ${JSON.stringify(want)}`,
-    });
+    /**
+     * Waits for KWin's outline to be `want`. KWin adds the outline window only
+     * once it has drawn a frame of it (KWIN-NOTES.md 74), which a headless
+     * session short of render buffers can fail to do ("Failed to allocate a
+     * graphics buffer", 98); a hand never stays still, so the pointer then
+     * moves by a pixel, a step after which Tessellate shows the outline again.
+     * Tessellate showing nothing still times out.
+     */
+    async function outline(want: Rect | null): Promise<void> {
+        const matches = (s: ProbeState) => (want ? same(s.outline, want) : s.outline === null);
+        const description = `outline ${JSON.stringify(want)}`;
+        const mark = probe.mark();
+        for (let i = 0; i < 4; i++) {
+            try {
+                await probe.waitFor(matches, { since: mark, description, timeoutMs: 2_500 });
+                return;
+            } catch {
+                const failed = session.lines.filter((l) => l.includes("Failed to allocate a graphics buffer")).length;
+                console.warn(`drag-drop: still waiting for ${description} (${failed} buffer allocation failures so far); nudging the pointer`);
+                if (input && want) await input.move({ x: pointer.x + (i % 2 === 0 ? 1 : 0), y: pointer.y });
+            }
+        }
+        await probe.waitFor(matches, { since: mark, description });
+    }
 
     /** Presses on the window's title bar and moves past KWin's drag distance: the move starts and KWin untiles it. */
     async function grab(caption: string): Promise<void> {
