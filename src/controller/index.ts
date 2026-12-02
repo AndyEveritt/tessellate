@@ -634,8 +634,8 @@ export class Controller {
         });
         this.guard.run("showing members that left their stack", () => this.driver.finish());
         this.focusShown();
-        this.showHighlights();
         this.guard.run("tab bars", () => this.tabBars.update());
+        this.showHighlights();
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
         const active = this.workspace.activeWindow;
         this.activeAtTick = active ? refOf(active) : null;
@@ -780,7 +780,14 @@ export class Controller {
      * frame goes around the active window when it is tiled, not fullscreen
      * or being dragged, and its workspace isn't in monocle (PLAN.md, Visual
      * integration). Each is kept above the windows it highlights (src/ui).
+     * A stack's member shown is highlighted with its tab bar, as one block.
      */
+    /** w's frame, with the tab bar on it if it is the member a stack shows. */
+    private withBar(w: Window): Rect {
+        const bar = this.tabBars.barOver(w);
+        return bar ? union(bar, w.frameGeometry) : w.frameGeometry;
+    }
+
     private showHighlights(): void {
         this.guard.run("selection highlight", () => {
             const sel = this.engine.state.selection;
@@ -788,7 +795,7 @@ export class Controller {
             const view = sel && ws && !ws.monocle && this.places.visible(ws.key) ? this.engine.selection(sel.ws) : null;
             const windows = (view?.windows ?? []).map((ref) => this.tracked.get(ref)?.window).filter((w): w is Window => !!w && !w.minimized);
             const desktop = ws && this.workspace.desktops.find((d) => d.id === ws.key.desktop);
-            const rect = windows.map((w) => w.frameGeometry).reduce<Rect | null>((a, r) => (a ? union(a, r) : r), null);
+            const rect = windows.map((w) => this.withBar(w)).reduce<Rect | null>((a, r) => (a ? union(a, r) : r), null);
             if (rect && desktop) {
                 this.ui.selection.show(rect, [desktop], windows);
                 this.highlighted = true;
@@ -802,7 +809,7 @@ export class Controller {
             const t = w ? this.tracked.get(refOf(w)) : undefined;
             const ws = t ? this.tiledOn(t.ref) : null;
             if (w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted) {
-                this.ui.focus.show(w.frameGeometry, w.desktops, [w]);
+                this.ui.focus.show(this.withBar(w), w.desktops, [w]);
                 this.framed = true;
             } else if (this.framed) {
                 this.ui.focus.hide();

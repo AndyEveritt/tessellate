@@ -11,7 +11,7 @@ import type { Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Command, CycleDirection, Engine, LayoutNode, Node, NodeId, WinRef, WorkspaceKey } from "../engine/index.js";
 import type { Driver } from "../driver/index.js";
-import type { TabBarHandlers, TabBars, TabBarView } from "../ui/index.js";
+import type { Rect, TabBarHandlers, TabBars, TabBarView } from "../ui/index.js";
 import type { Places } from "./places.js";
 
 /** What the tab bars need from the controller. */
@@ -49,6 +49,8 @@ function headerSlots(node: LayoutNode | null, out: Extract<LayoutNode, { kind: "
 export class TabBarSync {
     /** What each bar there is was last sent, as a string to compare ("" while hidden), by stack id. */
     private readonly sent = new Map<NodeId, string>();
+    /** Each bar shown, by the member it is above. */
+    private readonly over = new Map<Window, Rect>();
 
     constructor(private readonly host: TabBarHost) {}
 
@@ -86,6 +88,8 @@ export class TabBarSync {
                 if (view) views.set(slot.id, view);
             }
         });
+        this.over.clear();
+        views.forEach((view) => this.over.set(view.above, view.rect));
         const scale = Math.max(1, ...this.host.workspace.screens.map((o) => o.devicePixelRatio));
         views.forEach((view, id) => {
             const key = JSON.stringify([view.rect, view.desktops.map((d) => d.id), view.tabs.map((t) => [this.host.ref(t.window), t.title]), view.active, scale]);
@@ -105,10 +109,16 @@ export class TabBarSync {
         });
     }
 
+    /** The rectangle of the bar shown above w (the stack's member shown), as last updated; null if none. */
+    barOver(w: Window): Rect | null {
+        return this.over.get(w) ?? null;
+    }
+
     /** Removes every bar: the controller stops. */
     dispose(): void {
         const ids = [...this.sent.keys()];
         this.sent.clear();
+        this.over.clear();
         ids.forEach((id) => this.host.bars.remove(id));
     }
 

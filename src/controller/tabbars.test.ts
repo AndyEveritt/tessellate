@@ -46,6 +46,8 @@ describe("tab bars: what the controller shows", () => {
         expect(view.rect).toEqual({ x: 804, y: 8, width: 788, height: 28 });
         expect(t.c.frameGeometry).toMatchObject({ x: 804, y: 36, width: 788 });
         expect(view.desktops).toEqual([t.kwin.currentDesktop]);
+        // The focus frame goes round the bar and the window, as one block.
+        expect(t.ui.focus.shown?.rect).toEqual({ x: 804, y: 8, width: 788, height: 884 });
         expect(t.bars.handlers).not.toBeNull();
     });
 
