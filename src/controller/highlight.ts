@@ -68,7 +68,7 @@ export interface Effects {
  * unloads it only if Tessellate owns it (or asked KWin to load it and the
  * reply hasn't come yet) and kwinrc doesn't enable it by then: a user who
  * turns it on in System Settings meanwhile writes that, and KWin's own
- * load of it does nothing, as it is loaded (KWIN-NOTES.md 140, 141).
+ * load of it does nothing, as it is loaded (KWIN-NOTES.md 128, 129).
  * Loading over D-Bus isn't saved anywhere (61), so after a KWin restart
  * there is nothing to clean up.
  */

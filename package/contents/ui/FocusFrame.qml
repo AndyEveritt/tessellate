@@ -13,7 +13,7 @@
 //   - frameless, placed exactly (BypassWindowManagerHint) and
 //     input-transparent, so clicks reach the windows under it;
 //   - a tooltip to KWin (a popup window), which KWin's Dim Inactive effect
-//     never dims, so the highlight keeps its colour beside it (140);
+//     never dims, so the highlight keeps its colour beside it (128);
 //   - never activated and not in Alt+Tab, Overview or the task manager;
 //   - in the normal layer (the outline marker) and kept by
 //     workspace.constrain directly above the windows it highlights, so a

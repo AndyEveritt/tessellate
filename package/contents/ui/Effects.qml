@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // KWin's effects, as the controller reaches them (src/controller/highlight.ts,
-// Effects): org.kde.kwin.Effects over D-Bus (KWIN-NOTES.md 13, 140), one
+// Effects): org.kde.kwin.Effects over D-Bus (KWIN-NOTES.md 13, 128), one
 // DBusCall per call, and whether the user enabled an effect in System
-// Settings, which kwinrc [Plugins] <id>Enabled says (141): readConfig reads
+// Settings, which kwinrc [Plugins] <id>Enabled says (129): readConfig reads
 // only the script's own group (82), so the file is read with QtCore's
 // Settings, as the probe reads its command file (56).
 

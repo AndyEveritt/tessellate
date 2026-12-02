@@ -27,7 +27,7 @@
 //   - "keep above" while its member is the active window, which KWin's Dim
 //     Inactive effect never dims, so the active stack's bar isn't dimmed and
 //     an inactive one's is, with its window; the outline marker keeps it in
-//     the normal layer all the same (142);
+//     the normal layer all the same (130);
 //   - on its stack's desktop only; KWin makes a new internal window, on all
 //     desktops and with no constraints, each time it is shown, so both are
 //     applied again whenever KWin adds it;

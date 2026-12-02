@@ -51,7 +51,7 @@ describeWithKWin("the highlight setting", () => {
     }
     /**
      * Writes a kwinrc key (null: deletes it); with notify, then tells KWin, as System Settings does
-     * (KWIN-NOTES.md 141): KConfig's ConfigChanged signal, sent with gdbus, not kwriteconfig6 --notify,
+     * (KWIN-NOTES.md 129): KConfig's ConfigChanged signal, sent with gdbus, not kwriteconfig6 --notify,
      * which under load can exit before its signal leaves (none reached the bus in 9 of 80 writes).
      */
     async function kwriteconfig(group: string, key: string, value: string | null, notify = false): Promise<void> {
@@ -152,7 +152,7 @@ describeWithKWin("the highlight setting", () => {
         expect(brightness(seen.inactive)).toBeLessThan(brightness(SILVER) - 16);
         await session.invokeShortcut("Tessellate Grow Selection");
         const sel = (await probe.waitFor((s) => !!windowByCaption(s, SELECTION), { description: "the selection highlight" })).windows.find((w) => w.caption === SELECTION)!.frame;
-        // The effect doesn't dim Tessellate's highlights (KWIN-NOTES.md 140): the band keeps the accent colour.
+        // The effect doesn't dim Tessellate's highlights (KWIN-NOTES.md 128): the band keeps the accent colour.
         const png = readPng(await screenshot(session, "2-dim-inactive-selection"));
         expect(png.pixel(sel.x + 1, Math.round(sel.y + sel.height / 2))).toBe(ACCENT);
         await session.invokeShortcut("Tessellate Shrink Selection");
@@ -204,7 +204,7 @@ describeWithKWin("the highlight setting", () => {
         await kwriteconfig("Plugins", "diminactiveEnabled", "true", true);
         await stop();
         expect(await dimLoaded()).toBe(true);
-        // Turned off there again: KWin unloads it (KWIN-NOTES.md 141).
+        // Turned off there again: KWin unloads it (KWIN-NOTES.md 129).
         await kwriteconfig("Plugins", "diminactiveEnabled", null, true);
         await dimmed(false);
     });

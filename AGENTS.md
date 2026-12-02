@@ -163,7 +163,7 @@ inactive windows on every desktop, tiled or not, and its strength is set in
 System Settings → Desktop Effects → Dim Inactive (its checkbox stays off,
 as Tessellate's loading isn't saved). Tessellate unloads it when it stops
 only if Tessellate loaded it and you haven't turned it on there meanwhile
-(`KWIN-NOTES.md` 140, 141).
+(`KWIN-NOTES.md` 128, 129).
 
 ## How integration tests work
 
