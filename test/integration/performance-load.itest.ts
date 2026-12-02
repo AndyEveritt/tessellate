@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// 20 tiled windows across two screens (PLAN.md, Testing strategy,
-// Performance): what a headless KWin can say of frame times. For each
+// 20 tiled windows across two screens, and 2 floating ones over each
+// (PLAN.md, Testing strategy, Performance): what a headless KWin can say
+// of frame times. For each
 // keyboard operation: Tessellate's own time per tick (the debug setting
 // logs it, Controller.timed), and the time from the shortcut to the last
 // configure reaching a client. With 20 windows, an operation still
@@ -22,6 +23,7 @@ import { installPackage, messagesFromPackage, run, STARTED, until } from "../har
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 const PER_SCREEN = 10;
+const FLOATING = 2;
 const OUTPUTS = ["Virtual-0", "Virtual-1"];
 const TICK = /Tessellate debug: tick (\d+) ms$/;
 
@@ -64,7 +66,7 @@ describeWithKWin("20 tiled windows on two screens, in a real KWin", () => {
         const logged = session.lines.length;
         const { counts, state, lastMs } = await meter.count(() => key(shortcut));
         const ticks = session.lines.slice(logged).map((l) => TICK.exec(l)).filter((m) => m !== null).map((m) => Number(m[1]));
-        const changed = titles.filter((t) => {
+        const changed = [...meter.windows.keys()].filter((t) => {
             const w = windowByCaption(state, t);
             return !!w && before.get(t) !== look(state, w);
         });
@@ -102,6 +104,12 @@ describeWithKWin("20 tiled windows on two screens, in a real KWin", () => {
                     await meter.quiet((s) => windowByCaption(s, title)?.output === output);
                 }
             }
+            // Fixed-size windows float, over the tiled ones (layers.ts constrains each pair).
+            for (let i = 0; i < FLOATING; i++) {
+                const title = `f${o}-${i}`;
+                meter.add(await openTestWindow(session, { title, width: 300, height: 200, fixed: true, trace: true }, probe));
+                await meter.quiet((s) => windowByCaption(s, title)?.output === output);
+            }
         }
         await meter.quiet(tiledAll);
     }, 180_000);
@@ -129,7 +137,7 @@ describeWithKWin("20 tiled windows on two screens, in a real KWin", () => {
         await op("Meta+Shift+Right (move back)", "Move Right");
     });
 
-    it("monocle, Meta+Y and moving to the other screen, with 10 windows on each", async () => {
+    it("monocle, Meta+Y and moving to the other screen, with 10 tiled windows on each", async () => {
         await op("Meta+M (monocle on)", "Toggle Monocle");
         await op("Meta+/ (next)", "Next");
         await op("Meta+M (monocle off)", "Toggle Monocle");
