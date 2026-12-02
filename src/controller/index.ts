@@ -132,6 +132,8 @@ export class Controller {
             },
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
             gap: this.gap,
+            // KWin's tiles then stop a user's edge drag at COSMIC's minimum window size (PLAN.md, Sizes).
+            minimumSize: this.engine.state.options.minWindowSize,
         });
         this.actions = new Actions({
             engine: this.engine,
@@ -300,6 +302,7 @@ export class Controller {
         on(w.interactiveMoveResizeStarted, "interactiveMoveResizeStarted", () => {
             t.moving = w.move ? "move" : w.resize ? "resize" : null;
             t.refit = false;
+            if (t.moving === "resize") this.driver.resizing(ref, this.workspace.cursorPos);
             if (t.moving !== "move") return;
             // Still tiled here; KWin untiles it right after (KWIN-NOTES.md 31). A floating window moves as KWin moves it.
             const ws = this.tiledOn(t.ref);
@@ -376,7 +379,11 @@ export class Controller {
             this.place(t);
             this.suspects.add(t.ref);
         } else if (was === "resize") {
-            for (const key of this.places.keysOf(t.window)) this.edited.add(rootKey(key));
+            // Read back, then apply even if the engine keeps its weights: that puts the tiles' minimums back (Driver.resizing).
+            for (const key of this.places.keysOf(t.window)) {
+                this.edited.add(rootKey(key));
+                this.stale.add(wsKey(key));
+            }
         }
     }
 
@@ -547,10 +554,11 @@ export class Controller {
                 if (this.places.visible(ws.key)) this.stale.add(k);
             });
         }
+        const resizing = this.resizing();
         this.stale.forEach((k) => {
             const ws = this.engine.state.workspaces.get(k);
             if (!ws) this.stale.delete(k);
-            else if (this.places.visible(ws.key)) {
+            else if (this.places.visible(ws.key) && !resizing.has(k)) {
                 this.stale.delete(k);
                 this.guard.run(`applying ${k}`, () => this.apply(ws));
             }
@@ -656,6 +664,15 @@ export class Controller {
             });
         });
         this.opened.clear();
+    }
+
+    /** wsKeys of workspaces with a window being resized: applying one would fight the drag. */
+    private resizing(): Set<string> {
+        const out = new Set<string>();
+        this.tracked.forEach((t) => {
+            if (t.moving === "resize") this.engine.state.windows.get(t.ref)?.forEach((m) => out.add(m.ws));
+        });
+        return out;
     }
 
     /** The workspace of the current activity where ref is tiled (in the tree, not floating or parked, tiling on); null if none. */
