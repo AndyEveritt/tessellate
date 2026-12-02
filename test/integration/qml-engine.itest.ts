@@ -6,6 +6,9 @@
 // each case runs in KWin through the probe's evalQml and in Node, which
 // gives the right answer.
 
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { KWinSession, Probe } from "../harness/index.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
@@ -75,6 +78,14 @@ describeWithKWin("KWin's QML engine runs strict JavaScript", () => {
         });
         // No catalogue installed: the source strings, with the arguments put in.
         expect(value).toBe('["Close x","Tabs","2 tabs"]');
+    });
+
+    it("has no i18n functions in an ES module the QML imports, as the bundle is: they belong to QML's context (KWIN-NOTES.md 132)", async () => {
+        const module = path.join(session.artifactsDir, "i18n-probe.mjs");
+        writeFileSync(module, "export function probe() { return [typeof i18nd, typeof i18n, typeof console, typeof Qt].join(); }\n");
+        const value = await probe.invoke("evalQml", { qml: `import QtQuick\nimport "${pathToFileURL(module).href}" as M\nQtObject { property var value: M.probe() + " " + typeof i18nd }` });
+        // The module has the engine's globals (console, Qt) but not i18nd or i18n, which the QML importing it has.
+        expect(value).toBe("undefined,undefined,object,object function");
     });
 
     it("Node gets every case right, so the lost stores are KWin's", () => {
