@@ -3,16 +3,15 @@
 //
 // What the docs' media show of what causes each change: the keys pressed
 // (--keys=Meta+Shift+Left, as keycaps), or in words (--text=Click, "New
-// window"), at the bottom of the screen, in front of everything and
-// transparent for input, as screencast key displays are. stage.ts shows it
-// before the input is sent, so a clip shows the cause before the effect.
-// Run with Qt's qml runtime and QT_WAYLAND_SHELL_INTEGRATION=layer-shell:
-//   qml6 cue.qml -- --keys=Meta+Shift+Left
-// Logs "cue shown" once its first frame is on its way to KWin.
+// window"), as screencast key displays do. Rendered once per cue into a
+// PNG with transparency (--out=FILE), with Qt's qml runtime and
+// QT_QPA_PLATFORM=offscreen; make.ts lays it over a clip's frames at the
+// bottom of the screen, fading it in and out by playback time, so a clip
+// shows the cause before the effect and every fade is smooth.
+//   qml6 cue.qml -- --keys=Meta+Shift+Left --out=/tmp/cue.png
 
 import QtQuick
 import QtQuick.Window
-import org.kde.layershell as LayerShell
 
 Window {
     id: cue
@@ -20,7 +19,7 @@ Window {
     readonly property var keys: argument("keys").split("+").filter((k) => k !== "")
     readonly property string words: argument("text")
     readonly property var glyphs: ({ Left: "←", Right: "→", Up: "↑", Down: "↓" })
-    property bool shown: false
+    property bool saving: false
 
     function argument(name) {
         for (const a of Qt.application.arguments) {
@@ -29,72 +28,70 @@ Window {
         return "";
     }
 
-    width: row.width + 24
-    height: row.height + 20
+    width: pill.width
+    height: pill.height
     visible: true
     color: "transparent"
-    flags: Qt.WindowTransparentForInput
-    LayerShell.Window.layer: LayerShell.Window.LayerOverlay
-    LayerShell.Window.anchors: LayerShell.Window.AnchorBottom
-    LayerShell.Window.margins.bottom: 28
-    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
-    LayerShell.Window.scope: "tessellate-media-cue"
+
+    // Once laid out and drawn: save the pill and quit.
     onFrameSwapped: {
-        if (!shown) {
-            shown = true;
-            console.log("cue shown");
-        }
+        if (saving) return;
+        saving = true;
+        pill.grabToImage((result) => {
+            if (!result.saveToFile(argument("out"))) console.error("cue: could not save " + argument("out"));
+            Qt.quit();
+        });
     }
 
     Rectangle {
-        anchors.fill: parent
+        id: pill
+        width: row.width + 24
+        height: row.height + 20
         radius: 10
         color: "#e6232629"
         border.color: "#4d4d4d"
-    }
-    Row {
-        id: row
-        anchors.centerIn: parent
-        spacing: 8
-        Text {
-            visible: cue.words !== ""
-            text: cue.words
-            font.family: "Noto Sans"
-            font.pixelSize: 18
-            font.bold: true
-            color: "#fcfcfc"
-            topPadding: 6
-            bottomPadding: 6
-            leftPadding: 6
-            rightPadding: 6
-        }
-        Repeater {
-            model: cue.keys
-            Row {
-                spacing: 8
-                Text {
-                    visible: index > 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "+"
-                    font.family: "Noto Sans"
-                    font.pixelSize: 18
-                    color: "#bdc3c7"
-                }
-                Rectangle {
-                    width: Math.max(38, label.implicitWidth + 20)
-                    height: 34
-                    radius: 6
-                    color: "#eff0f1"
-                    border.color: "#bdc3c7"
+
+        Row {
+            id: row
+            anchors.centerIn: parent
+            spacing: 8
+            Text {
+                visible: cue.words !== ""
+                text: cue.words
+                font.family: "Noto Sans"
+                font.pixelSize: 18
+                font.bold: true
+                color: "#fcfcfc"
+                padding: 6
+            }
+            Repeater {
+                model: cue.keys
+                Row {
+                    spacing: 8
                     Text {
-                        id: label
-                        anchors.centerIn: parent
-                        anchors.verticalCenterOffset: -1
-                        text: cue.glyphs[modelData] || modelData
+                        visible: index > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "+"
                         font.family: "Noto Sans"
-                        font.pixelSize: 17
-                        font.bold: true
-                        color: "#232629"
+                        font.pixelSize: 18
+                        color: "#bdc3c7"
+                    }
+                    Rectangle {
+                        width: Math.max(38, label.implicitWidth + 20)
+                        height: 34
+                        radius: 6
+                        color: "#eff0f1"
+                        border.color: "#bdc3c7"
+                        Text {
+                            id: label
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: -1
+                            text: cue.glyphs[modelData] || modelData
+                            font.family: "Noto Sans"
+                            font.pixelSize: 17
+                            font.bold: true
+                            color: "#232629"
+                        }
                     }
                 }
             }

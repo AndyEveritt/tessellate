@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { fingerprint, STEP_MS, timeline, type Segment } from "../media/timeline.js";
+import { fingerprint, STEP_MS, timeline, timelineWithCues, type Segment } from "../media/timeline.js";
 
 const motion = (...frames: [number, string][]): Segment => ({ kind: "motion", frames: frames.map(([ms, hash]) => ({ ms, hash })) });
 
@@ -27,6 +27,27 @@ describe("a clip's timeline", () => {
 
     it("counts recordings from their first frame", () => {
         expect(timeline([motion([1000, "a"], [1000 + STEP_MS, "b"])], 1)).toEqual([{ hash: "a", ms: STEP_MS }, { hash: "b", ms: STEP_MS }]);
+    });
+});
+
+describe("a clip's cues", () => {
+    it("each shows from where it is given until the next, or the clip's end", () => {
+        const { frames, cues } = timelineWithCues([
+            { kind: "hold", hash: "a", ms: 500 },
+            { kind: "cue", cue: { keys: "Meta+M" } },
+            { kind: "hold", hash: "a", ms: 400 },
+            motion([0, "a"], [STEP_MS, "b"]),
+            { kind: "cue", cue: { text: "Click" } },
+            { kind: "hold", hash: "b", ms: 300 },
+            { kind: "cue", cue: null },
+            { kind: "hold", hash: "b", ms: 200 },
+            { kind: "cue", cue: { text: "Drag" } },
+        ], 1);
+        expect(frames).toEqual([{ hash: "a", ms: 900 + STEP_MS }, { hash: "b", ms: STEP_MS + 500 }]);
+        expect(cues).toEqual([
+            { cue: { keys: "Meta+M" }, start: 500, end: 900 + 2 * STEP_MS },
+            { cue: { text: "Click" }, start: 900 + 2 * STEP_MS, end: 1200 + 2 * STEP_MS },
+        ]);
     });
 });
 
