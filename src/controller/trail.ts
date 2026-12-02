@@ -17,10 +17,11 @@ const OPPOSITE: Record<Direction, Direction> = { left: "right", right: "left", u
 /** Jumps kept, oldest dropped first. */
 const LIMIT = 64;
 
-/** One Meta+arrow press that moved focus from one window to another. */
+/** One Meta+arrow press that moved focus from a window to another, or onto a screen with none of ours. */
 export interface Jump {
     from: WinRef;
-    to: WinRef;
+    /** null: a screen with no window of ours (KWin then activates its desktop, or nothing), keys[1]'s. */
+    to: WinRef | null;
     dir: Direction;
     /** The wsKeys of the workspaces it went from and to (the same, within a screen). */
     keys: string[];
@@ -29,10 +30,15 @@ export interface Jump {
 export class FocusTrail {
     private jumps: Jump[] = [];
 
-    /** The window the last jump came from, if dir is its opposite and focus is still where it landed (at); else null. */
-    back(dir: Direction, at: WinRef | null): WinRef | null {
+    /**
+     * The window the last jump came from, if dir is its opposite and focus
+     * is still where it landed: on window at, or with none of ours (at
+     * null) on the workspace key it went to; else null.
+     */
+    back(dir: Direction, at: WinRef | null, key: string): WinRef | null {
         const last = this.jumps[this.jumps.length - 1];
-        return last && at !== null && last.to === at && last.dir === OPPOSITE[dir] ? last.from : null;
+        const there = last && last.to === at && (at !== null || last.keys[1] === key);
+        return last && there && last.dir === OPPOSITE[dir] ? last.from : null;
     }
 
     /** The last jump was retraced (back's window is being activated). */
@@ -48,7 +54,7 @@ export class FocusTrail {
         if (this.jumps.length > LIMIT) this.jumps.shift();
     }
 
-    /** KWin activated ref (null: no window of ours): anything but where the last jump landed ends the chain. */
+    /** KWin activated ref (null: no window of ours, such as a screen's desktop): anything but where the last jump landed ends the chain. */
     activated(ref: WinRef | null): void {
         const last = this.jumps[this.jumps.length - 1];
         if (last && last.to !== ref) this.clear();

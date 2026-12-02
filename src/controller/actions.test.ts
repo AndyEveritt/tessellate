@@ -622,6 +622,11 @@ describe("shortcuts: before KWin has caught up with a move to another screen", (
         expect(t.kwin.plasma).toEqual(["slotSwitchToRightScreen"]);
         t.kwin.activate(portrait);
         t.settle();
+        // Left right after Right goes back to a (D17); from the portrait screen afresh, on from there.
+        t.press("Tessellate Focus Left");
+        expect(t.active()).toBe("a");
+        t.kwin.activate(portrait);
+        t.settle();
         // Left of the portrait screen is the laptop's, empty too: KWin's Switch to Screen from the active screen, the portrait one.
         t.press("Tessellate Focus Left");
         expect(t.kwin.plasma).toEqual(["slotSwitchToRightScreen", "slotSwitchToLeftScreen"]);

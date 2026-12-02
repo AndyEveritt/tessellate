@@ -219,7 +219,8 @@ frame). How it behaves at the edges:
   change of focus. A key that does nothing (focus with no window that way,
   a move at the edge) doesn't end it.
 - **Across screens:** Meta+Right onto the next screen and Meta+Left back
-  returns to the window you left, if it is still shown there; Move to
+  returns to the window you left, if it is still shown there (from an
+  empty screen too, and on back along the way you came); Move to
   Screen Right then Left puts the window back in its place, but only if
   Left from there leads back to that same screen (with your portrait
   screen, Left goes to the laptop, so that is a plain move).

@@ -264,13 +264,9 @@ export class Actions {
             const w = this.host.window(ref);
             return !!w && !w.minimized;
         });
-        if (win !== undefined) {
-            this.jumped(c, win, dir, this.host.places.keyOf(output), false);
-            this.activate(win);
-        } else {
-            this.trail.clear();
-            this.switchTo(output, dir);
-        }
+        this.jumped(c, win ?? null, dir, this.host.places.keyOf(output), false);
+        if (win !== undefined) this.activate(win);
+        else this.switchTo(output, dir);
     }
 
     /**
@@ -281,7 +277,7 @@ export class Actions {
      * nor in monocle, where the arrows cycle (and cycle back) instead.
      */
     private retrace(c: Context, dir: Direction): boolean {
-        const from = this.trail.back(dir, c.ref);
+        const from = this.trail.back(dir, c.ref, wsKey(c.key));
         if (from === null) return false;
         const { engine, places } = this.host;
         const w = this.host.window(from);
@@ -297,8 +293,12 @@ export class Actions {
         return true;
     }
 
-    /** D17: a press moved focus from c's window to `to`, on workspace key; recorded unless it started from a selection or in monocle. */
-    private jumped(c: Context, to: WinRef, dir: Direction, key: WorkspaceKey, selected: boolean): void {
+    /**
+     * D17: a press moved focus from c's window to `to` on workspace key
+     * (null: onto that screen, which has no window of ours); recorded
+     * unless it started from a selection, in monocle, or from no window.
+     */
+    private jumped(c: Context, to: WinRef | null, dir: Direction, key: WorkspaceKey, selected: boolean): void {
         if (selected || c.ref === null || c.ws?.monocle) this.trail.clear();
         else this.trail.went({ from: c.ref, to, dir, keys: [wsKey(c.key), wsKey(key)] });
     }

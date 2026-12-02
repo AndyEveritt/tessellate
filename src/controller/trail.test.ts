@@ -70,6 +70,21 @@ describe("D17: Meta+arrow back the way it came", () => {
         expect(t.press("Left")).toEqual(["x"]);
     });
 
+    it("onto a screen with no window, where KWin activates its desktop, and back the way it came", () => {
+        const t = keys();
+        // row[a, column[b, c]] on the right screen, c focused; the left one empty.
+        const [a] = t.openAll(["a", "b", "c"], 1);
+        // Switch to Screen activates the screen's desktop window (KWIN-NOTES.md 139), a window Tessellate ignores.
+        const desktop = t.kwin.addWindow({ caption: "desktop 0", output: t.kwin.outputs[0], type: { desktopWindow: true, normalWindow: false } });
+        expect(t.press("Left", "Left")).toEqual(["a", "a"]);
+        expect(t.kwin.plasma).toEqual(["slotSwitchToLeftScreen"]);
+        t.kwin.activate(desktop);
+        t.settle();
+        // Right: back to a; Right again: back to c, where the walk from a gives b.
+        expect(t.press("Right", "Right")).toEqual(["a", "c"]);
+        expect(a!.output.name).toBe("Virtual-1");
+    });
+
     const events: [string, (t: ReturnType<typeof keys>, w: { a: Window; b: Window; c: Window }) => void][] = [
         ["a click on another window and back", (t, w) => {
             t.kwin.activate(w.b);
