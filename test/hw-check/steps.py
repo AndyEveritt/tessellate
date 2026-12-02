@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The checklist: the human checks of spikes S3, S4 and S7 (PLAN.md, Roadmap, Phase 0),
-then of Tessellate's own UI (package/contents/ui) and animation effect (src/effect).
+then of Tessellate's own UI (package/contents/ui), and of layout changes animated
+by Geometry Change, the effect it recommends.
 
 Each step sets up its scenario on the check's own desktop with the probe, as
 spike-s3-hiding.itest.ts, spike-s4-tab-bar.itest.ts and
@@ -746,15 +747,17 @@ def ui_osd(c: Check) -> None:
     c.ui.ask("ui-osd-when", "Messages come at once, on the right screen, and only for those keys")
 
 
+GEOMETRY_CHANGE = "kwin4_effect_geometry_change"
+
+
 def effect_status() -> str:
-    """Which tessellate-anim KWin runs, if any (`load` runs the build's development copy)."""
-    for name in (kwinscript.EFFECT_DEV, kwinscript.EFFECT):
-        try:
-            if kwinscript.effects("isEffectLoaded", name):
-                return f"{name} loaded"
-        except ProbeError:
-            break
-    return "no tessellate-anim loaded"
+    """Whether KWin runs Geometry Change (README.md, Animations)."""
+    try:
+        if kwinscript.effects("isEffectLoaded", GEOMETRY_CHANGE):
+            return "Geometry Change loaded"
+    except ProbeError:
+        pass
+    return "Geometry Change not loaded"
 
 
 def flips(c: Check, n: int) -> None:
@@ -771,17 +774,24 @@ def open_tiled(c: Check, captions: list[str]) -> None:
 
 
 def ui_animations(c: Check) -> None:
-    """tessellate-anim with Tessellate (the builds in build/, loaded for this step unless
-    Tessellate already runs, as `tools/kwinscript.py load` loads them): layout changes
+    """Geometry Change with Tessellate (the build in build/, loaded for this step unless
+    Tessellate already runs, as `tools/kwinscript.py load` loads it): layout changes
     animate from the old frame to the new one (PLAN.md, Visual integration, Animations)."""
     run_tessellate(c)
     status = effect_status()
+    if status != "Geometry Change loaded":
+        c.ui.say(
+            "Geometry Change isn't running, so nothing will animate: install it (System Settings,",
+            "Window Management, Desktop Effects, Get New…, search Geometry Change) and tick it there,",
+            "then run this step again with --only ui-animations. Without it, answer what you see.",
+        )
     captions = [f"{PREFIX}-anim-{i}" for i in range(1, 7)]
     open_tiled(c, captions[:3])
     c.ui.say(
         f"Tessellate runs with three windows ({status}). Watch: the layout flips (Meta+O) four",
         "times. Each window should glide and stretch from its old place to its new one, all",
-        "ending together, smoothly at your screen's refresh rate.",
+        "ending together, smoothly at your screen's refresh rate. The focus frame glides with",
+        "its window (its band may thicken or thin for a moment while the window grows or shrinks).",
     )
     flips(c, 4)
     c.ui.ask("ui-animations-smooth", "Layout changes glide smoothly to the new place, no stutter, flicker or jump", auto=status)
@@ -794,20 +804,19 @@ def ui_animations(c: Check) -> None:
     open_tiled(c, captions[3:])
     c.ui.say(
         "Now six windows. Press Meta+O a few times, resize with Meta+Alt+Shift+arrows (hold one",
-        "down too), and close one window: everything that moves animates, and a quick second",
-        "change mid-glide carries on from where the windows are, without a jump.",
+        "down too), and close one window: everything that moves animates. A second change mid-glide",
+        "starts a new glide from the frame the first was going to, so it may jump.",
     )
     flips(c, 2)
     c.ui.ask("ui-animations-many", "With six windows, flips, resizes and a close still animate without stutter")
     c.ui.say(
         "Drag a window by its title bar over another and drop it; drag the edge between two",
         "windows. Nothing should animate while you drag: the windows follow the pointer at once.",
-        "After a drop, the windows may glide into their new tiles. Maximise one (double-click its",
-        "title bar) and back: only KWin's own Stretch animation plays for it, while its neighbours",
-        "glide. Minimise one and bring it back from the task manager: only KWin's minimise",
-        "animation (Squash) plays for it.",
+        "After a drop, the windows glide into their new tiles. Maximise one (double-click its",
+        "title bar) and back: Geometry Change 1.5 glides it too, over KWin's own maximise animation.",
+        "Minimise one and bring it back from the task manager: KWin's minimise animation (Squash).",
     )
-    c.ui.ask("ui-animations-drag", "Nothing animates during drags and edge resizes; maximise and minimise look as without Tessellate")
+    c.ui.ask("ui-animations-drag", "Nothing animates during drags and edge resizes; maximise and minimise look acceptable")
 
 
 def ui_floating(c: Check) -> None:
@@ -1259,7 +1268,7 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-stacks", "UI: Tessellate's stacks and monocle: tab switches, task manager, Alt+Tab", ui_stacks),
     ("ui-tab-bar", "UI: a stack's tab bar, with Tessellate running", ui_tab_bar),
     ("ui-osd", "UI: Tessellate's messages on Plasma's OSD (tiling, monocle, selection)", ui_osd),
-    ("ui-animations", "UI: layout animations (tessellate-anim), with Tessellate running", ui_animations),
+    ("ui-animations", "UI: layout animations (Geometry Change), with Tessellate running", ui_animations),
     ("ui-floating", "UI: floating windows above tiled ones, the focus keys and the frame, with Tessellate running", ui_floating),
     ("ui-highlight-modes", "UI: the highlight setting's Dim Inactive, Both and Off modes, with Tessellate running", ui_highlight_modes),
     ("ui-border-style", "UI: the frames' colour and corners, and the focus frame never travelling", ui_border_style),

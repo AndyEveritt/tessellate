@@ -20,15 +20,13 @@ lint:
 	ruff check
 	ruff format --check
 
-# Bundles the script into build/main.mjs, the tessellate-anim effect into
-# build/effect.js and the panel applet's logic into build/applet.mjs (ES2016;
-# src/tsconfig.json says why).
+# Bundles the script into build/main.mjs and the panel applet's logic into
+# build/applet.mjs (ES2016; src/tsconfig.json says why).
 build:
 	npm run build
 
 # The installable KWin script: build/tessellate.kwinscript (and the same
-# package unzipped in build/tessellate/), its effect,
-# build/tessellate-anim.kwinscript, and the panel applet,
+# package unzipped in build/tessellate/), and the panel applet,
 # build/tessellate-toggle.plasmoid. AGENTS.md says how to install them.
 package: build
 	python3 tools/kwinscript.py package

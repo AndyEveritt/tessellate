@@ -73,7 +73,7 @@ export interface StageOptions {
     effect?: Effect;
     /** How much slower than normal KWin animates. Default SLOWDOWN. */
     slowdown?: number;
-    /** A folder with another build's tessellate.kwinscript and tessellate-anim.kwinscript to film. Default this checkout's (make package). */
+    /** A folder with another build's tessellate.kwinscript to film. Default this checkout's (make package). */
     build?: string;
 }
 
@@ -114,12 +114,10 @@ export class Stage {
         rmSync(data, { recursive: true, force: true });
         let mainQml: string;
         if (o.build) {
-            for (const [type, archive] of [["KWin/Script", "tessellate.kwinscript"], ["KWin/Effect", "tessellate-anim.kwinscript"]]) {
-                await run("kpackagetool6", [`--type=${type}`, "--install", path.join(o.build, archive!)], { XDG_DATA_HOME: data });
-            }
+            await run("kpackagetool6", ["--type=KWin/Script", "--install", path.join(o.build, "tessellate.kwinscript")], { XDG_DATA_HOME: data });
             mainQml = path.join(data, "kwin/scripts/tessellate/contents/ui/main.qml");
         } else {
-            mainQml = await installPackage(data, { effect: true });
+            mainQml = await installPackage(data);
         }
         const effect = o.effect ?? { id: DEFAULT_EFFECT };
         const slowdown = o.slowdown ?? SLOWDOWN;

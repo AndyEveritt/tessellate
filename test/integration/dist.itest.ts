@@ -3,11 +3,11 @@
 //
 // The release tarball (`make dist`, tools/dist.py) and the install step the
 // distro recipes in packaging/ run from it: the tarball is the same bytes
-// each time, unpacked it installs the script, its effect and the panel
-// applet under a fake /usr/share with no Node, and a KWin with that folder
-// on XDG_DATA_DIRS runs them as system-wide packages: the script starts at
-// login when enabled in kwinrc, and finds and loads its effect
-// (KWIN-NOTES.md 147); Plasma's package loader finds the applet there.
+// each time, unpacked it installs the script and the panel applet under a
+// fake /usr/share with no Node, and a KWin with that folder on
+// XDG_DATA_DIRS runs the script as a system-wide package: it starts at
+// login when enabled in kwinrc (KWIN-NOTES.md 147); Plasma's package loader
+// finds the applet there.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -40,7 +40,7 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
         // As the recipes do: the unpacked tarball's own tool, which needs neither git nor Node.
         await run("python3", [path.join(work, "unpacked", top, "tools/dist.py"), "install", "--destdir", path.join(work, "root")]);
         session = await KWinSession.start({
-            name: "dist", outputs: 1, animations: 1,
+            name: "dist", outputs: 1,
             // Enabled, as System Settings saves it: KWin starts it with the session.
             kwinrc: ["[Plugins]", "tessellateEnabled=true"],
             extraEnv: { XDG_DATA_DIRS: `${datadir}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}` },
@@ -63,7 +63,7 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
         expect(listing.every((l) => l.split(/\s+/)[1] === "0/0")).toBe(true);
         for (const file of ["README.md", "src/main.ts", "package/metadata.json", "LICENSES/GPL-2.0-or-later.txt", "packaging/arch/PKGBUILD",
             "packaging/rpm/kwin-tessellate.spec", "tools/dist.py", "build/tessellate/contents/code/main.mjs",
-            "build/tessellate/metadata.json", "build/tessellate-anim/contents/code/main.js",
+            "build/tessellate/metadata.json",
             "build/tessellate-toggle/contents/code/applet.mjs", "build/tessellate-toggle/contents/ui/main.qml"]) {
             expect(names).toContain(`${top}/${file}`);
         }
@@ -83,8 +83,7 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
 
     it("installs the packages where KWin and Plasma find system-wide ones", async () => {
         for (const file of ["kwin/scripts/tessellate/metadata.json", "kwin/scripts/tessellate/contents/ui/main.qml",
-            "kwin/scripts/tessellate/contents/code/main.mjs", "kwin/effects/tessellate-anim/metadata.json",
-            "kwin/effects/tessellate-anim/contents/code/main.js", "plasma/plasmoids/org.tessellate.toggle/metadata.json",
+            "kwin/scripts/tessellate/contents/code/main.mjs", "plasma/plasmoids/org.tessellate.toggle/metadata.json",
             "plasma/plasmoids/org.tessellate.toggle/contents/code/applet.mjs"]) {
             expect(existsSync(path.join(datadir, file)), file).toBe(true);
         }

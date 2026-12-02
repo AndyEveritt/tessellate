@@ -11,7 +11,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p src",
     "lint": "eslint .",
-    "build": "esbuild src/main.ts --bundle --format=esm --platform=neutral --target=es2016 --outfile=build/main.mjs && esbuild src/effect/main.ts --bundle --format=iife --platform=neutral --target=es2016 --legal-comments=none --outfile=build/effect.js && esbuild src/applet/main.ts --bundle --format=esm --platform=neutral --target=es2016 --outfile=build/applet.mjs",
+    "build": "esbuild src/main.ts --bundle --format=esm --platform=neutral --target=es2016 --outfile=build/main.mjs && esbuild src/applet/main.ts --bundle --format=esm --platform=neutral --target=es2016 --outfile=build/applet.mjs",
     "test": "vitest run --config vitest.config.ts",
     "itest": "vitest run --config vitest.integration.config.ts",
     "session": "tsx test/harness/cli.ts",
