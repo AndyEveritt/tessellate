@@ -15,11 +15,13 @@ export interface Shown {
 }
 
 export class FakeHighlight implements Highlight {
-    readonly borderWidth = 3;
     /** What it shows now; null while hidden. */
     shown: Shown | null = null;
     /** Calls so far, oldest first. */
     readonly calls: ("show" | "hide")[] = [];
+
+    /** borderWidth: as main.qml sets FocusFrame.qml's (3 by default). */
+    constructor(readonly borderWidth = 3) {}
 
     show(rect: Rect, desktops: readonly VirtualDesktop[], above: readonly Window[]): void {
         this.shown = { rect: { ...rect }, desktops: [...desktops], above: [...above] };
@@ -75,8 +77,13 @@ export class FakeOsd implements Osd {
 }
 
 export class FakeUi implements Ui {
-    readonly focus = new FakeHighlight();
-    readonly selection = new FakeHighlight();
+    readonly focus: FakeHighlight;
+    readonly selection: FakeHighlight;
     readonly tabBars = new FakeTabBars();
     readonly osd = new FakeOsd();
+
+    constructor(borderWidth = 3) {
+        this.focus = new FakeHighlight(borderWidth);
+        this.selection = new FakeHighlight(borderWidth);
+    }
 }
