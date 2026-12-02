@@ -145,10 +145,10 @@ the live KWin, works on a desktop it creates and removes (and makes again if
 something else removes it), opens its own test windows, sets up each
 scenario, asks OK / problem / skip, and writes the answers with the KWin,
 Plasma, GPU and output details to `test-artifacts/hw-check/<date>.md` to
-share. It cleans up on any exit, Ctrl+C included. Its `ui-drag` step runs
-Tessellate itself: it loads the `make package` build from `build/` (as
-`tools/kwinscript.py load` does) unless Tessellate already runs, and unloads
-it again after the step.
+share. It cleans up on any exit, Ctrl+C included. Its `ui-drag` and
+`ui-stacks` steps run Tessellate itself: each loads the `make package` build
+from `build/` (as `tools/kwinscript.py load` does) unless Tessellate already
+runs, and unloads it again after the step.
 
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
 from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`

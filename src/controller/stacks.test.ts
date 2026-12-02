@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Stacks and monocle against the fake KWin: one member shown, the others
+// minimised by the driver, activation as tab selection, and the next
+// member shown when the shown one closes or the user minimises it (PLAN.md,
+// "Window stacks", rules 1-5).
+
+import { describe, expect, it, vi } from "vitest";
+import { wsKey } from "../engine/index.js";
+import { setup } from "./setup.testing.js";
+
+const KEY = wsKey({ activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" });
+
+const TWO_OUTPUTS = [
+    { name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } },
+    { name: "Virtual-1", geometry: { x: 1600, y: 0, width: 1600, height: 900 } },
+];
+
+function harness(outputs = TWO_OUTPUTS.slice(0, 1)) {
+    const t = setup({ outputs });
+    const press = (name: string): void => {
+        t.controller.trigger(name);
+        t.settle();
+    };
+    /** Captions of the windows not minimised. */
+    const shown = () => t.kwin.windows.filter((w) => !w.minimized).map((w) => w.caption).sort();
+    const active = () => t.kwin.workspace.activeWindow?.caption ?? null;
+    /** Captions of the windows the engine has parked. */
+    const parked = () => [...(t.controller.engine.state.workspaces.get(KEY)?.parked.keys() ?? [])]
+        .map((ref) => t.kwin.windows.find((w) => String(w.internalId) === ref)?.caption);
+    const win = (caption: string) => t.kwin.windows.find((w) => w.caption === caption)!;
+    return { ...t, press, shown, active, parked, win };
+}
+
+/** stack[a, b, +c]: a stacked with Meta+S, then b and c join it as they open (PLAN.md D4). */
+function stacked(outputs = TWO_OUTPUTS.slice(0, 1)) {
+    const t = harness(outputs);
+    t.open("a");
+    t.settle();
+    t.press("Tessellate Toggle Stack");
+    t.open("b");
+    t.settle();
+    t.open("c");
+    t.settle();
+    return t;
+}
+
+describe("stacks: one member shown", () => {
+    it("shows only the active member; the driver's minimises are no park, and their echoes apply nothing", () => {
+        const t = stacked();
+        expect(t.tree()).toBe("column[_, a+b+c]");
+        expect([t.shown(), t.active(), t.parked()]).toEqual([["c"], "c", []]);
+        const apply = vi.spyOn(t.controller.driver, "apply");
+        t.settle();
+        expect(apply).not.toHaveBeenCalled();
+    });
+
+    it("Next and Previous select the tab, as an activation from outside does (the task manager, Alt+Tab)", () => {
+        const t = stacked();
+        t.press("Tessellate Next");
+        expect([t.shown(), t.active()]).toEqual([["a"], "a"]);
+        t.press("Tessellate Previous");
+        expect([t.shown(), t.active()]).toEqual([["c"], "c"]);
+        t.kwin.activate(t.win("b"));
+        t.settle();
+        expect([t.shown(), t.active(), t.parked()]).toEqual([["b"], "b", []]);
+    });
+
+    it("a closed shown member: the next one shows and gets the focus it had (rule 4); a hidden one closing changes nothing", () => {
+        const t = stacked();
+        t.kwin.closeWindow(t.win("c"));
+        t.settle();
+        expect([t.shown(), t.active()]).toEqual([["b"], "b"]);
+        t.kwin.closeWindow(t.win("a"));
+        t.settle();
+        expect([t.shown(), t.active()]).toEqual([["b"], "b"]);
+    });
+
+    it("a shown member closed while another window has focus: the next one shows, and focus stays", () => {
+        const t = stacked();
+        t.open("dialog", { type: { transient: true } });
+        t.settle();
+        t.kwin.closeWindow(t.win("c"));
+        t.settle();
+        expect([t.shown(), t.active()]).toEqual([["b", "dialog"], "dialog"]);
+    });
+
+    it("the user minimising the shown member parks it alone and shows the next, with focus (rule 5); restoring it makes it the active tab", () => {
+        const t = stacked();
+        // KWin activates the next window it can (none here: the others are minimised) before minimizedChanged (KWIN-NOTES.md 50).
+        t.kwin.activate(null);
+        t.win("c").minimized = true;
+        t.settle();
+        expect([t.shown(), t.active(), t.parked()]).toEqual([["b"], "b", ["c"]]);
+        expect(t.tree()).toBe("column[_, a+b]");
+        // The task manager restores it: KWin unminimises and activates it.
+        t.kwin.activate(t.win("c"));
+        t.settle();
+        expect([t.shown(), t.active(), t.parked()]).toEqual([["c"], "c", []]);
+        expect(t.tree()).toBe("column[_, a+b+c]");
+    });
+
+    it("a new window joins the stack shown; a hidden member unminimised without an activation is hidden again, never parked", () => {
+        const t = stacked();
+        t.open("d");
+        t.settle();
+        expect([t.shown(), t.active()]).toEqual([["d"], "d"]);
+        t.win("a").minimized = false;
+        t.settle();
+        expect([t.shown(), t.active(), t.parked()]).toEqual([["d"], "d", []]);
+    });
+
+    it("a stack moved to another screen keeps its hidden members hidden on the way", () => {
+        const t = stacked(TWO_OUTPUTS);
+        const shownOnce: string[] = [];
+        for (const c of ["a", "b"]) t.win(c).minimizedChanged.connect(() => {
+            if (!t.win(c).minimized) shownOnce.push(c);
+        });
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Move to Screen Right");
+        expect([t.tree(0), t.tree(1), t.shown(), shownOnce]).toEqual(["empty", "column[_, a+b+c]", ["c"], []]);
+    });
+});
+
+describe("monocle: one window shown", () => {
+    it("shows the focused window, cycles with Next and Previous, and shows every window again when it ends", () => {
+        const t = harness();
+        for (const c of ["a", "b", "c"]) {
+            t.open(c);
+            t.settle();
+        }
+        t.press("Tessellate Toggle Monocle");
+        expect([t.shown(), t.active()]).toEqual([["c"], "c"]);
+        t.press("Tessellate Next");
+        expect([t.shown(), t.active()]).toEqual([["a"], "a"]);
+        t.press("Tessellate Previous");
+        expect([t.shown(), t.active()]).toEqual([["c"], "c"]);
+        // A new window shows; closed, the one focused before it shows again, with focus.
+        t.open("d");
+        t.settle();
+        expect([t.shown(), t.active()]).toEqual([["d"], "d"]);
+        t.kwin.closeWindow(t.win("d"));
+        t.settle();
+        expect([t.shown(), t.active()]).toEqual([["c"], "c"]);
+        t.press("Tessellate Toggle Monocle");
+        expect([t.shown(), t.parked()]).toEqual([["a", "b", "c"], []]);
+    });
+});
+
+describe("giving windows back", () => {
+    it("Meta+Y off and unloading unminimise every member the driver hid, and only those", () => {
+        const t = stacked();
+        t.open("x");
+        t.settle();
+        t.kwin.activate(null);
+        t.win("x").minimized = true;
+        t.kwin.activate(t.win("c"));
+        t.settle();
+        expect(t.shown()).toEqual(["c"]);
+        t.press("Tessellate Toggle Tiling");
+        expect(t.shown()).toEqual(["a", "b", "c"]);
+        t.press("Tessellate Toggle Tiling");
+        expect(t.shown()).toEqual(["c"]);
+        t.controller.dispose();
+        expect(t.shown()).toEqual(["a", "b", "c"]);
+    });
+});

@@ -59,9 +59,9 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
     };
     const tree = (want: string, output = "Virtual-0") =>
         probe.waitFor((s) => treeOf(s, output) === want && settled(s), { description: `${output}: ${want}` });
-    /** Every tiled window fills its tile (less the padding): KWin has applied the layout. */
+    /** Every tiled window shown fills its tile (less the padding): KWin has applied the layout. Hidden members keep their size till shown. */
     const settled = (s: ProbeState) => s.windows.every((w) => {
-        if (!w.tile || !w.output) return true;
+        if (!w.tile || !w.output || w.minimized) return true;
         const tile = w.tile.reduce<ProbeTile | null>((t, i) => t?.children[i] ?? null, s.tiles[w.output] ?? null);
         return !tile || contains(tile.abs, w.frame, 0);
     });
@@ -163,8 +163,9 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         await outline(WHOLE);
         await screenshot(session, "2-stack-outline");
         await release();
-        // A header tile over the members (not hidden yet: the stack ticket).
+        // A header tile over the members; b, dropped, is the one shown.
         await tree("column[_, a+b]");
+        await probe.waitFor((s) => windowByCaption(s, "a")?.minimized === true && windowByCaption(s, "b")?.minimized === false, { description: "a hidden, b shown" });
     });
 
     it("inserts into a group from its band, and wraps the whole tree from the root's band", async () => {

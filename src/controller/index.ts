@@ -9,7 +9,7 @@
 import type { Tile, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
-import { Engine, wsKey, type Command, type ParkReason, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
+import { Engine, wsKey, type Command, type LayoutNode, type NodeId, type ParkReason, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
 import { Driver } from "../driver/index.js";
 import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
@@ -115,6 +115,15 @@ export class Controller {
     private readonly gap: number;
     /** The drag of a tiled window in progress, if any (drag.ts). */
     private drag: Drag | null = null;
+    /** KWin's active window when the last tick ended: what the user acted on in this turn. */
+    private activeAtTick: WinRef | null = null;
+    /**
+     * Stack and monocle slots (wsKey, slot id) whose shown window closed or
+     * was minimised while it had focus: the window each shows next gets it
+     * (PLAN.md, "Window stacks", rules 4 and 5), since KWin never activates
+     * a minimised member (KWIN-NOTES.md 50).
+     */
+    private refocus: { ws: string; slot: NodeId }[] = [];
     /** Whether the focus frame and the selection highlight are shown. */
     private framed = false;
     private highlighted = false;
@@ -297,7 +306,20 @@ export class Controller {
         });
         on(w.fullScreenChanged, "fullScreenChanged", () => this.reason(t, "fullscreen", w.fullScreen));
         on(w.minimizedChanged, "minimizedChanged", () => {
-            if (!this.driver.applying) this.reason(t, "minimised", w.minimized);
+            if (this.driver.applying) return;
+            // A member the driver hid, unminimised by KWin (an activation, which
+            // selects it: the focus command follows) or anything else: never a
+            // park. Its workspace is applied again, hiding it if it isn't shown.
+            const hidden = this.driver.hidden(ref);
+            this.driver.minimizedElsewhere(ref);
+            if (hidden) {
+                const ws = this.tiledOn(ref);
+                if (ws) this.stale.add(wsKey(ws.key));
+                return;
+            }
+            // The user minimised the shown member: it parks alone and the next one shows (rule 5).
+            if (w.minimized) this.leaving(t);
+            this.reason(t, "minimised", w.minimized);
         });
         on(w.interactiveMoveResizeStarted, "interactiveMoveResizeStarted", () => {
             t.moving = w.move ? "move" : w.resize ? "resize" : null;
@@ -459,11 +481,25 @@ export class Controller {
             this.drag = null;
             this.workspace.hideOutline();
         }
+        this.leaving(t);
         t.connections.disconnectAll();
         this.tracked.delete(t.ref);
         this.expected.delete(t.ref);
         this.actions.forget(t.ref);
         this.queue.push({ kind: "remove", win: t.ref });
+    }
+
+    /**
+     * The window closes or the user minimises it. If it is the shown window
+     * of a stack or of monocle and had focus, the window shown there next
+     * gets focus once the driver has shown it (refocus).
+     */
+    private leaving(t: Tracked): void {
+        const active = this.workspace.activeWindow;
+        if (this.activeAtTick !== t.ref && active !== t.window) return;
+        const ws = this.tiledOn(t.ref);
+        const slot = ws && shownSlot(this.engine.layout(wsKey(ws.key)), t.ref);
+        if (ws && slot) this.refocus.push({ ws: wsKey(ws.key), slot });
     }
 
     /**
@@ -505,7 +541,9 @@ export class Controller {
         t.place = place;
         t.activities = activities;
         for (const ws of keys) {
-            this.queue.push({ kind: "add", ws, win: t.ref, floating, minimised: t.window.minimized, maximised: t.window.maximizeMode !== 0 });
+            // A member the driver hid isn't minimised by the user: it may join a stack.
+            const minimised = t.window.minimized && !this.driver.hidden(t.ref);
+            this.queue.push({ kind: "add", ws, win: t.ref, floating, minimised, maximised: t.window.maximizeMode !== 0 });
         }
     }
 
@@ -563,8 +601,26 @@ export class Controller {
                 this.guard.run(`applying ${k}`, () => this.apply(ws));
             }
         });
+        this.guard.run("showing members that left their stack", () => this.driver.finish());
+        this.focusShown();
         this.showHighlights();
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
+        const active = this.workspace.activeWindow;
+        this.activeAtTick = active ? refOf(active) : null;
+    }
+
+    /** Activates the window each refocus slot shows now, once the driver has shown it. */
+    private focusShown(): void {
+        const refocus = this.refocus;
+        this.refocus = [];
+        for (const r of refocus) {
+            this.guard.run("focusing the next member", () => {
+                const ws = this.engine.state.workspaces.get(r.ws);
+                const slot = ws && this.places.visible(ws.key) ? findSlot(this.engine.layout(r.ws), r.slot) : null;
+                const w = slot ? this.tracked.get(slot.visible)?.window : undefined;
+                if (w && !w.minimized && this.workspace.activeWindow !== w) this.workspace.activeWindow = w;
+            });
+        }
     }
 
     private run(cmd: Command): void {
@@ -722,6 +778,30 @@ export class Controller {
             }
         });
     }
+}
+
+type Slot = Extract<LayoutNode, { kind: "slot" }>;
+
+/** The slot in layout with that id, if any. */
+function findSlot(layout: LayoutNode | null, id: NodeId): Slot | null {
+    if (!layout) return null;
+    if (layout.kind === "slot") return layout.id === id ? layout : null;
+    for (const c of layout.children) {
+        const found = findSlot(c, id);
+        if (found) return found;
+    }
+    return null;
+}
+
+/** The id of the slot in layout that shows win among other windows (a stack, monocle); null if none. */
+function shownSlot(layout: LayoutNode | null, win: WinRef): NodeId | null {
+    if (!layout) return null;
+    if (layout.kind === "slot") return layout.visible === win && layout.windows.length > 1 ? layout.id : null;
+    for (const c of layout.children) {
+        const found = shownSlot(c, win);
+        if (found) return found;
+    }
+    return null;
 }
 
 /** Whether inner lies in outer, give or take a pixel of rounding (KWIN-NOTES.md 43). */

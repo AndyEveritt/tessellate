@@ -61,9 +61,9 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await probe.invoke("activate", { caption });
         await active(caption);
     };
-    /** Every window Tessellate tiled on the current desktop fills its tile: KWin has applied the layout. */
+    /** Every window Tessellate tiled and shows on the current desktop fills its tile: KWin has applied the layout. */
     const settled = (s: ProbeState) => s.windows.every((w) => {
-        if (!w.tile || !w.output || (w.desktops.length > 0 && w.desktops.indexOf(s.currentDesktop ?? "") < 0)) return true;
+        if (!w.tile || !w.output || w.minimized || (w.desktops.length > 0 && w.desktops.indexOf(s.currentDesktop ?? "") < 0)) return true;
         const tile = w.tile.reduce<ProbeTile | null>((t, i) => t?.children[i] ?? null, s.tiles[w.output] ?? null);
         return !tile || contains(tile.abs, w.frame, 0);
     });
@@ -213,7 +213,7 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
     it("Meta+S stacks the focused window under a header tile and back; Meta+M puts every window in one tile, Meta+/ and Meta+? cycle", async () => {
         await activate("c");
         await press("S", ["Meta"]);
-        // Members aren't hidden yet (the stack ticket): the tree shows the header and body tiles.
+        // A stack of one: the header and body tiles.
         await tree("row[a, column[b, column[_, c]]]");
         await press("S", ["Meta"]);
         await tree("row[a, column[b, c]]");

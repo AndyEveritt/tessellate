@@ -354,7 +354,7 @@ describe("shortcuts: selection, flip, resize, stack, float", () => {
         expect(a!.tile?.absoluteGeometry.width).toBe(800);
     });
 
-    it("stacks and unstacks the focused window (shown in one tile under a tab-bar header; hiding members is a later ticket)", () => {
+    it("stacks and unstacks the focused window (one tile under a tab-bar header, one member shown)", () => {
         const t = keys();
         t.openAll(["a", "b"]);
         t.press("Tessellate Grow Selection");

@@ -55,7 +55,9 @@ interface Built {
  *
  * Echoes: tile signals fire inside the driver's writes (KWIN-NOTES.md 26),
  * while `applying` is true. Window.tileChanged and frameGeometryChanged
- * come later, so compare them with assignedTile() instead.
+ * come later, so compare them with assignedTile() instead. So do
+ * minimizedChanged and windowActivated of the members it shows and hides
+ * (KWIN-NOTES.md 47): inside the write, while `applying` is true.
  */
 export class Driver {
     private applyingNow = false;
@@ -65,6 +67,13 @@ export class Driver {
     private readonly assigned = new Map<WinRef, { tile: Tile; root: string }>();
     /** The user's layout of each root the driver has written, as it was before (snapshot.ts), by rootKey. */
     private readonly snapshots = new Map<string, { ws: WorkspaceKey; snapshot: Snapshot }>();
+    /**
+     * Members the driver has hidden and not shown since, whose frame may be
+     * stale (KWIN-NOTES.md 51): the rootKey of their slot's tile, whether
+     * they are minimised by the driver, not since (un)minimised by KWin or
+     * the user, and whether they have left that root's layout since.
+     */
+    private readonly hiddenMembers = new Map<WinRef, { root: string; minimised: boolean; left: boolean }>();
 
     constructor(
         readonly workspace: Workspace,
@@ -100,7 +109,8 @@ export class Driver {
             const area = root.absoluteGeometry;
             // The tiles' minimums come off before the first change and go back on after (minimums.ts).
             new Reconciler(area.height > 0 ? (this.options.headerHeight ?? 32) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
-            this.assign(rootKey(ws), built);
+            const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? area;
+            this.assign(rootKey(ws), built, output);
             const min = this.options.minimumSize;
             if (tight && min && area.width > 0 && area.height > 0) tighten(built.tree, { width: min.width / area.width, height: min.height / area.height });
         } finally {
@@ -164,7 +174,8 @@ export class Driver {
 
     /**
      * Puts back the user's own layout (snapshot.ts) in every root the
-     * driver has written, with the user's windows in their tiles; every
+     * driver has written, with the user's windows in their tiles, after
+     * unminimising every member it hid, so no window is lost; every
      * other window it had tiled goes back to its pre-tile frame. A
      * maximised, fullscreen or minimised window is left as it is. The root
      * gets the user's padding back. Then the driver forgets everything, as
@@ -174,6 +185,11 @@ export class Driver {
      */
     restore(): void {
         let error: unknown = null;
+        try {
+            this.unhide(() => true);
+        } catch (err) {
+            error = err;
+        }
         this.snapshots.forEach(({ ws, snapshot }) => {
             try {
                 this.restoreRoot(ws, snapshot);
@@ -184,6 +200,7 @@ export class Driver {
         this.snapshots.clear();
         this.built.clear();
         this.assigned.clear();
+        this.hiddenMembers.clear();
         if (error) throw error;
     }
 
@@ -199,6 +216,7 @@ export class Driver {
         const saved = this.snapshots.get(key);
         if (!saved) return;
         try {
+            this.unhide((h) => h.root === key);
             this.restoreRoot(ws, saved.snapshot);
         } finally {
             this.snapshots.delete(key);
@@ -247,12 +265,88 @@ export class Driver {
     }
 
     /**
-     * Hook for showing one member of a slot with several windows (a stack or
-     * monocle) and hiding the others, called once every window of the root
-     * is in its tile. Does nothing yet: the stack ticket minimises hidden
-     * members here (PLAN.md, "Window stacks", rules 1-3).
+     * Whether the driver minimised the window to hide it (a stack or
+     * monocle member that isn't shown), and nobody has (un)minimised it
+     * since: its minimised state is the driver's, not the user's.
      */
-    protected showMembers(_slot: Slot, _body: Tile): void {}
+    hidden(win: WinRef): boolean {
+        return this.hiddenMembers.get(win)?.minimised ?? false;
+    }
+
+    /**
+     * KWin or the user minimised or unminimised the window (not the
+     * driver): its state is theirs now. A member KWin unminimised (an
+     * activation) stays unfit, so it is re-fitted when it is shown.
+     */
+    minimizedElsewhere(win: WinRef): void {
+        const h = this.hiddenMembers.get(win);
+        if (h) h.minimised = false;
+    }
+
+    /**
+     * Shows the slot's visible window and hides the others, by minimising
+     * them (PLAN.md, "Window stacks", approach B), once every window of the
+     * root is in its tile. Rule 1, show before hide: the visible member is
+     * unminimised and raised first, and if KWin's active window is a member
+     * about to be hidden, the visible one is activated, so KWin never picks
+     * another window to focus (KWIN-NOTES.md 50). Rule 3: a member shown
+     * after being hidden whose frame isn't its tile's is unmanaged and
+     * managed again (51). A single-window slot shows its window too.
+     */
+    private showMembers(key: string, slot: Slot, body: Tile, output: Rect): void {
+        const shown = this.options.window(slot.visible);
+        // Not in its tile (being dragged, or not on the tile's desktop): the members stay as they are.
+        if (!shown || body.windows.indexOf(shown) < 0) return;
+        const hide = slot.windows.filter((ref) => ref !== slot.visible)
+            .map((ref) => ({ ref, w: this.options.window(ref) }))
+            .filter((m): m is { ref: WinRef; w: Window } => !!m.w && body.windows.indexOf(m.w) >= 0);
+        const was = this.hiddenMembers.has(slot.visible) || shown.minimized;
+        if (shown.minimized) shown.minimized = false;
+        this.hiddenMembers.delete(slot.visible);
+        if (was) {
+            this.workspace.raiseWindow(shown);
+            if (!sameRect(shown.frameGeometry, windowGeometry(body, output))) {
+                body.unmanage(shown);
+                body.manage(shown);
+            }
+        }
+        const active = this.workspace.activeWindow;
+        if (hide.some((m) => m.w === active)) this.workspace.activeWindow = shown;
+        for (const { ref, w } of hide) {
+            const h = this.hiddenMembers.get(ref);
+            // Minimised already, and not by the driver: the user's (parked, so this is a moment's race); left as it is.
+            if (w.minimized && !h?.minimised) continue;
+            w.minimized = true;
+            this.hiddenMembers.set(ref, { root: key, minimised: true, left: false });
+        }
+    }
+
+    /**
+     * Ends a batch of applies (the controller's tick): a member hidden
+     * before that has left its root's layout (closed, floated, parked,
+     * moved to a root that doesn't hide it) is unminimised. Waiting till
+     * the batch ends lets a stack moved to another output stay hidden: the
+     * root it goes to may be applied after the one it left.
+     */
+    finish(): void {
+        this.unhide((h) => h.left);
+    }
+
+    /** Forgets every hidden member that passes the test, unminimising those the driver minimised. */
+    private unhide(test: (h: { root: string; left: boolean }) => boolean): void {
+        const was = this.applyingNow;
+        this.applyingNow = true;
+        try {
+            this.hiddenMembers.forEach((h, ref) => {
+                if (!test(h)) return;
+                this.hiddenMembers.delete(ref);
+                const w = h.minimised ? this.options.window(ref) : null;
+                if (w?.minimized) w.minimized = false;
+            });
+        } finally {
+            this.applyingNow = was;
+        }
+    }
 
     private rootTile(ws: WorkspaceKey): Tile | null {
         const output = this.workspace.screens.find((o) => o.name === ws.output);
@@ -290,7 +384,7 @@ export class Driver {
     }
 
     /** Manages each slot's windows into its tile, then unmanages any other window in the root's tiles. */
-    private assign(key: string, built: Built): void {
+    private assign(key: string, built: Built, output: Rect): void {
         const wanted = new Map<Window, Tile>();
         const slots: { slot: Slot; tile: Tile }[] = [];
         this.assigned.forEach((a, ref) => {
@@ -311,8 +405,31 @@ export class Driver {
         forEachTile(built.root, (t) => t.windows.forEach((w) => {
             if (wanted.get(w) !== t) t.unmanage(w);
         }));
-        slots.forEach((s) => this.showMembers(s.slot, s.tile));
+        slots.forEach((s) => this.showMembers(key, s.slot, s.tile, output));
+        // A member hidden here that left the root's layout is shown again when the batch ends (finish).
+        const kept = new Set<WinRef>();
+        slots.forEach((s) => s.slot.windows.forEach((ref) => kept.add(ref)));
+        this.hiddenMembers.forEach((h, ref) => {
+            if (h.root === key && !kept.has(ref)) h.left = true;
+        });
     }
+}
+
+/** Tile::windowGeometry, which scripts can't read: the tile in the output, less the padding, full at the output's edges and half between tiles (KWIN-NOTES.md 6). */
+function windowGeometry(tile: Tile, output: Rect): Rect {
+    const r = tile.relativeGeometry;
+    const a = tile.absoluteGeometry;
+    const p = tile.padding;
+    const x0 = Math.max(a.x, output.x) + (r.x > 0 ? p / 2 : p);
+    const y0 = Math.max(a.y, output.y) + (r.y > 0 ? p / 2 : p);
+    const x1 = Math.min(a.x + a.width, output.x + output.width) - (r.x + r.width < 1 ? p / 2 : p);
+    const y1 = Math.min(a.y + a.height, output.y + output.height) - (r.y + r.height < 1 ? p / 2 : p);
+    return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** Equal, give or take a pixel of rounding (KWIN-NOTES.md 43). */
+function sameRect(a: Rect, b: Rect): boolean {
+    return Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
 }
 
 function rootKey(ws: WorkspaceKey): string {

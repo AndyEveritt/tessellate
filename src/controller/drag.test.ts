@@ -80,7 +80,7 @@ describe("Controller: dragging a tiled window", () => {
         t.drag(c, [1200, 45]);
         t.drop(c);
         expect(t.tree()).toBe("row[a, column[c, b]]");
-        // a's middle third: a stack (a header tile over its members, not yet hidden).
+        // a's middle third: a stack (a header tile over its members).
         t.drag(c, [400, 450]);
         t.settle();
         expect(t.kwin.outline).toEqual({ x: 8, y: 8, width: 788, height: 884 });

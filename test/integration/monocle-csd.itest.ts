@@ -3,10 +3,10 @@
 //
 // Monocle with windows that draw their own decorations (client-side, as
 // GTK and Chromium apps, Vivaldi's web apps among them) next to ones KWin
-// decorates. Every member shares the one tile, and nothing hides the
-// others yet (PLAN.md, Phase 4), so the window shown is the top one of the
-// stacking order: it must be the active one. Assertions are on what the
-// probe reports; screenshots go to test-artifacts/monocle-csd/.
+// decorates. Every member shares the one tile, and the driver minimises
+// all but the one shown (PLAN.md, "Window stacks"), which must be the
+// active one, whatever raises another. Assertions are on what the probe
+// reports; screenshots go to test-artifacts/monocle-csd/.
 
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -25,18 +25,19 @@ describeWithKWin("Monocle with client-side decorated windows", () => {
     let probe: Probe;
     const windows = new Map<string, TestWindow>();
 
-    /** The caption of the topmost of the given windows in KWin's stacking order. */
+    /** The caption of the topmost of the given windows in KWin's stacking order that isn't minimised: the one on screen. */
     const top = (s: ProbeState, captions: string[]): string | undefined => {
-        const ids = captions.map((c) => windowByCaption(s, c)?.id);
+        const ids = captions.filter((c) => windowByCaption(s, c)?.minimized === false).map((c) => windowByCaption(s, c)?.id);
         const id = s.stackingOrder.filter((x) => ids.includes(x)).pop();
         return s.windows.find((w) => w.id === id)?.caption;
     };
     const caption = (s: ProbeState) => s.windows.find((w) => w.id === s.activeWindow)?.caption;
-    /** Waits until `want` is active and every member fills the work area, then returns that state. */
+    /** Waits until `want` is active and fills the work area, and every other member is in the tile, minimised; returns that state. */
     const shown = (want: string, members = MEMBERS) => probe.waitFor((s) => caption(s) === want && members.every((c) => {
         const w = windowByCaption(s, c);
-        return !!w && w.tile !== null && w.frame.width === s.screens[0]!.geometry.width - 16;
-    }), { description: `${want} active, every member in the monocle tile` });
+        if (!w || w.tile === null) return false;
+        return c === want ? !w.minimized && w.frame.width === s.screens[0]!.geometry.width - 16 : w.minimized;
+    }), { description: `${want} active and alone on screen, every member in the monocle tile` });
     const open = async (title: string, csd: boolean) => {
         windows.set(title, await openTestWindow(session, { title, width: 400, height: 300, csd }, probe));
     };
@@ -84,7 +85,7 @@ describeWithKWin("Monocle with client-side decorated windows", () => {
         await screenshot(session, "1-monocle-csd-shown");
     });
 
-    it("shows a new client-side decorated window, then the one KWin activates when the shown one closes", async () => {
+    it("shows a new client-side decorated window, then the one focused before it when the shown one closes", async () => {
         await open("csd3", true);
         let s = await shown("csd3", [...MEMBERS, "csd3"]);
         expect(top(s, [...MEMBERS, "csd3"])).toBe("csd3");
@@ -93,18 +94,28 @@ describeWithKWin("Monocle with client-side decorated windows", () => {
         expect(top(s, MEMBERS)).toBe("csd1");
     });
 
-    // The Phase 4 gap: nothing keeps the shown member on top, so a member
-    // raised without being activated (KWin lets an X11 app raise its own
-    // window over another of the same app, as Chromium-based apps under
-    // Xwayland do) covers it, and when the shown one then closes, KWin
-    // activates the next one without raising it (KWIN-NOTES.md 96). Hiding
-    // the other members (PLAN.md, Phase 4) fixes both; this then passes.
-    it.fails("KNOWN GAP (Phase 4): a member raised without activation covers the active one", async () => {
+    // Activation and stacking can part (KWIN-NOTES.md 96): an X11 app may
+    // raise its own window without activating it, and when the shown one
+    // closes KWin activates the next without raising it. Before members
+    // were hidden, either left a member other than the active one on top.
+    // Now the others are minimised, so a raise shows nothing, and the
+    // controller activates (and so raises) the next one itself.
+    it("keeps the active window the only one shown when a member is raised without activation, and when the shown one closes", async () => {
         await probe.invoke("activate", { caption: "csd2" });
         await shown("csd2");
         await probe.invoke("raise", { caption: "kde1" });
-        const s = await probe.waitFor((x) => top(x, MEMBERS) === "kde1", { description: "kde1 raised" });
-        expect(top(s, MEMBERS)).toBe(caption(s));
+        let s = await probe.dump();
+        expect(windowByCaption(s, "kde1")!.minimized).toBe(true);
+        expect(top(s, MEMBERS)).toBe("csd2");
+        await probe.invoke("activate", { caption: "kde2" });
+        await shown("kde2");
+        await windows.get("kde2")!.close();
+        const left = MEMBERS.filter((c) => c !== "kde2");
+        s = await shown("csd2", left);
+        expect(top(s, left)).toBe("csd2");
+        await screenshot(session, "2-monocle-csd-next");
+        await open("kde2", false);
+        await shown("kde2");
     });
 
     it("leaves monocle with every window back in its tile, and no errors", async () => {
