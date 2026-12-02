@@ -449,7 +449,8 @@ Item {
     // 40). `overlays` is each overlay's Qt-side view plus the KWin properties
     // `windows` lacks. With `qml` (a file path) the overlay is instead an
     // instance of that component, such as Tessellate's FocusFrame.qml, which
-    // owns its window (`window`) and is driven by showFrame and hideFrame.
+    // owns its window (`window`) and is driven by showFrame, flashFrame and
+    // hideFrame.
 
     readonly property string overlayPrefix: "tessellate-overlay-"
     property var overlays: ({})
@@ -569,6 +570,8 @@ Item {
         // A `qml` overlay's show(rect, desktops, above) and hide() (Tessellate's Highlight, src/ui).
         showFrame: a => overlayWindow(a.id).show(a.rect, (a.desktops || []).map(desktopById), (a.above || []).map(windowByCaption)),
         hideFrame: a => overlayWindow(a.id).hide(),
+        // Its flash(rect, desktops, above): the move indicator (src/ui Flash).
+        flashFrame: a => overlayWindow(a.id).flash(a.rect, (a.desktops || []).map(desktopById), (a.above || []).map(windowByCaption)),
         // Writes a bridge overlay's paintHidden directly (the stack hooks do it in mode "paint").
         setPaintHidden: a => setPaintHidden(a.captions.map(windowByCaption)),
         constrain: a => KWin.Workspace.constrain(windowByCaption(a.below), windowByCaption(a.above)),
