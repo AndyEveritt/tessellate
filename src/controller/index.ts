@@ -431,18 +431,24 @@ export class Controller {
         // Moved to another screen by Tessellate, a window gets there in KWin
         // only as its client redraws it, configure by configure: a slow one
         // is reported on the screen it was on, or one it passed through,
-        // after a later key has moved it on (KWIN-NOTES.md 93). While it is
-        // still in the tile the driver gave it, on the same desktop, that is
-        // KWin catching up, not the user moving it: the engine has it where
-        // it goes. An arrival back where KWin still has it is over.
+        // even after it was reported where it goes, as it acks a configure
+        // older than the move (KWIN-NOTES.md 93, 100). Until it has caught up
+        // (it fills the tile the driver gave it), a report on that desktop
+        // is KWin catching up, not the user moving it: the engine has it
+        // where it goes. Dragging it, or another desktop, ends the arrival.
         const pending = this.expected.get(t.ref);
         const to = pending === undefined ? undefined : this.engine.state.workspaces.get(pending)?.key;
-        const tile = t.window.tile;
-        if (to && keys.some((k) => wsKey(k) === pending)) {
-            if (place === t.place) this.expected.delete(t.ref);
-        } else if (to && t.moving !== "move" && keys.every((k) => k.desktop === to.desktop) && tile && tile === this.driver.assignedTile(t.ref)) {
-            return;
-        } else this.expected.delete(t.ref);
+        if (to && t.moving !== "move" && keys.every((k) => k.desktop === to.desktop)) {
+            if (keys.some((k) => wsKey(k) === pending)) {
+                // There, as the engine has it already: nothing to send.
+                t.place = place;
+                t.activities = keys.map((k) => k.activity);
+                if (this.arrived(t)) this.expected.delete(t.ref);
+                return;
+            }
+            if (!this.arrived(t)) return;
+        }
+        this.expected.delete(t.ref);
         // Not while it is being dragged: it is where the pointer is, not where it will land.
         if (place === t.place || t.moving === "move") return;
         const activities = keys.map((k) => k.activity);
@@ -450,9 +456,19 @@ export class Controller {
         t.place = place;
         t.activities = activities;
         for (const ws of keys) {
-            if (this.expected.get(t.ref) === wsKey(ws)) this.expected.delete(t.ref);
-            else this.queue.push({ kind: "add", ws, win: t.ref, floating, minimised: t.window.minimized, maximised: t.window.maximizeMode !== 0 });
+            this.queue.push({ kind: "add", ws, win: t.ref, floating, minimised: t.window.minimized, maximised: t.window.maximizeMode !== 0 });
         }
+    }
+
+    /**
+     * Whether a window Tessellate moved has caught up in KWin: it is in the
+     * tile the driver gave it and its frame (what the client has acked)
+     * lies in that tile. Clients ack configures in order, so no report from
+     * before the move can come after that.
+     */
+    private arrived(t: Tracked): boolean {
+        const tile = t.window.tile;
+        return !!tile && tile === this.driver.assignedTile(t.ref) && within(t.window.frameGeometry, tile.absoluteGeometry);
     }
 
     // ---- The tick ---------------------------------------------------------
@@ -580,6 +596,8 @@ export class Controller {
     private checkSuspects(): void {
         this.suspects.forEach((ref) => {
             const t = this.tracked.get(ref);
+            // An arrival is over once the window has caught up (place), also when no output change says so.
+            if (t && this.expected.has(ref) && this.arrived(t)) this.place(t);
             const ws = t && !t.moving ? this.tiledOn(ref) : null;
             if (t && ws && this.places.visible(ws.key) && t.window.tile !== this.driver.assignedTile(ref)) this.stale.add(wsKey(ws.key));
         });
@@ -645,6 +663,11 @@ export class Controller {
             }
         });
     }
+}
+
+/** Whether inner lies in outer, give or take a pixel of rounding (KWIN-NOTES.md 43). */
+function within(inner: Rect, outer: Rect): boolean {
+    return inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1;
 }
 
 /** The smallest rectangle holding a and b. */
