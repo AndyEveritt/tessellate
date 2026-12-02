@@ -125,4 +125,17 @@ describe("floating windows above tiled ones", () => {
         t.controller.dispose();
         expect(t.constraints()).toEqual([]);
     });
+
+    it("leaves out windows the user never switches to, such as Plasma's OSD: not kept above, never focused by the arrows", () => {
+        const t = layers();
+        const [a, b] = [t.open("a"), t.open("b")];
+        t.settle();
+        // Plasma's OSD, at the bottom centre: a special window, which floats, nearer to the left of b than a is.
+        t.open("osd", { frame: { x: 661, y: 553, width: 278, height: 40 }, type: { specialWindow: true, normalWindow: false } });
+        t.kwin.activate(b);
+        t.settle();
+        expect([t.tree(), t.constraints()]).toEqual(["row[a, b]", []]);
+        t.press("Tessellate Focus Left");
+        expect(t.kwin.workspace.activeWindow).toBe(a);
+    });
 });

@@ -16,7 +16,7 @@ import { Actions } from "./actions.js";
 import { Drag, outputAt, type DragHost } from "./drag.js";
 import { DimInactive, dimsInactive, showsBorder, type Effects } from "./highlight.js";
 import { MoveIndicator } from "./indicator.js";
-import { FloatingLayer } from "./layers.js";
+import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
@@ -981,7 +981,7 @@ export class Controller {
             const w = order[i] as Window;
             const t = this.tracked.get(refOf(w));
             const f = w.frameGeometry;
-            if (t && ws.floating.has(t.ref) && !w.minimized) out.set(t.ref, { x: f.x, y: f.y, width: f.width, height: f.height });
+            if (t && ws.floating.has(t.ref) && !w.minimized && inFloatingLayer(w)) out.set(t.ref, { x: f.x, y: f.y, width: f.width, height: f.height });
         }
         return out;
     }

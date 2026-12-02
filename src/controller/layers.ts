@@ -96,7 +96,7 @@ export class FloatingLayer {
             const tiled = treeWindows(ws.root).filter((ref) => !this.host.moving(ref));
             for (const floating of ws.floating) {
                 const above = this.host.window(floating);
-                if (!above || above.keepBelow || above.maximizeMode !== 0 || above.fullScreen) continue;
+                if (!above || !inFloatingLayer(above) || above.keepBelow || above.maximizeMode !== 0 || above.fullScreen) continue;
                 for (const ref of tiled) {
                     const below = this.host.window(ref);
                     if (below && !below.keepAbove && !keptByKWin(below, above)) out.set(keyOf(ref, floating), { below, above, tiled: ref, floating, ws: k });
@@ -115,6 +115,17 @@ export class FloatingLayer {
             .sort((a, b) => order.indexOf(a) - order.indexOf(b))
             .forEach((w) => this.host.workspace.raiseWindow(w));
     }
+}
+
+/**
+ * Whether a floating window is in the floating layer: one the user switches
+ * to, a normal window or a dialog, as KWin's own focus switching takes them
+ * (`Window::wantsTabFocus`). Plasma's OSD, notifications, popups and other
+ * special windows float too, but Meta+arrows never focus them and they are
+ * never kept above tiled windows (they have layers of their own).
+ */
+export function inFloatingLayer(w: Window): boolean {
+    return (w.normalWindow || w.dialog) && !w.specialWindow && !w.popupWindow;
 }
 
 function keyOf(tiled: WinRef, floating: WinRef): string {
