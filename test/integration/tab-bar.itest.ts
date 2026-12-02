@@ -18,7 +18,8 @@ import {
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
-const BAR = "Tessellate tab bar ";
+/** The bar's caption once KWin has it: what a screen reader reads (TabBar.qml finds its KWin window by a caption unique to it first). */
+const BAR = "Tabs";
 /** KWin::Layer: Normal (src/effect/globals.h). */
 const NORMAL_LAYER = 2;
 /** The driver's header tile, in logical px. */
@@ -30,7 +31,7 @@ const SELECTED = 1 << 23;
 
 interface A11yNode { role: string; name: string; states: number; children: A11yNode[] }
 
-const barsOf = (s: ProbeState) => s.windows.filter((w) => w.caption.startsWith(BAR));
+const barsOf = (s: ProbeState) => s.windows.filter((w) => w.caption === BAR);
 const frameOf = (s: ProbeState, caption: string) => windowByCaption(s, caption)?.frame;
 const idOf = (s: ProbeState, caption: string) => windowByCaption(s, caption)?.id;
 const captionOf = (s: ProbeState, id: string | undefined) => s.windows.find((w) => w.id === id)?.caption;
@@ -121,7 +122,7 @@ describeWithKWin("the stack tab bar", () => {
         for (const deadline = Date.now() + 10_000; Date.now() < deadline; await sleep(100)) {
             const desktop = await node("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root");
             const kwin = desktop.children.find((app) => app.role === "application" && app.name === "kwin");
-            const frame = kwin?.children.find((w) => w.role === "frame" && w.name.startsWith(BAR));
+            const frame = kwin?.children.find((w) => w.role === "frame" && w.name === BAR);
             const list = frame && find(frame, "page tab list");
             if (list?.children.length) return list.children.filter((t) => t.role === "page tab").map((t) => [t.name, (t.states & SELECTED) !== 0]);
         }

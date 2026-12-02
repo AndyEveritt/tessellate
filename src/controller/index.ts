@@ -9,11 +9,11 @@
 import type { Tile, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
-import { Engine, wsKey, type Command, type LayoutNode, type NodeId, type ParkReason, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
+import { Engine, wsKey, type Command, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
 import { Driver } from "../driver/index.js";
 import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
-import { Drag, type DragHost } from "./drag.js";
+import { Drag, outputAt, type DragHost } from "./drag.js";
 import { gapFor } from "./gap.js";
 import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
@@ -28,6 +28,8 @@ declare const console: Console;
 const MAXIMIZE_AREA = 2;
 /** ClientAreaOption.FullScreenArea. */
 const FULL_SCREEN_AREA = 4;
+/** How far below a floating window's top a tab dropped floating puts the pointer: on its title bar. */
+const TITLE_GRAB = 12;
 
 // Logged when the controller starts and stops; test/integration/package.itest.ts
 // and `make dev` look for these.
@@ -117,8 +119,13 @@ export class Controller {
     private readonly opened = new Set<WinRef>();
     /** The gap in px: the padding the driver gives a root it takes over. */
     private readonly gap: number;
-    /** The drag of a tiled window in progress, if any (drag.ts). */
+    /** The drag of a tiled window (by its title bar or its tab) in progress, if any (drag.ts). */
     private drag: Drag | null = null;
+    /**
+     * A tab just dropped: activated once the driver has applied the drop
+     * and shown it; dropped floating, first moved to `at`, the release.
+     */
+    private tabDropped: { ref: WinRef; at: Point | null } | null = null;
     /** KWin's active window when the last tick ended: what the user acted on in this turn. */
     private activeAtTick: WinRef | null = null;
     /** Inside keepingFocus: KWin's activations are its own, not the user's. */
@@ -185,6 +192,8 @@ export class Controller {
                 this.request();
             }),
             run: (cmd) => this.run(cmd),
+            dragTab: (ref, point, overBar) => this.dragTab(ref, point, overBar),
+            dropTab: (ref, point, dropped) => this.dropTab(ref, point, dropped),
         });
         this.guard.run("tab bars", () => ui.tabBars.bind(this.tabBars.handlers()));
         this.wire();
@@ -383,7 +392,7 @@ export class Controller {
             if (t.moving !== "move") return;
             // Still tiled here; KWin untiles it right after (KWIN-NOTES.md 31). A floating window moves as KWin moves it.
             const ws = this.tiledOn(t.ref);
-            if (ws) this.drag = new Drag(this.dragHost(), t.ref, w, ws.key, w.tile);
+            if (ws) this.drag = new Drag(this.dragHost(), t.ref, w, ws.key, { kind: "move", startTile: w.tile });
             this.showHighlights();
         });
         on(w.interactiveMoveResizeStepped, "interactiveMoveResizeStepped", () => {
@@ -464,6 +473,34 @@ export class Controller {
         }
     }
 
+    /**
+     * A stack's tab dragged out of its bar (TabBarHandlers.dragOut, run on
+     * the tick after): its first motion starts the drag, as a move of a
+     * tiled window does, and each one moves it. The member stays in its
+     * tile, shown or hidden as it was, until it is released.
+     */
+    private dragTab(ref: WinRef, point: Point, overBar: boolean): void {
+        const t = this.tracked.get(ref);
+        if (!t || t.moving) return;
+        if (!this.drag) {
+            const ws = this.tiledOn(ref);
+            if (!ws) return;
+            this.drag = new Drag(this.dragHost(), ref, t.window, ws.key, { kind: "tab" });
+        }
+        if (this.drag.ref === ref && this.drag.source.kind === "tab") this.drag.moved(point, overBar);
+    }
+
+    /** The tab dragged out is released at point (dropped), or cancelled: it lands as a window dragged by its title bar does. */
+    private dropTab(ref: WinRef, point: Point, dropped: boolean): void {
+        const t = this.tracked.get(ref);
+        const drag = this.drag;
+        if (!t || drag?.ref !== ref || drag.source.kind !== "tab") return;
+        if (dropped) drag.moved(point);
+        else drag.cancel();
+        this.drag = null;
+        this.dropped(t, drag);
+    }
+
     private dragHost(): DragHost {
         return {
             engine: this.engine,
@@ -484,18 +521,27 @@ export class Controller {
      * The window goes into the zone it was dropped in, back into its slot
      * (cancel), or floats where it was dropped. A drop on another output or
      * desktop moves it there as the keyboard moves do: the engine moves it,
-     * and KWin's report of it there is an expected arrival.
+     * and KWin's report of it there is an expected arrival. A tab dropped
+     * gets focus; dropped floating, it floats under the pointer.
      */
     private dropped(t: Tracked, drag: Drag): void {
         this.workspace.hideOutline();
         const outcome = drag.finish();
+        const tab = drag.source.kind === "tab";
         this.stale.add(wsKey(drag.origin));
         if (outcome.kind === "drop") {
             this.queue.push({ kind: "drop", ws: outcome.key, win: t.ref, zone: outcome.zone });
             if (wsKey(outcome.key) !== wsKey(drag.origin)) this.expectArrival(t.ref, outcome.key);
             this.land(t, outcome.key);
+            if (tab) this.tabDropped = { ref: t.ref, at: null };
         } else if (outcome.kind === "cancel") {
             this.land(t, drag.origin);
+        } else if (tab) {
+            // KWin moved nothing: the member leaves its stack floating, and goes under the pointer once
+            // the driver has let go of it (over a workspace with tiling off too: it floats there).
+            t.floated = true;
+            this.place(t);
+            this.tabDropped = { ref: t.ref, at: drag.pointer };
         } else {
             // Floating where it was dropped: the user's choice (as Toggle Float). Over a workspace with
             // tiling off it goes there as KWin left it, floating while tiling is off; if KWin still has
@@ -667,6 +713,7 @@ export class Controller {
         });
         this.fit(resizing);
         this.guard.run("showing members that left their stack", () => this.driver.finish());
+        this.guard.run("a tab dropped", () => this.tabLanded());
         this.focusShown();
         this.guard.run("tab bars", () => this.tabBars.update());
         this.showHighlights();
@@ -690,6 +737,32 @@ export class Controller {
             const k = ws && wsKey(ws.key);
             if (ws && k && this.places.visible(ws.key) && !this.stale.has(k) && !resizing.has(k)) this.guard.run("fitting", () => this.driver.fit(ref));
         });
+    }
+
+    /**
+     * The tab dropped last tick, now that the driver has applied the drop:
+     * dropped floating, it goes under the pointer at its own size (centred
+     * on it, its top just above, as if carried by the title bar), kept in
+     * the work area there, which moves it to that output; then it gets
+     * focus, as the window the user went for.
+     */
+    private tabLanded(): void {
+        const dropped = this.tabDropped;
+        this.tabDropped = null;
+        const t = dropped && this.tracked.get(dropped.ref);
+        if (!t) return;
+        const w = t.window;
+        const output = dropped.at && outputAt(this.workspace.screens, dropped.at);
+        if (dropped.at && output && !this.driver.assignedTile(t.ref)) {
+            const area = this.workspace.clientArea(MAXIMIZE_AREA, output, this.workspace.currentDesktop);
+            const own = t.own ?? w.frameGeometry;
+            const width = Math.min(own.width, area.width);
+            const height = Math.min(own.height, area.height);
+            const x = Math.min(Math.max(Math.round(dropped.at.x - width / 2), area.x), area.x + area.width - width);
+            const y = Math.min(Math.max(Math.round(dropped.at.y - TITLE_GRAB), area.y), area.y + area.height - height);
+            w.frameGeometry = { x, y, width, height };
+        }
+        if (!w.minimized && this.workspace.activeWindow !== w) this.workspace.activeWindow = w;
     }
 
     /** Activates the window each refocus slot shows now, once the driver has shown it. */

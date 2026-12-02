@@ -15,7 +15,9 @@
 //   - never activated and not in Alt+Tab, Overview or the task manager;
 //   - in the normal layer (the outline marker) and kept by
 //     workspace.constrain directly above the windows it highlights, so a
-//     window raised over them covers it too;
+//     window raised over them covers it too; KWin adds it on top of the
+//     layer each time it is shown, so it is moved down onto them then,
+//     and whenever it is kept above other windows (Stacking.qml);
 //   - on the given desktops only; KWin makes a new internal window, on all
 //     desktops and with no constraints, each time it is shown, so both are
 //     applied again whenever KWin adds it;
@@ -50,18 +52,7 @@ QtObject {
     property var above: []
     property var constrained: []
 
-    function toArray(list) {
-        const out = [];
-        for (let i = 0; list && i < list.length; i++) {
-            out.push(list[i]);
-        }
-        return out;
-    }
-
-    /** The scale internal windows render at: the largest output scale (KWIN-NOTES.md 46). */
-    function renderScale() {
-        return Math.max(1, ...toArray(KWin.Workspace.screens).map(s => s.devicePixelRatio));
-    }
+    readonly property Stacking stacking: Stacking {}
 
     /**
      * Shows the highlight around `rect` (x, y, width, height: global logical
@@ -70,11 +61,11 @@ QtObject {
      * them changes; it moves the window without fading.
      */
     function show(rect, onDesktops, aboveWindows) {
-        if (!window || window.renderScale !== renderScale()) {
+        if (!window || window.renderScale !== stacking.renderScale()) {
             recreate();
         }
-        desktops = toArray(onDesktops);
-        above = toArray(aboveWindows);
+        desktops = stacking.toArray(onDesktops);
+        above = stacking.toArray(aboveWindows);
         // Whole logical pixels, rounded outwards, so the band never covers the rectangle.
         const m = window.margin;
         const x = Math.floor(rect.x) - m;
@@ -105,7 +96,7 @@ QtObject {
         }
         kwinWindow = null;
         constrained = [];
-        window = windowComponent.createObject(null, { renderScale: renderScale() });
+        window = windowComponent.createObject(null, { renderScale: stacking.renderScale() });
     }
 
     /** Puts KWin's window on `desktops` and above `above`, once KWin has it. */
@@ -115,7 +106,7 @@ QtObject {
             return;
         }
         const ids = list => list.map(d => d.id).join();
-        if (ids(toArray(w.desktops)) !== ids(desktops)) {
+        if (ids(stacking.toArray(w.desktops)) !== ids(desktops)) {
             w.desktops = desktops;
         }
         for (const b of constrained) {
@@ -123,12 +114,14 @@ QtObject {
                 KWin.Workspace.unconstrain(b, w);
             }
         }
-        for (const b of above) {
-            if (constrained.indexOf(b) < 0) {
-                KWin.Workspace.constrain(b, w);
-            }
+        const added = above.filter(b => constrained.indexOf(b) < 0);
+        for (const b of added) {
+            KWin.Workspace.constrain(b, w);
         }
         constrained = above.slice();
+        if (added.length > 0) {
+            stacking.settle(w, above);
+        }
     }
 
     // KWin adds the internal window once it has drawn its first frame after

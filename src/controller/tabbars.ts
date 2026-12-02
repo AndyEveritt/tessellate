@@ -5,11 +5,13 @@
 // stacks show a bar, where and with which tabs, sent to the UI (src/ui
 // TabBars) only when it changed; and the user's input on a bar, turned into
 // what the keys already do: activating a member (which makes it the tab
-// shown), closing it, tab cycling (Engine.cycleTarget) and reorderTab.
+// shown), closing it, tab cycling (Engine.cycleTarget) and reorderTab; and a
+// tab dragged out of its bar, which the controller drags as it drags a
+// window by its title bar (drag.ts).
 
 import type { Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
-import type { Command, CycleDirection, Engine, LayoutNode, Node, NodeId, WinRef, WorkspaceKey } from "../engine/index.js";
+import type { Command, CycleDirection, Engine, LayoutNode, Node, NodeId, Point, WinRef, WorkspaceKey } from "../engine/index.js";
 import type { Driver } from "../driver/index.js";
 import type { Rect, TabBarHandlers, TabBars, TabBarView } from "../ui/index.js";
 import type { Places } from "./places.js";
@@ -31,6 +33,10 @@ export interface TabBarHost {
     later(f: () => void): void;
     /** Runs an engine command now (inside a tick). */
     run(cmd: Command): void;
+    /** ref's tab is dragged out of its bar, the pointer at point (back over the bar if overBar): starts or moves the drag. */
+    dragTab(ref: WinRef, point: Point, overBar: boolean): void;
+    /** ref's tab dragged out is released at point: dropped there, or cancelled. */
+    dropTab(ref: WinRef, point: Point, dropped: boolean): void;
 }
 
 /** Calls f with the id of every stack in the tree. */
@@ -66,6 +72,14 @@ export class TabBarSync {
             reorder: (w, index) => host.later(() => {
                 const ref = host.ref(w);
                 if (ref !== null) host.run({ kind: "reorderTab", win: ref, index });
+            }),
+            dragOut: (w, x, y, overBar) => host.later(() => {
+                const ref = host.ref(w);
+                if (ref !== null) host.dragTab(ref, { x, y }, overBar);
+            }),
+            dragEnd: (w, x, y, dropped) => host.later(() => {
+                const ref = host.ref(w);
+                if (ref !== null) host.dropTab(ref, { x, y }, dropped);
             }),
         };
     }

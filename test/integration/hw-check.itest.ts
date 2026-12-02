@@ -76,7 +76,7 @@ function tessellateStack(s: ProbeState, monocle = false): boolean {
  */
 function tessellateTabBar(s: ProbeState): boolean {
     const members = [1, 2, 3].map((i) => windowByCaption(s, `tessellate-hw-tabs-${i}`));
-    const bars = s.windows.filter((w) => w.caption.startsWith("Tessellate tab bar "));
+    const bars = s.windows.filter((w) => w.caption === "Tabs");
     const shown = members.filter((w) => w && !w.minimized);
     const frame = shown.length === 1 ? shown[0]!.frame : undefined;
     return members.every((w) => !!w?.tile && w.tile.join() === members[0]!.tile!.join() && w.desktops.join() === hwDesktop(s))
@@ -118,6 +118,7 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-tab-bar-look": tessellateTabBar,
     "ui-tab-bar-scale": tessellateTabBar,
     "ui-tab-bar-drag": tessellateTabBar,
+    "ui-tab-bar-drag-out": tessellateTabBar,
     "ui-tab-bar-close": tessellateTabBar,
 };
 
