@@ -10,6 +10,11 @@
 // colour, and a close button while hovered. A click selects a tab, a middle
 // click closes it, the wheel cycles the tabs and dragging a tab along the
 // bar reorders it: each asks the controller (`handlers`, TabBarHandlers).
+// A tab dragged out of the bar is carried by a ghost (TabGhost.qml) while
+// the bar keeps the pointer (KWIN-NOTES.md 120) and tells the controller
+// where it is, which drops it where window drags drop (drag.ts); released
+// back over the bar it cancels and reorders, and Escape cancels it (a
+// global shortcut only while the drag lasts, 122).
 // The window is made as spikes S4 and S7 found works (KWIN-NOTES.md 38-42,
 // 46, 64, 65, 74), as FocusFrame.qml's is:
 //   - frameless and placed exactly (BypassWindowManagerHint), never
@@ -29,6 +34,7 @@
 //     which is how the bar finds its KWin window (123).
 
 import QtQuick
+import QtQml.Models
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PlasmaComponents3
@@ -46,9 +52,21 @@ QtObject {
     readonly property string readable: i18nd("tessellate", "Tabs")
     property string caption: token
 
-    /** The tabs ({window, title}, in order) and the index of the selected one, as last shown. */
-    property var tabs: []
+    /**
+     * The members (KWin windows, in tab order), their titles, and the index
+     * of the selected one, as last shown. The window list is replaced only
+     * when it changes, so the tabs (and a drag on one) outlive a new title.
+     */
+    property var windows: []
+    property var titles: []
     property int active: -1
+
+    /** The member whose tab is dragged out of the bar, till it is released or Escape is pressed; else null. */
+    property var dragged: null
+    /** Escape ended the drag: the rest of that press does nothing. */
+    property bool cancelled: false
+    /** The ghost carried under the pointer (TabGhost.qml) while the tab is away from the bar. */
+    property var ghost: null
     /** Whether show() was called last. */
     property bool shown: false
     /** The internal window: a Window, replaced after an output scale change. */
@@ -71,7 +89,12 @@ QtObject {
         }
         desktops = stacking.toArray(view.desktops);
         above = view.above;
-        tabs = stacking.toArray(view.tabs);
+        const tabs = stacking.toArray(view.tabs);
+        const members = tabs.map(t => t.window);
+        if (members.length !== windows.length || members.some((w, i) => w !== windows[i])) {
+            windows = members;
+        }
+        titles = tabs.map(t => t.title);
         active = view.active;
         // QWindow geometry is whole logical pixels.
         const r = view.rect;
@@ -98,6 +121,66 @@ QtObject {
     function request(name, ...args) {
         if (handlers) {
             handlers[name](...args);
+        }
+    }
+
+    /**
+     * The tab of `member` is out of the bar (beyond TabStrip's threshold
+     * once), the pointer at (x, y), global logical px: away from the bar,
+     * the ghost follows it (grab: the tab's width and height, and where in
+     * it the press was); back over the bar, it is hidden. Called on each
+     * motion.
+     */
+    function dragOut(member, title, x, y, away, grab) {
+        if (cancelled) {
+            return;
+        }
+        dragged = member;
+        if (away) {
+            if (!ghost) {
+                ghost = ghostComponent.createObject(null, { member: member, label: title });
+            }
+            // At most ten grid units wide, held near its leading end, so its icon and title stay by the pointer.
+            const width = Math.min(grab.width, Kirigami.Units.gridUnit * 10);
+            const rtl = Qt.application.layoutDirection === Qt.RightToLeft;
+            const held = Math.min(rtl ? grab.width - grab.x : grab.x, Kirigami.Units.gridUnit * 2);
+            ghost.width = Math.round(width);
+            ghost.height = Math.round(grab.height);
+            ghost.x = Math.round(rtl ? x - width + held : x - held);
+            ghost.y = Math.round(y - grab.y);
+            ghost.visible = true;
+        } else if (ghost) {
+            ghost.visible = false;
+        }
+        request("dragOut", member, x, y, !away);
+    }
+
+    /** The button is released at (x, y): away from the bar the tab drops there, over it the drag cancels. */
+    function dragEnd(x, y, away) {
+        const member = dragged;
+        endDrag();
+        if (member) {
+            request("dragEnd", member, x, y, away);
+        }
+    }
+
+    /** Escape, or the tab went away mid-drag: the drag cancels. */
+    function cancelDrag() {
+        const member = dragged;
+        if (!member) {
+            return;
+        }
+        endDrag();
+        cancelled = true;
+        request("dragEnd", member, 0, 0, false);
+    }
+
+    function endDrag() {
+        dragged = null;
+        if (ghost) {
+            ghost.visible = false;
+            ghost.destroy();
+            ghost = null;
         }
     }
 
@@ -184,6 +267,31 @@ QtObject {
         }
     }
 
+    readonly property Component ghostComponent: Component {
+        TabGhost {}
+    }
+
+    // Escape cancels a tab dragged out: a global shortcut, so it would take
+    // every Escape press from every application, made only while the drag
+    // lasts (KWIN-NOTES.md 86, 122). Cancelled on the next tick, not inside
+    // the handler that the cancel destroys.
+    readonly property Instantiator escapeKey: Instantiator {
+        active: tabBar.dragged !== null
+
+        delegate: KWin.ShortcutHandler {
+            // A session shortcut (the prefix): KGlobalAccel unregisters it when the drag ends, rather than keep it inactive (KWIN-NOTES.md 122).
+            name: "_k_session:Tessellate Cancel Tab Drag"
+            text: i18nd("tessellate", "Cancel Dragging a Tab")
+            sequence: "Escape"
+            onActivated: Qt.callLater(tabBar.cancelDrag)
+        }
+    }
+
     // Windows made with createObject(null) outlive the script (KWIN-NOTES.md 63).
-    Component.onDestruction: if (window) window.destroy()
+    Component.onDestruction: {
+        endDrag();
+        if (window) {
+            window.destroy();
+        }
+    }
 }
