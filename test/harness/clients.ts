@@ -31,6 +31,8 @@ export interface TestWindowOptions {
      * outside its frame (Qt's Adwaita decoration; KWIN-NOTES.md 95).
      */
     csd?: boolean;
+    /** Takes this many ms over each new size before drawing it, as a busy app does (TestWindow.busy waits for it). */
+    slow?: number;
     /** Also open a dialog transient to the main window, titled "<title> (dialog)". */
     dialog?: boolean;
     color?: string;
@@ -44,6 +46,7 @@ export function testWindowArgs(o: TestWindowOptions): string[] {
     if (o.minHeight !== undefined) args.push(`--tw-min-height=${o.minHeight}`);
     if (o.fixed) args.push("--tw-fixed");
     if (o.stubborn) args.push("--tw-stubborn");
+    if (o.slow) args.push(`--tw-slow=${o.slow}`);
     if (o.dialog) args.push("--tw-dialog");
     if (o.color) args.push(`--tw-color=${o.color}`);
     return args;
@@ -91,6 +94,28 @@ export class TestWindow {
     /** KWin's view of this window in the probe's latest report. */
     info(): ProbeWindow | undefined {
         return this.probe?.latest().windows.find((w) => w.caption === this.title);
+    }
+
+    /**
+     * Resolves when a `slow` window next starts taking its time over a new
+     * size: it has the configure, and hasn't drawn it yet.
+     */
+    busy(timeoutMs = 10_000): Promise<void> {
+        const stderr = this.process.stderr;
+        if (!stderr) return Promise.reject(new Error(`${this.title}: no stderr`));
+        return new Promise((resolve, reject) => {
+            const done = (err?: Error) => {
+                clearTimeout(timer);
+                stderr.off("data", onData);
+                if (err) reject(err);
+                else resolve();
+            };
+            const onData = (chunk: Buffer) => {
+                if (chunk.toString().includes(`tw-slow ${this.title} `)) done();
+            };
+            const timer = setTimeout(() => done(new Error(`${this.title} took no new size in ${timeoutMs} ms`)), timeoutMs);
+            stderr.on("data", onData);
+        });
     }
 
     /** Close the client and, if a probe is attached, wait until KWin has unmapped it. */
