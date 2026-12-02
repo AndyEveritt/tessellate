@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Tessellate's settings page: System Settings → Window Management → KWin
+Scripts → Tessellate → Configure. KWin's kcm_kwin4_genericscripted loads it
+with QUiLoader, next to contents/config/main.xml, and ties each kcfg_<key>
+widget to that setting (KConfigDialogManager; KWIN-NOTES.md 131), so only
+Qt's own widgets are used: KDE's would need Qt Designer plugins that not
+every distribution installs. Tessellate rereads the settings as soon as the
+page saves them (contents/ui/Config.qml).
+-->
+<ui version="4.0">
+ <class>TessellateConfig</class>
+ <widget class="QWidget" name="TessellateConfig">
+  <layout class="QVBoxLayout" name="pageLayout">
+   <item>
+    <widget class="QGroupBox" name="layoutGroup">
+     <property name="title">
+      <string>Layout</string>
+     </property>
+     <layout class="QFormLayout" name="layoutForm">
+      <item row="0" column="0">
+       <widget class="QLabel" name="gapLabel">
+        <property name="text">
+         <string>&amp;Gap between windows:</string>
+        </property>
+        <property name="buddy">
+         <cstring>kcfg_gap</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QSpinBox" name="kcfg_gap">
+        <property name="suffix">
+         <string> px</string>
+        </property>
+        <property name="minimum">
+         <number>0</number>
+        </property>
+        <property name="maximum">
+         <number>64</number>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QLabel" name="gapNote">
+        <property name="text">
+         <string>Also kept at the screen's edges. It is never less than the focus border's width plus 2 px, as the border is drawn in the gap.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="0">
+       <widget class="QLabel" name="resizeStepLabel">
+        <property name="text">
+         <string>&amp;Keyboard resize step:</string>
+        </property>
+        <property name="buddy">
+         <cstring>kcfg_keyboardResizeStep</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QSpinBox" name="kcfg_keyboardResizeStep">
+        <property name="suffix">
+         <string> px</string>
+        </property>
+        <property name="minimum">
+         <number>8</number>
+        </property>
+        <property name="maximum">
+         <number>400</number>
+        </property>
+        <property name="toolTip">
+         <string>How far Meta+Alt+Shift+arrows resize a window, and Meta+Shift+arrows nudge a floating one</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="0">
+       <widget class="QLabel" name="minimumLabel">
+        <property name="text">
+         <string>Smallest tiled window:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <layout class="QHBoxLayout" name="minimumLayout">
+        <item>
+         <widget class="QSpinBox" name="kcfg_minimumWindowWidth">
+          <property name="accessibleName">
+           <string>Smallest width</string>
+          </property>
+          <property name="suffix">
+           <string> px wide</string>
+          </property>
+          <property name="minimum">
+           <number>100</number>
+          </property>
+          <property name="maximum">
+           <number>2000</number>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QSpinBox" name="kcfg_minimumWindowHeight">
+          <property name="accessibleName">
+           <string>Smallest height</string>
+          </property>
+          <property name="suffix">
+           <string> px high</string>
+          </property>
+          <property name="minimum">
+           <number>100</number>
+          </property>
+          <property name="maximum">
+           <number>2000</number>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="minimumSpacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item row="4" column="1">
+       <widget class="QLabel" name="minimumNote">
+        <property name="text">
+         <string>Resizing with the keyboard or by dragging an edge stops at this size.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="1">
+       <widget class="QCheckBox" name="kcfg_joinActiveStack">
+        <property name="text">
+         <string>New windows join the active &amp;stack</string>
+        </property>
+        <property name="toolTip">
+         <string>When the active window is in a stack, a new window opens as a tab of that stack instead of beside it</string>
+        </property>
+       </widget>
+      </item>
+      <item row="6" column="1">
+       <widget class="QCheckBox" name="kcfg_moveCrossesScreens">
+        <property name="text">
+         <string>Moving a window past the layout's edge moves it to the next &amp;screen</string>
+        </property>
+        <property name="toolTip">
+         <string>Meta+Shift+arrows at the edge of the layout. Off: the window stays on its screen; Meta+Ctrl+Alt+arrows moves it to another screen.</string>
+        </property>
+       </widget>
+      </item>
+      <item row="7" column="1">
+       <widget class="QCheckBox" name="kcfg_animations">
+        <property name="text">
+         <string>&amp;Animate layout changes</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="highlightGroup">
+     <property name="title">
+      <string>Active window</string>
+     </property>
+     <layout class="QFormLayout" name="highlightForm">
+      <item row="0" column="0">
+       <widget class="QLabel" name="highlightLabel">
+        <property name="text">
+         <string>&amp;Highlight:</string>
+        </property>
+        <property name="buddy">
+         <cstring>kcfg_highlight</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QComboBox" name="kcfg_highlight">
+        <item>
+         <property name="text">
+          <string>Border around it</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Dim the other windows</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Both</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>None</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QLabel" name="dimNote">
+        <property name="text">
+         <string>Dimming uses KWin's Dim Inactive effect, which is global: while Tessellate runs, it dims inactive windows on every desktop, tiled or not. Set how strongly under Desktop Effects → Dim Inactive.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="0">
+       <widget class="QLabel" name="borderWidthLabel">
+        <property name="text">
+         <string>&amp;Border width:</string>
+        </property>
+        <property name="buddy">
+         <cstring>kcfg_borderWidth</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QSpinBox" name="kcfg_borderWidth">
+        <property name="suffix">
+         <string> px</string>
+        </property>
+        <property name="minimum">
+         <number>1</number>
+        </property>
+        <property name="maximum">
+         <number>16</number>
+        </property>
+        <property name="toolTip">
+         <string>The selection's border is twice as wide</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="floatingGroup">
+     <property name="title">
+      <string>Windows that always float</string>
+     </property>
+     <layout class="QVBoxLayout" name="floatingLayout">
+      <item>
+       <widget class="QLabel" name="floatingNote">
+        <property name="text">
+         <string>One window class per line, such as org.kde.kcalc or steam (Window Rules → Detect Window Properties shows a window's). Dialogs, utility windows, splash screens and fixed-size windows always float anyway.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="buddy">
+         <cstring>kcfg_floatingClasses</cstring>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPlainTextEdit" name="kcfg_floatingClasses">
+        <property name="accessibleName">
+         <string>Window classes that always float</string>
+        </property>
+        <property name="tabChangesFocus">
+         <bool>true</bool>
+        </property>
+        <property name="placeholderText">
+         <string>org.kde.kcalc</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QCheckBox" name="kcfg_debug">
+     <property name="text">
+      <string>&amp;Log every layout change (for bug reports: journalctl --user -g Tessellate)</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <spacer name="pageSpacer">
+     <property name="orientation">
+      <enum>Qt::Vertical</enum>
+     </property>
+    </spacer>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
