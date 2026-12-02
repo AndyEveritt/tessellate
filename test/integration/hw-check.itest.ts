@@ -98,6 +98,17 @@ function tessellateAnim(s: ProbeState, n: number): boolean {
     return windows.length === n && windows.every((w) => !!w.tile && w.desktops.join() === hwDesktop(s)) && new Set(windows.map((w) => JSON.stringify(w.frame))).size === n;
 }
 
+/**
+ * Tessellate (loaded by the step) has tiled the step's left and right windows on the check's desktop,
+ * the left one's dialog and the floated window float, and both are stacked above the tiled ones.
+ */
+function tessellateFloating(s: ProbeState): boolean {
+    const [left, right, floating, dialog] = ["left", "right", "float", "left (dialog)"].map((n) => windowByCaption(s, `tessellate-hw-floating-${n}`));
+    const at = (id: string | undefined) => s.stackingOrder.indexOf(id ?? "");
+    return !!left?.tile && !!right?.tile && left.desktops.join() === hwDesktop(s) && floating?.tile === null && floating.frame.width === 400 && dialog?.tile === null
+        && [floating, dialog].every((f) => [left, right].every((t) => at(f.id) > at(t.id)));
+}
+
 /** Tessellate (loaded by the step with a highlight setting) has tiled the step's two windows, with its focus frame or not. */
 function tessellateHighlight(s: ProbeState, frame: boolean): boolean {
     const windows = [1, 2].map((i) => windowByCaption(s, `tessellate-hw-highlight-${i}`));
@@ -158,6 +169,9 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-animations-speed": (s) => tessellateAnim(s, 3),
     "ui-animations-many": (s) => tessellateAnim(s, 6),
     "ui-animations-drag": (s) => tessellateAnim(s, 6),
+    "ui-floating-above": tessellateFloating,
+    "ui-floating-focus": tessellateFloating,
+    "ui-floating-tiling-off": tessellateFloating,
     "ui-highlight-diminactive": (s) => tessellateHighlight(s, false),
     "ui-highlight-both": (s) => tessellateHighlight(s, true),
     "ui-highlight-off": (s) => tessellateHighlight(s, false),
