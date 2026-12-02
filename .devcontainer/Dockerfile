@@ -37,6 +37,9 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 #   kactivitymanagerd - activities beyond the built-in one (spike S1 activity
 #                      test); started by the harness, as Plasma does
 #   ttf-dejavu       - fonts so screenshots are legible
+#   noto-fonts, ttf-hack - Plasma's default fonts, which the docs' media use
+#                      (test/media/demo.ts)
+#   ffmpeg           - `make media` encodes the docs' PNGs and GIFs with it
 # Plasma components that register global shortcuts, for spike S5's map of
 # Plasma's defaults (docs/plasma-shortcuts.md, spike-s5-shortcuts.itest.ts):
 #   plasma-workspace - plasmashell, kded6 session and media modules, KRunner
@@ -64,7 +67,7 @@ RUN pacman -Syu --noconfirm --needed \
         xorg-xwayland mesa \
         dbus glib2 \
         kpackage spectacle libei kactivitymanagerd \
-        ttf-dejavu \
+        ttf-dejavu noto-fonts ttf-hack ffmpeg \
         plasma-workspace plasma-desktop plasma-pa powerdevil kscreen \
         plasma-systemmonitor konsole dolphin kdeplasma-addons \
         nodejs npm git openssh make sudo reuse python mypy ruff \

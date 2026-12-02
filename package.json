@@ -15,7 +15,9 @@
     "test": "vitest run --config vitest.config.ts",
     "itest": "vitest run --config vitest.integration.config.ts",
     "session": "tsx test/harness/cli.ts",
-    "shortcuts-doc": "tsx test/spike/plasma-shortcuts.ts docs/plasma-shortcuts.md"
+    "shortcuts-doc": "tsx test/spike/plasma-shortcuts.ts docs/plasma-shortcuts.md",
+    "media": "tsx test/media/make.ts",
+    "media:compare": "tsx test/media/compare.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

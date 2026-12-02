@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-.PHONY: install typecheck lint build package dist dev test itest ci session shortcuts-doc hw-check clean
+.PHONY: install typecheck lint build package dist dev test itest ci session shortcuts-doc media hw-check clean
 
 # Installs exactly what package-lock.json pins. Use `npm install` yourself
 # when changing dependencies.
@@ -49,9 +49,10 @@ test:
 	npm test
 
 # Integration tests: headless KWin per test file. Logs and screenshots go to
-# test-artifacts/<test file>/.
+# test-artifacts/<test file>/. Under KWIN_LOCK (see media).
 itest:
-	npm run itest
+	@mkdir -p $(dir $(KWIN_LOCK))
+	flock $(KWIN_LOCK) npm run itest
 
 # What CI runs inside the devcontainer image.
 ci: typecheck lint package test itest
@@ -64,6 +65,16 @@ session:
 # Spike S5: regenerate docs/plasma-shortcuts.md from a headless Plasma session.
 shortcuts-doc:
 	npm run shortcuts-doc
+
+# The docs' screenshots and GIFs (docs/images/), filmed in headless KWin
+# sessions (test/media/): after any visual change. ONLY=name[,name] makes
+# just those (a scenario or a take), FORCE=1 rewrites clips whose settled
+# frames haven't changed, EFFECT=id[=package] animates with another effect. KWin sessions start under the lock KWIN_LOCK, so
+# two runs never share the machine (filming needs the CPU to itself).
+KWIN_LOCK ?= test-artifacts/.build/kwin-sessions.lock
+media: package
+	@mkdir -p $(dir $(KWIN_LOCK))
+	flock $(KWIN_LOCK) npm run --silent media -- $(if $(ONLY),--only $(ONLY)) $(if $(FORCE),--force) $(if $(EFFECT),--effect $(EFFECT))
 
 # Real-hardware checks of spikes S3, S4 and S7: run in a terminal on a Plasma
 # Wayland desktop, outside the devcontainer (AGENTS.md, Real-hardware checks).

@@ -53,6 +53,7 @@ The ones you use most; [AGENTS.md](AGENTS.md#commands) lists them all.
 | `make package` | to build what users install, in `build/` |
 | `make session`, then `make dev` | to try a change by hand in a headless KWin: `make dev` reloads it after each edit |
 | `make hw-check` | on your own Plasma desktop, outside the container, for what only a person can judge |
+| `make media` | after any visual change: regenerates the README's screenshots and GIFs in `docs/images/` |
 
 To try a build on your own desktop with no logout, run `make package` in
 the container, then on the host `python3 tools/kwinscript.py load`, and
@@ -82,6 +83,7 @@ the container, then on the host `python3 tools/kwinscript.py load`, and
   tests. Split anything bigger into PRs that each make sense alone. Attach
   screenshots of any visual change (the integration tests save them under
   `test-artifacts/`), and say what you tried on a real desktop.
+- **The README's screenshots and GIFs** (`docs/images/`) are generated: after any visual change, run `make media`, look at what changed, and commit it with the change ([AGENTS.md](AGENTS.md#the-docs-media) says how it works).
 - **Merging**: the branch is rebased onto `master`, then merged with one merge commit (`git merge --no-ff`): one merge per branch, never a branch merged in parts. The merge commit's message is a full pull-request description: the subject "Merge branch '<branch>': <what it brings>", then the reason for the change (the bug or request behind it), what changed, why this implementation was chosen over the alternatives, how it was tested, and anything left open (questions, limits, follow-ups). A single-commit branch may be fast-forwarded, its commit message then carrying the same. Merging needs green CI and a maintainer's review.
 
 When a change alters behaviour that a doc describes (README, AGENTS.md,

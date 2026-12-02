@@ -10,7 +10,7 @@ KWin script: it arranges your windows in KWin's own tiles, so Plasma's
 tile editor (Meta+T), edge resizing, gaps, outline and window decorations
 all keep working on its layout.
 
-![Two tiled windows, the active one with the focus border](docs/images/focus-frame.png)
+![Three windows opening one after another: each new one splits the active window along its longer side](docs/images/tiling.gif)
 
 ## Features
 
@@ -55,7 +55,45 @@ all keep working on its layout.
   click it to toggle tiling. Its popup has quick settings, the tiling keys
   and a list of every shortcut with its current key.
 
-![A stack of three windows with its tab bar](docs/images/stack-tab-bar.png)
+## A closer look
+
+The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at the bottom of the screen just before they are pressed.
+
+**Focus** moves with Meta+arrows, and a border in your accent colour follows it. Meta+Right after Meta+Left goes back to the window you came from.
+
+![Meta+Up, Meta+Left, Meta+Right and Meta+Down move the focus border between three windows](docs/images/focus.gif)
+
+**Moving** with Meta+Shift+arrows: the window leaves its column, passes its neighbour, and at the layout's edge the others regroup beside it. A flash shows where it went.
+
+![Meta+Shift+Left three times moves the Notes window to the left edge](docs/images/move.gif)
+
+**Drag and drop** a window by its title bar onto another, no key held: KWin's outline shows where it will land.
+
+![The Terminal dragged onto the Editor's left part, KWin's outline showing its place, then dropped there](docs/images/drag-drop.gif)
+
+**Stacks**: Meta+S makes the window a stack, and new windows join it as tabs. Click a tab, or press Meta+/, to show another.
+
+![Meta+S, then two new windows join the stack; a click on a tab and Meta+/ switch tabs](docs/images/stacks.gif)
+
+**Monocle**: Meta+M shows one window at a time, filling the screen; Meta+/ goes to the next. Meta+M again brings the layout back as it was.
+
+![Meta+M, Meta+/ twice, then Meta+M again](docs/images/monocle.gif)
+
+**Selection**: Meta+U selects the group around the active window, and moves then take the whole group.
+
+![Meta+U selects the right column; Meta+Shift+Left moves both its windows](docs/images/selection.gif)
+
+**Floating**: Meta+F floats a window above the tiled ones; the focus keys still reach it, and Meta+F tiles it again.
+
+![Meta+F floats the Notes window; focus moves away and back; Meta+F tiles it again](docs/images/floating.gif)
+
+**Resizing** with Meta+Alt+Shift+arrows, in steps; the opposite arrow undoes the last step.
+
+![Meta+Alt+Shift+Right twice widens the Editor; Meta+Alt+Shift+Left undoes one step](docs/images/resize.gif)
+
+**Tiling off and on**: Meta+Y gives the desktop back its own arrangement, with the windows you had snapped snapped again; Meta+Y tiles it again.
+
+![Meta+Y untiles three windows, the Editor back in its snapped half; Meta+Y tiles them again](docs/images/toggle.gif)
 
 ## Installing
 
@@ -98,6 +136,8 @@ starts, it opens a "Tiling Keys" dialog listing each key, what it does now
 and what it will do. Press **Apply** to give those keys to Tessellate,
 **Not Now** to be asked at the next start, or **Don't Ask Again**.
 
+![The Tiling Keys dialog: each key, what it does in Plasma now, and what it will do](docs/images/tiling-keys.png)
+
 With the tiling keys applied, whenever Tessellate has nothing to do (tiling
 is off, or the window isn't tiled) the keys still do what Plasma's did:
 quick tile, move to the next screen or desktop.
@@ -117,6 +157,8 @@ window's desktop and screen. Right-click it → Tiling Options… opens the
 popup above, which you can also give a key under the applet's Configure
 Tessellate Tiling… → Keyboard Shortcuts. The icon shows outlined tiles
 while Tessellate isn't running.
+
+![A click on the applet's icon in the panel turns tiling off, another turns it on again](docs/images/applet.gif)
 
 ## Shortcuts
 
@@ -150,6 +192,8 @@ Shortcuts" (KRunner runs them by name).
 System Settings → Window Management → KWin Scripts → Tessellate →
 Configure. Changes apply at once, without a restart; gap, highlight and
 animations are also in the applet's popup.
+
+![Tessellate's settings page](docs/images/settings.png)
 
 | Setting | Default |
 | --- | --- |
