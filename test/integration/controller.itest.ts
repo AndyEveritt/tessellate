@@ -14,7 +14,7 @@ import {
     contains, KWinSession, openTestWindow, pointerDrag, Probe, REPO_ROOT, screenshot, windowByCaption,
     type ProbeState, type ProbeTile, type TestWindow, type TestWindowOptions,
 } from "../harness/index.js";
-import { installPackage, messagesFromPackage, run, scripting, STARTED, STOPPED, until } from "../harness/package.js";
+import { installPackage, messagesFromPackage, run, STARTED, STOPPED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 const FOCUS_FRAME = "Tessellate focus frame";
@@ -242,9 +242,8 @@ describeWithKWin("Tessellate in a real KWin", () => {
         const first = probe.latest().desktops[0]!.id;
         await probe.invoke("setDesktop", { desktop: first });
         await probe.waitFor((x) => x.currentDesktop === first, { description: "desktop one" });
+        // Tessellate reads kwinrc itself when it starts (Config.qml; KWIN-NOTES.md 132).
         await run("kwriteconfig6", ["--file", "kwinrc", "--group", "Script-tessellate", "--key", "gap", "12"], { XDG_CONFIG_HOME: session.dirs.config });
-        // readConfig reads KWin's in-memory kwinrc (KWIN-NOTES.md 56), which start() rereads (71).
-        await scripting(session, "start");
         const started = session.lines.filter((l) => l.endsWith(STARTED)).length;
         await session.loadScript(mainQml, "tessellate");
         await until(session, STARTED, () => session.lines.filter((l) => l.endsWith(STARTED)).length > started);

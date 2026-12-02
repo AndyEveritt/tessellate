@@ -134,36 +134,51 @@ disable it the same way (`false`, then `start` again) and run
 
 ### Settings
 
-Until Phase 6 adds a settings page, Tessellate's settings are keys in
-kwinrc's `[Script-tessellate]` group (`KWIN-NOTES.md` 72), read once when it
-starts (`package/contents/ui/main.qml`):
+Tessellate's settings page is System Settings → Window Management → KWin
+Scripts → Tessellate → Configure (an installed copy only: the page is the
+installed package's). It is KWin's generic page for scripts, which loads
+`package/contents/config/main.xml` (each setting's type, default and range)
+and `package/contents/ui/config.ui` (the form; its `kcfg_<key>` widgets are
+tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's
+`[Script-tessellate]` group:
 
 | Key | Values | Default |
 | --- | --- | --- |
-| `gap` | logical px between windows and at the screen's edges; at least `borderWidth` + 2 | 8 |
+| `gap` | logical px between windows and at the screen's edges, 0 to 64; at least `borderWidth` + 2 | 8 |
 | `highlight` | `Border` (the focus frame), `DimInactive` (KWin's Dim Inactive effect), `Both`, `Off` | `Border` |
-| `borderWidth` | the focus frame's width, whole logical px from 1 to 16 (the selection's band is twice it) | 3 |
+| `borderWidth` | the focus frame's width, 1 to 16 logical px (the selection's band is twice it) | 3 |
+| `animations` | load the tessellate-anim effect (below) | `true` |
+| `joinActiveStack` | new windows join the active stack (`PLAN.md` D4) | `true` |
+| `moveCrossesScreens` | Meta+Shift+arrow at the edge of the layout moves on to the next screen (D8) | `false` |
+| `floatingClasses` | window classes (Wayland app ids) or resource names that always float, one per line or comma-separated, any case | empty |
+| `keyboardResizeStep` | logical px per Meta+Alt+Shift+arrow, and per nudge of a floating window, 8 to 400 | 48 |
+| `minimumWindowWidth`, `minimumWindowHeight` | the smallest a tiled window is resized to, 100 to 2000 logical px | 360, 240 |
+| `debug` | log every engine command as `Tessellate debug: <json>` | `false` |
 
-Set one, then have KWin reread kwinrc and restart Tessellate:
+Apply tells KWin nothing (`KWIN-NOTES.md` 132), so Tessellate reads the
+group itself (`package/contents/ui/Config.qml`, QtCore `Settings`) when it
+starts and again whenever the file changes (it looks once a second), checks
+each value (`src/controller/settings.ts`, which must agree with main.xml:
+a unit test compares them) and applies every change at once, with no
+restart: `Controller.configure`. `kwriteconfig6 --file kwinrc --group
+Script-tessellate --key gap 12` (or `--delete`) does the same from a
+terminal. To add a setting: an entry in main.xml, a `kcfg_` widget in
+config.ui, `SETTINGS` and `readSettings` in settings.ts, and what
+`configure` does with a change.
 
-```sh
-kwriteconfig6 --file kwinrc --group Script-tessellate --key highlight DimInactive
-qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start   # KWin rereads kwinrc
-python3 tools/kwinscript.py load                              # a build you load yourself
-```
-
-An installed copy restarts when you turn it off and on again: in System
-Settings → Window Management → KWin Scripts (Apply each time), or with
-`tessellateEnabled` `false`, `Scripting.start`, `true`, `Scripting.start`
-as above. `--delete` instead of a value goes back to the default.
+`test/integration/settings.itest.ts` opens the page with KWin's own module
+in a `KCMultiDialog`, as System Settings does, with no screen
+(`test/fixtures/kcm-check`, compiled on first use by
+`test/harness/kcm.ts`): it checks the page loads with every setting, and
+presses Apply on changes while Tessellate runs.
 
 `DimInactive` and `Both` load KWin's own Dim Inactive effect over D-Bus
 while Tessellate runs, if it isn't loaded already. It is global: it dims
 inactive windows on every desktop, tiled or not, and its strength is set in
 System Settings → Desktop Effects → Dim Inactive (its checkbox stays off,
-as Tessellate's loading isn't saved). Tessellate unloads it when it stops
-only if Tessellate loaded it and you haven't turned it on there meanwhile
-(`KWIN-NOTES.md` 128, 129).
+as Tessellate's loading isn't saved). Tessellate unloads it when it stops,
+or the setting changes, only if Tessellate loaded it and you haven't turned
+it on there meanwhile (`KWIN-NOTES.md` 128, 129).
 
 ## How integration tests work
 
@@ -235,6 +250,10 @@ from `build/`, with its effect (as `tools/kwinscript.py load` does), unless Tess
 runs, and unloads it again after the step. `ui-highlight-modes` loads it in
 place of any running copy with each `highlight` setting in turn, and puts
 the setting (and an installed copy that was running) back afterwards.
+`ui-settings` needs Tessellate installed from the same build (the page is
+the installed copy's; it is skipped otherwise): the person applies each
+setting on the page and watches it take effect, and every setting is put
+back afterwards.
 
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
 from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`

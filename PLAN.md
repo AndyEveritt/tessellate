@@ -211,7 +211,7 @@ The read-back command (`resized`) carries what the driver can observe: each KWin
 - **Move to another desktop** (Meta+Ctrl+Shift+arrows): same, into the adjacent desktop's tree for this screen; the selection (or focus) moves with it, and its highlight shows there (D9). Adjacent follows Plasma's desktop grid, as KWin's own "Window to Desktop Left/Right/Up/Down" does.
 - **Stack** (Meta+S) puts every selected window into one stack, with the first window active, as in COSMIC; **float** (Meta+G), **flip** (Meta+O, which flips the selected node's parent) and **resize** (Meta+Shift+Alt+arrows) also apply to the selection.
 
-`moveTarget` says whether Meta+Shift+arrow changes the tree (send `move`) or is at the edge, where nothing happens (D8). The engine can't see other screens or desktops, so the controller picks the screen or desktop for the cross-workspace moves, and both are one `moveTo` command. The controller keeps a seam (`moveCrossesScreens`, off) for a Phase 6 setting that sends Meta+Shift+arrow at the edge on to the screen in that direction, as COSMIC does.
+`moveTarget` says whether Meta+Shift+arrow changes the tree (send `move`) or is at the edge, where nothing happens (D8). The engine can't see other screens or desktops, so the controller picks the screen or desktop for the cross-workspace moves, and both are one `moveTo` command. The `moveCrossesScreens` setting (off by default) sends Meta+Shift+arrow at the edge on to the screen in that direction, as COSMIC does.
 
 Moving several windows to another screen or desktop must not trigger auto-placement for each window as it arrives. The controller records them as *expected arrivals*: the engine inserts the subtree first, then the driver sets each window's output (`workspace.sendClientToScreen`) or `desktops`, and the arrival handler skips placement for windows it was expecting.
 
@@ -293,7 +293,7 @@ class Driver {
 | D5 | Maximising doesn't take a window out of the tree (unconfirmed) | Maximise, fullscreen and minimise all park the window | Lets KWin's maximise work on a tiled window without the tile fighting it |
 | D6 | Keyboard resize is a mode (Super+R), 12–20 px steps | Direct Meta+Shift+Alt+arrows, 48 px steps; same choice of split | UX principle 3: no modes |
 | D7 | Sizes are whole pixels, rounding error on the last child | Weights; tests compare with a tolerance | KWin tiles take relative geometry |
-| D8 | Meta+Shift+arrow at the edge of the layout (MoveFurther: the node's parent is the root, runs that way, and the node is at its edge) moves the node to another output or workspace | It stays on the screen: if the root has three or more children the others regroup into a new same-direction group with the node at its edge, the pair sharing the space 0.5/0.5 like any new group, so the node visibly grows and the regroup shows (`row[a, b, c*]` + Right gives `row[row[a, b], c*]`); otherwise nothing. Crossing screens is Meta+Ctrl+Alt+arrows only | Dogfooding: holding Meta+Shift+arrow threw windows onto the next screen; the regroup gives the moved window half the screen next to everything else |
+| D8 | Meta+Shift+arrow at the edge of the layout (MoveFurther: the node's parent is the root, runs that way, and the node is at its edge) moves the node to another output or workspace | It stays on the screen: if the root has three or more children the others regroup into a new same-direction group with the node at its edge, the pair sharing the space 0.5/0.5 like any new group, so the node visibly grows and the regroup shows (`row[a, b, c*]` + Right gives `row[row[a, b], c*]`); otherwise nothing. Crossing screens is Meta+Ctrl+Alt+arrows, or Meta+Shift+arrows with the `moveCrossesScreens` setting on (off by default) | Dogfooding: holding Meta+Shift+arrow threw windows onto the next screen; the regroup gives the moved window half the screen next to everything else |
 | D9 | Moving a selected group to another output keeps keyboard focus on it (rules doc §3, Arriving on the other side); a move to another workspace was not traced (rules doc, Not covered) | A selection moved to another screen or desktop stays selected there, focus follows and the highlight shows there, so the next command takes the same node | Dogfooding: moving a group on and then rearranging it there needed Meta+U again |
 | D10 | Focus Left/Right inside a stack first steps through its tabs, then leaves from the tab active when Super was pressed (F16–F18) | A stack is one node: Meta+arrows leave it whole from any tab, and entering it focuses its active member; Meta+/ and Meta+? step through tabs | Dogfooding: arrows that sometimes switch tabs and sometimes windows were confusing; tabs have their own keys |
 | D11 | Focus from a selected group walks from the group; at the edge of the tree it goes on to another output or workspace (F15, rule 5) | At the edge of the tree it narrows instead: focus goes to the selected window at the selection's edge that way (`row[a, b]*` + Right gives b), nearest the focused window across a cross-direction group, and the selection ends | Dogfooding: Meta+arrow from a selection is how to get back into it; jumping screens lost the place |
@@ -460,16 +460,20 @@ Most of the native look comes for free once windows are genuinely KWin-tiled. Pl
 
 Settings live where Plasma users expect them: the script's Configure button under System Settings → Window Management → KWin Scripts, plus a panel applet for the everyday toggle. Scripts can read their configuration but cannot write it, so anything changed at runtime (which desktops are tiled) needs the optional companion service to survive a logout.
 
-**Script settings** (KConfigXT `main.xml` + `config.ui`):
+**Script settings** (KConfigXT `main.xml` + `config.ui`, shown by KWin's generic page for scripts, `kcm_kwin4_genericscripted`; done in Phase 6, keys in `AGENTS.md`, Settings):
 
-- Tiling on by default: all desktops and outputs (default) / chosen desktops and outputs
-- Gap size (default 8 px)
-- Active-window highlight: Border (default) / Dim inactive / Both / Off; border width (keys `highlight` and `borderWidth`, read since Phase 5; the page says Dim inactive is global and tuned under Desktop Effects)
-- New windows join the active stack (on/off)
-- Follow windows moved to another desktop (default on)
-- Keyboard resize step (default 48 px)
-- Floating exceptions: window classes, plus automatic rules (dialogs, transients, utility and splash windows, fixed-size windows, Plasma's own popups)
-- Debug logging
+- Gap size (default 8 px; at least the border width plus 2, which the page says)
+- Active-window highlight: Border (default) / Dim inactive / Both / Off; border width (the page says Dim inactive is global and tuned under Desktop Effects)
+- New windows join the active stack (on by default, D4)
+- Meta+Shift+arrows past the edge of the layout move on to the next screen (off by default, D8)
+- Animate layout changes (on)
+- Keyboard resize step (default 48 px) and the smallest tiled window (360×240, COSMIC's)
+- Floating exceptions: a list of window classes (app ids) or resource names, on top of the automatic rules (dialogs, transients, utility and splash windows, fixed-size windows, Plasma's own popups)
+- Debug logging (every engine command to KWin's output)
+
+Not on the page yet: tiling on chosen desktops and outputs only (per-desktop tiling is a runtime toggle, kept across logouts by the state-persistence work), and "follow windows moved to another desktop".
+
+Applying them: the page's Apply writes kwinrc and tells KWin nothing (KWIN-NOTES.md 132), and a script's `readConfig` reads KWin's cached copy, so Tessellate reads kwinrc itself (`Config.qml`, QtCore `Settings`, checked once a second) and applies each change at once through `Controller.configure`: no restart, the layouts kept.
 
 **Panel applet (`tessellate-toggle`)**, modelled on COSMIC's tiling applet: a tile icon whose state shows whether the current desktop is tiled; a click toggles it; the popup has "Tile this desktop", "Tile all desktops", gap and hint quick settings, and the shortcut list. The applet talks to the script with no custom IPC: it calls KGlobalAccel's `invokeShortcut` over D-Bus for the script's registered actions. To *show* state, it asks the companion service (below). Without the service, it falls back to a stateless menu.
 
@@ -656,7 +660,7 @@ No open questions remain. Each design question raised in this plan is settled be
 | Activities | Engine trees are per (activity, output, desktop); the driver rebuilds the KWin root on activity switch if KWin's roots are shared |
 | New window with a stack focused | Joining the active stack (when enabled) takes precedence over wrapping the focused node |
 | COSMIC parity | `docs/cosmic-tiling-rules.md` is the engine's behaviour spec; deviations D1–D7 and D13 are deliberate and tested, D8–D12 come from dogfooding Phase 2, and D14 (swap with the neighbour) is what a script can do |
-| Meta+Shift+arrows at the edge of the layout (dogfooding) | Never leaves the screen: regroups the other windows when there are three or more side by side, else does nothing (D8). Meta+Ctrl+Alt+arrows crosses screens; a Phase 6 setting may let Meta+Shift+arrows cross again |
+| Meta+Shift+arrows at the edge of the layout (dogfooding) | Never leaves the screen: regroups the other windows when there are three or more side by side, else does nothing (D8). Meta+Ctrl+Alt+arrows crosses screens; the `moveCrossesScreens` setting lets Meta+Shift+arrows cross again |
 | HJKL focus keys | None: Meta+L is Plasma's Lock Session, so focus uses the arrow keys only (users can bind HJKL themselves) |
 | Directional focus | COSMIC's tree walk, not a rectangle search with a most-recently-focused tie-break |
 | Meta+arrows in a stack (dogfooding) | Leave the stack whole; tabs only with Meta+/ and Meta+? (D10) |
