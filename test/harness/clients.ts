@@ -25,6 +25,12 @@ export interface TestWindowOptions {
     fixed?: boolean;
     /** Never smaller than minWidth x minHeight, even when KWin asks for less (as some toolkits behave). */
     stubborn?: boolean;
+    /**
+     * Client-side decorations, as GTK and Chromium apps have: the client
+     * doesn't ask KWin for a title bar and draws its own, with shadows
+     * outside its frame (Qt's Adwaita decoration; KWIN-NOTES.md 95).
+     */
+    csd?: boolean;
     /** Also open a dialog transient to the main window, titled "<title> (dialog)". */
     dialog?: boolean;
     color?: string;
@@ -42,6 +48,13 @@ export function testWindowArgs(o: TestWindowOptions): string[] {
     if (o.color) args.push(`--tw-color=${o.color}`);
     return args;
 }
+
+/**
+ * Qt draws its own decoration when the compositor offers no xdg-decoration
+ * (Qt hides the interface from itself here), and the Adwaita one draws
+ * shadows outside the window geometry, as GTK does.
+ */
+const CSD_ENV = { QT_WAYLAND_DISABLED_INTERFACES: "zxdg_decoration_manager_v1", QT_WAYLAND_DECORATION: "adwaita" };
 
 /**
  * The Qt 6 `qml` runtime: $TESSELLATE_QML_BIN, then qml6, qml-qt6 (Fedora) or
@@ -103,7 +116,7 @@ export class TestWindow {
  * its dialog, if requested).
  */
 export async function openTestWindow(session: KWinSession, opts: TestWindowOptions, probe?: Probe): Promise<TestWindow> {
-    const child = session.spawnClient(resolveQmlRuntime(), [TEST_WINDOW_QML, "--", ...testWindowArgs(opts)]);
+    const child = session.spawnClient(resolveQmlRuntime(), [TEST_WINDOW_QML, "--", ...testWindowArgs(opts)], opts.csd ? CSD_ENV : {});
     const window = new TestWindow(opts.title, child, probe);
     if (probe) {
         const expected = opts.dialog ? [opts.title, `${opts.title} (dialog)`] : [opts.title];

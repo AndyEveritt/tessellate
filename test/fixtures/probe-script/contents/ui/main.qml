@@ -89,6 +89,7 @@ Item {
             desktops: toArray(w.desktops).map(d => d.id),
             activities: toArray(w.activities),
             frame: rect(w.frameGeometry),
+            buffer: rect(w.bufferGeometry),
             tiled: !!w.tile,
             tile: pathOf(w.tile),
             keepAbove: w.keepAbove,
@@ -276,6 +277,14 @@ Item {
         unmanage: a => tileAt(a).unmanage(windowByCaption(a.caption)),
         activate: a => { KWin.Workspace.activeWindow = windowByCaption(a.caption); },
         raise: a => KWin.Workspace.raiseWindow(windowByCaption(a.caption)),
+        // Window to Screen, as Plasma's own action or a drag would put it there.
+        sendToScreen: a => {
+            const screen = toArray(KWin.Workspace.screens).find(s => s.name === a.screen);
+            if (!screen) {
+                throw new Error("no screen " + a.screen);
+            }
+            KWin.Workspace.sendClientToScreen(windowByCaption(a.caption), screen);
+        },
         // Returns the new desktop's id; position defaults to the end.
         createDesktop: a => {
             const ids = () => toArray(KWin.Workspace.desktops).map(d => d.id);
