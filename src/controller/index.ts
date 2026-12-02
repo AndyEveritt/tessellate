@@ -796,6 +796,7 @@ export class Controller {
      * The active window, untiled (or in its tile there), which KWin is moving to its active screen
      * (Window to Screen: sendToOutput makes the window's new screen the
      * active one, KWIN-NOTES.md 167) and the engine already has tiled there,
+     * or is about to (a report of it there earlier in this turn, queued),
      * reported back on another screen: a slow client acking a configure
      * from before the move (93, 100). Taken for the user moving it, the
      * report would put it back where it came from.
@@ -805,10 +806,13 @@ export class Controller {
         const to = this.workspace.activeScreen?.name;
         // Untiled by KWin's move, or already in the tile the driver gave it there.
         if ((w.tile !== null && w.tile !== this.driver.assignedTile(t.ref)) || this.workspace.activeWindow !== w || !to || w.output?.name === to) return false;
-        return (this.engine.state.windows.get(t.ref) ?? []).some((m) => {
-            const ws = this.engine.state.workspaces.get(m.ws);
-            return !m.floating && !!ws && ws.tiling && ws.key.output === to;
-        });
+        const tiledThere = (key: string, floating: boolean) => {
+            const ws = this.engine.state.workspaces.get(key);
+            return !floating && !!ws && ws.tiling && ws.key.output === to;
+        };
+        // On a loaded host both reports can come before a tick: the one there is still in the queue.
+        return (this.engine.state.windows.get(t.ref) ?? []).some((m) => tiledThere(m.ws, m.floating))
+            || this.queue.some((c) => typeof c !== "function" && c.kind === "add" && c.win === t.ref && tiledThere(wsKey(c.ws), !!c.floating));
     }
 
     /**
