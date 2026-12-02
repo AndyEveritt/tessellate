@@ -67,11 +67,9 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 Tessellate needs Plasma 6.8 or later in a Wayland session. Turn off any other tiling script (such as Krohnkite) first.
 
-**From the KDE Store**, in System Settings:
+Install it one way only. A copy from the KDE Store or from a downloaded file goes in your home folder (`~/.local/share`), and Plasma then uses it instead of a distribution package's.
 
-1. Window Management → KWin Scripts → Get New… → "Tessellate"; install it, then tick it in the list and Apply.
-2. For animations: Geometry Change, [below](#animations).
-3. For the panel applet: right-click the panel → Add or Manage Widgets… → Get New Widgets… → "Tessellate Tiling", then drag it onto the panel.
+**From the KDE Store**, in System Settings → Window Management → KWin Scripts → Get New…: search for "Tessellate" and install it. For the panel applet: right-click the panel → Add or Manage Widgets… → Get New Widgets… → "Tessellate Tiling".
 
 **From your distribution's package**, `kwin-tessellate`, which contains the script and the applet:
 
@@ -81,15 +79,29 @@ Tessellate needs Plasma 6.8 or later in a Wayland session. Turn off any other ti
 | Fedora 44 and later (COPR) | `sudo dnf copr enable andyeveritt/tessellate && sudo dnf install kwin-tessellate` |
 | openSUSE Tumbleweed (OBS) | `sudo zypper addrepo https://download.opensuse.org/repositories/home:andyeveritt/openSUSE_Tumbleweed/home:andyeveritt.repo && sudo zypper install kwin-tessellate` |
 
-Then tick Tessellate under System Settings → Window Management → KWin Scripts and Apply, and add the applet to a panel as above.
+**From a downloaded file:** download `tessellate.kwinscript`, and `tessellate-toggle.plasmoid` for the panel applet, from the [latest release](https://github.com/AndyEveritt/tessellate/releases/latest). Then, in a terminal, in the folder you saved them to:
 
-**From a build:** see [CONTRIBUTING.md](CONTRIBUTING.md).
+```sh
+kpackagetool6 --type=KWin/Script --install tessellate.kwinscript
+kpackagetool6 --type=Plasma/Applet --install tessellate-toggle.plasmoid
+```
+
+**From a build:** `make package` builds the same two files in `build/` ([CONTRIBUTING.md](CONTRIBUTING.md) says how); install them as a downloaded file.
+
+### Turning it on
+
+Tick Tessellate under System Settings → Window Management → KWin Scripts and Apply. Or, from a terminal:
+
+```sh
+kwriteconfig6 --file kwinrc --group Plugins --key tessellateEnabled true
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start   # or log out and in
+```
+
+Every desktop and screen tiles at once. The first time, Tessellate also asks whether to take the [tiling keys](#the-tiling-keys).
 
 ### Animations
 
 Tessellate doesn't animate layout changes itself. For windows that slide smoothly to their new places, install [Geometry Change](https://github.com/peterfajdiga/kwin4_effect_geometry_change), a KWin effect by Peter Fajdiga (GPL-3.0) on the KDE Store: System Settings → Window Management → Desktop Effects → Get New… → "Geometry Change", then tick it in the list and Apply. It follows Plasma's animation speed. Don't run another effect that animates window geometry with it: both would move the same windows at once.
-
-To check it is running: `journalctl --user -b -g Tessellate` shows `Tessellate started`.
 
 ### The tiling keys
 
@@ -103,11 +115,30 @@ To undo it, run **Restore Plasma Shortcuts**: from the applet's popup, or from K
 
 ### The panel applet
 
+To add it: right-click the panel → Add or Manage Widgets…, then drag "Tessellate Tiling" onto the panel.
+
 ![The applet's popup](docs/images/applet-popup.png)
 
-A click on the applet's icon toggles tiling, as Meta+Y does: on the active window's desktop and screen. Right-click it → Tiling Options… opens the popup above, which you can also give a key under the applet's Configure Tessellate Tiling… → Keyboard Shortcuts. The icon shows outlined tiles while Tessellate isn't running.
+A click on the applet's icon toggles tiling, as Meta+Y does: on the active window's desktop and screen. Right-click it → Tiling Options… opens the popup above, which you can also give a key under the applet's Configure Tessellate Tiling… → Keyboard Shortcuts.
 
 ![A click on the applet's icon in the panel turns tiling off, another turns it on again](docs/images/applet.gif)
+
+### Checking it runs
+
+The applet's icon shows outlined tiles while Tessellate isn't running. In a terminal, `journalctl --user -b -g Tessellate` lists `Tessellate started` (and `Tessellate stopped`) each time it started and stopped since the computer started. If it doesn't start, check that the session is Wayland (`echo $XDG_SESSION_TYPE` prints `wayland`), that Plasma is 6.8 or later (System Settings → About this System), and that Tessellate is installed one way only.
+
+## Updating
+
+- **KDE Store:** System Settings → Window Management → KWin Scripts → Get New… offers an Update for Tessellate; for the applet, Add or Manage Widgets… → Get New Widgets….
+- **Distribution package:** your package manager's update (`yay -Syu`, `sudo dnf upgrade`, `sudo zypper dup`).
+- **Downloaded file or build:** the same commands as installing, with `--upgrade`:
+
+  ```sh
+  kpackagetool6 --type=KWin/Script --upgrade tessellate.kwinscript
+  kpackagetool6 --type=Plasma/Applet --upgrade tessellate-toggle.plasmoid
+  ```
+
+An update takes effect when you next log in: KWin keeps running the version it started with, even if you turn Tessellate off and on. For the applet, restarting Plasma's shell is enough: `systemctl --user restart plasma-plasmashell`. Settings, layouts and keys are kept.
 
 ## Shortcuts
 
@@ -135,25 +166,29 @@ Two more actions have no key: "Apply Tiling Keys…" and "Restore Plasma Shortcu
 
 ## Settings
 
-System Settings → Window Management → KWin Scripts → Tessellate → Configure. Changes apply at once, without a restart; gap, highlight and animations are also in the applet's popup.
+System Settings → Window Management → KWin Scripts → Tessellate → Configure. The page comes with the installed package: a build loaded for testing with `tools/kwinscript.py load` has none, so set its settings from a terminal (below). Changes apply at once, without a restart; gap and highlight are also in the applet's popup.
 
 ![Tessellate's settings page](docs/images/settings.png)
 
-| Setting | Default |
-| --- | --- |
-| Gap between windows and at the screen's edges | 8 px |
-| Keyboard resize step | 48 px |
-| Smallest tiled window | 360 × 240 px |
-| New windows join the active stack | on |
-| Moving a window past the layout's edge moves it to the next screen | off |
-| Highlight: border round the active window, dim the other windows (KWin's Dim Inactive effect, which dims every desktop), both, or none | border |
-| Border width (the selection's is twice it) | 3 px |
-| Border colour: the accent colour, or your own | accent |
-| Corner radius: match the windows, or a radius | match |
-| Windows that always float: window classes, such as `org.kde.kcalc` (Window Rules → Detect Window Properties shows a window's) | none |
-| Log every layout change, for bug reports | off |
+| Setting | Key | Default |
+| --- | --- | --- |
+| Gap between windows and at the screen's edges, 0 to 64 px | `gap` | 8 |
+| Keyboard resize step, 8 to 400 px | `keyboardResizeStep` | 48 |
+| Smallest tiled window, 100 to 2000 px each way | `minimumWindowWidth`, `minimumWindowHeight` | 360, 240 |
+| New windows join the active stack | `joinActiveStack` | `true` |
+| Moving a window past the layout's edge moves it to the next screen | `moveCrossesScreens` | `false` |
+| Highlight: border round the active window, dim the other windows (KWin's Dim Inactive effect, which dims every desktop), both, or none | `highlight`: `Border`, `DimInactive`, `Both`, `Off` | `Border` |
+| Border width, 1 to 16 px (the selection's is twice it) | `borderWidth` | 3 |
+| Border colour: the accent colour, or your own | `useAccentColor`; `borderColor` (`#rrggbb`) | `true`; `#3daee9` |
+| Corner radius: match the windows (-1), or 0 to 32 px | `borderRadius` | -1 |
+| Windows that always float: window classes, such as `org.kde.kcalc` (Window Rules → Detect Window Properties shows a window's), one per line or comma-separated | `floatingClasses` | none |
+| Log every layout change, for bug reports | `debug` | `false` |
 
-The settings are kept in `~/.config/kwinrc`, group `[Script-tessellate]` (the keys are in [AGENTS.md](AGENTS.md#settings)).
+The settings are kept in `~/.config/kwinrc`, group `[Script-tessellate]`. You can also change them from a terminal, and Tessellate applies them within a second; `--delete` instead of a value restores the default:
+
+```sh
+kwriteconfig6 --file kwinrc --group Script-tessellate --key gap 12
+```
 
 ## Known limits
 
@@ -170,11 +205,28 @@ The main ones; [docs/known-issues.md](docs/known-issues.md) has the full list, w
 ## Uninstalling
 
 1. If you applied the tiling keys, run **Restore Plasma Shortcuts** first (applet popup, or KRunner: "Restore Plasma"). The action goes with Tessellate.
-2. Untick Tessellate under System Settings → Window Management → KWin Scripts and Apply. Every window is untiled and stays on screen, and each desktop gets back the custom-tile layout it had.
-3. Remove the applet from your panel.
-4. Remove the packages: the distribution's `kwin-tessellate`, or, if you installed from the KDE Store, the trash icon next to Tessellate under KWin Scripts and Tessellate Tiling in Add Widgets. Earlier versions of Tessellate came with an animation effect of their own, Tessellate Animations; if it is still installed, remove it under Desktop Effects, or with `kpackagetool6 --type=KWin/Effect --remove tessellate-anim`.
+2. Untick Tessellate under System Settings → Window Management → KWin Scripts and Apply. Every window is untiled and stays on screen, and each desktop gets back the custom-tile layout it had. Wait a few seconds before you log out, so KWin saves those layouts.
+3. Remove the applet from your panel: right-click it → Remove.
+4. Remove the packages, the way you installed them:
+   - KDE Store: the trash icon next to Tessellate under KWin Scripts, and next to Tessellate Tiling in Add or Manage Widgets….
+   - Distribution: remove `kwin-tessellate` (`yay -R kwin-tessellate`, `sudo dnf remove kwin-tessellate`, `sudo zypper remove kwin-tessellate`).
+   - Downloaded file or build:
 
-What Tessellate remembers stays behind; to remove it too, delete `~/.local/state/tessellate/`, `~/.config/tessellaterc` and the `[Script-tessellate]` group in `~/.config/kwinrc`.
+     ```sh
+     kpackagetool6 --type=KWin/Script --remove tessellate
+     kpackagetool6 --type=Plasma/Applet --remove org.tessellate.toggle
+     ```
+5. Earlier versions of Tessellate came with an animation effect of their own, Tessellate Animations. If it is still installed, remove it under Desktop Effects, or with `kpackagetool6 --type=KWin/Effect --remove tessellate-anim`.
+
+What Tessellate remembers stays behind; to remove it too, delete the files [below](#what-tessellate-remembers).
+
+## What Tessellate remembers
+
+- `~/.local/state/tessellate/state.ini`: each desktop's arrangement of windows, where tiling is off and where monocle is on, and the custom-tile layouts Tessellate puts back when it stops.
+- `~/.config/tessellaterc`: whether you answered the tiling keys' dialog, and, while they are applied, the shortcuts they replaced, for Restore Plasma Shortcuts.
+- `~/.config/kwinrc`, group `[Script-tessellate]`: the settings.
+
+To make Tessellate forget its layouts, turn it off (untick it and Apply), delete `~/.local/state/tessellate/`, and turn it on again. Delete it only while Tessellate is off: it holds the layouts Tessellate gives back as it stops.
 
 ## Reporting bugs
 
