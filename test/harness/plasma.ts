@@ -4,7 +4,7 @@
 // Plasma's shell in a test session: plasmashell with its default desktop
 // and panel (Breeze's layout), and applets added to the panel with its
 // scripting console's evaluateScript, as a layout script does
-// (KWIN-NOTES.md 154). The panel applet's tests (applet.itest.ts) use it.
+// (KWIN-NOTES.md 157). The panel applet's tests (applet.itest.ts) use it.
 
 import type { ChildProcess } from "node:child_process";
 import { gvString } from "./dbus.js";

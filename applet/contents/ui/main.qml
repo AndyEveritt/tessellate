@@ -12,7 +12,7 @@
 // most), so it answers a click at once.
 //
 // It talks to Tessellate as its tests do, with no IPC of its own
-// (KWIN-NOTES.md 152, 153):
+// (KWIN-NOTES.md 155, 156):
 //   - what it shows: Tessellate's saved state, read only (AGENTS.md, Saved
 //     state: QtCore's Settings, never written, sync() once a second), and
 //     whether KWin runs the script (Scripting.isScriptLoaded over D-Bus);

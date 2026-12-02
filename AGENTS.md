@@ -104,10 +104,10 @@ never writing either; asks KWin whether Tessellate runs
 (`Scripting.isScriptLoaded`); triggers Tessellate's shortcut actions with
 KGlobalAccel's `invokeShortcut` and reads their keys with
 `allShortcutInfos`, over Plasma's `org.kde.plasma.workspace.dbus` QML module
-(`KWIN-NOTES.md` 152); writes a setting with `kwriteconfig6`, through
+(`KWIN-NOTES.md` 155); writes a setting with `kwriteconfig6`, through
 Plasma5Support's executable engine, and opens the settings page with
-`kcmshell6` (153). Where it is comes from `Screen.name` and the task
-manager module's current desktop and activity (154).
+`kcmshell6` (156). Where it is comes from `Screen.name` and the task
+manager module's current desktop and activity (157).
 
 To try a build without installing it, on the host after `make package`:
 `python3 tools/kwinscript.py applet` shows it in a window of its own
@@ -418,7 +418,7 @@ file only when it changed (150).
   plasmashell with its default panel (`["-reverse"]`: right to left), and
   `addToPanel(session, id, key)` adds an applet installed in the session
   (`installApplet`), with a key that opens its popup, through
-  plasmashell's `evaluateScript` (`KWIN-NOTES.md` 154). With `A11Y_ENV`,
+  plasmashell's `evaluateScript` (`KWIN-NOTES.md` 157). With `A11Y_ENV`,
   `a11yApp(bus, "plasmashell")` and `findA11y(bus, node, match)` find a
   control as a screen reader does, a level at a time: walk only the window
   that holds it, as a whole application takes seconds (`applet.itest.ts`,

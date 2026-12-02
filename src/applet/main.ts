@@ -26,7 +26,7 @@ export const ACTIONS = {
     restoreKeys: KEY_PRESET_ACTIONS.restore.name,
 };
 
-/** kcmshell6's arguments that open Tessellate's settings page, as System Settings does (KWIN-NOTES.md 131, 153). */
+/** kcmshell6's arguments that open Tessellate's settings page, as System Settings does (KWIN-NOTES.md 131, 156). */
 export const SETTINGS_PAGE = ["kwin/effects/configs/kcm_kwin4_genericscripted", "--args", "tessellate KWin/Script", "--caption", "Tessellate"];
 
 /** The settings the popup changes, and the gap's range (its least is borderWidth + 2: readSettings). */

@@ -4,7 +4,7 @@
 // The panel applet's list of Tessellate's shortcuts (PLAN.md, Keyboard
 // shortcuts, Discoverability) with the keys they have now: KGlobalAccel's
 // allShortcutInfos for the kwin component, which lists every action with
-// its keys as Qt key codes (KWIN-NOTES.md 152), so a key the user rebound
+// its keys as Qt key codes (KWIN-NOTES.md 155), so a key the user rebound
 // in System Settings shows as it is. The four directions of an action are
 // one row when their keys are the same modifiers with each arrow.
 
