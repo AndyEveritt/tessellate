@@ -209,16 +209,20 @@ describe("moving to another workspace (rules doc §3, Arriving on the other side
         s.engine.apply([{ kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
         expect([s.tree(), s.marked()]).toEqual(["x", canonMarked("row[stack[a, b*], z]")]);
     });
-    it("keeps the selection on another screen, so the next move takes the same node; another desktop ends it", () => {
+    it("keeps the selection on another screen, so the next move takes the same node", () => {
         const s = twoTrees("row[x, column[a*, b]]", "z");
         s.engine.apply([{ kind: "selectOut", ws: s.key }, { kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
         expect(s.marked()).toBe(canonMarked("row[column[a, b]*, z]"));
         s.engine.apply([{ kind: "move", ws: s.toKey, dir: "right" }]);
         expect(s.marked()).toBe(canonMarked("row[z, column[a, b]*]"));
-        const desk = twoTrees("row[x, column[a*, b]]", "z", (key) => ({ ...key, desktop: "2" }));
-        desk.engine.apply([{ kind: "selectOut", ws: desk.key }, { kind: "moveTo", from: desk.key, to: desk.toKey, side: "left" }]);
-        expect(desk.engine.state.selection).toBeNull();
-        expect(desk.marked()).toBe(canonMarked("row[column[a*, b], z]"));
+    });
+    it("D9: keeps the selection on another desktop too, so the next move takes the same node", () => {
+        const s = twoTrees("row[x, column[a*, b]]", "z", (key) => ({ ...key, desktop: "2" }));
+        s.engine.apply([{ kind: "selectOut", ws: s.key }, { kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
+        expect(checkInvariants(s.engine.state)).toEqual([]);
+        expect([s.marked(), s.toWs.focusHistory[0], s.engine.selection(s.toKey)?.windows]).toEqual([canonMarked("row[column[a, b]*, z]"), "a", ["a", "b"]]);
+        s.engine.apply([{ kind: "move", ws: s.toKey, dir: "right" }]);
+        expect(s.marked()).toBe(canonMarked("row[z, column[a, b]*]"));
     });
     it("does nothing with nothing tiled focused, onto its own workspace, or onto another activity", () => {
         const none = twoTrees("row[a, b]", "z");

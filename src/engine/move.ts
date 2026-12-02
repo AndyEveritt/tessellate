@@ -172,8 +172,9 @@ function enter(state: EngineState, ws: Workspace, d: Node, n: Node, dir: Directi
  * root on cmd.side (§3 "Arriving on the other side"); from's tree closes
  * up as after a removal. The windows' memberships and focus history go
  * with it, so the window focused before stays focused, and a selection
- * moves too, except to another desktop, which ends it (PLAN.md, Selection).
- * A window is in one tree per activity, so another activity is no target.
+ * moves too, to another screen or desktop alike (PLAN.md D9), so the next
+ * command takes the same node. A window is in one tree per activity, so
+ * another activity is no target.
  */
 export function moveTo(state: EngineState, cmd: MoveToCommand): string[] {
     const fromKey = wsKey(cmd.from);
@@ -186,7 +187,7 @@ export function moveTo(state: EngineState, cmd: MoveToCommand): string[] {
     place(state, to, loc.node, cmd.side);
     transfer(state, fromKey, toKey, treeWindows(loc.node));
     const sel = state.selection;
-    if (sel?.ws === fromKey) state.selection = cmd.from.desktop === cmd.to.desktop ? { ...sel, ws: toKey } : null;
+    if (sel?.ws === fromKey) state.selection = { ...sel, ws: toKey };
     return [fromKey, toKey];
 }
 

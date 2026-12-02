@@ -159,6 +159,23 @@ describe("shortcuts: moving", () => {
         expect(t.tree(1)).toBe("column[b, c]");
     });
 
+    it("moves the whole selection to the desktop that way and keeps it selected there, highlighted on that desktop (D9)", () => {
+        const t = keys({ desktops: 2 });
+        const [one, two] = t.kwin.desktops;
+        const [, b, c] = t.openAll(["a", "b", "c"]);
+        t.kwin.activate(b!);
+        t.press("Tessellate Grow Selection");
+        // The active window's desktops go last, so KWin's focus chain activates it on the new desktop (KWIN-NOTES.md 105).
+        const order: string[] = [];
+        for (const w of [b!, c!]) w.desktopsChanged.connect(() => order.push(w.caption));
+        t.press("Tessellate Move to Desktop Right");
+        expect([t.kwin.currentDesktop, b!.desktops, c!.desktops, t.tree(0, two), t.active(), order]).toEqual([two, [two], [two], "column[b, c]", "b", ["c", "b"]]);
+        expect([t.ui.selection.shown?.desktops, t.ui.selection.shown?.above, t.ui.focus.shown]).toEqual([[two], [b, c], null]);
+        // The next move takes the whole selection again.
+        t.press("Tessellate Move to Desktop Left");
+        expect([t.kwin.currentDesktop, t.tree(0, one), t.ui.selection.shown?.desktops]).toEqual([one, "row[a, column[b, c]]", [one]]);
+    });
+
     it("sends a floating window to the screen that way as KWin does, and falls back to Plasma's screen moves", () => {
         const t = keys();
         t.openAll(["a"]);

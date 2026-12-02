@@ -61,9 +61,9 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await probe.invoke("activate", { caption });
         await active(caption);
     };
-    /** Every window Tessellate tiled fills its tile: KWin has applied the layout. */
+    /** Every window Tessellate tiled on the current desktop fills its tile: KWin has applied the layout. */
     const settled = (s: ProbeState) => s.windows.every((w) => {
-        if (!w.tile || !w.output) return true;
+        if (!w.tile || !w.output || (w.desktops.length > 0 && w.desktops.indexOf(s.currentDesktop ?? "") < 0)) return true;
         const tile = w.tile.reduce<ProbeTile | null>((t, i) => t?.children[i] ?? null, s.tiles[w.output] ?? null);
         return !tile || contains(tile.abs, w.frame, 0);
     });
@@ -157,6 +157,39 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await screenshot(session, "2-selection");
         await press("U", ["Meta", "Shift"]);
         await probe.waitFor((x) => !windowByCaption(x, SELECTION) && !!windowByCaption(x, "Tessellate focus frame"), { description: "the highlight gone, the focus frame back" });
+    });
+
+    it("D9: a selection moved to another desktop or screen stays selected and highlighted there, and focus goes with it", async () => {
+        const one = probe.latest().currentDesktop!;
+        /** The highlight around exactly b and c, on desktop, and no focus frame. */
+        const highlighted = (desktop: string) => (x: ProbeState) => {
+            const [h, b, c] = [SELECTION, "b", "c"].map((caption) => windowByCaption(x, caption));
+            return !!h && !!b && !!c && h.desktops.join() === desktop && contains(h.frame, union(b.frame, c.frame), 0)
+                && contains(union(b.frame, c.frame), h.frame, 8) && !windowByCaption(x, "Tessellate focus frame");
+        };
+        // From b, which is not last in tree order, so KWin's activation on the desktop switch can't pick it by chance.
+        await activate("b");
+        await press("U", ["Meta"]);
+        await probe.waitFor(highlighted(one), { description: "column[b, c] selected" });
+        await session.invokeShortcut("Tessellate Move to Desktop Right");
+        const two = (await probe.waitFor((x) => x.currentDesktop !== one && treeOf(x, "Virtual-0") === "column[b, c]", { description: "b and c on desktop Two" })).currentDesktop!;
+        await active("b");
+        await probe.waitFor((x) => settled(x) && highlighted(two)(x), { description: "the selection highlighted on desktop Two" });
+        await screenshot(session, "2b-selection-on-desktop-two");
+        await press("Right", ["Meta", "Ctrl", "Alt"]);
+        await tree("column[b, c]", "Virtual-1");
+        await probe.waitFor((x) => settled(x) && highlighted(two)(x) && windowByCaption(x, "b")!.frame.x >= 1600, { description: "the selection highlighted on Virtual-1" });
+        await active("b");
+        // Back the same way: still the whole selection each time.
+        await press("Left", ["Meta", "Ctrl", "Alt"]);
+        await tree("column[b, c]");
+        await session.invokeShortcut("Tessellate Move to Desktop Left");
+        await probe.waitFor((x) => x.currentDesktop === one && treeOf(x, "Virtual-0") === "row[a, column[b, c]]", { description: "b and c back on desktop one" });
+        await probe.waitFor((x) => settled(x) && highlighted(one)(x), { description: "the selection highlighted on desktop one" });
+        await active("b");
+        await press("U", ["Meta", "Shift"]);
+        await probe.waitFor((x) => !windowByCaption(x, SELECTION), { description: "the selection ended" });
+        await activate("c");
     });
 
     it("Meta+O flips the focused window's group; Meta+Alt+Shift+arrows resize its tile by 48 px", async () => {

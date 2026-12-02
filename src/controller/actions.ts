@@ -231,11 +231,17 @@ export class Actions {
     /**
      * moveTo: the engine moves the selected node whole, then each of its
      * windows goes there in KWin, as an expected arrival (no placement
-     * when KWin reports it there): to the output, or onto the desktop.
+     * when KWin reports it there): to the output, or onto the desktop. The
+     * active window goes last: each window sent to a desktop goes to the
+     * front of its focus chain, and showing that desktop activates the
+     * front one (KWIN-NOTES.md 105), so focus, and with it a selection
+     * (PLAN.md D9), stays where it was.
      */
     private moveTo(from: WorkspaceKey, to: WorkspaceKey, dir: Direction, where: { output?: Output; desktop?: VirtualDesktop }): void {
         const { engine, workspace } = this.host;
-        const before = treeWindows(engine.state.workspaces.get(wsKey(from))?.root ?? null);
+        const active = workspace.activeWindow;
+        const last = active ? this.host.ref(active) : null;
+        const before = treeWindows(engine.state.workspaces.get(wsKey(from))?.root ?? null).sort((x, y) => Number(x === last) - Number(y === last));
         this.host.run({ kind: "moveTo", from, to, side: OPPOSITE[dir] });
         for (const ref of before) {
             const w = this.host.window(ref);
