@@ -178,11 +178,15 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await screenshot(session, "2b-selection-on-desktop-two");
         await press("Right", ["Meta", "Ctrl", "Alt"]);
         await tree("column[b, c]", "Virtual-1");
-        await probe.waitFor((x) => settled(x) && highlighted(two)(x) && windowByCaption(x, "b")!.frame.x >= 1600, { description: "the selection highlighted on Virtual-1" });
+        // Both there before moving back: an arrival KWin reports after the next move starts is taken for a new
+        // window (the controller expects one arrival per window), which multi-screen fixes handle separately.
+        const on = (output: string) => (x: ProbeState) => ["b", "c"].every((c) => windowByCaption(x, c)?.output === output);
+        await probe.waitFor((x) => on("Virtual-1")(x) && settled(x) && highlighted(two)(x), { description: "the selection highlighted on Virtual-1" });
         await active("b");
         // Back the same way: still the whole selection each time.
         await press("Left", ["Meta", "Ctrl", "Alt"]);
         await tree("column[b, c]");
+        await probe.waitFor((x) => on("Virtual-0")(x) && settled(x), { description: "b and c back on Virtual-0" });
         await session.invokeShortcut("Tessellate Move to Desktop Left");
         await probe.waitFor((x) => x.currentDesktop === one && treeOf(x, "Virtual-0") === "row[a, column[b, c]]", { description: "b and c back on desktop one" });
         await probe.waitFor((x) => settled(x) && highlighted(one)(x), { description: "the selection highlighted on desktop one" });
