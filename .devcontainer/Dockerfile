@@ -28,6 +28,8 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 #   qt6-declarative  - the `qml` runtime used by test/fixtures/test-window.qml
 #   qt6-tools        - qdbus6, handy for manual poking
 #   xorg-xwayland    - X11 app tests (kwin_wayland --xwayland)
+#   xorg-xprop       - sets an X11 window's properties in those tests
+#                      (invisible.itest.ts: _NET_WM_WINDOW_OPACITY)
 #   mesa             - software rendering (llvmpipe) when there is no GPU
 #   dbus, glib2      - private session bus per test; gdbus for harness calls
 #   kpackage         - kpackagetool6, to install/package the script
@@ -64,7 +66,7 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 RUN pacman -Syu --noconfirm --needed \
         kwin breeze \
         qt6-wayland qt6-declarative qt6-tools \
-        xorg-xwayland mesa \
+        xorg-xwayland xorg-xprop mesa \
         dbus glib2 \
         kpackage spectacle libei kactivitymanagerd \
         ttf-dejavu noto-fonts ttf-hack ffmpeg \

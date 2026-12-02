@@ -6,7 +6,7 @@
 // with any number of virtual outputs. No GPU, DRM, logind or root needed.
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync, type WriteStream } from "node:fs";
+import { chmodSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, type WriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -345,6 +345,33 @@ export class KWinSession {
         this.kwin.on("error", () => { /* reported by waitUntilReady */ });
         this.pipe(this.kwin);
         await this.waitUntilReady(this.opts.startTimeoutMs ?? 30_000, scale);
+    }
+
+    /**
+     * The X11 display (`:N`) KWin listens on for X11 clients, with
+     * `xwayland`. KWin makes two X11 sockets as it starts, each with a lock
+     * file `/tmp/.X<N>-lock` holding its pid: the display it gives clients
+     * first, then the one for its own startup scripts, each at the lowest
+     * free number (xwaylandlauncher.cpp `enable`), so its display is the
+     * lower of the two. Xwayland itself starts when the first client connects.
+     */
+    x11Display(): string {
+        if (!this.opts.xwayland) throw new Error("x11Display: the session wasn't started with xwayland");
+        const pid = String(this.kwin.pid);
+        const displays = readdirSync("/tmp")
+            .map((f) => /^\.X(\d+)-lock$/.exec(f)?.[1])
+            .filter((n): n is string => n !== undefined)
+            .filter((n) => {
+                try {
+                    return readFileSync(`/tmp/.X${n}-lock`, "utf8").trim() === pid;
+                } catch {
+                    return false;
+                }
+            })
+            .map(Number)
+            .sort((a, b) => a - b);
+        if (displays.length === 0) throw new Error(`x11Display: no /tmp/.X*-lock of KWin (pid ${pid})`);
+        return `:${displays[0]}`;
     }
 
     /** Last lines of KWin's output, for error messages. */

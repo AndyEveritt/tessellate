@@ -41,6 +41,10 @@ export interface TestWindowOptions {
      * app "a.test" gives "test.a.qml": windows of different apps.
      */
     app?: string;
+    /** An X11 window, on the session's Xwayland (the session needs `xwayland`), instead of a Wayland one. */
+    x11?: boolean;
+    /** Its opacity from the start, 0 to 1 (on X11, _NET_WM_WINDOW_OPACITY: 0 as Xwayland Video Bridge's window has). */
+    opacity?: number;
     /**
      * Logs the client's Wayland traffic (WAYLAND_DEBUG=client) and keeps
      * every configure its window gets in TestWindow.configures: what
@@ -79,6 +83,7 @@ export function testWindowArgs(o: TestWindowOptions): string[] {
     if (o.dialog) args.push("--tw-dialog");
     if (o.color) args.push(`--tw-color=${o.color}`);
     if (o.app) args.push(`--tw-app=${o.app}`);
+    if (o.opacity !== undefined) args.push(`--tw-opacity=${o.opacity}`);
     return args;
 }
 
@@ -183,7 +188,11 @@ export class TestWindow {
  * its dialog, if requested).
  */
 export async function openTestWindow(session: KWinSession, opts: TestWindowOptions, probe?: Probe): Promise<TestWindow> {
-    const env = { ...(opts.csd ? CSD_ENV : {}), ...(opts.trace ? { WAYLAND_DEBUG: "client" } : {}) };
+    const env = {
+        ...(opts.csd ? CSD_ENV : {}),
+        ...(opts.trace ? { WAYLAND_DEBUG: "client" } : {}),
+        ...(opts.x11 ? { QT_QPA_PLATFORM: "xcb", DISPLAY: session.x11Display() } : {}),
+    };
     let window: TestWindow | null = null;
     // The trace stays out of kwin.log, but for configures: it is most of what such a client writes.
     const log = opts.trace ? (line: string) => {
