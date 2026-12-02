@@ -63,11 +63,11 @@ for (const c of CASES) {
             await startPlasmaShell(session, c.rtl ? ["-reverse"] : []);
             await addToPanel(session, APPLET_ID, "Meta+Alt+J");
             a11y = await a11yBus(session);
-            await eventually("plasmashell on the accessibility bus", async () => (shell = (await a11yApp(a11y, "plasmashell"))!) !== undefined, 30_000);
+            await eventually("plasmashell on the accessibility bus", async () => (shell = (await a11yApp(a11y, "plasmashell"))!) !== undefined, 60_000);
             await eventually("the applet's icon", async () => {
-                icon = (await findA11y(a11y, shell, (n) => n.role === "push button" && n.name.startsWith("Tessellate Tiling: ")))!;
+                icon = (await findA11y(a11y, shell, (n) => n.role === "push button" && n.name.startsWith("Tessellate Tiling: "), { under: showing }))!;
                 return icon !== undefined;
-            }, 30_000);
+            }, 60_000);
             // Away from the panel, so the icon isn't hovered.
             await input.move({ x: 640, y: 300 });
             await openTestWindow(session, { title: "a", width: 400, height: 300, color: "#808080" }, probe);
@@ -96,7 +96,8 @@ for (const c of CASES) {
             await input.keyPress("J", ["Meta", "Alt"]);
             let row: A11yNode | undefined;
             await eventually("the shortcut list", async () => {
-                row = await findA11y(a11y, shell, (n) => n.name === "Toggle Tiling on This Desktop: Meta+Y" && showing(n));
+                // Not in plasmashell's hidden windows: hundreds of nodes, seconds on a loaded host.
+                row = await findA11y(a11y, shell, (n) => n.name === "Toggle Tiling on This Desktop: Meta+Y" && showing(n), { under: showing });
                 return row !== undefined;
             }, 30_000);
             const text = (await findA11y(a11y, row!, (n) => n.name === "Toggle Tiling on This Desktop"))!;

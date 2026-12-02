@@ -41,7 +41,7 @@ describeWithKWin("the panel applet", () => {
     async function control(name: string): Promise<A11yNode> {
         let found: A11yNode | undefined;
         await eventually(`"${name}" in the popup`, async () => {
-            popup ??= await findA11y(a11y, shell, async (n) => n.role === "frame" && (await findA11y(a11y, n, (c) => c.name === "Tile this desktop")) !== undefined, 1);
+            popup ??= await findA11y(a11y, shell, async (n) => n.role === "frame" && showing(n) && (await findA11y(a11y, n, (c) => c.name === "Tile this desktop")) !== undefined, { depth: 1 });
             found = popup && await findA11y(a11y, popup, (n) => n.name === name && showing(n));
             return found !== undefined;
         }, 20_000);
@@ -71,11 +71,11 @@ describeWithKWin("the panel applet", () => {
         await startPlasmaShell(session);
         await addToPanel(session, APPLET_ID, `${OPEN_KEY.join("+")}+${OPEN_LETTER}`);
         a11y = await a11yBus(session);
-        await eventually("plasmashell on the accessibility bus", async () => (shell = (await a11yApp(a11y, "plasmashell"))!) !== undefined, 30_000);
+        await eventually("plasmashell on the accessibility bus", async () => (shell = (await a11yApp(a11y, "plasmashell"))!) !== undefined, 60_000);
         await eventually("the applet's icon", async () => {
-            icon = (await findA11y(a11y, shell, (n) => n.role === "push button" && n.name.startsWith("Tessellate Tiling: ")))!;
+            icon = (await findA11y(a11y, shell, (n) => n.role === "push button" && n.name.startsWith("Tessellate Tiling: "), { under: showing }))!;
             return icon !== undefined;
-        }, 30_000);
+        }, 60_000);
         await openTestWindow(session, { title: "a", width: 400, height: 300 }, probe);
         await tiled(1);
     }, 300_000);
