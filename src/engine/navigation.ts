@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Directional focus (docs/cosmic-tiling-rules.md §4, cases F1-F19): COSMIC's
-// tree walk, with PLAN.md's deviations D1 (Down measures to the top centre)
-// and D3 (past the edge of the tree, the screen in that direction). It is a
+// tree walk, with PLAN.md's deviations D1 (Down measures to the top centre),
+// D3 (past the edge of the tree, the screen in that direction) and D10 (a
+// stack is one node: the arrows never step between its tabs). It is a
 // query, not a command: the controller activates the window it names, and
 // KWin's activation comes back as a plain focus command.
 
@@ -21,13 +22,10 @@ import { axisOf, isForward, wsKey, type Direction, type EngineState, type Node, 
 export type FocusTarget = { kind: "window"; win: WinRef } | { kind: "edge"; dir: Direction };
 
 /**
- * From the workspace's most recently focused window. In a stack, Left and
- * Right first step to the tab next to the active one (§4 rule 1, F16), as
- * cycleTarget does: that is the tab shown, which differs from the focused
- * one after a new window joins the stack. Activating it makes it the active
- * tab. COSMIC also resets the tab to the one active when
- * the modifier was pressed before leaving the stack (F17); the engine doesn't
- * see key presses, so the tab stays as it is (F18). With no focused tiled
+ * From the workspace's most recently focused window, or its stack: a stack
+ * is one node, left as a whole (PLAN.md D10; COSMIC first steps through
+ * its tabs, §4 rule 1, F16-F18), and Meta+/ and Meta+? step through the
+ * tabs instead. With no focused tiled
  * window here (an empty tree, or a floating window has focus) there is
  * nothing to walk from, so it reports the edge. With a selection on this
  * workspace, the walk starts from the selected node instead (F15).
@@ -46,12 +44,7 @@ export function focusTarget(state: EngineState, ws: Workspace, dir: Direction): 
     }
     const head = ws.focusHistory[0];
     const from = head === undefined ? null : findWindow(ws.root, head);
-    if (!from) return { kind: "edge", dir };
-    if (from.node.kind === "stack" && (dir === "left" || dir === "right")) {
-        const tab = from.node.windows[from.node.active + (dir === "right" ? 1 : -1)];
-        if (tab !== undefined) return { kind: "window", win: tab };
-    }
-    return focusFrom(ws, from, dir);
+    return from ? focusFrom(ws, from, dir) : { kind: "edge", dir };
 }
 
 /**
@@ -127,8 +120,9 @@ export function cycle<T>(items: readonly T[], item: T, dir: CycleDirection): T |
  * stack of two or more. A query, like focusTarget: the controller activates
  * the window, and the focus command that comes back makes it the active tab,
  * so tabs change in one way only. It steps from the active member rather
- * than the focused one, which differ after a new window joins the stack, as
- * focusTarget's Left and Right do.
+ * than the focused one, which differ after a new window joins the stack:
+ * the active member is the tab shown. Directional focus never steps
+ * between tabs (PLAN.md D10).
  * In monocle it steps the same way through every tiled window in tree
  * order (stack members one by one, in tab order) from the one shown; null
  * with fewer than two.
