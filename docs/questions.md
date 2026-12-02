@@ -369,3 +369,24 @@ account's name, lower-cased, as Fedora and openSUSE account names are.
 - B. Watch every group tile's `layoutDirectionChanged` too, and lay the root out again at once (one connection per group tile, made and undone as the driver builds and removes them).
 
 **Assumed for now:** A: only another script can do it, and Tessellate owns the tiles it built.
+
+## Q22. Layouts keyed by connector name, which some machines swap
+
+**Context:** saved state (layouts, tiling off, monocle) is keyed by each output's connector name (`DP-1`, `eDP-1`; `KWIN-NOTES.md` 151), as KWin's own outputs are named to scripts. Some firmware and docks give two monitors each other's connector name between boots (Polonium #235), and then each screen gets the other's layout. A script can't read an output's uuid (`Output` has no such property, `KWIN-NOTES.md` 160); whether KWin 6.8 gives scripts its manufacturer, model or serial number is not yet checked.
+
+**Options:**
+- A. As built: key by connector name; a swap gives each screen the other's layout until the user rearranges it.
+- B. Key by manufacturer, model and serial number, if KWin gives scripts them (to check), falling back to the connector name; two identical monitors without serial numbers would still be told apart by connector only.
+- C. B, and also check each saved layout's screen size and orientation, and ignore a layout saved for a screen of another shape.
+
+**Assumed for now:** A, until someone reports it on Plasma 6.8; B is the likely fix.
+
+## Q23. Focus after unlocking the screen
+
+**Context:** after the screen is unlocked, KWin can give focus to a window on another screen than the one that had it before the lock, with or without Tessellate (`KWIN-NOTES.md` 164). Tessellate leaves focus where KWin puts it.
+
+**Options:**
+- A. As built: leave it to KWin.
+- B. Tessellate remembers the window active when the screen locked and gives it focus back after unlocking, if it still exists and is shown.
+
+**Assumed for now:** A.
