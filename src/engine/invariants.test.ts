@@ -156,7 +156,7 @@ function placed(s: EngineState): string[] {
 }
 
 describe("property: commands keep the invariants", () => {
-    it("holds after every batch (resizes, read-backs and drops included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing, moves and drops lose and duplicate no window, a moved selection stays selected, moves do nothing exactly at the edge, and a dropped window lands in its preview", () => {
+    it("holds after every batch (resizes, read-backs and drops included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing, moves, swaps and drops lose and duplicate no window, a moved selection stays selected, moves do nothing exactly at the edge, and a dropped window lands in its preview", () => {
         const batches = fc.array(
             fc.array(fc.oneof({ weight: 12, arbitrary: commands }, { weight: 1, arbitrary: readBackArb }, { weight: 3, arbitrary: dropArb }), { minLength: 1, maxLength: 3 }),
             { maxLength: 100, size: "max" },
@@ -186,7 +186,7 @@ describe("property: commands keep the invariants", () => {
                         if (layout !== (layoutsBefore.get(k) ?? "null")) expect(changed).toContain(k);
                     });
                     const [only] = batch;
-                    if (batch.every((cmd) => cmd.kind === "move" || cmd.kind === "moveTo" || cmd.kind === "drop")) expect(placed(engine.state)).toEqual(placed(before));
+                    if (batch.every((cmd) => cmd.kind === "move" || cmd.kind === "moveTo" || cmd.kind === "swap" || cmd.kind === "drop")) expect(placed(engine.state)).toEqual(placed(before));
                     if (batch.length === 1 && (only?.kind === "remove" || only?.kind === "park")) expect(checkRemoval(before, engine.state, only.win)).toEqual([]);
                     // Park then unpark each tiled window parked nowhere, on a copy: the same trees (axes, order,
                     // weights exactly, unequal ones from resizes included), with new ids, and a stack member

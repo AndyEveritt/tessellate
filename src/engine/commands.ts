@@ -15,6 +15,7 @@ import { removeWindow } from "./removal.js";
 import { resize, resized } from "./resize.js";
 import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
 import { reorderTab, toggleStack } from "./stacks.js";
+import { swap } from "./swap.js";
 import { workspace, wsKey, type Direction, type EngineState, type NodeId, type ParkReason, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
@@ -202,6 +203,18 @@ export interface MoveCommand {
 }
 
 /**
+ * Meta+Ctrl+Alt+Shift+arrow: the selected node on the active workspace ws
+ * and the window directional focus would go to from it trade places, each
+ * slot keeping its size (rules doc §11 W1, PLAN.md D14). Past the edge of
+ * the tree, and in monocle, nothing.
+ */
+export interface SwapCommand {
+    kind: "swap";
+    ws: WorkspaceKey;
+    dir: Direction;
+}
+
+/**
  * Moves the selected node of the active workspace from to workspace to,
  * whole (axes and weights kept), wrapping to's root on side 0.5/0.5 (rules
  * doc §3, "Arriving on the other side"). side faces the source, opposite
@@ -253,6 +266,7 @@ export type Command =
     | ResizedCommand
     | MoveCommand
     | MoveToCommand
+    | SwapCommand
     | DropCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
@@ -293,6 +307,7 @@ const handlers: Handlers = {
     resized,
     move,
     moveTo,
+    swap,
     drop,
 };
 
