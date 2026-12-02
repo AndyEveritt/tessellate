@@ -80,3 +80,18 @@ Meta+X is left unused.
   arrows while it lasts.
 
 **Assumed for now:** A.
+
+## Q6. A richer drop preview?
+
+**Context:** dragging a window or a tab shows KWin's own snap outline as the
+preview of where it will land (Phase 3). The plan lists an optional Phase 5
+upgrade: Tessellate's own input-transparent overlay drawing an
+accent-tinted target, with a tab-shaped ghost for stack drops. It isn't
+built, because the plain outline may be enough and it keeps the native look.
+
+**Options:**
+- A. Keep KWin's outline.
+- B. Build the accent-tinted overlay.
+
+**Assumed for now:** A, unless the Phase 3 or 5 checks say the outline feels
+wrong.
