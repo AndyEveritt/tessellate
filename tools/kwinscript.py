@@ -29,6 +29,7 @@ import sys
 import tempfile
 import time
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 
 REPO = Path(__file__).absolute().parents[1]
@@ -47,26 +48,74 @@ sys.path.insert(0, str(REPO / "test/hw-check"))
 from probe import ProbeError, bus_call, gv_string, wait_for  # noqa: E402
 
 
+@contextlib.contextmanager
+def package_lock() -> Iterator[None]:
+    """Holds the lock on build/'s package that the integration tests share
+    (test/harness/package.ts), when they run this script: its path is in
+    TESSELLATE_PACKAGE_LOCK, empty or unset when the caller holds it already
+    or no test runs. A directory, made atomically."""
+    lock = os.environ.get("TESSELLATE_PACKAGE_LOCK", "")
+    if not lock:
+        yield
+        return
+    Path(lock).parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + 120
+    while True:
+        try:
+            Path(lock).mkdir()
+            break
+        except FileExistsError:
+            if time.monotonic() > deadline:
+                raise ProbeError(f"{lock} is still held; remove it if no test is running") from None
+            time.sleep(0.2)
+    try:
+        yield
+    finally:
+        Path(lock).rmdir()
+
+
 def package() -> None:
+    """Writes build/tessellate/ and the archive next to them, then swaps each
+    in with a rename, so a reader never sees a half-written package."""
     bundle = BUILD / "main.mjs"
     if not bundle.is_file():
         sys.exit(f"{bundle} is missing: run `make build` first")
-    shutil.rmtree(STAGE, ignore_errors=True)
-    shutil.copytree(REPO / "package", STAGE)
-    (STAGE / "contents/code").mkdir()
-    shutil.copyfile(bundle, STAGE / "contents/code/main.mjs")
-    shutil.copytree(REPO / "LICENSES", STAGE / "LICENSES")
-    metadata = json.loads((STAGE / "metadata.json").read_text())
-    metadata["KPlugin"]["Version"] = json.loads((REPO / "package.json").read_text())["version"]
-    (STAGE / "metadata.json").write_text(json.dumps(metadata, indent=4, ensure_ascii=False) + "\n")
+    with package_lock():
+        stage = Path(tempfile.mkdtemp(prefix=".tessellate-", dir=BUILD))
+        try:
+            version = stage_package(bundle, stage / PLUGIN)
+            archive = stage / ARCHIVE.name
+            write_archive(stage / PLUGIN, archive)
+            archive.replace(ARCHIVE)
+            old = stage / "old"
+            if STAGE.exists():
+                STAGE.rename(old)
+            (stage / PLUGIN).rename(STAGE)
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+    print(f"Packaged {ARCHIVE.relative_to(REPO)} (version {version})")
 
-    # Sorted, with fixed timestamps, so the same sources give the same archive.
-    with zipfile.ZipFile(ARCHIVE, "w", zipfile.ZIP_DEFLATED) as archive:
-        for file in sorted(p for p in STAGE.rglob("*") if p.is_file()):
-            info = zipfile.ZipInfo(file.relative_to(STAGE).as_posix(), date_time=(1980, 1, 1, 0, 0, 0))
+
+def stage_package(bundle: Path, folder: Path) -> str:
+    """The package folder at `folder`; returns its version."""
+    shutil.copytree(REPO / "package", folder)
+    (folder / "contents/code").mkdir()
+    shutil.copyfile(bundle, folder / "contents/code/main.mjs")
+    shutil.copytree(REPO / "LICENSES", folder / "LICENSES")
+    metadata = json.loads((folder / "metadata.json").read_text())
+    version: str = json.loads((REPO / "package.json").read_text())["version"]
+    metadata["KPlugin"]["Version"] = version
+    (folder / "metadata.json").write_text(json.dumps(metadata, indent=4, ensure_ascii=False) + "\n")
+    return version
+
+
+def write_archive(folder: Path, path: Path) -> None:
+    """Sorted, with fixed timestamps, so the same sources give the same archive."""
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for file in sorted(p for p in folder.rglob("*") if p.is_file()):
+            info = zipfile.ZipInfo(file.relative_to(folder).as_posix(), date_time=(1980, 1, 1, 0, 0, 0))
             info.external_attr = 0o644 << 16
             archive.writestr(info, file.read_bytes(), zipfile.ZIP_DEFLATED)
-    print(f"Packaged {ARCHIVE.relative_to(REPO)} (version {metadata['KPlugin']['Version']})")
 
 
 def script_loaded() -> bool:
@@ -89,7 +138,8 @@ def load_copy(runtime: Path) -> Path:
     (KWIN-NOTES.md 56)."""
     unload_all(runtime)
     copy = Path(tempfile.mkdtemp(prefix=COPY_PREFIX, dir=runtime)) / PLUGIN
-    shutil.copytree(STAGE, copy)
+    with package_lock():
+        shutil.copytree(STAGE, copy)
     main_qml = gv_string(str(copy / "contents/ui/main.qml"))
     reply = bus_call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript", main_qml, gv_string(PLUGIN))
     script_id = reply.strip("(),").removeprefix("int32 ")

@@ -9,15 +9,22 @@ spike-s7-switchers.itest.ts do, tells the person what to do and what to look
 for, and asks. Check.reset() puts the desktop back between steps.
 """
 
+import os
+import sys
 import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
+from pathlib import Path
 from typing import cast
 
-from probe import Json, Probe, ProbeError, Windows, items, obj, rect, wait_for
+from probe import REPO, Json, Probe, ProbeError, Windows, items, obj, rect, wait_for
 from ui import Ui
+
+# tools/ isn't a package either: kwinscript loads and unloads Tessellate for the drag step.
+sys.path.insert(0, str(REPO / "tools"))
+import kwinscript
 
 PREFIX = "tessellate-hw"
 COLORS = ("#c0392b", "#27ae60", "#2980b9", "#8e44ad", "#d35400", "#16a085")
@@ -43,6 +50,8 @@ class Check:
     overlays: list[str] = field(default_factory=list)
     #: Ids of windows that aren't ours but a step touched (with the person's consent).
     foreign: list[str] = field(default_factory=list)
+    #: The check loaded Tessellate (from build/) for a step, and unloads it in reset().
+    tessellate: bool = False
 
     def on_desktop(self, **args: Json) -> dict[str, Json]:
         """Arguments addressing the check's desktop, so no other desktop's tiles are touched."""
@@ -73,6 +82,13 @@ class Check:
         for w in self.foreign:
             actions += [("setMinimized", {"caption": w, "minimized": False}), ("untile", {"caption": w})]
         self.stack, self.overlays, self.foreign = [], [], []
+        if self.tessellate:
+            # Before the windows close: Tessellate puts back the layout it found and untiles them.
+            try:
+                kwinscript.unload_all(runtime())
+            except ProbeError as error:
+                print(f"  (cleanup: {error})", flush=True)
+            self.tessellate = False
         for action, args in actions:
             try:
                 self.probe.invoke(action, args)
@@ -458,6 +474,49 @@ def show_frame(c: Check, overlay: str, above: list[str], box: tuple[int, int, in
     wait_for(f"frame {overlay}", lambda: c.invoke("window", caption=f"tessellate-overlay-{overlay}"))
 
 
+def runtime() -> Path:
+    return Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+
+
+def tiled(c: Check, caption: str) -> bool:
+    return obj(c.invoke("window", caption=caption)).get("tile") is not None
+
+
+def ui_drag(c: Check) -> None:
+    """Tessellate itself (the build in build/, loaded for this step unless it already runs)
+    with three windows: dragging them by the title bar rearranges the layout, previewed with
+    KWin's outline (PLAN.md, Mouse interaction)."""
+    if not kwinscript.script_loaded():
+        if not (kwinscript.STAGE / "contents/code/main.mjs").is_file():
+            raise ProbeError("no Tessellate package in build/: run `make package` in the devcontainer first")
+        kwinscript.load_copy(runtime())
+        c.tessellate = True
+    captions = [f"{PREFIX}-drag-{i}" for i in range(1, 4)]
+    for i, caption in enumerate(captions):
+        c.open(caption, f"--tw-color={COLORS[i]}")
+        wait_for(f"Tessellate to tile {caption}", partial(tiled, c, caption))
+    c.ui.say(
+        "Tessellate runs and has tiled three windows. Drag one by its title bar over the others,",
+        "slowly and fast: KWin's outline shows where it will land. The middle third of a window",
+        "makes a stack; nearer an edge it splits that window; a band about 32 px inside a group's",
+        "edge (or the screen's) inserts into or wraps the group. Over its own place nothing is",
+        "shown, and releasing there (or pressing Escape) puts it back. Try the other screen too.",
+    )
+    c.ui.ask("ui-drag-outline", "Drag outline follows the pointer smoothly, with no flicker or lag")
+    c.ui.say(
+        "Now hold Shift while dragging, and drag to the screen's left, right and top edges:",
+        "KWin has its own outlines there, which Tessellate's should replace. Look for the two",
+        "flickering in turn, and check the window lands where Tessellate's outline was.",
+    )
+    c.ui.ask("ui-drag-kwin-snaps", "With Shift and at screen edges, only Tessellate's outline shows and wins")
+    c.ui.say(
+        "If you bound 'Tessellate: Float or Tile Window or Selection' (System Settings,",
+        "Shortcuts, KWin), press it mid-drag: the outline goes and the window drops floating.",
+        "Overall: does rearranging feel like COSMIC's (or as you'd expect a tiler to)?",
+    )
+    c.ui.ask("ui-drag-feel", "Dragging to rearrange feels COSMIC-like")
+
+
 STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s3-anim-half", "S3: tab switches in a half-screen stack (minimise)", s3_anim_half),
     ("s3-anim-opacity", "S3, to compare: the same stack hidden by opacity (the fallback)", s3_anim_opacity),
@@ -475,4 +534,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s4-pointer", "S4: hover, cursor shape and dragging on the tab bar", s4_pointer),
     ("s4-orca", "S4: Orca and the tab bar", s4_orca),
     ("ui-focus-frame", "UI: the focus frame and the selection highlight", ui_focus_frame),
+    ("ui-drag", "UI: dragging tiled windows to rearrange them, with Tessellate running", ui_drag),
 ]

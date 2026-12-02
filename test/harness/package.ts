@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The installable package (`make package`) for integration tests. Test
-// files run in parallel, so the package is built and installed under a
-// lock, and built only if it is older than the sources; each test file
-// installs its own copy from the archive (package.itest.ts later edits
-// build/tessellate/, and `make dev` rebuilds it).
+// files run in parallel, so build/'s package is built, installed, copied
+// and edited only under one lock (PACKAGE_LOCK), and built only if it is
+// older than the sources; each test file installs its own copy from the
+// archive. tools/kwinscript.py also swaps a new package in atomically.
 
 import { execFile } from "node:child_process";
 import { mkdirSync, readdirSync, rmdirSync, statSync } from "node:fs";
@@ -20,12 +20,43 @@ export const STARTED = "Tessellate started";
 export const STOPPED = "Tessellate stopped";
 
 /**
- * Runs a command in the repository and returns its stdout. Not execFileSync:
- * KWin's output reaches the session's listeners only while this process's
- * event loop runs.
+ * The lock every test-time reader and writer of build/'s package holds:
+ * installPackage here, and tools/kwinscript.py (packaging, and copying
+ * build/tessellate/ to load it), which takes it when its environment names
+ * it in TESSELLATE_PACKAGE_LOCK (empty: its caller holds it). A directory,
+ * made atomically.
+ */
+export const PACKAGE_LOCK = path.join(REPO_ROOT, "test-artifacts/.build/package.lock");
+/** Environment for a child that may run tools/kwinscript.py while this process doesn't hold the lock. */
+export const LOCKING_ENV = { TESSELLATE_PACKAGE_LOCK: PACKAGE_LOCK };
+
+/**
+ * Runs a command in the repository and returns its stdout, with
+ * LOCKING_ENV unless env overrides it. Not execFileSync: KWin's output
+ * reaches the session's listeners only while this process's event loop runs.
  */
 export async function run(command: string, args: string[], env: Record<string, string> = {}): Promise<string> {
-    return (await promisify(execFile)(command, args, { cwd: REPO_ROOT, env: { ...process.env, ...env } })).stdout;
+    return (await promisify(execFile)(command, args, { cwd: REPO_ROOT, env: { ...process.env, ...LOCKING_ENV, ...env } })).stdout;
+}
+
+/** Runs f holding PACKAGE_LOCK; children it starts with run() must pass TESSELLATE_PACKAGE_LOCK: "". */
+export async function withPackageLock<T>(f: () => Promise<T>): Promise<T> {
+    mkdirSync(path.dirname(PACKAGE_LOCK), { recursive: true });
+    const deadline = Date.now() + 120_000;
+    for (;;) {
+        try {
+            mkdirSync(PACKAGE_LOCK);
+            break;
+        } catch {
+            if (Date.now() > deadline) throw new Error(`${PACKAGE_LOCK} is still held; remove it if no test is running`);
+            await sleep(200);
+        }
+    }
+    try {
+        return await f();
+    } finally {
+        rmdirSync(PACKAGE_LOCK);
+    }
 }
 
 /**
@@ -34,24 +65,11 @@ export async function run(command: string, args: string[], env: Record<string, s
  * file at a time. Returns the installed main.qml.
  */
 export async function installPackage(dataHome: string): Promise<string> {
-    const lock = path.join(REPO_ROOT, "test-artifacts/.build/package.lock");
-    mkdirSync(path.dirname(lock), { recursive: true });
-    const deadline = Date.now() + 120_000;
-    for (;;) {
-        try {
-            mkdirSync(lock);
-            break;
-        } catch {
-            if (Date.now() > deadline) throw new Error(`${lock} is still held; remove it if no test is running`);
-            await sleep(200);
-        }
-    }
-    try {
-        if (!packageIsFresh()) await run("make", ["--no-print-directory", "package"]);
-        await run("kpackagetool6", ["--type=KWin/Script", "--install", PACKAGE_ARCHIVE], { XDG_DATA_HOME: dataHome });
-    } finally {
-        rmdirSync(lock);
-    }
+    await withPackageLock(async () => {
+        const held = { TESSELLATE_PACKAGE_LOCK: "" };
+        if (!packageIsFresh()) await run("make", ["--no-print-directory", "package"], held);
+        await run("kpackagetool6", ["--type=KWin/Script", "--install", PACKAGE_ARCHIVE], { ...held, XDG_DATA_HOME: dataHome });
+    });
     return path.join(dataHome, "kwin/scripts/tessellate/contents/ui/main.qml");
 }
 

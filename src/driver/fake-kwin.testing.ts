@@ -10,11 +10,13 @@
 // come along: see KWIN-NOTES.md 1-6 and 21-26. conformance.testing.ts holds
 // the scenarios that check it against a real KWin.
 //
-// Not modelled (they throw): floating layouts, quick tiles, moving a window
-// by the pointer, half-maximised windows. For the controller's tests it also has the
-// workspace's and windows' signals, window types, outputs, activities and
-// desktop switches (which change no tile: tilemanager.cpp only re-emits
-// rootTileChanged).
+// Not modelled (they throw): floating layouts, quick tiles, half-maximised
+// windows. For the controller's tests it also has the workspace's and
+// windows' signals, window types, outputs, activities, desktop switches
+// (which change no tile: tilemanager.cpp only re-emits rootTileChanged),
+// and interactive moves by the pointer as spike S2 saw them (KWIN-NOTES.md
+// 30-35): the signals, the cursor, KWin's outline and Escape, though not
+// where the window goes under the pointer.
 
 import { Edge, LayoutDirection, type Output, type RootTile, type Tile, type VirtualDesktop, type Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
@@ -132,6 +134,7 @@ class FakeWindow {
     readonly activitiesChanged = new FakeSignal<() => void>();
     readonly closed = new FakeSignal<() => void>();
     readonly interactiveMoveResizeStarted = new FakeSignal<() => void>();
+    readonly interactiveMoveResizeStepped = new FakeSignal<(oldGeometry: QRect) => void>();
     readonly interactiveMoveResizeFinished = new FakeSignal<() => void>();
     readonly maximizedAboutToChange = new FakeSignal<(mode: number) => void>();
     readonly maximizedChanged = new FakeSignal<() => void>();
@@ -139,6 +142,8 @@ class FakeWindow {
     /** During an interactive move or resize (KWIN-NOTES.md 30). */
     move = false;
     resize = false;
+    /** The tile a move started in, which Escape puts the window back in (KWIN-NOTES.md 35). */
+    moveStart: FakeTile | null = null;
     /** Window::moveResizeGeometry: what KWin asked for. */
     pending: RectF;
     frame: RectF;
@@ -645,6 +650,11 @@ class FakeTile implements Tile {
         return this.live("manage", window).manageWindow(this.kwin.impl(window));
     }
 
+    /** @internal KWin itself tiles the window here (Window::requestTile, as Escape does): not a write from outside. */
+    take(w: FakeWindow): void {
+        this.manageWindow(w);
+    }
+
     unmanage(window: Window): boolean {
         return this.live("unmanage", window).unmanageWindow(this.kwin.impl(window));
     }
@@ -821,6 +831,10 @@ class FakeWorkspace extends WorkspaceSignals {
     /** Desktops are not per output: every output switches (virtualdesktops.cpp setCurrent). */
     setCurrentDesktopForScreen(desktop: VirtualDesktop, _output: Output): void { this.kwin.setCurrentDesktop(desktop); }
     sendClientToScreen(window: Window, output: Output): void { this.kwin.sendToOutput(window, output); }
+    get cursorPos(): QPoint { return { ...this.kwin.cursor }; }
+    /** KWin's outline: one at a time (outline.cpp). */
+    showOutline(rect: QRect): void { this.kwin.outline = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; }
+    hideOutline(): void { this.kwin.outline = null; }
     raiseWindow(window: Window): void { this.kwin.raised.push(window.caption); }
     clientArea(option: number, output: Output, _desktop?: VirtualDesktop): QRect { return this.kwin.clientArea(option, output); }
     rootTile(output: Output, desktop: VirtualDesktop): RootTile { return this.kwin.rootTile(output, desktop); }
@@ -866,6 +880,10 @@ export class FakeKWin {
     readonly plasma: string[] = [];
     /** Captions of the windows the script raised (workspace.raiseWindow), oldest first. */
     readonly raised: string[] = [];
+    /** workspace.cursorPos: global logical px. */
+    cursor: QPoint = { x: 0, y: 0 };
+    /** KWin's outline (workspace.showOutline) while it is shown, else null. */
+    outline: QRect | null = null;
     /** @internal */
     readonly desktopColumns: number;
     /** @internal Tiles removed since the last flush. */
@@ -945,7 +963,8 @@ export class FakeKWin {
      * workspace.sendClientToScreen (Window::sendToOutput): a custom-tiled
      * window is forgotten by its tiles (untiled where it is), then moved to
      * the same place in the other output's work area, made smaller if it
-     * doesn't fit there (keepInArea), and an active window's output becomes
+     * doesn't fit there (keepInArea), keeping that frame for when it is
+     * untiled later (81), and an active window's output becomes
      * the active output. A plain move is applied at once, output included;
      * a resize waits for the client's ack (KWIN-NOTES.md 93). Positions are
      * kept relative to the area's corner, not scaled from its centre.
@@ -954,13 +973,16 @@ export class FakeKWin {
         const w = this.impl(window);
         if (this.outputAt(w.pending) === output) return;
         if (this.active === window) this.activeOutput = output;
-        if (w.requested) this.forgetWindow(w);
+        const tiled = !!w.requested;
+        if (tiled) this.forgetWindow(w);
         const [from, to] = [RectF.of(this.clientArea(MAXIMIZE_AREA, this.outputAt(w.pending))), RectF.of(this.clientArea(MAXIMIZE_AREA, output))];
         const moved = w.pending.copy();
         moved.setWidth(Math.min(moved.width, to.width));
         moved.setHeight(Math.min(moved.height, to.height));
         moved.moveLeft(Math.min(Math.max(moved.left - from.left + to.left, to.left), to.right - moved.width));
         moved.moveTop(Math.min(Math.max(moved.top - from.top + to.top, to.top), to.bottom - moved.height));
+        // Sent away while tiled, it keeps its tile's size: that is the frame it gets back when untiled later (KWIN-NOTES.md 81).
+        if (tiled) w.restore = moved.copy();
         w.moveResize(moved);
     }
 
@@ -1060,13 +1082,17 @@ export class FakeKWin {
     }
 
     /**
-     * The user starts dragging the window's title bar: interactiveMoveResizeStarted
-     * with move true, then the first motion untiles it, back to its pre-tile
-     * frame (KWIN-NOTES.md 30, 31). finishMove() drops it where it is.
+     * The user starts dragging the window's title bar, the pointer at `at`:
+     * interactiveMoveResizeStarted with move true, then the first motion
+     * untiles it, back to its pre-tile frame, and its tile stays
+     * (KWIN-NOTES.md 30, 31). Then stepMove() for each motion, and
+     * finishMove() or cancelMove() to end it.
      */
-    startMove(window: Window): void {
+    startMove(window: Window, at: QPoint = this.cursor): void {
         const w = this.impl(window);
+        this.cursor = { ...at };
         w.move = true;
+        w.moveStart = w.requested;
         w.interactiveMoveResizeStarted.emit();
         const tile = w.requested;
         if (tile) {
@@ -1075,9 +1101,34 @@ export class FakeKWin {
         }
     }
 
+    /**
+     * A motion to `to`: cursorPos is already there when Stepped fires, and
+     * KWin hides the outline after the handlers return (KWIN-NOTES.md 30,
+     * 34; not while Shift or an edge snap shows its own, which the fake
+     * doesn't model). The window's frame stays put; move it to another
+     * output by writing its frameGeometry there (its output follows it).
+     */
+    stepMove(window: Window, to: QPoint): void {
+        const w = this.impl(window);
+        this.cursor = { ...to };
+        w.interactiveMoveResizeStepped.emit(w.frame.toQRect());
+        this.outline = null;
+    }
+
+    /** The user releases the button: KWin hides the outline, then Finished, with move already false (KWIN-NOTES.md 30, 34). */
     finishMove(window: Window): void {
         const w = this.impl(window);
         w.move = false;
+        this.outline = null;
+        w.interactiveMoveResizeFinished.emit();
+    }
+
+    /** Escape: KWin puts the window back in the tile the move started in, then Finished (KWIN-NOTES.md 35). */
+    cancelMove(window: Window): void {
+        const w = this.impl(window);
+        w.move = false;
+        this.outline = null;
+        if (w.moveStart && this.removedTiles.indexOf(w.moveStart) < 0) w.moveStart.take(w);
         w.interactiveMoveResizeFinished.emit();
     }
 
@@ -1114,6 +1165,7 @@ export class FakeKWin {
         for (const w of this.fakeWindows) {
             if (w.requested === t) w.requested = null;
             if (w.committed === t) w.committed = null;
+            if (w.moveStart === t) w.moveStart = null;
         }
     }
 

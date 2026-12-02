@@ -7,7 +7,7 @@
 // the script's own probe) and at the end that nothing is left behind.
 
 import { execFile, spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
@@ -15,6 +15,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import {
     KWinSession, openTestWindow, OVERLAY_PREFIX, Probe, REPO_ROOT, windowByCaption, type ProbeState, type TestWindow,
 } from "../harness/index.js";
+import { installPackage, LOCKING_ENV } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 const RUN = path.join(REPO_ROOT, "test/hw-check/run.py");
@@ -55,6 +56,12 @@ function focusFrame(s: ProbeState, overlay: string, caption: string): boolean {
 const framesOnBothOutputs = (s: ProbeState) => ["Virtual-0", "Virtual-1"].every((o) => focusFrame(s, `frame-${o}`, `tessellate-hw-focus-${o}`)
     && windowByCaption(s, `tessellate-hw-focus-${o}`)!.output === o);
 
+/** Tessellate (loaded by the step) has tiled the step's three windows on the check's desktop, side by side. */
+function tessellateTiling(s: ProbeState): boolean {
+    const windows = [1, 2, 3].map((i) => windowByCaption(s, `tessellate-hw-drag-${i}`));
+    return windows.every((w) => !!w?.tile && w.desktops.join() === hwDesktop(s)) && new Set(windows.map((w) => w!.frame.x)).size > 1;
+}
+
 /** What each question's scenario looks like to the probe. */
 const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
@@ -80,6 +87,9 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-focus-frame-content": framesOnBothOutputs,
     "ui-selection": (s) => !!windowByCaption(s, `${OVERLAY_PREFIX}selection`) && !!s.overlays.selection?.kwin
         && windowByCaption(s, "tessellate-hw-focus-second")?.tile?.join() === "1",
+    "ui-drag-outline": tessellateTiling,
+    "ui-drag-kwin-snaps": tessellateTiling,
+    "ui-drag-feel": tessellateTiling,
 };
 
 /** Answers; the others are "ok". */
@@ -94,6 +104,10 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
     let terminal: TestWindow | undefined;
 
     beforeAll(async () => {
+        // The drag step loads Tessellate from build/ (tools/kwinscript.py), as on a person's desktop.
+        const data = path.join(REPO_ROOT, "test-artifacts/.build/hw-check-data");
+        rmSync(data, { recursive: true, force: true });
+        await installPackage(data);
         session = await KWinSession.start({ name: "hw-check-itest", outputs: 2, width: 1280, height: 800 });
     });
 
@@ -104,8 +118,9 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
     });
 
     const busCall = (...args: string[]) => promisify(execFile)("gdbus", ["call", "--session", ...args], { env: session.clientEnv });
-    const probeLoaded = async () => (await busCall("--dest", "org.kde.KWin", "--object-path", "/Scripting",
-        "--method", "org.kde.kwin.Scripting.isScriptLoaded", "tessellate-probe")).stdout.trim() === "(true,)";
+    const loaded = async (name: string) => (await busCall("--dest", "org.kde.KWin", "--object-path", "/Scripting",
+        "--method", "org.kde.kwin.Scripting.isScriptLoaded", name)).stdout.trim() === "(true,)";
+    const probeLoaded = () => loaded("tessellate-probe");
 
     it("probe.py loads the probe, passes any text, reports errors and unloads it", async () => {
         const script = [
@@ -131,7 +146,8 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         const script = Probe.attach(session);
         terminal = await openTestWindow(session, { title: TERMINAL, width: 300, height: 200 });
         const report = path.join(session.artifactsDir, "report.md");
-        const child = spawn("python3", [RUN, "--report", report], { env: session.clientEnv, stdio: ["pipe", "pipe", "inherit"] });
+        // Its drag step copies build/tessellate/ under the package lock, as tools/kwinscript.py takes it here.
+        const child = spawn("python3", [RUN, "--report", report], { env: { ...session.clientEnv, ...LOCKING_ENV }, stdio: ["pipe", "pipe", "inherit"] });
         child.stdin.on("error", () => { /* the script may exit before reading everything */ });
         const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
         const asked: string[] = [];
@@ -181,6 +197,7 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
 
         // Nothing left: the probe, its shortcuts, windows, overlays and the desktop.
         expect(await probeLoaded()).toBe(false);
+        expect(await loaded("tessellate")).toBe(false);
         const shortcuts = await busCall("--dest", "org.kde.kglobalaccel", "--object-path", "/component/kwin",
             "--method", "org.kde.kglobalaccel.Component.shortcutNames");
         expect(shortcuts.stdout).not.toContain("TessellateProbe");

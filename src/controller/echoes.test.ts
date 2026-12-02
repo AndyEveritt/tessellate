@@ -3,7 +3,7 @@
 //
 // The controller against the fake KWin: telling its own writes from the
 // user's, reading sizes back, parking maximised, fullscreen and minimised
-// windows, drops, and the focus frame.
+// windows, and the focus frame. Drags and drops: drag.test.ts.
 
 import { LayoutDirection } from "kwin-api";
 import { describe, expect, it, vi } from "vitest";
@@ -65,33 +65,6 @@ describe("Controller: echoes and read-back", () => {
         t.kwin.finishResize(t.a);
         t.settle();
         expect(t.weights()).toEqual([expect.closeTo(0.4, 9), expect.closeTo(0.6, 9)]);
-    });
-
-    it("puts a dropped window back in its slot, and leaves the layout alone while it is dragged", () => {
-        const t = two();
-        const slot = t.b.tile;
-        t.kwin.startMove(t.b);
-        t.open("c");
-        t.settle();
-        expect(t.b.tile).toBe(null);
-        expect(t.tree()).toBe("row[a, _]");
-        t.kwin.finishMove(t.b);
-        t.settle();
-        expect(t.tree()).toBe("row[a, column[b, c]]");
-        expect(t.b.tile).not.toBe(slot);
-        expect(t.b.tile).toBe(t.root.tiles[1]!.tiles[0]);
-    });
-
-    it("moves a window dropped on another output there", () => {
-        const t = two();
-        t.kwin.startMove(t.b);
-        // Dragged there: its output follows its frame (KWIN-NOTES.md 93).
-        t.b.frameGeometry = { x: 1700, y: 100, width: 400, height: 300 };
-        t.settle();
-        expect(t.b.output).toBe(t.kwin.outputs[1]);
-        t.kwin.finishMove(t.b);
-        t.settle();
-        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
     });
 });
 

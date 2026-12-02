@@ -384,6 +384,28 @@ describe("shortcuts: selection, flip, resize, stack, float", () => {
     });
 });
 
+describe("shortcuts: float at the window's own size", () => {
+    it("a window KWin kept a tile's size for (moved to another screen while tiled) floats at its own size", () => {
+        const t = keys();
+        const [, b] = t.openAll(["a", "b"]);
+        // Plasma's Window to Next Screen: KWin untiles it and keeps its tile's size (KWIN-NOTES.md 81), and Tessellate tiles it there.
+        t.kwin.sendToOutput(b!, t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
+        t.press("Tessellate Toggle Float");
+        expect([t.tree(1), b!.tile]).toEqual(["empty", null]);
+        // KWin gave it back the frame it had when tiled there: a tile's size. Tessellate puts its own size back, centred there.
+        const f = b!.frameGeometry;
+        expect([f.width, f.height, f.x >= 1600]).toEqual([300, 200, true]);
+        // Then the user's size is its own.
+        b!.frameGeometry = { ...f, width: 500 };
+        t.settle();
+        t.press("Tessellate Toggle Float");
+        t.press("Tessellate Toggle Float");
+        expect(b!.frameGeometry.width).toBe(500);
+    });
+});
+
 describe("shortcuts: tiling on and off (Meta+Y)", () => {
     it("off gives the root back to the user's layout and untiles every window; new windows stay floating; on tiles them all again", () => {
         const t = keys();
@@ -435,6 +457,28 @@ describe("shortcuts: before KWin has caught up with a move to another screen", (
         t.kwin.setOutput(a!, t.kwin.outputs[1]!);
         t.settle();
         expect([t.tree(0), t.tree(1), t.tree(2), a!.output.name]).toEqual(["b", "empty", "row[a, c]", "Virtual-2"]);
+    });
+
+    it("KWin's late report of the screen a window left, after it reported it arriving, doesn't move it back (KWIN-NOTES.md 100)", () => {
+        const t = keys();
+        const [, b] = t.openAll(["a", "b"]);
+        t.press("Tessellate Move to Screen Right");
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
+        t.controller.trigger("Tessellate Move to Screen Left");
+        tick(t);
+        // KWin moved it at once (a plain move) and reported it here; the driver has put it in its tile here.
+        expect([b!.output.name, b!.tile, t.tree(0)]).toEqual(["Virtual-0", t.kwin.rootTile(t.kwin.outputs[0]!, t.kwin.currentDesktop).tiles[1], "row[a, b]"]);
+        // The slow client acks a configure from before the move: KWin reports it on the screen it left.
+        t.kwin.setOutput(b!, t.kwin.outputs[1]!);
+        tick(t);
+        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "empty"]);
+        // Then the last one: it fills its tile here, and the arrival is over.
+        t.settle();
+        expect([t.tree(0), t.tree(1), b!.output.name]).toEqual(["row[a, b]", "empty", "Virtual-0"]);
+        // A later move of the user's own (Plasma's Window to Next Screen) is followed.
+        t.kwin.sendToOutput(b!, t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
     });
 
     it("a window sent away and back before KWin reported it gone still follows the user's next move, to another desktop", () => {

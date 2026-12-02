@@ -264,7 +264,8 @@ export class Actions {
     /**
      * Meta+G: floats every window of the selection, or the active tiled
      * window, raised over the tiles (KWin gives each its pre-tile frame back
-     * as the driver lets go of it); tiles again a window the user floated.
+     * as the driver lets go of it, and the controller its own size if KWin
+     * kept a tile's); tiles again a window the user floated.
      * A window the rules float stays floating.
      */
     private float(c: Context): void {
