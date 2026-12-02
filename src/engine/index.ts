@@ -8,6 +8,7 @@
 import { applyCommand, type Command } from "./commands.js";
 import { movingWindows, viewDestination, type MovingCommand } from "./destination.js";
 import { dropTarget, type DropTarget, type Point } from "./drop.js";
+import type { FloatingFrames } from "./floating.js";
 import { windowRects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
 import { moveTarget, type MoveTarget } from "./move.js";
@@ -21,6 +22,7 @@ export * from "./tree.js";
 export type * from "./commands.js";
 export { MONOCLE_SLOT, type LayoutNode } from "./layout.js";
 export type { CycleDirection, FocusTarget } from "./navigation.js";
+export type { FloatingFrames } from "./floating.js";
 export type { MoveTarget } from "./move.js";
 export type { DropTarget, DropZone, Point } from "./drop.js";
 export { rects } from "./geometry.js";
@@ -68,10 +70,12 @@ export class Engine {
      * Where Meta+arrow sends focus from the workspace's selection or focused window (rules
      * doc §4). A query: the controller activates the window, or at the edge
      * focuses the screen in that direction, and reports it with focus.
+     * `floating`: the frames of the workspace's floating windows that show,
+     * topmost first, which focus then reaches and starts from (PLAN.md D15).
      */
-    focusTarget(key: WorkspaceKey | string, dir: Direction): FocusTarget {
+    focusTarget(key: WorkspaceKey | string, dir: Direction, floating?: FloatingFrames): FocusTarget {
         const ws = this.find(key);
-        return ws ? focusTarget(this.state, ws, dir) : { kind: "edge", dir };
+        return ws ? focusTarget(this.state, ws, dir, floating) : { kind: "edge", dir };
     }
 
     /**
