@@ -115,6 +115,7 @@ export class Memory {
 
     /** Writes what changed since the last write, if anything did. */
     save(engine: Engine, appOf: AppOf): void {
+        if (this.trees.size === 0 && this.flags.size === 0) return;
         const entry = (k: string, key: WorkspaceKey): SavedWorkspace => this.saved.get(k) ?? { activity: key.activity, output: key.output, desktop: key.desktop };
         this.trees.forEach((k) => {
             const ws = engine.state.workspaces.get(k);
