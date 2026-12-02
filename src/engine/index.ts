@@ -72,11 +72,12 @@ export class Engine {
      * the workspace's focused window; null if it is in none. In monocle,
      * which tiled window it shows next, in tree order. A query, like
      * focusTarget: the controller activates the window and reports it with
-     * focus, which makes it the active tab.
+     * focus, which makes it the active tab. With `from`, the stack holding
+     * that window (its tab bar was scrolled) instead of the focused one's.
      */
-    cycleTarget(key: WorkspaceKey | string, dir: CycleDirection): WinRef | null {
+    cycleTarget(key: WorkspaceKey | string, dir: CycleDirection, from?: WinRef): WinRef | null {
         const ws = this.find(key);
-        return ws ? cycleTarget(ws, dir) : null;
+        return ws ? cycleTarget(ws, dir, from) : null;
     }
 
     /**

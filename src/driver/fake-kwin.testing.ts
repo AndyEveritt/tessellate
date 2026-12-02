@@ -139,6 +139,7 @@ class FakeWindow {
     readonly maximizedAboutToChange = new FakeSignal<(mode: number) => void>();
     readonly maximizedChanged = new FakeSignal<() => void>();
     readonly fullScreenChanged = new FakeSignal<() => void>();
+    readonly captionChanged = new FakeSignal<() => void>();
     /** During an interactive move or resize (KWIN-NOTES.md 30). */
     move = false;
     resize = false;
@@ -162,7 +163,7 @@ class FakeWindow {
     private fullScreenRestore: RectF | null = null;
     private desktopsValue: VirtualDesktop[];
 
-    constructor(readonly kwin: FakeKWin, readonly caption: string, frame: QRect, desktops: VirtualDesktop[], id: number,
+    constructor(readonly kwin: FakeKWin, public caption: string, frame: QRect, desktops: VirtualDesktop[], id: number,
         public outputValue: Output, private activitiesValue: string[], private readonly type: FakeWindowType) {
         Object.assign(this, type);
         this.pending = RectF.of(frame);
@@ -173,6 +174,10 @@ class FakeWindow {
     }
 
     get output(): Output { return this.outputValue; }
+
+    /** Window::closeWindow: the client closes at once. */
+    closeWindow(): void { this.kwin.closeWindow(this.api); }
+
     /** Empty: on all activities. */
     get activities(): string[] { return this.activitiesValue.slice(); }
     set activities(a: string[]) {
@@ -760,12 +765,13 @@ interface FakeOutput {
     readonly geometry: QRect;
     /** workspace.clientArea(MaximizeArea, ...): the geometry minus panels. */
     readonly workArea: QRect;
+    readonly devicePixelRatio: number;
     readonly geometryChanged: FakeSignal<() => void>;
 }
 
 export interface FakeKWinOptions {
     /** Default: one 1600x900 output, "Virtual-0", with no panels. */
-    outputs?: { name: string; geometry: QRect; workArea?: QRect }[];
+    outputs?: { name: string; geometry: QRect; workArea?: QRect; scale?: number }[];
     /** Number of virtual desktops; default 1. The first is current. */
     desktops?: number;
     /** Activity ids; default one, "activity-1". The first is current. */
@@ -904,7 +910,7 @@ export class FakeKWin {
 
     constructor(opts: FakeKWinOptions = {}) {
         const specs = opts.outputs ?? [{ name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } }];
-        this.fakeOutputs = specs.map((o) => ({ name: o.name, geometry: o.geometry, workArea: o.workArea ?? o.geometry, geometryChanged: new FakeSignal() }));
+        this.fakeOutputs = specs.map((o) => ({ name: o.name, geometry: o.geometry, workArea: o.workArea ?? o.geometry, devicePixelRatio: o.scale ?? 1, geometryChanged: new FakeSignal() }));
         this.outputs = this.fakeOutputs.map((o) => guarded<Output>(o, `Output "${o.name}"`));
         this.desktops = [];
         for (let i = 1; i <= (opts.desktops ?? 1); i++) {
@@ -1047,6 +1053,13 @@ export class FakeKWin {
         if (opts.active) this.activate(w.api);
         this.signals.windowAdded.emit(w.api);
         return w.api;
+    }
+
+    /** The client sets a new title. */
+    setCaption(window: Window, caption: string): void {
+        const w = this.impl(window);
+        w.caption = caption;
+        w.captionChanged.emit();
     }
 
     /**

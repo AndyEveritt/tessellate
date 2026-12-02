@@ -14,7 +14,7 @@ import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
 import { resize, resized } from "./resize.js";
 import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
-import { toggleStack } from "./stacks.js";
+import { reorderTab, toggleStack } from "./stacks.js";
 import { workspace, wsKey, type Direction, type EngineState, type NodeId, type ParkReason, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
 
 /**
@@ -102,6 +102,20 @@ export interface FlipCommand {
 export interface ToggleStackCommand {
     kind: "toggleStack";
     ws: WorkspaceKey;
+}
+
+/**
+ * A tab dragged in a stack's tab bar (PLAN.md, "Window stacks"): win's tab
+ * goes to position index of its stack (clamped to the tabs), the others
+ * keep their order, and the tab shown stays the same window. As with S1's
+ * swap (rules doc §3), only the tab list changes, never the tree; unlike
+ * it, the dragged tab needn't be the active one. Nothing for a window that
+ * isn't a stack member, or an index that isn't a number.
+ */
+export interface ReorderTabCommand {
+    kind: "reorderTab";
+    win: WinRef;
+    index: number;
 }
 
 /**
@@ -230,6 +244,7 @@ export type Command =
     | ClearSelectionCommand
     | FlipCommand
     | ToggleStackCommand
+    | ReorderTabCommand
     | ToggleMonocleCommand
     | ToggleTilingCommand
     | ParkCommand
@@ -260,6 +275,7 @@ const handlers: Handlers = {
     },
     flip,
     toggleStack,
+    reorderTab,
     toggleMonocle: (state, cmd) => {
         const ws = workspace(state, cmd.ws);
         ws.monocle = !ws.monocle;

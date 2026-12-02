@@ -19,6 +19,7 @@ import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
 import { SHORTCUTS } from "./shortcuts.js";
+import { forEachStack, TabBarSync } from "./tabbars.js";
 
 // QML's console; src/ is type-checked without Node's or the DOM's types.
 declare const console: Console;
@@ -89,6 +90,7 @@ export class Controller {
     private readonly places: Places;
     private readonly guard: Guard;
     private readonly actions: Actions;
+    private readonly tabBars: TabBarSync;
     private readonly connections = new Connections();
     private readonly tracked = new Map<WinRef, Tracked>();
     /** Commands and keyboard actions since the last tick, in order. */
@@ -163,6 +165,23 @@ export class Controller {
             wrapDesktops: () => options.wrapDesktops?.() ?? false,
             moveCrossesScreens: () => options.moveCrossesScreens?.() ?? false,
         });
+        this.tabBars = new TabBarSync({
+            engine: this.engine,
+            workspace,
+            places: this.places,
+            driver: this.driver,
+            bars: ui.tabBars,
+            window: (ref) => this.tracked.get(ref)?.window ?? null,
+            ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
+            moving: (ref) => this.tracked.get(ref)?.moving === "move",
+            later: (f) => this.guard.run("tab bar input", () => {
+                if (this.disposed) return;
+                this.queue.push(() => this.guard.run("tab bar input", f));
+                this.request();
+            }),
+            run: (cmd) => this.run(cmd),
+        });
+        this.guard.run("tab bars", () => ui.tabBars.bind(this.tabBars.handlers()));
         this.wire();
         this.guard.run("adopting windows", () => this.adopt());
         this.request();
@@ -215,6 +234,7 @@ export class Controller {
         this.tracked.clear();
         this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
         this.guard.run("hiding the selection", () => this.ui.selection.hide());
+        this.guard.run("removing the tab bars", () => this.tabBars.dispose());
         if (this.drag) this.guard.run("hiding the outline", () => this.workspace.hideOutline());
         this.drag = null;
         this.queue = [];
@@ -284,6 +304,8 @@ export class Controller {
         on(w.outputChanged, "outputChanged", () => this.place(t));
         on(w.desktopsChanged, "desktopsChanged", () => this.place(t));
         on(w.activitiesChanged, "activitiesChanged", () => this.place(t));
+        // A tab shows its member's caption (the tick sends it to the bar).
+        on(w.captionChanged, "captionChanged", () => {});
         // Echoes of the driver's own writes come later than its writes
         // (KWIN-NOTES.md 26); the tick compares them with what it assigned.
         on(w.tileChanged, "tileChanged", () => this.suspects.add(ref));
@@ -575,7 +597,8 @@ export class Controller {
     private tick(): void {
         this.scheduled = false;
         if (this.disposed) return;
-        const batch: Command[] = this.areasDirty ? this.places.areas() : [];
+        const areas = this.areasDirty;
+        const batch: Command[] = areas ? this.places.areas() : [];
         this.areasDirty = false;
         batch.forEach((cmd) => this.run(cmd));
         // Actions can queue commands (a window floated): those run in this tick too.
@@ -592,6 +615,14 @@ export class Controller {
                 if (this.places.visible(ws.key)) this.stale.add(k);
             });
         }
+        // A stack's header tile keeps its relative height when the area
+        // changes (a scale change, a panel), so its pixel height drifts
+        // (KWIN-NOTES.md 43): applying the layout again writes it back.
+        if (areas) {
+            this.engine.state.workspaces.forEach((ws, k) => {
+                if (this.places.visible(ws.key)) forEachStack(ws.root, () => this.stale.add(k));
+            });
+        }
         const resizing = this.resizing();
         this.stale.forEach((k) => {
             const ws = this.engine.state.workspaces.get(k);
@@ -603,6 +634,7 @@ export class Controller {
         });
         this.guard.run("showing members that left their stack", () => this.driver.finish());
         this.focusShown();
+        this.guard.run("tab bars", () => this.tabBars.update());
         this.showHighlights();
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
         const active = this.workspace.activeWindow;
@@ -740,6 +772,12 @@ export class Controller {
         return null;
     }
 
+    /** w's frame, with the tab bar on it if it is the member a stack shows. */
+    private withBar(w: Window): Rect {
+        const bar = this.tabBars.barOver(w);
+        return bar ? union(bar, w.frameGeometry) : w.frameGeometry;
+    }
+
     /**
      * The selection highlight goes around the selected node's windows (the
      * bounding box of their frames, which KWin has put in the node's
@@ -748,6 +786,7 @@ export class Controller {
      * frame goes around the active window when it is tiled, not fullscreen
      * or being dragged, and its workspace isn't in monocle (PLAN.md, Visual
      * integration). Each is kept above the windows it highlights (src/ui).
+     * A stack's member shown is highlighted with its tab bar, as one block.
      */
     private showHighlights(): void {
         this.guard.run("selection highlight", () => {
@@ -756,7 +795,7 @@ export class Controller {
             const view = sel && ws && !ws.monocle && this.places.visible(ws.key) ? this.engine.selection(sel.ws) : null;
             const windows = (view?.windows ?? []).map((ref) => this.tracked.get(ref)?.window).filter((w): w is Window => !!w && !w.minimized);
             const desktop = ws && this.workspace.desktops.find((d) => d.id === ws.key.desktop);
-            const rect = windows.map((w) => w.frameGeometry).reduce<Rect | null>((a, r) => (a ? union(a, r) : r), null);
+            const rect = windows.map((w) => this.withBar(w)).reduce<Rect | null>((a, r) => (a ? union(a, r) : r), null);
             if (rect && desktop) {
                 this.ui.selection.show(rect, [desktop], windows);
                 this.highlighted = true;
@@ -770,7 +809,7 @@ export class Controller {
             const t = w ? this.tracked.get(refOf(w)) : undefined;
             const ws = t ? this.tiledOn(t.ref) : null;
             if (w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted) {
-                this.ui.focus.show(w.frameGeometry, w.desktops, [w]);
+                this.ui.focus.show(this.withBar(w), w.desktops, [w]);
                 this.framed = true;
             } else if (this.framed) {
                 this.ui.focus.hide();

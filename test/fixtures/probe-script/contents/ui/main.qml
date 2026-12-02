@@ -93,6 +93,7 @@ Item {
             tiled: !!w.tile,
             tile: pathOf(w.tile),
             keepAbove: w.keepAbove,
+            layer: w.layer,
         }, hidingFields(w));
     }
 

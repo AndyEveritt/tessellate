@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // A Ui for unit tests: it records what the controller last asked each
-// highlight to show, as FocusFrame.qml would draw it.
+// highlight and tab bar to show, as FocusFrame.qml and TabBar.qml would
+// draw them, and plays the user's input on a bar.
 
 import type { VirtualDesktop, Window } from "kwin-api";
-import type { Highlight, Rect, Ui } from "./index.js";
+import type { Highlight, Rect, TabBarHandlers, TabBars, TabBarView, Ui } from "./index.js";
 
 export interface Shown {
     rect: Rect;
@@ -31,7 +32,41 @@ export class FakeHighlight implements Highlight {
     }
 }
 
+export class FakeTabBars implements TabBars {
+    /** Each bar there is, by stack id: what it shows, or null while hidden. */
+    readonly bars = new Map<string, TabBarView | null>();
+    /** Calls so far, oldest first, as "show <id>" and so on. */
+    readonly calls: string[] = [];
+    /** What the bars send the user's input to. */
+    handlers: TabBarHandlers | null = null;
+
+    bind(handlers: TabBarHandlers): void {
+        this.handlers = handlers;
+    }
+
+    show(id: string, view: TabBarView): void {
+        this.bars.set(id, { ...view, desktops: [...view.desktops], tabs: view.tabs.map((t) => ({ ...t })) });
+        this.calls.push(`show ${id}`);
+    }
+
+    hide(id: string): void {
+        if (this.bars.has(id)) this.bars.set(id, null);
+        this.calls.push(`hide ${id}`);
+    }
+
+    remove(id: string): void {
+        this.bars.delete(id);
+        this.calls.push(`remove ${id}`);
+    }
+
+    /** The bars shown now. */
+    shown(): TabBarView[] {
+        return [...this.bars.values()].filter((v): v is TabBarView => v !== null);
+    }
+}
+
 export class FakeUi implements Ui {
     readonly focus = new FakeHighlight();
     readonly selection = new FakeHighlight();
+    readonly tabBars = new FakeTabBars();
 }

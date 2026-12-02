@@ -173,6 +173,29 @@ export class Driver {
     }
 
     /**
+     * Where stack id's tab bar goes on ws, in global logical px: across its
+     * header tile's window area (the tile less its padding: full at the
+     * output's edges, half between tiles, KWIN-NOTES.md 6), from the top of
+     * that area down to the top of the body's, so the bar sits right on its
+     * members' frames, as one block with them. Null if the driver holds no
+     * such stack there, or KWin's tiles changed behind it.
+     */
+    tabBarRect(ws: WorkspaceKey, id: NodeId): Rect | null {
+        const root = this.rootTile(ws);
+        const built = root && this.intact(ws, root);
+        const stacks: Mirror[] = [];
+        if (built) forEachMirror(built.tree, (m) => {
+            if (m.shape?.kind === "group" && m.shape.sizes.kind === "header" && m.shape.id === id) stacks.push(m);
+        });
+        const [header, body] = stacks[0]?.children ?? [];
+        if (!root || !header || !body) return null;
+        const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? root.absoluteGeometry;
+        const top = windowGeometry(header.tile, output);
+        const below = windowGeometry(body.tile, output);
+        return { x: top.x, y: top.y, width: top.width, height: below.y - top.y };
+    }
+
+    /**
      * Puts back the user's own layout (snapshot.ts) in every root the
      * driver has written, with the user's windows in their tiles, after
      * unminimising every member it hid, so no window is lost; every

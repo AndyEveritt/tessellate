@@ -170,15 +170,16 @@ export function cycle<T>(items: readonly T[], item: T, dir: CycleDirection): T |
  * between tabs (PLAN.md D10).
  * In monocle it steps the same way through every tiled window in tree
  * order (stack members one by one, in tab order) from the one shown; null
- * with fewer than two.
+ * with fewer than two. With `from`, the stack holding that window instead
+ * of the focused one: scrolling over a stack's tab bar.
  */
-export function cycleTarget(ws: Workspace, dir: CycleDirection): WinRef | null {
+export function cycleTarget(ws: Workspace, dir: CycleDirection, from?: WinRef): WinRef | null {
     if (ws.monocle) {
         const order = treeWindows(ws.root);
         const shown = monocleVisible(ws);
         return order.length < 2 || shown === null ? null : (cycle(order, shown, dir) ?? null);
     }
-    const head = ws.focusHistory[0];
+    const head = from ?? ws.focusHistory[0];
     const node = head === undefined ? undefined : findWindow(ws.root, head)?.node;
     if (node?.kind !== "stack" || node.windows.length < 2) return null;
     return cycle(node.windows, node.windows[node.active] as WinRef, dir) ?? null;
