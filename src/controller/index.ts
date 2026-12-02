@@ -594,7 +594,7 @@ export class Controller {
             this.suspects.add(t.ref);
         } else if (was === "resize") {
             // Read back, then apply even if the engine keeps its weights: that puts the tiles' minimums back (Driver.resizing).
-            for (const key of this.places.keysOf(t.window)) {
+            for (const key of this.keysOf(t)) {
                 this.edited.add(rootKey(key));
                 this.stale.add(wsKey(key));
             }
@@ -733,6 +733,20 @@ export class Controller {
     }
 
     /**
+     * The workspaces the window is on (Places.keysOf); a stack member the
+     * driver hid is on its stack's output, whatever output KWin reports
+     * (Driver.hiddenOutput). A member hidden while its tile's left or top
+     * edge moves keeps its old size at the tile's new top-left
+     * (KWIN-NOTES.md 168), so a stack narrowed from its left edge beside
+     * another screen had its hidden members reported, and moved, there.
+     */
+    private keysOf(t: Tracked): WorkspaceKey[] {
+        const keys = this.places.keysOf(t.window);
+        const output = this.driver.hiddenOutput(t.ref);
+        return output === null ? keys : keys.map((k) => ({ ...k, output }));
+    }
+
+    /**
      * Sends the window to its workspaces if they or its floating state
      * changed: KWin or the user moved it to another output, desktop or
      * activity. The engine moves a window when it is added on another
@@ -741,7 +755,7 @@ export class Controller {
      */
     private place(t: Tracked): void {
         const floating = t.floated || classify(factsOf(t.window), this.settings.floatingClasses).kind !== "tile";
-        const keys = this.places.keysOf(t.window);
+        const keys = this.keysOf(t);
         const place = JSON.stringify([keys.map(wsKey), floating]);
         // Moved to another screen by Tessellate, a window gets there in KWin
         // only as its client redraws it, configure by configure: a slow one
@@ -949,9 +963,11 @@ export class Controller {
      * nothing. Not one KWin has moved back already, or one gone since.
      */
     private sendBack(ref: WinRef, output: Output): void {
-        const w = this.tracked.get(ref)?.window;
+        const t = this.tracked.get(ref);
+        const w = t?.window;
         const memberships = this.engine.state.windows.get(ref) ?? [];
-        if (!w || w.output?.name === output.name) return;
+        // Back already: KWin reports it there (a stack member the driver hid counts as on its stack's output).
+        if (!t || !w || this.keysOf(t).some((k) => k.output === output.name)) return;
         let to: WorkspaceKey | null = null;
         for (const m of memberships) {
             const from = this.engine.state.workspaces.get(m.ws)?.key;

@@ -256,6 +256,24 @@ export class Driver {
     }
 
     /**
+     * For a stack member the driver hid (minimised), still in the tile it
+     * was managed into (Window.tile is the tile asked for, KWIN-NOTES.md
+     * 93): the name of that tile's output; null for any other window. KWin
+     * reports a window on the output nearest its frame's centre, and a
+     * hidden member keeps its old size at its tile's new top-left (168), so
+     * it can be reported on the next screen with no move at all. Only
+     * these: KWin can report a shown window on another output while it is
+     * still in its tile, and mean it (an output that comes back, 168).
+     */
+    hiddenOutput(win: WinRef): string | null {
+        const assigned = this.assigned.get(win);
+        const w = this.options.window(win);
+        if (!assigned || !w || !this.hidden(win) || w.tile !== assigned.tile) return null;
+        const [name] = JSON.parse(assigned.root) as [string, string];
+        return name;
+    }
+
+    /**
      * The engine's read-back command for ws: each tile's relative geometry,
      * keyed by the LayoutNode id the driver built it for (a stack's is its
      * whole column, header included). Send it after the user resized tiles.
