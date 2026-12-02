@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { alignedTimelines, fingerprint, settledFrames, STEP_MS, timeline, timelineWithCues, type Segment } from "../media/timeline.js";
+import { alignedTimelines, fingerprint, neededRate, settledFrames, STEP_MS, timeline, timelineWithCues, tooSlow, type Segment } from "../media/timeline.js";
 
 const motion = (...frames: [number, string][]): Segment => ({ kind: "motion", frames: frames.map(([ms, hash]) => ({ ms, hash })) });
 
@@ -27,6 +27,29 @@ describe("a clip's timeline", () => {
 
     it("counts recordings from their first frame", () => {
         expect(timeline([motion([1000, "a"], [1000 + STEP_MS, "b"])], 1)).toEqual([{ hash: "a", ms: STEP_MS }, { hash: "b", ms: STEP_MS }]);
+    });
+});
+
+describe("the recorder's rate a clip needs", () => {
+    const frames = (n: number, everyMs: number) => Array.from({ length: n }, (_, i) => ({ ms: 500 + i * everyMs, hash: String(i) }));
+
+    it("is a frame for each playback step, filmed slowdown times as long", () => {
+        expect(neededRate(1)).toBe(1000 / STEP_MS);
+        expect(neededRate(3)).toBeCloseTo(1000 / (3 * STEP_MS), 9);
+    });
+
+    it("is met by a motion with a frame every step or more often, whatever its first frame's time", () => {
+        expect(tooSlow(frames(20, 3 * STEP_MS), 3)).toBeNull();
+        expect(tooSlow(frames(20, 16), 3)).toBeNull();
+    });
+
+    it("isn't by one with fewer frames: says its rate", () => {
+        expect(tooSlow(frames(11, 200), 3)).toBeCloseTo(5, 9);
+    });
+
+    it("can't be told from fewer than two frames", () => {
+        expect(tooSlow(frames(1, 0), 3)).toBeNull();
+        expect(tooSlow([], 3)).toBeNull();
     });
 });
 

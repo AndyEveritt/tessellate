@@ -22,7 +22,7 @@ import {
 import { installPackage, run, STARTED, until } from "../harness/package.js";
 import { SHORTCUTS } from "../../src/controller/shortcuts.js";
 import { installDemoApps, KDEGLOBALS, openDemoWindow, startWallpaper, type DemoWindowOptions } from "./demo.js";
-import type { Cue, Segment } from "./timeline.js";
+import { neededRate, tooSlow, type Cue, type Segment } from "./timeline.js";
 
 /** How much slower than normal KWin animates while filming (kdeglobals AnimationDurationFactor), unless a stage says. */
 export const SLOWDOWN = 3;
@@ -318,6 +318,11 @@ export class Clip {
             await quiet(recording.frames, QUIET_MS * this.stage.slowdown);
         } finally {
             await recording.stop();
+        }
+        // The recorder's rate falls with the machine's load (test/integration/recorder.itest.ts): filming needs it to itself.
+        const rate = tooSlow(recording.frames, this.stage.slowdown);
+        if (rate !== null) {
+            throw new Error(`${this.name}: recorded at ${rate.toFixed(1)} frames a second, under the ${neededRate(this.stage.slowdown).toFixed(1)} it needs; is something else busy?`);
         }
         this.segments.push({ kind: "motion", frames: [...recording.frames] });
         if (holdMs > 0) await this.hold(holdMs);
