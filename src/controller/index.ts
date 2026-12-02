@@ -111,6 +111,8 @@ export class Controller {
     private readonly edited = new Set<string>();
     /** Windows whose tile or frame changed: still where the driver put them? */
     private readonly suspects = new Set<WinRef>();
+    /** Windows whose frame changed: still at their tile's (Driver.fit)? */
+    private reframed = new Set<WinRef>();
     /** Windows opened since the last tick (not adopted or moved): they unmaximise their workspace's windows. */
     private readonly opened = new Set<WinRef>();
     /** The gap in px: the padding the driver gives a root it takes over. */
@@ -119,6 +121,8 @@ export class Controller {
     private drag: Drag | null = null;
     /** KWin's active window when the last tick ended: what the user acted on in this turn. */
     private activeAtTick: WinRef | null = null;
+    /** Inside keepingFocus: KWin's activations are its own, not the user's. */
+    private focusKept = false;
     /**
      * Stack and monocle slots (wsKey, slot id) whose shown window closed or
      * was minimised while it had focus: the window each shows next gets it
@@ -164,6 +168,7 @@ export class Controller {
             },
             wrapDesktops: () => options.wrapDesktops?.() ?? false,
             moveCrossesScreens: () => options.moveCrossesScreens?.() ?? false,
+            keepingFocus: (f) => this.keepingFocus(f),
         });
         this.tabBars = new TabBarSync({
             engine: this.engine,
@@ -195,6 +200,32 @@ export class Controller {
      */
     expectArrival(win: WinRef, ws: WorkspaceKey): void {
         this.expected.set(win, wsKey(ws));
+    }
+
+    /**
+     * Runs f (an action's desktop switch), after which the window that had
+     * focus still has it if it is shown on the current desktop. Showing a
+     * desktop, KWin activates the first window of that desktop's focus
+     * chain that it reports on the active output (KWIN-NOTES.md 88, 114): a
+     * slow client still reported on the screen it left, by a configure it
+     * acked late (100), is passed over for another window, which would end
+     * a selection moved there (D9). Activations meanwhile aren't the
+     * user's: they reach the engine only if focus ends up elsewhere.
+     */
+    private keepingFocus(f: () => void): void {
+        const ws = this.workspace;
+        const before = ws.activeWindow;
+        this.focusKept = true;
+        try {
+            f();
+            const shown = before && !before.minimized && (before.onAllDesktops || before.desktops.indexOf(ws.currentDesktop) >= 0);
+            if (shown && ws.activeWindow !== before) ws.activeWindow = before;
+        } finally {
+            this.focusKept = false;
+        }
+        const now = ws.activeWindow;
+        const t = now && now !== before ? this.tracked.get(refOf(now)) : undefined;
+        if (t) this.queue.push({ kind: "focus", win: t.ref });
     }
 
     /**
@@ -256,6 +287,7 @@ export class Controller {
         });
         on(ws.windowRemoved, "windowRemoved", (w: Window) => this.untrack(w));
         on(ws.windowActivated, "windowActivated", (w: Window | null) => {
+            if (this.focusKept) return;
             const t = w && this.tracked.get(refOf(w));
             if (t) this.queue.push({ kind: "focus", win: t.ref });
         });
@@ -311,6 +343,7 @@ export class Controller {
         on(w.tileChanged, "tileChanged", () => this.suspects.add(ref));
         on(w.frameGeometryChanged, "frameGeometryChanged", () => {
             this.suspects.add(ref);
+            this.reframed.add(ref);
             if (t.refit) this.refit(t);
             else this.noteOwnSize(t);
             if (this.workspace.activeWindow === w) this.showHighlights();
@@ -632,6 +665,7 @@ export class Controller {
                 this.guard.run(`applying ${k}`, () => this.apply(ws));
             }
         });
+        this.fit(resizing);
         this.guard.run("showing members that left their stack", () => this.driver.finish());
         this.focusShown();
         this.guard.run("tab bars", () => this.tabBars.update());
@@ -639,6 +673,23 @@ export class Controller {
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
         const active = this.workspace.activeWindow;
         this.activeAtTick = active ? refOf(active) : null;
+    }
+
+    /**
+     * Windows whose frame changed, tiled on a workspace on screen that is
+     * applied and not being resized by the user, get their tile's frame
+     * again if KWin left them at another (Driver.fit: a slow client's late
+     * ack, KWIN-NOTES.md 113).
+     */
+    private fit(resizing: Set<string>): void {
+        const reframed = this.reframed;
+        this.reframed = new Set();
+        reframed.forEach((ref) => {
+            const t = this.tracked.get(ref);
+            const ws = t && !t.moving ? this.tiledOn(ref) : null;
+            const k = ws && wsKey(ws.key);
+            if (ws && k && this.places.visible(ws.key) && !this.stale.has(k) && !resizing.has(k)) this.guard.run("fitting", () => this.driver.fit(ref));
+        });
     }
 
     /** Activates the window each refocus slot shows now, once the driver has shown it. */

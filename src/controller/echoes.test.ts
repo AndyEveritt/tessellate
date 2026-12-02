@@ -91,6 +91,25 @@ describe("Controller: echoes and read-back", () => {
         expect(t.root.tiles[1]!.minimumSize.width).toBeCloseTo(360 / 1600, 9);
     });
 
+    it("gives a window its tile's size again when its slow client acks a size the tile has since given up (KWIN-NOTES.md 113)", () => {
+        const t = two();
+        const [a, b] = [t.a.frameGeometry, t.b.frameGeometry];
+        t.kwin.activate(t.a);
+        t.settle();
+        const tick = () => t.ticks.splice(0).forEach((f) => f());
+        t.controller.trigger("Tessellate Resize Right");
+        tick();
+        // KWin sends the configures for a 48 px wider and b 48 px narrower; both clients are busy.
+        t.kwin.send();
+        t.controller.trigger("Tessellate Resize Left");
+        tick();
+        // Back at the sizes the clients have: KWin applies them at once and sends nothing.
+        expect([t.a.frameGeometry, t.b.frameGeometry]).toEqual([a, b]);
+        // The clients ack the configures they have, which give the windows those sizes; then they fill their tiles again.
+        t.settle();
+        expect([t.a.frameGeometry, t.b.frameGeometry]).toEqual([a, b]);
+        expect(t.weights()).toEqual([0.5, 0.5]);
+    });
 });
 
 describe("Controller: parking", () => {

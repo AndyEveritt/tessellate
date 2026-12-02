@@ -288,6 +288,34 @@ describeWithKWin("spike S1: KWin custom-tile API", () => {
             await placed("s1-pad-b", [1], { x: 802, y: 4, width: 396, height: 892 });
             await placed("s1-pad-c", [2], { x: 1202, y: 4, width: 394, height: 892 });
         });
+
+        it("a tile back at the size its slow client still has, before it acked the last change, leaves the window at that change's size; a frameGeometry write fixes it", async () => {
+            await split([], "h");
+            await open("s1-slow");
+            const client = windows.at(-1)!.process;
+            const half = { x: 4, y: 4, width: 794, height: 892 };
+            await manage("s1-slow", [0]);
+            await placed("s1-slow", [0], half);
+            // Busy (stopped): KWin sends the configure for 0.6 (a frame 954 px wide), which the client can't ack yet.
+            client.kill("SIGSTOP");
+            try {
+                await setRel([0], col(0, 0.6));
+                // The client's size: KWin moves the window at once and sends no configure.
+                await setRel([0], col(0, 0.5));
+            } finally {
+                client.kill("SIGCONT");
+            }
+            // The client acks the 0.6 configure, and KWin gives the window that one's frame, in its 0.5 tile.
+            let s = await probe.waitFor((x) => windowByCaption(x, "s1-slow")?.frame.width === 954, { description: "the late ack's frame" });
+            expect(windowByCaption(s, "s1-slow")!.tile).toEqual([0]);
+            expect(s.tiles[s.activeScreen!]!.children[0]!.rel.width).toBeCloseTo(0.5, 6);
+            // The client is idle again; a probe round trip later the frame still has the wrong size.
+            s = await probe.dump();
+            expect(windowByCaption(s, "s1-slow")!.frame).toEqual({ ...half, width: 954 });
+            // A write of the frame sends a configure again: the window gets its tile's size back, and stays tiled.
+            await probe.invoke("setFrame", { caption: "s1-slow", rect: half });
+            await placed("s1-slow", [0], half);
+        });
     });
 
     describe("echoes", () => {

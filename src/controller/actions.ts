@@ -71,6 +71,8 @@ export interface ActionHost {
     wrapDesktops(): boolean;
     /** Whether Meta+Shift+arrow past the edge of the tree goes on to the screen that way (PLAN.md D8: no, until Phase 6's setting). */
     moveCrossesScreens(): boolean;
+    /** Runs f, after which the window that had focus keeps it if it is shown (KWin activates a window of a desktop it shows). */
+    keepingFocus(f: () => void): void;
 }
 
 /** Where the keys act: the workspace, its engine state, the active window, and whether it (or a selection) is tiled there. */
@@ -258,7 +260,7 @@ export class Actions {
         const desktop = from && desktopInDirection(workspace.desktops, workspace.desktopGridSize.width, from, dir, this.host.wrapDesktops());
         if (!output || !desktop) return;
         this.moveTo(c.key, { ...c.key, desktop: desktop.id }, dir, { desktop });
-        workspace.setCurrentDesktopForScreen(desktop, output);
+        this.host.keepingFocus(() => workspace.setCurrentDesktopForScreen(desktop, output));
     }
 
     /**

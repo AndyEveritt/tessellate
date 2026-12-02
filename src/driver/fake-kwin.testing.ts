@@ -152,8 +152,10 @@ class FakeWindow {
     /** Window::m_tile: the tile of the last acked configure. */
     committed: FakeTile | null = null;
     restore: RectF | null = null;
-    /** A configure the client hasn't acked yet. */
+    /** A configure KWin will send at the end of the turn (XdgSurfaceWindow::scheduleConfigure). */
     configuring = false;
+    /** The last configure sent that the client hasn't acked yet: what its ack gives the window (KWIN-NOTES.md 113). */
+    sent: RectF | null = null;
     private minimizedValue = false;
     /** Requested (KWin's side) and acked maximize modes and fullscreen states. */
     private requestedMaximize = 0;
@@ -255,13 +257,23 @@ class FakeWindow {
     /**
      * Window::moveResize. A configure asked for while minimised never reaches
      * the client: it keeps its old size until the next one (KWIN-NOTES.md 51).
+     * The size the client has is applied at once, without the client, even
+     * while a configure for another size is on its way, which then gives
+     * the window that size when the client acks it (xdgshellwindow.cpp
+     * moveResizeInternal; KWIN-NOTES.md 113).
      */
     moveResize(geometry: RectF): void {
-        const moveOnly = geometry.width === this.pending.width && geometry.height === this.pending.height && !this.configuring;
         this.pending = geometry.copy();
-        // A plain move is applied at once, without the client (xdgshellwindow.cpp moveResizeInternal).
-        if (moveOnly && !this.frame.equals(geometry)) this.commitFrame(geometry);
-        else this.configuring = !this.minimizedValue;
+        if (geometry.width === this.frame.width && geometry.height === this.frame.height) {
+            if (!this.frame.equals(geometry)) this.commitFrame(geometry);
+        } else if (!this.minimizedValue) this.configuring = true;
+    }
+
+    /** KWin sends the configure it scheduled, with what it asks for now (XdgSurfaceWindow::sendConfigure). */
+    send(): void {
+        if (!this.configuring || this.minimizedValue) return;
+        this.configuring = false;
+        this.sent = this.pending.copy();
     }
 
     /** The frame becomes r, and the output follows its centre (WaylandWindow::updateGeometry; KWIN-NOTES.md 93). */
@@ -285,11 +297,13 @@ class FakeWindow {
         this.moveResize(tile ? tile.windowGeometry() : (this.restore ?? this.pending));
     }
 
-    /** The client acks the last configure. */
+    /** The client acks the last configure KWin sent (once sent, if KWin was about to). */
     ack(): void {
-        if (!this.configuring || this.minimizedValue) return;
-        this.configuring = false;
-        if (!this.frame.equals(this.pending)) this.commitFrame(this.pending);
+        this.send();
+        const sent = this.sent;
+        if (!sent || this.minimizedValue) return;
+        this.sent = null;
+        if (!this.frame.equals(sent)) this.commitFrame(sent);
         if (this.committed !== this.requested) {
             this.committed = this.requested;
             this.tileChanged.emit(this.committed);
@@ -1086,6 +1100,11 @@ export class FakeKWin {
     flush(): void {
         this.removedTiles.splice(0).forEach((t) => t.destroy());
         this.fakeWindows.slice().forEach((w) => w.ack());
+    }
+
+    /** The end of a turn with busy clients: KWin sends the configures it scheduled, and no client acks yet. */
+    send(): void {
+        this.fakeWindows.forEach((w) => w.send());
     }
 
     /** @internal Window::exitQuickTileMode: every tile forgets the window (Tile::forget), which doesn't move it. */

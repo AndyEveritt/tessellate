@@ -13,7 +13,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import {
-    contains, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, windowByCaption,
+    contains, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
     type InputClient, type Point, type ProbeState, type ProbeTile, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -59,12 +59,12 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
     };
     const tree = (want: string, output = "Virtual-0") =>
         probe.waitFor((s) => treeOf(s, output) === want && settled(s), { description: `${output}: ${want}` });
-    /** Every tiled window shown fills its tile (less the padding): KWin has applied the layout. Hidden members keep their size till shown. */
-    const settled = (s: ProbeState) => s.windows.every((w) => {
-        if (!w.tile || !w.output || w.minimized) return true;
-        const tile = w.tile.reduce<ProbeTile | null>((t, i) => t?.children[i] ?? null, s.tiles[w.output] ?? null);
-        return !tile || contains(tile.abs, w.frame, 0);
-    });
+    /**
+     * Every tiled window shown fills its tile (less the padding): KWin has applied the layout. Hidden members keep their
+     * size till shown. Not just inside its tile: a dropped window keeps its floating frame there until its client acks
+     * the tile's, and a grab on that frame's title bar would miss the window's.
+     */
+    const settled = (s: ProbeState) => tilesFilled(s);
     const frame = (caption: string, want: Rect) =>
         probe.waitFor((s) => same(windowByCaption(s, caption)?.frame, want), { description: `${caption} at ${JSON.stringify(want)}` });
     /**
