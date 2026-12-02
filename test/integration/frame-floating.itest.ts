@@ -3,7 +3,7 @@
 //
 // The focus frame round the active floating window (PLAN.md, Visual
 // integration: the focus frame), in a real KWin with KWin's effects on and
-// Tessellate running with its effect: it goes round a floating window where
+// Tessellate running with Geometry Change (test/harness/geometry-change.ts): it goes round a floating window where
 // it opens and never anywhere else (KWIN-NOTES.md 144), right above it and
 // so above the tiled windows and the floating windows under it; it follows
 // a nudge, hides while the window is dragged and comes back where it is
@@ -15,7 +15,7 @@ import path from "node:path";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    inputFor, KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
+    GEOMETRY_CHANGE_ENABLED, geometryChangeLoaded, installGeometryChange, inputFor, KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
     type InputClient, type ProbeState, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -59,15 +59,17 @@ describeWithKWin("the focus frame round a floating window", () => {
     beforeAll(async () => {
         const data = path.join(REPO_ROOT, "test-artifacts/.build/frame-floating-data");
         rmSync(data, { recursive: true, force: true });
-        const mainQml = await installPackage(data, { effect: true });
+        const mainQml = await installPackage(data);
+        await installGeometryChange(data);
         session = await KWinSession.start({
-            name: "frame-floating", outputs: 1, width: 1280, height: 800, animations: 1,
+            name: "frame-floating", outputs: 1, width: 1280, height: 800, animations: 1, kwinrc: GEOMETRY_CHANGE_ENABLED,
             extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}` },
         });
         probe = await Probe.load(session);
         input = await inputFor(session);
         await session.loadScript(mainQml, "tessellate");
         await until(session, STARTED, () => session.lines.some((l) => l.endsWith(STARTED)));
+        expect(await geometryChangeLoaded(session)).toBe(true);
         for (const title of ["ff-a", "ff-b"]) {
             await openTestWindow(session, { title, width: 400, height: 300, color: "#4d4d4d" }, probe);
             await probe.waitFor((s) => !!windowByCaption(s, title)?.tile && tilesFilled(s), { description: `${title} tiled` });

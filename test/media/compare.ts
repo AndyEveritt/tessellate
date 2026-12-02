@@ -7,9 +7,9 @@
 // area to watch boxed and a caption under it, at normal speed and then
 // REPLAY times slower; plus a GIF of each, and all.mp4 with a title card
 // before each comparison:
-//   npm run media:compare -- --right ID=PACKAGE [--left ID[=PACKAGE]]
+//   npm run media:compare -- [--left ID[=PACKAGE]] [--right ID[=PACKAGE]]
 //       [--build DIR] [--only NAME,...] [--out DIR] [--reuse]
-// Left defaults to Tessellate's own effect. --build films another build's
+// Left defaults to no effect at all (`none`), right to Geometry Change. --build films another build's
 // packages (Stage's build). Output: test-artifacts/anim-comparison/.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -107,12 +107,11 @@ async function concat(parts: string[], out: string): Promise<void> {
 
 async function main(): Promise<void> {
     const { values } = parseArgs({ options: {
-        left: { type: "string", default: DEFAULT_EFFECT }, right: { type: "string" }, build: { type: "string" },
+        left: { type: "string", default: "none" }, right: { type: "string", default: DEFAULT_EFFECT }, build: { type: "string" },
         only: { type: "string" }, out: { type: "string", default: path.join(REPO_ROOT, "test-artifacts/anim-comparison") },
         reuse: { type: "boolean", default: false },
-        "left-label": { type: "string", default: "tessellate-anim" }, "right-label": { type: "string", default: "Geometry Change" },
+        "left-label": { type: "string", default: "No effect" }, "right-label": { type: "string", default: "Geometry Change" },
     } });
-    if (!values.right) throw new Error("--right ID=PACKAGE: the effect to compare with");
     const [left, right] = [effectArg(values.left), effectArg(values.right)];
     const build = values.build && path.resolve(values.build);
     const only = values.only?.split(",") ?? [];
@@ -122,11 +121,11 @@ async function main(): Promise<void> {
     for (const c of COMPARISONS.filter((x) => only.length === 0 || only.includes(x.name))) {
         const t = Date.now();
         const a = await film(c, "left", left, build, values.reuse);
-        const b = await film(c, "right", c.both ? { ...right, withOwn: true } : right, build, values.reuse);
+        const b = await film(c, "right", right, build, values.reuse);
         const dir = path.join(work, c.name);
         rmSync(dir, { recursive: true, force: true });
         mkdirSync(dir, { recursive: true });
-        const labels: [string, string] = [values["left-label"], c.both ? `${values["left-label"]} + ${values["right-label"]}` : values["right-label"]];
+        const labels: [string, string] = [values["left-label"], values["right-label"]];
         const parts = [await pair(c, a, b, labels, 1, dir), await pair(c, a, b, labels, REPLAY, dir)];
         const mp4 = path.join(values.out, `${c.name}.mp4`);
         await concat(parts, mp4);

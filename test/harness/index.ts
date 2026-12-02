@@ -17,3 +17,4 @@ export * from "./configures.js";
 export * from "./matrix.js";
 export * from "./logind.js";
 export * from "./recorder.js";
+export * from "./geometry-change.js";

@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Packages Tessellate as a KWin script and its tessellate-anim effect, and loads
-them into a running KWin.
+"""Packages Tessellate as a KWin script, and its panel applet, and loads the
+script into a running KWin.
 
   package  build/tessellate/ (the package folder) and build/tessellate.kwinscript
            (the same, zipped, for kpackagetool6 and the KDE Store), from package/
-           and the bundle build/main.mjs (`make build`); and the effect's,
-           build/tessellate-anim/ and build/tessellate-anim.kwinscript, from
-           package-anim/ and build/effect.js; and the panel applet's,
+           and the bundle build/main.mjs (`make build`); and the panel applet's,
            build/tessellate-toggle/ and build/tessellate-toggle.plasmoid, from
            applet/ and build/applet.mjs. KPlugin.Version comes from
            package.json.
-  load     loads the built packages into the KWin of this session (your desktop:
+  load     loads the built script into the KWin of this session (your desktop:
            no logout needed), in place of any Tessellate running there.
-  unload   unloads Tessellate and its effect from this session and removes the
-           loaded copies.
+  unload   unloads Tessellate from this session and removes the loaded copies.
   dev      packages, then loads the package into the headless KWin of a running
            `make session` (its session.json), as `load` does.
   applet   shows the built panel applet in a window of its own (plasmawindowed),
@@ -26,11 +23,7 @@ KWin runs every copy under the id `tessellate`, the installed one's, so its
 settings apply and KWin never runs two (KWIN-NOTES.md 72). Whenever KWin
 reconfigures (any settings page's Apply), it unloads that id if an installed
 copy is disabled (KWIN-NOTES.md 158): so while a copy runs, an installed one
-is enabled in kwinrc, and `unload` puts the setting back. KWin loads an
-effect only by id, from the packages on its data paths: `load` copies the
-effect into $XDG_DATA_HOME/kwin/effects under the id tessellate-anim-dev, so an
-installed tessellate-anim is never overwritten, and unloads the installed one
-meanwhile (Tessellate doesn't load it while the dev copy runs). Standard library
+is enabled in kwinrc, and `unload` puts the setting back. Standard library
 only; D-Bus goes through `gdbus`, as in test/hw-check. `load` and `unload`
 run on the host.
 """
@@ -59,12 +52,10 @@ STOPPED = "Tessellate stopped"
 # In a loaded copy's folder: what kwinrc's [Plugins] tessellateEnabled was before load_copy enabled it.
 ENABLED_BEFORE = "enabled-before.json"
 COPY_PREFIX = "tessellate-dev-"
-SOURCES = ("src", "package", "package-anim", "applet", "package.json")
-EFFECT = "tessellate-anim"
-EFFECT_STAGE = BUILD / EFFECT
-EFFECT_ARCHIVE = BUILD / f"{EFFECT}.kwinscript"
-EFFECT_DEV = f"{EFFECT}-dev"
-EFFECT_SOURCE = REPO / "src/effect/main.ts"
+SOURCES = ("src", "package", "applet", "package.json")
+# Tessellate's former animation effect (Geometry Change replaces it, README.md, Animations): an installed
+# copy KWin may still load, which `load` points out.
+OLD_EFFECT = "tessellate-anim"
 # The panel applet (applet/): its folder and archive in build/; its id is in applet/metadata.json.
 APPLET = "tessellate-toggle"
 APPLET_STAGE = BUILD / APPLET
@@ -144,10 +135,10 @@ def try_lock(lock: Path, me: str) -> bool:
 
 
 def package() -> None:
-    """Writes build/tessellate/, build/tessellate-anim/, build/tessellate-toggle/
-    and their archives next to them, then swaps each in with a rename, so a
-    reader never sees a half-written package."""
-    bundles = (BUILD / "main.mjs", BUILD / "effect.js", BUILD / "applet.mjs")
+    """Writes build/tessellate/, build/tessellate-toggle/ and their archives
+    next to them, then swaps each in with a rename, so a reader never sees a
+    half-written package."""
+    bundles = (BUILD / "main.mjs", BUILD / "applet.mjs")
     for bundle in bundles:
         if not bundle.is_file():
             sys.exit(f"{bundle} is missing: run `make build` first")
@@ -155,11 +146,9 @@ def package() -> None:
         stage = Path(tempfile.mkdtemp(prefix=".tessellate-", dir=BUILD))
         try:
             version = stage_package(REPO / "package", bundles[0].read_bytes(), "main.mjs", stage / PLUGIN)
-            stage_package(REPO / "package-anim", effect_header() + bundles[1].read_bytes(), "main.js", stage / EFFECT)
-            stage_package(REPO / "applet", bundles[2].read_bytes(), "applet.mjs", stage / APPLET)
+            stage_package(REPO / "applet", bundles[1].read_bytes(), "applet.mjs", stage / APPLET)
             built = (
                 (stage / PLUGIN, ARCHIVE, STAGE),
-                (stage / EFFECT, EFFECT_ARCHIVE, EFFECT_STAGE),
                 (stage / APPLET, APPLET_ARCHIVE, APPLET_STAGE),
             )
             for folder, archive, target in built:
@@ -170,14 +159,8 @@ def package() -> None:
                 folder.rename(target)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
-    archives = ", ".join(str(a.relative_to(REPO)) for a in (ARCHIVE, EFFECT_ARCHIVE, APPLET_ARCHIVE))
+    archives = ", ".join(str(a.relative_to(REPO)) for a in (ARCHIVE, APPLET_ARCHIVE))
     print(f"Packaged {archives} (version {version})")
-
-
-def effect_header() -> bytes:
-    """The effect source's SPDX lines (KWin's maximise effect's copyright among them), for the bundle."""
-    lines = [line for line in EFFECT_SOURCE.read_text().splitlines() if line.startswith("// SPDX-")]
-    return ("\n".join(lines) + "\n").encode()
 
 
 def stage_package(source: Path, bundle: bytes, name: str, folder: Path) -> str:
@@ -207,8 +190,7 @@ def script_loaded() -> bool:
 
 
 def unload_all(runtime: Path) -> None:
-    """Unloads Tessellate, whichever copy runs, and its effect's dev copy, and removes the loaded copies.
-    Tessellate unloads an installed tessellate-anim itself if it loaded it."""
+    """Unloads Tessellate, whichever copy runs, and removes the loaded copies."""
     bus_call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", gv_string(PLUGIN))
     # KWin deletes the script later (deleteLater); until then it refuses to load another.
     wait_for("Tessellate to unload", lambda: not script_loaded(), timeout=10)
@@ -216,10 +198,6 @@ def unload_all(runtime: Path) -> None:
         with contextlib.suppress(OSError, ValueError):
             set_enabled(json.loads((old / ENABLED_BEFORE).read_text())["value"])
         shutil.rmtree(old, ignore_errors=True)
-    # No /Effects without compositing: then no effect runs either.
-    with contextlib.suppress(ProbeError):
-        effects("unloadEffect", EFFECT_DEV)
-    shutil.rmtree(effect_copy(), ignore_errors=True)
 
 
 def effects(method: str, name: str) -> bool:
@@ -229,35 +207,6 @@ def effects(method: str, name: str) -> bool:
 
 def data_home() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-
-
-def effect_copy() -> Path:
-    return data_home() / "kwin/effects" / EFFECT_DEV
-
-
-def load_effect() -> str:
-    """Loads build/tessellate-anim/ as tessellate-anim-dev, in place of a loaded tessellate-anim, from a copy
-    in $XDG_DATA_HOME/kwin/effects (call unload_all first); says what it did. KWin evaluates an effect's
-    code each time it loads it, so the same folder serves each build (unlike scripts, KWIN-NOTES.md 56)."""
-    # A JavaScript effect KWin ships: KWin runs none where it doesn't animate (KWIN-NOTES.md 61).
-    try:
-        supported = effects("isEffectSupported", "maximize")
-    except ProbeError:
-        supported = False
-    if not supported:
-        return "KWin runs no JavaScript effects here (no animations), so the effect was not loaded."
-    effects("unloadEffect", EFFECT)
-    copy = effect_copy()
-    copy.parent.mkdir(parents=True, exist_ok=True)
-    with package_lock():
-        shutil.copytree(EFFECT_STAGE, copy)
-    metadata = json.loads((copy / "metadata.json").read_text())
-    metadata["KPlugin"].update(Id=EFFECT_DEV, Name=metadata["KPlugin"]["Name"] + " (development copy)")
-    (copy / "metadata.json").write_text(json.dumps(metadata, indent=4, ensure_ascii=False) + "\n")
-    # KPackage lists packages once in the first 20 s after KWin first asks (KWIN-NOTES.md 61): a copy made
-    # in that time is found only after it.
-    wait_for(f"KWin to find {copy}", lambda: effects("loadEffect", EFFECT_DEV), timeout=30)
-    return f"Loaded the effect from {copy}."
 
 
 def plugins_entry(plugin: str = PLUGIN) -> str | None:
@@ -302,14 +251,12 @@ def keep_enabled(folder: Path) -> str:
 
 
 def load_copy(runtime: Path) -> tuple[Path, str]:
-    """Loads the effect (load_effect, so Tessellate doesn't load its installed
-    one), then a fresh copy of build/tessellate/ in place of any running
+    """Loads a fresh copy of build/tessellate/ in place of any running
     Tessellate, with an installed copy enabled (keep_enabled); returns the
     copy's folder and what it did. KWin's QML engine caches components by
     URL, so loading from the same path again would run the old version
     (KWIN-NOTES.md 56)."""
     unload_all(runtime)
-    effect = load_effect()
     folder = Path(tempfile.mkdtemp(prefix=COPY_PREFIX, dir=runtime))
     enabled = keep_enabled(folder)
     copy = folder / PLUGIN
@@ -317,7 +264,7 @@ def load_copy(runtime: Path) -> tuple[Path, str]:
         shutil.copytree(STAGE, copy)
     # Enabled first (keep_enabled): load_declarative_script may run Scripting.start(), which unloads a disabled one.
     load_declarative_script(copy / "contents/ui/main.qml", PLUGIN)
-    return copy, f"{effect} {enabled}".strip()
+    return copy, enabled
 
 
 def dev(session_file: Path) -> None:
@@ -329,7 +276,7 @@ def dev(session_file: Path) -> None:
 
     package()
     log_start = log.stat().st_size
-    _, effect = load_copy(Path(session["env"]["XDG_RUNTIME_DIR"]))
+    _, enabled = load_copy(Path(session["env"]["XDG_RUNTIME_DIR"]))
 
     def new_output() -> str:
         with log.open("rb") as f:
@@ -340,12 +287,13 @@ def dev(session_file: Path) -> None:
         wait_for("the script to start", lambda: STARTED in new_output(), timeout=10)
     except ProbeError:
         sys.exit(f"Tessellate did not start. KWin's output since loading it:\n{new_output()}")
-    print(f"Reloaded Tessellate in the session ({time.strftime('%H:%M:%S')}). {effect} KWin log: {log}")
+    note = f" {enabled}" if enabled else ""
+    print(f"Reloaded Tessellate in the session ({time.strftime('%H:%M:%S')}).{note} KWin log: {log}")
 
 
 def check_built() -> None:
     """Exits unless build/ has a package newer than every source file."""
-    archives = (ARCHIVE, EFFECT_ARCHIVE, APPLET_ARCHIVE)
+    archives = (ARCHIVE, APPLET_ARCHIVE)
     if not all(a.is_file() for a in archives) or not (STAGE / "contents/code/main.mjs").is_file():
         sys.exit("No package in build/: run `make package` in the devcontainer first.")
     built = min(a.stat().st_mtime for a in archives)
@@ -376,10 +324,16 @@ def load() -> None:
     # The cursor of the newest entry, printed after it; later entries follow the load.
     head = journal("--lines=1", "--show-cursor") or ""
     cursor = head.rpartition("-- cursor: ")[2].strip() if "-- cursor: " in head else None
-    copy, effect = load_copy(runtime_dir())
+    copy, enabled = load_copy(runtime_dir())
     if not script_loaded():
         raise ProbeError("KWin did not keep Tessellate loaded")
-    print(effect)
+    if enabled:
+        print(enabled)
+    if installed("effects", OLD_EFFECT):
+        print(
+            f"Tessellate's former animation effect, {OLD_EFFECT}, is still installed; Geometry Change replaces it"
+            f" (README.md, Animations). To remove it:\n  kpackagetool6 --type=KWin/Effect --remove {OLD_EFFECT}"
+        )
     if cursor is None:
         print(f"Loaded Tessellate from {copy}. There is no user journal to confirm that it started.")
         return
@@ -405,13 +359,13 @@ def load() -> None:
 
 
 def installed(kind: str = "scripts", plugin: str = PLUGIN) -> bool:
-    """Whether KWin finds an installed Tessellate (or, kind "effects", its effect) on its data paths (KWIN-NOTES.md 147)."""
+    """Whether KWin finds an installed Tessellate (or another plugin of `kind`) on its data paths (KWIN-NOTES.md 147)."""
     dirs = [data_home(), *map(Path, (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"))]
     return any((d / "kwin" / kind / plugin / "metadata.json").is_file() for d in dirs)
 
 
 def installed_and_enabled(kind: str = "scripts", plugin: str = PLUGIN) -> bool:
-    """Whether an installed Tessellate (or, kind "effects", its effect) is enabled in kwinrc, so KWin loads it at login."""
+    """Whether an installed Tessellate (or another plugin of `kind`) is enabled in kwinrc, so KWin loads it at login."""
     try:
         return installed(kind, plugin) and plugins_entry(plugin) == "true"
     except OSError, subprocess.CalledProcessError:
@@ -421,12 +375,11 @@ def installed_and_enabled(kind: str = "scripts", plugin: str = PLUGIN) -> bool:
 def unload() -> None:
     unload_all(runtime_dir())
     print("Unloaded Tessellate; nothing of it runs in KWin now.")
-    for kind, plugin in (("scripts", PLUGIN), ("effects", EFFECT)):
-        if installed_and_enabled(kind, plugin):
-            print(
-                f"The installed {plugin} is enabled, so KWin loads it again at the next login. To disable it:\n"
-                f"  kwriteconfig6 --file kwinrc --group Plugins --key {plugin}Enabled false"
-            )
+    if installed_and_enabled():
+        print(
+            f"The installed {PLUGIN} is enabled, so KWin loads it again at the next login. To disable it:\n"
+            f"  kwriteconfig6 --file kwinrc --group Plugins --key {PLUGIN}Enabled false"
+        )
 
 
 def try_applet() -> None:

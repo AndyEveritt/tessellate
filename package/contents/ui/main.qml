@@ -81,10 +81,11 @@ Item {
         cornersFor: Tessellate.frameCorners
     }
 
-    // The move indicator (src/controller/indicator.ts): the selection's look, flashed.
+    // The move indicator (src/controller/indicator.ts): the selection's tint without its band, flashed.
     FocusFrame {
         id: destinationFrame
         selection: true
+        bordered: false
         title: "Tessellate destination"
         borderWidth: root.borderWidth
         borderColor: root.borderColor
@@ -108,10 +109,6 @@ Item {
         id: stateFile
         standardLocation: StandardPaths.GenericStateLocation
         fileName: "tessellate/state.ini"
-    }
-
-    AnimEffect {
-        wanted: config.values.animations
     }
 
     KeyPreset {

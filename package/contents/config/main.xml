@@ -51,10 +51,6 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <min>-1</min>
             <max>32</max>
         </entry>
-        <entry name="animations" type="Bool">
-            <label>Animate layout changes</label>
-            <default>true</default>
-        </entry>
         <entry name="joinActiveStack" type="Bool">
             <label>New windows join the active stack</label>
             <default>true</default>

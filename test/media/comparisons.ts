@@ -13,8 +13,6 @@ export interface Comparison {
     name: string;
     title: string;
     caption: string;
-    /** The right side loads both effects (Tessellate's own and the other). */
-    both?: boolean;
     /** Sets the scene and films one clip named `clip`, its highlight set. */
     run(stage: Stage, clip: string): Promise<void>;
 }
@@ -197,23 +195,6 @@ export const COMPARISONS: Comparison[] = [
                 // A swap moves the whole stack; Meta+Shift+Left would move the tab within it.
                 await clip.press("Left", ["Meta", "Ctrl", "Alt", "Shift"]);
                 marks.bars();
-                marks.set(clip);
-            });
-        },
-    },
-    {
-        name: "9-both-loaded",
-        title: "Both effects loaded at once",
-        caption: "The orange box: where the Notes window goes on its way to its new place.",
-        both: true,
-        async run(stage, name) {
-            await threeWindows(stage);
-            const marks = new Marks(stage);
-            await stage.clip(name, stage.screen, async (clip) => {
-                marks.window(NOTES.title);
-                await clip.hold(600);
-                await clip.press("Left", ["Meta", "Shift"]);
-                marks.window(NOTES.title);
                 marks.set(clip);
             });
         },

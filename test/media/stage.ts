@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // A scene for the docs' media: a headless KWin with Plasma's look
-// (demo.ts), Tessellate and its animation effect installed and running,
+// (demo.ts), Tessellate installed and running with Geometry Change, the
+// animation effect it recommends (test/harness/geometry-change.ts),
 // the tiling keys applied, and the screen recorder. A scenario
 // (scenarios.ts) opens windows, presses keys and drags, and films it:
 // `still` saves one frame, `clip` a sequence of holds and recorded actions,
@@ -15,7 +16,7 @@
 import { renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
-    globalShortcuts, gvString, inputFor, KWinSession, Probe, recorderFor, REPO_ROOT, setShortcutKeys, sleep, tilesFilled, windowByCaption,
+    GEOMETRY_CHANGE, globalShortcuts, gvString, installGeometryChange, inputFor, KWinSession, Probe, recorderFor, REPO_ROOT, setShortcutKeys, sleep, tilesFilled, windowByCaption,
     type InputClient, type Modifier, type Point, type ProbeState, type Rect, type RecordedFrame, type ScreenRecorder,
 } from "../harness/index.js";
 import { installPackage, run, STARTED, until } from "../harness/package.js";
@@ -69,27 +70,25 @@ export interface StageOptions {
     keyPresetDialog?: boolean;
     kwinrc?: string[];
     extraEnv?: Record<string, string>;
-    /** The effect that animates layout changes. Default Tessellate's own, which Tessellate loads. */
+    /** The effect that animates layout changes. Default Geometry Change. */
     effect?: Effect;
     /** How much slower than normal KWin animates. Default SLOWDOWN. */
     slowdown?: number;
-    /** A folder with another build's tessellate.kwinscript and tessellate-anim.kwinscript to film. Default this checkout's (make package). */
+    /** A folder with another build's tessellate.kwinscript to film. Default this checkout's (make package). */
     build?: string;
 }
 
-/** Tessellate's own animation effect, which it loads itself. */
-export const DEFAULT_EFFECT = "tessellate-anim";
+/** The animation effect the docs' media show: Geometry Change, as users run it (README.md, Animations). */
+export const DEFAULT_EFFECT = GEOMETRY_CHANGE.id;
 
 /**
- * A KWin effect to animate layout changes with instead of Tessellate's, by
- * its id ("none": none at all), and its package (a directory or archive)
- * if it isn't installed in the image.
+ * The KWin effect that animates layout changes, by its id ("none": none at
+ * all), and its package (a directory or archive) if it isn't installed in
+ * the image. Geometry Change needs none: it is fetched at its pinned release.
  */
 export interface Effect {
     id: string;
     package?: string;
-    /** Tessellate loads its own too, as when a user has both. */
-    withOwn?: boolean;
 }
 
 export class Stage {
@@ -114,23 +113,19 @@ export class Stage {
         rmSync(data, { recursive: true, force: true });
         let mainQml: string;
         if (o.build) {
-            for (const [type, archive] of [["KWin/Script", "tessellate.kwinscript"], ["KWin/Effect", "tessellate-anim.kwinscript"]]) {
-                await run("kpackagetool6", [`--type=${type}`, "--install", path.join(o.build, archive!)], { XDG_DATA_HOME: data });
-            }
+            await run("kpackagetool6", ["--type=KWin/Script", "--install", path.join(o.build, "tessellate.kwinscript")], { XDG_DATA_HOME: data });
             mainQml = path.join(data, "kwin/scripts/tessellate/contents/ui/main.qml");
         } else {
-            mainQml = await installPackage(data, { effect: true });
+            mainQml = await installPackage(data);
         }
         const effect = o.effect ?? { id: DEFAULT_EFFECT };
         const slowdown = o.slowdown ?? SLOWDOWN;
         if (effect.package) await run("kpackagetool6", ["--type=KWin/Effect", "--install", effect.package], { XDG_DATA_HOME: data });
-        // Another effect than Tessellate's: Tessellate mustn't load its own (AGENTS.md, The animation effect), unless both are wanted.
-        const own = effect.id === DEFAULT_EFFECT || effect.withOwn === true;
-        const kwinrc = own ? (o.kwinrc ?? []) : [...(o.kwinrc ?? []), "[Script-tessellate]", "animations=false"];
+        else if (effect.id === GEOMETRY_CHANGE.id) await installGeometryChange(data);
         const screen = { x: 0, y: 0, width: o.width ?? 832, height: o.height ?? 520 };
         const session = await KWinSession.start({
             name: `media-${o.name}`, outputs: 1, width: screen.width, height: screen.height, animations: slowdown,
-            kdeglobals: KDEGLOBALS, keyPresetDialog: o.keyPresetDialog, kwinrc,
+            kdeglobals: KDEGLOBALS, keyPresetDialog: o.keyPresetDialog, kwinrc: o.kwinrc,
             // Installed packages are listed when KWin starts (KWIN-NOTES.md 61): the effect must be there by then.
             extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}`, ...o.extraEnv },
         });
@@ -139,7 +134,7 @@ export class Stage {
             const probe = await Probe.load(session);
             const input = await inputFor(session);
             const stage = new Stage(o.name, session, probe, input, await recorderFor(session), screen, mainQml, slowdown);
-            if (effect.id !== DEFAULT_EFFECT && effect.id !== "none") {
+            if (effect.id !== "none") {
                 const [loaded] = await session.bus.call("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.loadEffect", [gvString(effect.id)]);
                 if (loaded !== true) throw new Error(`KWin didn't load the effect ${effect.id}: is it installed? (--effect ${effect.id}=<package>)`);
             }

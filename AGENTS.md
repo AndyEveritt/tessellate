@@ -31,14 +31,14 @@ Without it KWin finds no render device and quits at startup.
 | `make install` | `npm ci`: the Node packages `package-lock.json` pins (`npm install` yourself to change them) | seconds |
 | `make typecheck` | `tsc` for the Node side and, against the ES2016 library KWin supports, for `src/` | seconds |
 | `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), and mypy, `ruff check` and `ruff format --check` for Python | seconds |
-| `make build` | Bundles `src/main.ts` into `build/main.mjs`, the effect `src/effect/main.ts` into `build/effect.js` and the panel applet's `src/applet/main.ts` into `build/applet.mjs`, with esbuild | seconds |
-| `make package` | Builds the installable script, `build/tessellate.kwinscript`, its effect, `build/tessellate-anim.kwinscript`, and its panel applet, `build/tessellate-toggle.plasmoid` (below) | seconds |
+| `make build` | Bundles `src/main.ts` into `build/main.mjs` and the panel applet's `src/applet/main.ts` into `build/applet.mjs`, with esbuild | seconds |
+| `make package` | Builds the installable script, `build/tessellate.kwinscript`, and its panel applet, `build/tessellate-toggle.plasmoid` (below) | seconds |
 | `make dist` | The release tarball distro packages build from, `build/tessellate-<version>.tar.gz`, and their recipes (below) | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
 | `make itest` | Integration tests (`test/integration`); each file gets its own headless KWin, files in parallel | a few min |
 | `make ci` | `typecheck`, `lint`, `package`, `test` and `itest`; what CI runs (`.github/workflows/ci.yml`, in the devcontainer's image) | |
 | `make session` | Manual headless KWin with 2 outputs and the probe, for spikes (`ARGS='--animations 1'`: with KWin's effects) | until Ctrl+C |
-| `make dev` | Builds and (re)loads Tessellate and its effect into the running `make session` | seconds |
+| `make dev` | Builds and (re)loads Tessellate into the running `make session` | seconds |
 | `make shortcuts-doc` | Regenerates `docs/plasma-shortcuts.md`, Plasma's default shortcuts, from a headless Plasma session (spike S5) | ~1 min |
 | `make media` | Films the README's screenshots and GIFs, `docs/images/`, in headless KWin sessions (below); `ONLY=stacks` for one | ~4 min |
 | `make hw-check` | Guided checks on a real Plasma desktop, outside the container (below) | ~20 min |
@@ -62,51 +62,13 @@ otherwise keep running the first one it loaded, `KWIN-NOTES.md` 56) and
 waits until the controller has logged that it started. Its output is in
 `test-artifacts/manual/kwin.log`.
 
-### The animation effect
+### Animations: Geometry Change
 
-`tessellate-anim` is a KWin JavaScript effect that animates windows from
-their old frame to the new one when a layout changes (`PLAN.md`, Visual
-integration). Its code is TypeScript in `src/effect/` (the logic in
-`anim.ts`, unit-tested; the KWin glue in `main.ts`), bundled by `make build`
-as a plain script (an IIFE: KWin evaluates effects as scripts, not modules)
-and checked by the same `make typecheck` and `make lint` as the script.
-`package-anim/` holds its package (id `tessellate-anim`), to which
-`make package` adds the bundle as `contents/code/main.js`.
-
-Tessellate asks KWin to load it when it starts (`contents/ui/AnimEffect.qml`,
-over D-Bus) and unloads it when it stops, if it was the one that loaded it;
-without the effect installed, or where KWin runs no effects, nothing
-animates and nothing else changes. `kwinrc [Script-tessellate]
-animations=false` stops Tessellate from loading it. KWin runs JavaScript
-effects only where it animates: in a headless session, start it with
-`ARGS='--animations 1'` (`make session`) or `animations: 1` (tests), which
-force them on (`KWIN-NOTES.md` 61). `kwinrc [Effect-tessellate-anim]
-Debug=true` makes it log every decision as `TESSELLATE_ANIM <json>`.
-
-`make dev`, `load` and `unload` (below) load and unload the build's effect
-with Tessellate: as `tessellate-anim-dev`, copied to
-`$XDG_DATA_HOME/kwin/effects/` (KWin finds effects by id on its data paths
-only, and an installed `tessellate-anim` must not be overwritten), with the
-installed one unloaded meanwhile. In a KWin started less than 20 s ago this
-waits until KWin's package list is read again (`KWIN-NOTES.md` 61, 127).
+Tessellate doesn't animate layout changes itself: it recommends Geometry Change, a KDE Store effect by Peter Fajdiga (GPL-3.0), which users install and enable in Desktop Effects (`README.md`, Animations; `PLAN.md`, Animations, says why). It isn't in the repository: tests and `make media` fetch its v1.5 release archive once, check its sha256 and unpack it into `test-artifacts/.build/` (`test/harness/geometry-change.ts`), and a test session enables it in kwinrc as Desktop Effects does (`GEOMETRY_CHANGE_ENABLED`; `frame-motion.itest.ts`, `frame-floating.itest.ts`). KWin runs JavaScript effects only where it animates: in a headless session, start it with `ARGS='--animations 1'` (`make session`) or `animations: 1` (tests), which force them on (`KWIN-NOTES.md` 61). Until December 2026 Tessellate had an effect of its own, tessellate-anim (`PLAN.md`, decisions log); `tools/kwinscript.py load` points out an old copy still installed.
 
 ### The panel applet
 
-`tessellate-toggle` is a Plasma applet (id `org.tessellate.toggle`, "Tessellate
-Tiling"; `PLAN.md`, Panel applet), in QML with its logic in TypeScript: the
-package is `applet/`, to which `make package` adds `src/applet/`'s bundle
-(`build/applet.mjs`, checked by the same `make typecheck`, `make lint` and
-`make test`) as `contents/code/applet.mjs`, in `build/tessellate-toggle/` and
-zipped as `build/tessellate-toggle.plasmoid`. Its icon shows whether tiling
-is on for the current desktop on its panel's screen (outlined tiles while
-Tessellate isn't running or its state can't be read); a click toggles it as
-Meta+Y does, on the active window's desktop and screen (with one screen,
-the panel's; `docs/questions.md` Q12). Its popup opens from its context
-menu (Tiling Options…), or with a key set under its context menu's
-Configure Tessellate Tiling… → Keyboard Shortcuts, and shows inline on the
-desktop: tile this desktop, the gap, highlight and animations settings,
-Configure… (Tessellate's settings page), the tiling keys' Apply and Restore,
-and Tessellate's shortcuts with the keys they have now.
+`tessellate-toggle` is a Plasma applet (id `org.tessellate.toggle`, "Tessellate Tiling"; `PLAN.md`, Panel applet), in QML with its logic in TypeScript: the package is `applet/`, to which `make package` adds `src/applet/`'s bundle (`build/applet.mjs`, checked by the same `make typecheck`, `make lint` and `make test`) as `contents/code/applet.mjs`, in `build/tessellate-toggle/` and zipped as `build/tessellate-toggle.plasmoid`. Its icon shows whether tiling is on for the current desktop on its panel's screen (outlined tiles while Tessellate isn't running or its state can't be read); a click toggles it as Meta+Y does, on the active window's desktop and screen (with one screen, the panel's; `docs/questions.md` Q12). Its popup opens from its context menu (Tiling Options…), or with a key set under its context menu's Configure Tessellate Tiling… → Keyboard Shortcuts, and shows inline on the desktop: tile this desktop, the gap and highlight settings, Configure… (Tessellate's settings page), the tiling keys' Apply and Restore, and Tessellate's shortcuts with the keys they have now.
 
 It has no IPC of Tessellate's own. It reads the saved state (below) and
 kwinrc's `[Script-tessellate]` with QtCore's `Settings`, once a second,
@@ -135,8 +97,8 @@ To try a build on your own Plasma session, with no logout: run
 3.14 only, no Node), in the repository:
 
 ```sh
-python3 tools/kwinscript.py load     # load build/tessellate/ and its effect, replacing any running Tessellate
-python3 tools/kwinscript.py unload   # stop them; nothing of them stays loaded
+python3 tools/kwinscript.py load     # load build/tessellate/, replacing any running Tessellate
+python3 tools/kwinscript.py unload   # stop it; nothing of it stays loaded
 ```
 
 `load` refuses a package older than the sources. It loads a fresh copy from
@@ -155,14 +117,11 @@ before. `make dev` uses the same code against `make session`.
 
 ### Installing it
 
-For daily use, install it from a `make package` build, with its animation
-effect if you want layout changes animated:
+For daily use, install it from a `make package` build (and Geometry Change from Desktop Effects, Get New, if you want layout changes animated: `README.md`, Animations):
 
 ```sh
-kpackagetool6 --type=KWin/Script --install build/tessellate.kwinscript        # first time
-kpackagetool6 --type=KWin/Effect --install build/tessellate-anim.kwinscript   # first time
-kpackagetool6 --type=KWin/Script --upgrade build/tessellate.kwinscript        # later builds
-kpackagetool6 --type=KWin/Effect --upgrade build/tessellate-anim.kwinscript   # later builds
+kpackagetool6 --type=KWin/Script --install build/tessellate.kwinscript   # first time
+kpackagetool6 --type=KWin/Script --upgrade build/tessellate.kwinscript   # later builds
 ```
 
 and its panel applet, if you want it (then add it to a panel, above):
@@ -180,54 +139,11 @@ kwriteconfig6 --file kwinrc --group Plugins --key tessellateEnabled true
 qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start
 ```
 
-The effect needs no enabling: Tessellate loads it while it runs. (Enabled
-under System Settings → Window Management → Desktop Effects, "Tessellate
-Animations", KWin loads it at login whether Tessellate runs or not.) An
-upgraded effect takes effect the next time it is loaded: disable and enable
-Tessellate, or log out and in.
-
-An upgraded installed copy takes effect only after you log out and in:
-KWin keeps running the version it loaded first from that path
-(`KWIN-NOTES.md` 56). `load` and `unload` don't have this problem. The
-script logs `Tessellate started` to KWin's output, which a Plasma session
-sends to the journal (`journalctl --user -b -g Tessellate`). To remove it,
-run "Tessellate: Restore Plasma Shortcuts" first if the tiling keys are
-applied (the action goes with the script), disable it the same way
-(`false`, then `start` again) and run `kpackagetool6 --type=KWin/Script
---remove tessellate` (and `kpackagetool6 --type=KWin/Effect --remove
-tessellate-anim`, `kpackagetool6 --type=Plasma/Applet --remove
-org.tessellate.toggle`). `README.md`, Uninstalling, says the same for
-users.
+An upgraded installed copy takes effect only after you log out and in: KWin keeps running the version it loaded first from that path (`KWIN-NOTES.md` 56). `load` and `unload` don't have this problem. The script logs `Tessellate started` to KWin's output, which a Plasma session sends to the journal (`journalctl --user -b -g Tessellate`). To remove it, run "Tessellate: Restore Plasma Shortcuts" first if the tiling keys are applied (the action goes with the script), disable it the same way (`false`, then `start` again) and run `kpackagetool6 --type=KWin/Script --remove tessellate` (and `kpackagetool6 --type=Plasma/Applet --remove org.tessellate.toggle`; an old Tessellate's effect goes with `kpackagetool6 --type=KWin/Effect --remove tessellate-anim`). `README.md`, Uninstalling, says the same for users.
 
 ### Distro packages
 
-The AUR, COPR (Fedora) and OBS (openSUSE) build Tessellate from a release
-tarball, without Node (`PLAN.md`, Distro packages, says why). `make dist`
-(`tools/dist.py tarball`) makes it from a commit, refusing uncommitted
-changes to tracked files (`--allow-dirty` takes them):
-`build/tessellate-<version>.tar.gz` holds the tracked files (dot-files
-aside) and `build/tessellate/`, `build/tessellate-anim/` and
-`build/tessellate-toggle/`, built. Each
-entry has the commit's time (or `SOURCE_DATE_EPOCH`) and owner root, in
-sorted order, so the same commit gives the same bytes. Next to it go the
-recipes from `packaging/`, with package.json's version and the tarball's
-checksum filled in: `build/PKGBUILD` and `build/kwin-tessellate.spec`
-(Fedora and openSUSE alike). Both make one package, `kwin-tessellate`,
-with the script, its effect and its panel applet, which `tools/dist.py
-install --destdir D` (all the recipes run) puts at
-`D/usr/share/kwin/scripts/tessellate`,
-`D/usr/share/kwin/effects/tessellate-anim` (`KWIN-NOTES.md` 147) and
-`D/usr/share/plasma/plasmoids/org.tessellate.toggle`, where Plasma finds
-system-wide applets; it runs on Python 3.11 or later. The recipes also
-ship `README.md` as documentation (`%doc`; on Arch in
-`/usr/share/doc/kwin-tessellate/`). One package: the
-applet is released with the script and does nothing without it, and what
-it needs (Plasma's shell, `kwriteconfig6`, `kcmshell6`) every Plasma
-session has; a user who doesn't want it doesn't add it to a panel. A copy
-installed with kpackagetool6 in `~/.local/share` hides the distro's:
-remove it (`kpackagetool6 --remove`, above). `test/integration/dist.itest.ts`
-checks the tarball, that what it installs runs in KWin, and that Plasma's
-package loader finds the applet.
+The AUR, COPR (Fedora) and OBS (openSUSE) build Tessellate from a release tarball, without Node (`PLAN.md`, Distro packages, says why). `make dist` (`tools/dist.py tarball`) makes it from a commit, refusing uncommitted changes to tracked files (`--allow-dirty` takes them): `build/tessellate-<version>.tar.gz` holds the tracked files (dot-files aside) and `build/tessellate/` and `build/tessellate-toggle/`, built. Each entry has the commit's time (or `SOURCE_DATE_EPOCH`) and owner root, in sorted order, so the same commit gives the same bytes. Next to it go the recipes from `packaging/`, with package.json's version and the tarball's checksum filled in: `build/PKGBUILD` and `build/kwin-tessellate.spec` (Fedora and openSUSE alike). Both make one package, `kwin-tessellate`, with the script and its panel applet, which `tools/dist.py install --destdir D` (all the recipes run) puts at `D/usr/share/kwin/scripts/tessellate` (`KWIN-NOTES.md` 147) and `D/usr/share/plasma/plasmoids/org.tessellate.toggle`, where Plasma finds system-wide applets; it runs on Python 3.11 or later. The recipes also ship `README.md` as documentation (`%doc`; on Arch in `/usr/share/doc/kwin-tessellate/`). One package: the applet is released with the script and does nothing without it, and what it needs (Plasma's shell, `kwriteconfig6`, `kcmshell6`) every Plasma session has; a user who doesn't want it doesn't add it to a panel. A copy installed with kpackagetool6 in `~/.local/share` hides the distro's: remove it (`kpackagetool6 --remove`, above). `test/integration/dist.itest.ts` checks the tarball, that what it installs runs in KWin, and that Plasma's package loader finds the applet.
 
 To check the recipes in the devcontainer (an Arch image) after `make dist`
 (the packages they build land in a scratch folder; `sudo pacman -S
@@ -268,7 +184,6 @@ tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's
 | `useAccentColor` | the focus frame and the selection highlight are in the colour scheme's accent colour (following it), else in `borderColor` | `true` |
 | `borderColor` | their colour otherwise, `#rrggbb` (a String, not a KConfigXT Color: KConfig writes a Color as `r,g,b`, and its page widget would be KDE's KColorButton) | `#3daee9` |
 | `borderRadius` | their corner radius, 0 to 32 logical px, or -1, "Match the windows": as round as the windows' own corners as Breeze draws them, square for another decoration and for windows that draw their own title bar (`src/controller/corners.ts`, `KWIN-NOTES.md` 145, 146) | -1 |
-| `animations` | load the tessellate-anim effect (below) | `true` |
 | `joinActiveStack` | new windows join the active stack (`PLAN.md` D4) | `true` |
 | `moveCrossesScreens` | Meta+Shift+arrow at the edge of the layout moves on to the next screen (D8) | `false` |
 | `floatingClasses` | window classes (Wayland app ids) or resource names that always float, one per line or comma-separated, any case | empty |
@@ -481,53 +396,19 @@ The target (`PLAN.md`, Testing strategy, Performance): one configure per window 
 
 ## The docs' media
 
-The README's screenshots and GIFs, in `docs/images/`, are made by `make media`. After any visual change (the focus frame, the tab bar, animations, the applet, the settings page, the tiling keys' dialog, or how a feature looks on screen), run it, check what changed, and commit it with the change. `make media ONLY=stacks,move` remakes the scenarios or takes named; `FORCE=1` rewrites clips whose settled frames haven't changed; `EFFECT=id` (or `EFFECT=id=path/to/package` for one not installed) animates layout changes with another KWin effect than Tessellate's own, which then doesn't load (`none`: no animation effect). Like `make itest`, it runs under `flock` on `KWIN_LOCK` (default `test-artifacts/.build/kwin-sessions.lock`), so the two never share the machine: filming wants the CPU to itself. ffmpeg, in the devcontainer's image, encodes the files.
+The README's screenshots and GIFs, in `docs/images/`, are made by `make media`. After any visual change (the focus frame, the tab bar, animations, the applet, the settings page, the tiling keys' dialog, or how a feature looks on screen), run it, check what changed, and commit it with the change. `make media ONLY=stacks,move` remakes the scenarios or takes named; `FORCE=1` rewrites clips whose settled frames haven't changed; Layout changes are animated by Geometry Change, as users see them (fetched at its pinned release, above); `EFFECT=id` (or `EFFECT=id=path/to/package` for one not installed) films with another KWin effect, `EFFECT=none` with none. Like `make itest`, it runs under `flock` on `KWIN_LOCK` (default `test-artifacts/.build/kwin-sessions.lock`), so the two never share the machine: filming wants the CPU to itself. ffmpeg, in the devcontainer's image, encodes the files.
 
-`test/media/scenarios.ts` has a scenario per feature. Each starts its own headless KWin (`test/media/stage.ts`), 832x520 at scale 1 (about as wide as GitHub shows a README image, so it shows 1:1), with Plasma's defaults (Breeze Light, Noto Sans and Hack, Breeze icons) and a plain wallpaper (`demo.ts`, `wallpaper.qml`), Tessellate and its animation effect installed and running, and the tiling keys applied. Its windows look like apps (`demo-window.qml`: an editor, a terminal, notes, a file manager, with fixed text and each an app id whose `.desktop` file gives it a Breeze icon). Scenarios press real keys and drag and click with emulated input (`inputFor`), the pointer gliding as a hand would. Before each input a cue at the bottom of the screen shows the keys as keycaps, or "Click", "Drag", "Drop", "New window", so every clip shows the cause before the effect: a scenario marks where each cue starts (and a click's glide ends the one before), `cue.qml` draws it once offscreen into a PNG, and `make.ts` lays it over the frames, fading it in and out by playback time. The panel applet's scenario runs plasmashell (its clock taken off the panel, as it changes every minute), the settings page's runs `kcmshell6` as the applet does.
+`test/media/scenarios.ts` has a scenario per feature. Each starts its own headless KWin (`test/media/stage.ts`), 832x520 at scale 1 (about as wide as GitHub shows a README image, so it shows 1:1), with Plasma's defaults (Breeze Light, Noto Sans and Hack, Breeze icons) and a plain wallpaper (`demo.ts`, `wallpaper.qml`), Tessellate installed and running with Geometry Change, and the tiling keys applied. Its windows look like apps (`demo-window.qml`: an editor, a terminal, notes, a file manager, with fixed text and each an app id whose `.desktop` file gives it a Breeze icon). Scenarios press real keys and drag and click with emulated input (`inputFor`), the pointer gliding as a hand would. Before each input a cue at the bottom of the screen shows the keys as keycaps, or "Click", "Drag", "Drop", "New window", so every clip shows the cause before the effect: a scenario marks where each cue starts (and a click's glide ends the one before), `cue.qml` draws it once offscreen into a PNG, and `make.ts` lays it over the frames, fading it in and out by playback time. The panel applet's scenario runs plasmashell (its clock taken off the panel, as it changes every minute), the settings page's runs `kcmshell6` as the applet does.
 
 Frames come from KWin's ScreenShot2 interface (`test/harness/recorder.ts`, `KWIN-NOTES.md` 169), 50 to 70 a second, while KWin animates `SLOWDOWN` (3) times slower than normal, so each animation is caught in many frames. A step counts as done once the screen has stayed the same for a while, past the move indicator's flash. `test/media/timeline.ts` plays the recordings back at normal speed from their real times, with the holds a scenario asks for between steps, and `test/media/make.ts` encodes stills as PNGs and clips as GIFs: a steady 25 frames a second (each frame 40 ms, so no viewer clamps a short GIF delay), the cues laid over it, runs of the same frame merged into one, one 128-colour palette with no dithering, and only changed rectangles per frame, aiming at 1-2 MB each.
 
-A rerun changes a file only when the UI did. The same scene filmed twice isn't always the same to the bit (a few dozen pixels a level or three apart, whatever the text renderer), so `test/media/likeness.ts` compares with a tolerance: a still is written only when it differs from the one in `docs/images/` by more than that noise, and a clip only when its shape (holds, cues, the sources that decide how things move or how a cue looks: `package/contents/ui`, `src/effect`, `test/media/cue.qml`; the animation effect) or its settled frames' signatures (each 16x16 block's mean) change, both kept in `docs/images/fingerprints.json`. What a recording catches between two settled frames depends on timing and doesn't count. Each take's frames and the encoder's input stay in `test-artifacts/media/<take>/`; `npm run media -- --reuse --force` encodes the last takes again without KWin, to try encoder settings. Look at a changed GIF frame by frame before committing it: `ffmpeg -i docs/images/move.gif -fps_mode passthrough /tmp/f%03d.png`.
+A rerun changes a file only when the UI did. The same scene filmed twice isn't always the same to the bit (a few dozen pixels a level or three apart, whatever the text renderer), so `test/media/likeness.ts` compares with a tolerance: a still is written only when it differs from the one in `docs/images/` by more than that noise, and a clip only when its shape (holds, cues, the sources that decide how things move or how a cue looks: `package/contents/ui`, `test/media/cue.qml`; the animation effect) or its settled frames' signatures (each 16x16 block's mean) change, both kept in `docs/images/fingerprints.json`. What a recording catches between two settled frames depends on timing and doesn't count. Each take's frames and the encoder's input stay in `test-artifacts/media/<take>/`; `npm run media -- --reuse --force` encodes the last takes again without KWin, to try encoder settings. Look at a changed GIF frame by frame before committing it: `ffmpeg -i docs/images/move.gif -fps_mode passthrough /tmp/f%03d.png`.
 
-To compare two animation effects side by side, `npm run media:compare -- --right ID=PACKAGE` (Tessellate's own on the left by default; `--build DIR` films another build's `tessellate.kwinscript` and `tessellate-anim.kwinscript`, `--only`, `--out DIR`, `--reuse` to encode again without KWin) films each comparison in `test/media/comparisons.ts` once per effect, 8 times slower than normal, and makes an MP4 of the two in step, labelled, with the area to watch boxed and a caption saying what to look at, at normal speed and then 4 times slower, a GIF of each, and `all.mp4` with title cards, in `test-artifacts/anim-comparison/`. Run it under `flock $KWIN_LOCK` too. Its output isn't committed.
+To compare two animation effects side by side, `npm run media:compare -- --left ID[=PACKAGE] --right ID[=PACKAGE]` (by default no effect on the left and Geometry Change on the right; `--build DIR` films another build's `tessellate.kwinscript`, `--only`, `--out DIR`, `--reuse` to encode again without KWin) films each comparison in `test/media/comparisons.ts` once per effect, 8 times slower than normal, and makes an MP4 of the two in step, labelled, with the area to watch boxed and a caption saying what to look at, at normal speed and then 4 times slower, a GIF of each, and `all.mp4` with title cards, in `test-artifacts/anim-comparison/`. Run it under `flock $KWIN_LOCK` too. Its output isn't committed.
 
 ## Real-hardware checks
 
-Some spike results only a person on a real Plasma Wayland desktop with a GPU
-can judge (the "Human checks" of S3, S4 and S7 in `PLAN.md`, and how
-Tessellate's UI looks). `make hw-check`, or
-`python3 test/hw-check/run.py` (`--list`, `--only ID,...`), runs them in a
-terminal on that desktop, outside the devcontainer. It needs only Python 3.14,
-`gdbus` and Qt 6's `qml` (Fedora: `sudo dnf install glib2
-qt6-qtdeclarative-devel`), and says what is missing. It loads the probe into
-the live KWin, works on a desktop it creates and removes (and makes again if
-something else removes it), opens its own test windows, sets up each
-scenario, asks OK / problem / skip, and writes the answers with the KWin,
-Plasma, GPU and output details to `test-artifacts/hw-check/<date>.md` to
-share. It cleans up on any exit, Ctrl+C included. Its `ui-drag`,
-`ui-stacks`, `ui-tab-bar`, `ui-osd`, `ui-animations` and `ui-floating` steps
-run Tessellate itself: each loads the `make package` build from `build/`,
-with its effect (as `tools/kwinscript.py load` does), unless Tessellate
-already runs, and unloads it again after the step. `ui-highlight-modes`
-loads it in place of any running copy with each `highlight` setting in turn,
-and puts the setting (and an installed copy that was running) back
-afterwards.
-`ui-border-style` loads it the same way with a Breeze-decorated window and
-one drawing its own title bar, for the frames' colour and corners and the
-focus frame never travelling between windows. A step that loads Tessellate
-puts its saved state (Saved state, above) back as it was before, so nothing
-one step's Tessellate remembers reaches the next step or stays.
-`ui-settings` needs Tessellate installed from the same build (the page is
-the installed copy's; it is skipped otherwise): the person applies each
-setting on the page and watches it take effect, and every setting is put
-back afterwards. `ui-key-preset` opens the key preset's dialog for the
-person to read and apply, has them try the keys and look in System
-Settings, then restores Plasma's shortcuts (also if the step is cut
-short); it is skipped where the preset is applied already. `ui-applet`
-needs the panel applet installed from the same build (Add Widgets lists
-installed applets only; it is skipped otherwise): the person adds it to a
-panel and checks its icon, a click, its popup with the keyboard and its
-look, then removes it; the popup's settings are put back afterwards.
+Some spike results only a person on a real Plasma Wayland desktop with a GPU can judge (the "Human checks" of S3, S4 and S7 in `PLAN.md`, and how Tessellate's UI looks). `make hw-check`, or `python3 test/hw-check/run.py` (`--list`, `--only ID,...`), runs them in a terminal on that desktop, outside the devcontainer. It needs only Python 3.14, `gdbus` and Qt 6's `qml` (Fedora: `sudo dnf install glib2 qt6-qtdeclarative-devel`), and says what is missing. It loads the probe into the live KWin, works on a desktop it creates and removes (and makes again if something else removes it), opens its own test windows, sets up each scenario, asks OK / problem / skip, and writes the answers with the KWin, Plasma, GPU and output details to `test-artifacts/hw-check/<date>.md` to share. It cleans up on any exit, Ctrl+C included. Its `ui-drag`, `ui-stacks`, `ui-tab-bar`, `ui-osd`, `ui-animations` and `ui-floating` steps run Tessellate itself: each loads the `make package` build from `build/` (as `tools/kwinscript.py load` does), unless Tessellate already runs, and unloads it again after the step. `ui-highlight-modes` loads it in place of any running copy with each `highlight` setting in turn, and puts the setting (and an installed copy that was running) back afterwards. `ui-border-style` loads it the same way with a Breeze-decorated window and one drawing its own title bar, for the frames' colour and corners and the focus frame never travelling between windows. A step that loads Tessellate puts its saved state (Saved state, above) back as it was before, so nothing one step's Tessellate remembers reaches the next step or stays. `ui-settings` needs Tessellate installed from the same build (the page is the installed copy's; it is skipped otherwise): the person applies each setting on the page and watches it take effect, and every setting is put back afterwards. `ui-key-preset` opens the key preset's dialog for the person to read and apply, has them try the keys and look in System Settings, then restores Plasma's shortcuts (also if the step is cut short); it is skipped where the preset is applied already. `ui-applet` needs the panel applet installed from the same build (Add Widgets lists installed applets only; it is skipped otherwise): the person adds it to a panel and checks its icon, a click, its popup with the keyboard and its look, then removes it; the popup's settings are put back afterwards.
 
 `env-matrix` is the environment matrix's part on real hardware (`docs/manual-testing/environment-matrix.md` has the rest): with Tessellate running (loaded as the `ui-` steps load it) and four test windows tiled, the person unplugs and plugs in a monitor, then locks, unlocks, suspends and resumes; after each the step checks that every window is still tiled before it asks.
 

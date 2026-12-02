@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Spike S7 test effect: what the tessellate-anim companion effect would add
-// for hiding stack members. A KWin JavaScript effect sees what a script
+// Spike S7 test effect: what a companion effect of Tessellate's would add
+// for hiding stack members (Tessellate ships none; the findings are
+// KWIN-NOTES.md 57-65). A KWin JavaScript effect sees what a script
 // can't (the task switcher opening and closing, full-screen effects such as
 // Overview) and a script sees what an effect can't (tiles, stacks). They
 // meet in a "bridge": an internal QML window the script creates, whose

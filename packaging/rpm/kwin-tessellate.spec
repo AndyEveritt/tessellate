@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# RPM recipe for Tessellate, its animation effect and its panel applet,
-# one package, for Fedora (COPR) and openSUSE (OBS) alike: only the KWin
+# RPM recipe for Tessellate and its panel applet, one package, for Fedora (COPR) and openSUSE (OBS) alike: only the KWin
 # package's name and directory ownership differ. It installs them from the
 # release tarball, which has them built (`make dist`), so the offline
 # builders (mock, OBS) need no Node and no network. `make dist` writes this
@@ -38,15 +37,14 @@ Requires:       /usr/bin/kcmshell6
 Tessellate is a KWin script that tiles windows automatically: each new
 window splits the focused one, on KWin's own tile layout, with stacks
 (tabbed windows), monocle mode, and keyboard and mouse moves. This
-package also installs its animation effect, Tessellate Animations, which
-Tessellate loads while it runs, and its panel applet, Tessellate Tiling.
+package also installs its panel applet, Tessellate Tiling.
 Enable Tessellate in System Settings, Window Management, KWin Scripts.
 
 %prep
 %autosetup -n tessellate-%{upstream_version}
 
 %build
-# Nothing to build: the tarball has the script and its effect built.
+# Nothing to build: the tarball has the script and the applet built.
 
 %install
 python3 tools/dist.py install --destdir %{buildroot} --datadir %{_datadir}
@@ -58,10 +56,8 @@ python3 tools/dist.py install --destdir %{buildroot} --datadir %{_datadir}
 # Owned by kwin6 too, which isn't in OBS's build root.
 %dir %{_datadir}/kwin
 %dir %{_datadir}/kwin/scripts
-%dir %{_datadir}/kwin/effects
 %endif
 %{_datadir}/kwin/scripts/tessellate/
-%{_datadir}/kwin/effects/tessellate-anim/
 %if 0%{?suse_version}
 # Owned by Plasma's packages too, which aren't in OBS's build root.
 %dir %{_datadir}/plasma

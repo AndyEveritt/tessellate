@@ -85,11 +85,8 @@ make dist
 
 This refuses uncommitted changes. It writes the following to `build/`:
 
-- `tessellate-<version>.tar.gz`: the release tarball, with the sources and
-  the built script, effect and panel applet. The same commit always gives
-  the same bytes.
-- `tessellate.kwinscript`, `tessellate-anim.kwinscript` and
-  `tessellate-toggle.plasmoid`: for the KDE Store.
+- `tessellate-<version>.tar.gz`: the release tarball, with the sources and the built script and panel applet. The same commit always gives the same bytes.
+- `tessellate.kwinscript` and `tessellate-toggle.plasmoid`: for the KDE Store.
 - `PKGBUILD` and `kwin-tessellate.spec`: the recipes, with this version and
   the tarball's checksum filled in.
 
@@ -100,7 +97,7 @@ checksum.
 
 ```sh
 gh release create v<version> \
-  build/tessellate-<version>.tar.gz build/tessellate.kwinscript build/tessellate-anim.kwinscript build/tessellate-toggle.plasmoid \
+  build/tessellate-<version>.tar.gz build/tessellate.kwinscript build/tessellate-toggle.plasmoid \
   --title "Tessellate <version>" --notes-file <release notes>
 ```
 
@@ -110,14 +107,10 @@ before the distro builds in steps 6–8.
 
 ### 5. KDE Store
 
-Three products, created on the first release and updated after that:
+Two products, created on the first release and updated after that (there is no animation effect product: Tessellate recommends Geometry Change, another author's effect on the store, `README.md`, Animations; if a Tessellate Animations product was ever published, mark it discontinued and point its description there):
 
 - **Tessellate**, in category *KWin Scripts*: upload
   `build/tessellate.kwinscript`.
-- **Tessellate Animations**, in category *KWin Effects*: upload
-  `build/tessellate-anim.kwinscript`. Its description should say that it
-  only animates Tessellate's layout changes, that Tessellate loads it by
-  itself, and that it needs no enabling.
 - **Tessellate Tiling**, the panel applet, in category *Plasma 6
   Extensions* (Plasma's widgets: the category Add Widgets → Get New Widgets
   lists, `plasmoids.knsrc`): upload `build/tessellate-toggle.plasmoid`. Its
@@ -131,9 +124,7 @@ On each release:
 2. Set the version field to `<version>`.
 3. Add the changes to the changelog.
 
-Users then get it from System Settings → Window Management → KWin Scripts →
-Get New (Effects for the effect), and the applet from a panel's Add or
-Manage Widgets… → Get New Widgets.
+Users then get it from System Settings → Window Management → KWin Scripts → Get New, and the applet from a panel's Add or Manage Widgets… → Get New Widgets. Tessellate's store description should say that layout animations come from the Geometry Change effect (Desktop Effects → Get New).
 
 ### 6. AUR
 
