@@ -19,7 +19,7 @@ from functools import partial
 from pathlib import Path
 from typing import cast
 
-from probe import REPO, Json, Probe, ProbeError, Windows, items, obj, rect, wait_for
+from probe import REPO, Json, Probe, ProbeError, Windows, items, kwin_shortcut, obj, rect, wait_for
 from ui import Ui
 
 # tools/ isn't a package either: kwinscript loads and unloads Tessellate for the drag step.
@@ -482,15 +482,20 @@ def tiled(c: Check, caption: str) -> bool:
     return obj(c.invoke("window", caption=caption)).get("tile") is not None
 
 
-def ui_drag(c: Check) -> None:
-    """Tessellate itself (the build in build/, loaded for this step unless it already runs)
-    with three windows: dragging them by the title bar rearranges the layout, previewed with
-    KWin's outline (PLAN.md, Mouse interaction)."""
+def run_tessellate(c: Check) -> None:
+    """Loads the build in build/ for the step, unless Tessellate already runs; reset() unloads it."""
     if not kwinscript.script_loaded():
         if not (kwinscript.STAGE / "contents/code/main.mjs").is_file():
             raise ProbeError("no Tessellate package in build/: run `make package` in the devcontainer first")
         kwinscript.load_copy(runtime())
         c.tessellate = True
+
+
+def ui_drag(c: Check) -> None:
+    """Tessellate itself (the build in build/, loaded for this step unless it already runs)
+    with three windows: dragging them by the title bar rearranges the layout, previewed with
+    KWin's outline (PLAN.md, Mouse interaction)."""
+    run_tessellate(c)
     captions = [f"{PREFIX}-drag-{i}" for i in range(1, 4)]
     for i, caption in enumerate(captions):
         c.open(caption, f"--tw-color={COLORS[i]}")
@@ -517,6 +522,50 @@ def ui_drag(c: Check) -> None:
     c.ui.ask("ui-drag-feel", "Dragging to rearrange feels COSMIC-like")
 
 
+def one_shown(c: Check, captions: list[str]) -> bool:
+    """Tessellate has tiled every window in one tile and shows exactly one of them."""
+    windows = [obj(c.invoke("window", caption=caption)) for caption in captions]
+    tiles = {str(w.get("tile")) for w in windows}
+    return None not in (w.get("tile") for w in windows) and len(tiles) == 1 and sum(not w.get("minimized") for w in windows) == 1
+
+
+def ui_stacks(c: Check) -> None:
+    """Tessellate's own stacks and monocle (the build in build/): one member shown, the
+    others minimised (PLAN.md, Window stacks), with Plasma's task manager running."""
+    run_tessellate(c)
+    captions = [f"{PREFIX}-stack-{i}" for i in range(1, 4)]
+    c.open(captions[0], f"--tw-color={COLORS[0]}")
+    wait_for(f"Tessellate to tile {captions[0]}", partial(tiled, c, captions[0]))
+    # Meta+S on the window just opened (and so active): a stack of one, its body under a
+    # header tile (so in another tile); the next windows join it as they open.
+    alone = obj(c.invoke("window", caption=captions[0])).get("tile")
+    kwin_shortcut("Tessellate Toggle Stack")
+    wait_for("a stack of one", lambda: obj(c.invoke("window", caption=captions[0])).get("tile") not in (None, alone))
+    for i, caption in enumerate(captions[1:], 1):
+        c.open(caption, f"--tw-color={COLORS[i]}")
+        wait_for(f"{caption} in the stack", partial(one_shown, c, captions[: i + 1]))
+    c.ui.say(
+        "Tessellate runs, with a stack of three windows: one shows, the others are minimised.",
+        "Switch tabs with Meta+/ and Meta+? (Next and Previous Window): the window shown",
+        "changes, and the minimise animation plays under it. Does it fill the stack each time,",
+        "without the desktop or another member showing through? How does switching feel?",
+    )
+    c.ui.ask("ui-stacks-switch", "Tab switches in a Tessellate stack (minimise)")
+    c.ui.say(
+        "In the task manager: one entry per member. Click a hidden member's entry: it becomes",
+        "the tab shown. Click the shown member's entry: Plasma minimises it, and the next member",
+        "shows with focus. Click its entry again: it comes back as the tab shown. Alt+Tab to a",
+        "hidden member: it becomes the tab shown too.",
+    )
+    c.ui.ask("ui-stacks-taskbar", "Task manager and Alt+Tab select the tab; minimising shows the next")
+    kwin_shortcut("Tessellate Toggle Monocle")
+    c.ui.say(
+        "Monocle (Meta+M) is on: one window fills the screen. Cycle with Meta+/, Meta+? and",
+        "Meta+arrows: each shows the next window, the others minimised. Meta+M again ends it.",
+    )
+    c.ui.ask("ui-stacks-monocle", "Monocle shows one window and cycles")
+
+
 STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s3-anim-half", "S3: tab switches in a half-screen stack (minimise)", s3_anim_half),
     ("s3-anim-opacity", "S3, to compare: the same stack hidden by opacity (the fallback)", s3_anim_opacity),
@@ -535,4 +584,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s4-orca", "S4: Orca and the tab bar", s4_orca),
     ("ui-focus-frame", "UI: the focus frame and the selection highlight", ui_focus_frame),
     ("ui-drag", "UI: dragging tiled windows to rearrange them, with Tessellate running", ui_drag),
+    ("ui-stacks", "UI: Tessellate's stacks and monocle: tab switches, task manager, Alt+Tab", ui_stacks),
 ]

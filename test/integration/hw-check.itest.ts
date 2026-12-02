@@ -62,6 +62,14 @@ function tessellateTiling(s: ProbeState): boolean {
     return windows.every((w) => !!w?.tile && w.desktops.join() === hwDesktop(s)) && new Set(windows.map((w) => w!.frame.x)).size > 1;
 }
 
+/** Tessellate's stack of three on the check's desktop: every member in one tile, one shown; in monocle, filling the screen. */
+function tessellateStack(s: ProbeState, monocle = false): boolean {
+    const members = [1, 2, 3].map((i) => windowByCaption(s, `tessellate-hw-stack-${i}`));
+    const shown = members.filter((w) => w && !w.minimized);
+    return members.every((w) => !!w?.tile && w.desktops.join() === hwDesktop(s) && w.tile.join() === members[0]!.tile!.join())
+        && shown.length === 1 && shown[0]!.frame.width > 1200 === monocle;
+}
+
 /** What each question's scenario looks like to the probe. */
 const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
@@ -90,6 +98,9 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-drag-outline": tessellateTiling,
     "ui-drag-kwin-snaps": tessellateTiling,
     "ui-drag-feel": tessellateTiling,
+    "ui-stacks-switch": (s) => tessellateStack(s),
+    "ui-stacks-taskbar": (s) => tessellateStack(s),
+    "ui-stacks-monocle": (s) => tessellateStack(s, true),
 };
 
 /** Answers; the others are "ok". */
