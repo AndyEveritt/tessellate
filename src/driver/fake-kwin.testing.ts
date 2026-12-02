@@ -963,7 +963,8 @@ export class FakeKWin {
      * workspace.sendClientToScreen (Window::sendToOutput): a custom-tiled
      * window is forgotten by its tiles (untiled where it is), then moved to
      * the same place in the other output's work area, made smaller if it
-     * doesn't fit there (keepInArea), and an active window's output becomes
+     * doesn't fit there (keepInArea), keeping that frame for when it is
+     * untiled later (81), and an active window's output becomes
      * the active output. A plain move is applied at once, output included;
      * a resize waits for the client's ack (KWIN-NOTES.md 93). Positions are
      * kept relative to the area's corner, not scaled from its centre.
@@ -972,13 +973,16 @@ export class FakeKWin {
         const w = this.impl(window);
         if (this.outputAt(w.pending) === output) return;
         if (this.active === window) this.activeOutput = output;
-        if (w.requested) this.forgetWindow(w);
+        const tiled = !!w.requested;
+        if (tiled) this.forgetWindow(w);
         const [from, to] = [RectF.of(this.clientArea(MAXIMIZE_AREA, this.outputAt(w.pending))), RectF.of(this.clientArea(MAXIMIZE_AREA, output))];
         const moved = w.pending.copy();
         moved.setWidth(Math.min(moved.width, to.width));
         moved.setHeight(Math.min(moved.height, to.height));
         moved.moveLeft(Math.min(Math.max(moved.left - from.left + to.left, to.left), to.right - moved.width));
         moved.moveTop(Math.min(Math.max(moved.top - from.top + to.top, to.top), to.bottom - moved.height));
+        // Sent away while tiled, it keeps its tile's size: that is the frame it gets back when untiled later (KWIN-NOTES.md 81).
+        if (tiled) w.restore = moved.copy();
         w.moveResize(moved);
     }
 

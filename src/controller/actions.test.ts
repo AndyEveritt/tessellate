@@ -384,6 +384,28 @@ describe("shortcuts: selection, flip, resize, stack, float", () => {
     });
 });
 
+describe("shortcuts: float at the window's own size", () => {
+    it("a window KWin kept a tile's size for (moved to another screen while tiled) floats at its own size", () => {
+        const t = keys();
+        const [, b] = t.openAll(["a", "b"]);
+        // Plasma's Window to Next Screen: KWin untiles it and keeps its tile's size (KWIN-NOTES.md 81), and Tessellate tiles it there.
+        t.kwin.sendToOutput(b!, t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
+        t.press("Tessellate Toggle Float");
+        expect([t.tree(1), b!.tile]).toEqual(["empty", null]);
+        // KWin gave it back the frame it had when tiled there: a tile's size. Tessellate puts its own size back, centred there.
+        const f = b!.frameGeometry;
+        expect([f.width, f.height, f.x >= 1600]).toEqual([300, 200, true]);
+        // Then the user's size is its own.
+        b!.frameGeometry = { ...f, width: 500 };
+        t.settle();
+        t.press("Tessellate Toggle Float");
+        t.press("Tessellate Toggle Float");
+        expect(b!.frameGeometry.width).toBe(500);
+    });
+});
+
 describe("shortcuts: tiling on and off (Meta+Y)", () => {
     it("off gives the root back to the user's layout and untiles every window; new windows stay floating; on tiles them all again", () => {
         const t = keys();

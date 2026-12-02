@@ -23,7 +23,9 @@ import { SHORTCUTS } from "./shortcuts.js";
 // QML's console; src/ is type-checked without Node's or the DOM's types.
 declare const console: Console;
 
-/** ClientAreaOption.FullScreenArea (kwin-api enums.ts, a const enum the bundle can't import). */
+/** ClientAreaOption.MaximizeArea (kwin-api enums.ts, a const enum the bundle can't import). */
+const MAXIMIZE_AREA = 2;
+/** ClientAreaOption.FullScreenArea. */
 const FULL_SCREEN_AREA = 4;
 
 // Logged when the controller starts and stops; test/integration/package.itest.ts
@@ -69,6 +71,10 @@ interface Tracked {
     moving: "move" | "resize" | null;
     /** The user floated it (Meta+G): it floats whatever the rules say. */
     floated: boolean;
+    /** Its own size: its frame while untiled and floating, not maximised or fullscreen. */
+    own: { width: number; height: number } | null;
+    /** Floated by Meta+G: once the driver has let go of it, it gets its own size back (refit). */
+    refit: boolean;
 }
 
 /** A root tile the controller watches for edits from outside (the Meta+T editor, edge drags). */
@@ -140,6 +146,7 @@ export class Controller {
                 const t = this.tracked.get(ref);
                 if (!t) return;
                 t.floated = floated;
+                t.refit = floated;
                 this.place(t);
             },
             wrapDesktops: () => options.wrapDesktops?.() ?? false,
@@ -254,7 +261,8 @@ export class Controller {
     private track(w: Window): void {
         const ref = refOf(w);
         if (this.tracked.has(ref) || classify(factsOf(w)).kind === "ignore") return;
-        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false };
+        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false, own: null, refit: false };
+        this.noteOwnSize(t);
         this.tracked.set(ref, t);
         const on = <A extends unknown[]>(signal: { connect(f: (...a: A) => void): void; disconnect(f: (...a: A) => void): void }, context: string, f: (...a: A) => void) =>
             t.connections.connect(signal, this.guard.wrap(context, (...a: A) => {
@@ -270,6 +278,8 @@ export class Controller {
         on(w.tileChanged, "tileChanged", () => this.suspects.add(ref));
         on(w.frameGeometryChanged, "frameGeometryChanged", () => {
             this.suspects.add(ref);
+            if (t.refit) this.refit(t);
+            else this.noteOwnSize(t);
             if (this.workspace.activeWindow === w) this.showHighlights();
         });
         // Parking. Maximising untiles the window at once (exitQuickTileMode), and
@@ -289,6 +299,7 @@ export class Controller {
         });
         on(w.interactiveMoveResizeStarted, "interactiveMoveResizeStarted", () => {
             t.moving = w.move ? "move" : w.resize ? "resize" : null;
+            t.refit = false;
             if (t.moving !== "move") return;
             // Still tiled here; KWin untiles it right after (KWIN-NOTES.md 31). A floating window moves as KWin moves it.
             const ws = this.tiledOn(t.ref);
@@ -305,6 +316,37 @@ export class Controller {
         this.reason(t, "minimised", w.minimized);
         // KWin activates a new window before it announces it (KWIN-NOTES.md 78).
         if (this.workspace.activeWindow === w) this.queue.push({ kind: "focus", win: ref });
+    }
+
+    /** Records the window's frame size as its own while it floats untiled (not maximised or fullscreen, not tiled by Tessellate). */
+    private noteOwnSize(t: Tracked): void {
+        const w = t.window;
+        if (w.tile || w.maximizeMode !== 0 || w.fullScreen || t.moving === "move" || this.tiledOn(t.ref)) return;
+        t.own = { width: w.frameGeometry.width, height: w.frameGeometry.height };
+    }
+
+    /**
+     * A window the user floated (Meta+G) gets the frame KWin keeps from
+     * before it was tiled, which a move to another screen while tiled, or a
+     * slow client's late acks, can leave at a tile's size (KWIN-NOTES.md 81,
+     * 101). When its client has acked the frame KWin gives it as the driver
+     * lets go of it, it gets its own size back, centred there and kept in
+     * the work area. Called on frameGeometryChanged.
+     */
+    private refit(t: Tracked): void {
+        const w = t.window;
+        if (t.moving || !t.floated) t.refit = false;
+        if (!t.refit || w.tile || this.tiledOn(t.ref)) return;
+        t.refit = false;
+        const own = t.own;
+        const f = w.frameGeometry;
+        if (!own || (own.width === f.width && own.height === f.height)) return;
+        const area = this.workspace.clientArea(MAXIMIZE_AREA, w.output, this.workspace.currentDesktop);
+        const width = Math.min(own.width, area.width);
+        const height = Math.min(own.height, area.height);
+        const x = Math.min(Math.max(Math.round(f.x + (f.width - width) / 2), area.x), area.x + area.width - width);
+        const y = Math.min(Math.max(Math.round(f.y + (f.height - height) / 2), area.y), area.y + area.height - height);
+        w.frameGeometry = { x, y, width, height };
     }
 
     /** Sends park or unpark when one of the window's reasons to be out of its tree starts or ends. */
