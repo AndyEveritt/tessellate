@@ -27,6 +27,7 @@ type Json = bool | int | float | str | list[Json] | dict[str, Json] | None
 REPO = Path(__file__).resolve().parents[2]
 PROBE_QML = REPO / "test/fixtures/probe-script/contents/ui/main.qml"
 FRAME_QML = REPO / "package/contents/ui/FocusFrame.qml"
+FRAME_QML_FILES = [FRAME_QML, FRAME_QML.parent / "Stacking.qml"]
 TEST_WINDOW_QML = REPO / "test/fixtures/test-window.qml"
 PLUGIN = "tessellate-probe"
 SHORTCUTS = ("TessellateProbe Dump", "TessellateProbe Run", "TessellateProbe Key Check")
@@ -96,8 +97,9 @@ class Probe:
         # loading the same path again would run the probe as it was then.
         self.copy = Path(tempfile.mkdtemp(prefix="tessellate-probe-", dir=self.result_file.parent)) / "main.qml"
         shutil.copyfile(PROBE_QML, self.copy)
-        # Tessellate's focus frame, for the probe's `qml` overlays; fresh for the same reason.
-        shutil.copyfile(FRAME_QML, self.copy.parent / FRAME_QML.name)
+        # Tessellate's focus frame, for the probe's `qml` overlays, and the component it uses; fresh for the same reason.
+        for qml in FRAME_QML_FILES:
+            shutil.copyfile(qml, self.copy.parent / qml.name)
         reply = bus_call(
             "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript", gv_string(str(self.copy)), gv_string(PLUGIN)
         )
