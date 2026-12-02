@@ -106,10 +106,18 @@ describe("Controller: dragging a tab out of its stack's bar", () => {
         expect(t.kwin.outline).toBeNull();
         t.out(t.b, 600, 500);
         expect(t.kwin.outline).toBeNull();
+        const framed: unknown[] = [];
+        const show = t.ui.focus.show.bind(t.ui.focus);
+        t.ui.focus.show = (rect, desktops, above) => {
+            framed.push({ ...rect });
+            show(rect, desktops, above);
+        };
         t.end(t.b, 600, 500);
         expect([t.tree(), t.b.tile, t.b.minimized, t.kwin.workspace.activeWindow]).toEqual(["row[a, column[_, c]]", null, false, t.b]);
         const f = t.b.frameGeometry;
         expect([f.x <= 600 && 600 < f.x + f.width, f.y <= 500 && 500 < f.y + f.height, f.width < 788]).toEqual([true, true, true]);
+        // The focus frame starts on it once it is under the pointer, not where it was (FocusFrame never travels).
+        expect(framed.length > 0 && framed.every((r) => JSON.stringify(r) === JSON.stringify(f))).toBe(true);
     });
 
     it("over a screen with tiling off floats it there, under the pointer", () => {
