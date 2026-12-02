@@ -11,7 +11,10 @@
 //        busy app does: it logs "tw-slow <title> <w>x<h>" first),
 //        --tw-app=DOMAIN (its Wayland app id, KWin's resourceClass, becomes the
 //        reversed domain plus the runtime's name, e.g. "com.example.qml",
-//        instead of the runtime's name alone: as different apps).
+//        instead of the runtime's name alone: as different apps),
+//        --tw-opacity=O (the window's opacity, 0 to 1, set before it is
+//        shown: on X11 Qt sets _NET_WM_WINDOW_OPACITY, as Xwayland Video
+//        Bridge does with 0).
 //        Harness side: test/harness/clients.ts.
 
 import QtQuick
@@ -47,6 +50,7 @@ Window {
     maximumWidth: fixed ? initialWidth : 16777215
     maximumHeight: fixed ? initialHeight : 16777215
     color: opts["color"] || "#3daee9"
+    opacity: Number(opts["opacity"] || 1)
     // Qt picks the app id when the window is first shown: from the organisation domain, set first.
     visible: app === ""
     Component.onCompleted: {

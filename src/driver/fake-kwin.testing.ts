@@ -176,10 +176,12 @@ class FakeWindow {
     readonly keepAboveChanged = new FakeSignal<(keepAbove: boolean) => void>();
     readonly keepBelowChanged = new FakeSignal<(keepBelow: boolean) => void>();
     readonly transientChanged = new FakeSignal<() => void>();
+    readonly opacityChanged = new FakeSignal<(window: Window, oldOpacity: number) => void>();
     /** The window it is a transient of (FakeWindowOptions.transientFor). */
     transientFor: Window | null = null;
     private keepAboveValue = false;
     private keepBelowValue = false;
+    private opacityValue = 1;
     /** During an interactive move or resize (KWIN-NOTES.md 30). */
     move = false;
     resize = false;
@@ -245,6 +247,14 @@ class FakeWindow {
         if (b) this.keepAbove = false;
         this.keepBelowValue = b;
         this.keepBelowChanged.emit(b);
+    }
+
+    /** Window::setOpacity: clamped to 0-1, opacityChanged on a change (an X11 client's _NET_WM_WINDOW_OPACITY, KWIN-NOTES.md 171). */
+    get opacity(): number { return this.opacityValue; }
+    set opacity(o: number) {
+        const old = this.opacityValue;
+        this.opacityValue = Math.min(Math.max(o, 0), 1);
+        if (this.opacityValue !== old) this.opacityChanged.emit(this.api, old);
     }
 
     get frameGeometry(): QRect { return this.frame.toQRect(); }
@@ -876,6 +886,8 @@ export interface FakeWindowOptions {
      * windowAdded (workspace.cpp addWaylandWindow).
      */
     active?: boolean;
+    /** Default 1; 0 for a window mapped invisible (KWin reads an X11 client's opacity before windowAdded, KWIN-NOTES.md 171). */
+    opacity?: number;
 }
 
 /** workspace's signals (kwin-api BaseWorkspace), emitted by the fake's own changes. */
@@ -1187,6 +1199,7 @@ export class FakeKWin {
             w.transientFor = opts.transientFor;
             (w as unknown as { transient: boolean }).transient = true;
         }
+        if (opts.opacity !== undefined) w.opacity = opts.opacity;
         if (opts.active) this.activate(w.api);
         this.signals.windowAdded.emit(w.api);
         return w.api;

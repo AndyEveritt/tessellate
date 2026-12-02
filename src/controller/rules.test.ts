@@ -12,7 +12,7 @@ const normal: WindowFacts = {
     normalWindow: true, dialog: false, transient: false, specialWindow: false, popupWindow: false,
     minSize: { width: 150, height: 150 }, maxSize: { width: INT_MAX, height: INT_MAX },
     pid: 4242, resourceClass: "org.example.app", resourceName: "app", desktops: 1,
-    moveable: true, moveableAcrossScreens: true, resizeable: true, inputMethod: false,
+    moveable: true, moveableAcrossScreens: true, resizeable: true, inputMethod: false, opacity: 1,
 };
 const kind = (facts: Partial<WindowFacts>) => classify({ ...normal, ...facts }).kind;
 
@@ -35,8 +35,17 @@ describe("classify", () => {
         ["a client KWin started itself, however KWin lets it be moved", { resourceName: "kwin_wayland", resourceClass: "kwin_wayland", pid: 77 }],
         ["a layer-shell surface of normal type (the logout screen, a full-screen overlay)", { desktops: 0, moveable: false, moveableAcrossScreens: false, resizeable: false }],
         ["an input method's panel", { inputMethod: true }],
+        // As KWin reports Xwayland Video Bridge's window: a normal X11 window, kept mapped at opacity 0, skipping the taskbar and switcher.
+        ["an invisible window (opacity 0), even of a floating class", { opacity: 0, resourceClass: "xwaylandvideobridge", resourceName: "xwaylandvideobridge" }],
     ])("ignores %s", (_, facts) => {
         expect(kind(facts)).toBe("ignore");
+        expect(classify({ ...normal, ...facts }, ["xwaylandvideobridge"]).kind).toBe("ignore");
+    });
+
+    it("tiles a window that is only nearly transparent, and floats an invisible KWin internal window as it floats the others", () => {
+        expect(kind({ opacity: 0.01 })).toBe("tile");
+        expect(kind({ opacity: 0.5 })).toBe("tile");
+        expect(kind({ opacity: 0, pid: -1, resourceClass: "" })).toBe("float");
     });
 
     it("still tiles a fullscreen window, which KWin lets nobody move or resize but can go to another screen", () => {

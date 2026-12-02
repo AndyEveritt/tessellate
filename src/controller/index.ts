@@ -20,7 +20,7 @@ import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
 import { HELD_KEY, Memory, type MemoryFile } from "./memory.js";
 import { Places } from "./places.js";
-import { classify, factsOf } from "./rules.js";
+import { classify, factsOf, INVISIBLE } from "./rules.js";
 import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
 import { SHORTCUTS } from "./shortcuts.js";
 import { forEachStack, TabBarSync } from "./tabbars.js";
@@ -105,6 +105,8 @@ export class Controller {
     private readonly layer: FloatingLayer;
     private readonly connections = new Connections();
     private readonly tracked = new Map<WinRef, Tracked>();
+    /** Windows ignored for being invisible (rules.ts INVISIBLE), watched until they become visible. */
+    private readonly invisible = new Map<WinRef, Connections>();
     /** Commands and keyboard actions since the last tick, in order. */
     private queue: (Command | (() => void))[] = [];
     /** Workspaces whose layout KWin doesn't have yet: changed while off screen, or not yet applied. */
@@ -357,6 +359,8 @@ export class Controller {
         this.disposed = true;
         this.connections.disconnectAll();
         this.tracked.forEach((t) => t.connections.disconnectAll());
+        this.invisible.forEach((c) => c.disconnectAll());
+        this.invisible.clear();
         this.roots.forEach((r) => r.connections.disconnectAll());
         this.roots.clear();
         this.guard.run("letting go of the floating windows", () => this.layer.dispose());
@@ -438,7 +442,10 @@ export class Controller {
 
     private track(w: Window): void {
         const ref = refOf(w);
-        if (this.tracked.has(ref) || classify(factsOf(w)).kind === "ignore") return;
+        if (this.tracked.has(ref)) return;
+        const verdict = classify(factsOf(w));
+        if (verdict === INVISIBLE) this.watchInvisible(w);
+        if (verdict.kind === "ignore") return;
         const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false, own: null, refit: false, placing: false };
         this.noteOwnSize(t);
         this.tracked.set(ref, t);
@@ -521,6 +528,33 @@ export class Controller {
         this.reason(t, "minimised", w.minimized);
         // KWin activates a new window before it announces it (KWIN-NOTES.md 78).
         if (this.workspace.activeWindow === w) this.queue.push({ kind: "focus", win: ref });
+    }
+
+    /**
+     * An invisible window (opacity 0) is left alone until it becomes
+     * visible, as an X11 app fading its window in does (KWin follows
+     * _NET_WM_WINDOW_OPACITY, KWIN-NOTES.md 171): then it is tracked, as
+     * a window just opened. One tracked already that drops to opacity 0
+     * (fading out) stays as it is: no layout change mid-fade (place).
+     */
+    private watchInvisible(w: Window): void {
+        const ref = refOf(w);
+        if (this.invisible.has(ref)) return;
+        const connections = new Connections();
+        this.invisible.set(ref, connections);
+        connections.connect(w.opacityChanged, this.guard.wrap("opacityChanged", () => {
+            if (w.opacity === 0) return;
+            this.forgetInvisible(ref);
+            this.track(w);
+            if (this.tracked.has(ref)) this.opened.add(ref);
+            this.request();
+        }));
+        connections.connect(w.closed, this.guard.wrap("closed", () => this.forgetInvisible(ref)));
+    }
+
+    private forgetInvisible(ref: WinRef): void {
+        this.invisible.get(ref)?.disconnectAll();
+        this.invisible.delete(ref);
     }
 
     /** Records the window's frame size as its own while it floats untiled (not maximised or fullscreen, not tiled by Tessellate). */
@@ -704,6 +738,7 @@ export class Controller {
     }
 
     private untrack(w: Window): void {
+        this.forgetInvisible(refOf(w));
         const t = this.tracked.get(refOf(w));
         if (!t) return;
         if (this.drag?.ref === t.ref) {
@@ -754,7 +789,8 @@ export class Controller {
      * and added again, since remove takes it out of every activity.
      */
     private place(t: Tracked): void {
-        const floating = t.floated || classify(factsOf(t.window), this.settings.floatingClasses).kind !== "tile";
+        // Visible as far as the rules go: a window faded out keeps floating or tiling as it was (watchInvisible).
+        const floating = t.floated || classify({ ...factsOf(t.window), opacity: 1 }, this.settings.floatingClasses).kind !== "tile";
         const keys = this.keysOf(t);
         const place = JSON.stringify([keys.map(wsKey), floating]);
         // Moved to another screen by Tessellate, a window gets there in KWin
