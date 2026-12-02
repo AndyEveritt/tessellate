@@ -57,3 +57,26 @@ during that time. Window drags don't need this (KWin handles Escape itself).
 - B. No Escape: cancel only by dropping back over the bar.
 
 **Assumed for now:** A.
+
+## Q5. Swap mode without holding a key
+
+**Context:** COSMIC's swap mode is: hold Super+X, pick a window with the
+arrows, let go to swap. A KWin script is told when a shortcut is pressed
+but never when its keys are let go, so Tessellate can't tell when Super+X
+is released. Instead it swaps at once with the window an arrow points to:
+Meta+Ctrl+Alt+Shift+arrows (free in Plasma, but four keys), each tile
+keeping its size; pressing again moves the window on (PLAN.md D14).
+Meta+X is left unused.
+
+**Options:**
+- A. Keep it: swap with the neighbour on Meta+Ctrl+Alt+Shift+arrows.
+- B. The same, with no keys bound by default (bind your own in System
+  Settings, or take keys in the Phase 6 preset).
+- C. Also make Meta+X "swap with the window focused before": focus the
+  window to move, then the one to swap with (arrows or mouse), then
+  Meta+X. No mode, and any two windows on a screen; one more thing to learn.
+- D. A Meta+X mode anyway: Meta+X, the arrows pick, Meta+X again swaps.
+  Escape can't cancel it (apps would lose Escape) and apps lose the
+  arrows while it lasts.
+
+**Assumed for now:** A.
