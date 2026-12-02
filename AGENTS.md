@@ -171,13 +171,8 @@ signature or packager (COPR and OBS add them), no group (Fedora has none),
 the FSF's old address in the GPL's text (SPDX's copy), and the licence file
 in each package's `LICENSES/` as well as in `%license`.
 
-To publish a release: bump `version` in package.json, add a `%changelog`
-entry to the spec, commit, `make dist`, and attach the tarball to the
-GitHub release `v<version>` (the recipes download it from there). Then
-submit `build/PKGBUILD` with its `.SRCINFO` (`makepkg --printsrcinfo`) to
-the AUR package `kwin-tessellate`, and `build/kwin-tessellate.spec` to the
-COPR project (Fedora 44 and later: KWin 6.8) and the OBS package
-(openSUSE Tumbleweed), each with the tarball.
+To publish a release (the KDE Store, a GitHub release, the AUR, COPR and
+OBS), follow `docs/publishing.md`.
 
 ### Settings
 
