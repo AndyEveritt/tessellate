@@ -93,7 +93,7 @@ wrong.
 
 **Context:** after a keyboard move (Meta+Shift+arrows, Meta+Ctrl+Alt+arrows,
 swap), the group or stack the window went into flashes in the selection's
-look (accent band and tint), then fades out. It follows Plasma's animation
+tint (no band), then fades out. It follows Plasma's animation
 speed: shown for 400 ms at normal speed, then a 200 ms fade (slower or
 faster with the speed slider). With animations off (Instant) it can't fade.
 It reports an action rather than focus, so the `highlight` setting (Border,

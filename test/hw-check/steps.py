@@ -491,8 +491,8 @@ def ui_focus_frame(c: Check) -> None:
     flash_frame(c, "destination", [first, second], (x, y, x2 + w2 - x, h))
     c.ui.say(
         "The selection is gone. The move indicator, which Tessellate flashes around where a",
-        "keyboard move put a window, just flashed around both windows: the selection's look",
-        "for a moment (0.4 s at normal animation speed), then fading out. Press Enter to",
+        "keyboard move put a window, just flashed over both windows: the selection's tint, with",
+        "no border, for a moment (0.4 s at normal animation speed), then fading out. Press Enter to",
         "flash it again, as often as you like; try another animation speed in System",
         "Settings (General Behavior): it should follow it, and with Instant show briefly.",
     )
@@ -516,10 +516,10 @@ def show_frame(c: Check, overlay: str, above: list[str], box: tuple[int, int, in
 
 
 def flash_frame(c: Check, overlay: str, above: list[str], box: tuple[int, int, int, int]) -> None:
-    """Flashes a FocusFrame.qml in the selection's look around `box` on the check's desktop, kept
+    """Flashes a FocusFrame.qml in the selection's tint, with no band, around `box` on the check's desktop, kept
     above the windows `above`, as the controller flashes the move indicator."""
     if overlay not in c.overlays:
-        c.invoke("createOverlay", id=overlay, qml=c.probe.frame_qml, props={"selection": True})
+        c.invoke("createOverlay", id=overlay, qml=c.probe.frame_qml, props={"selection": True, "bordered": False})
         c.overlays.append(overlay)
     x, y, w, h = box
     rect: dict[str, Json] = {"x": x, "y": y, "width": w, "height": h}

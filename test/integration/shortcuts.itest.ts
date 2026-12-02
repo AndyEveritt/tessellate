@@ -344,8 +344,8 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
 
 describeWithKWin("the move indicator in a real KWin", () => {
     const DESTINATION = "Tessellate destination";
-    /** Breeze's highlight colour (KWIN-NOTES.md 75). */
-    const ACCENT = "#3daee9";
+    /** Breeze's highlight colour (KWIN-NOTES.md 75) at 20% over the test windows' grey (#4d4d4d). */
+    const TINT = "#4a606c";
     /**
      * The global animation speed: 20 times slower than normal, so the indicator lasts long enough to photograph
      * (8 s, then a 4 s fade). Under load spectacle takes seconds to capture the screen and more to exit, so a shot can
@@ -374,7 +374,7 @@ describeWithKWin("the move indicator in a real KWin", () => {
         await session?.stop();
     });
 
-    it("flashes the group a window went into, the selection's look, for Kirigami's veryLongDuration, then fades out; at the root, the whole tiled area", async () => {
+    it("flashes the group a window went into, the selection's tint with no band, for Kirigami's veryLongDuration, then fades out; at the root, the whole tiled area", async () => {
         // Grey, so the accent shows (the test window's default colour is close to Breeze's accent).
         for (const title of ["a", "b", "c"]) await openTestWindow(session, { title, width: 400, height: 300, color: "#4d4d4d" }, probe);
         await tree("row[a, column[b, c]]");
@@ -395,16 +395,16 @@ describeWithKWin("the move indicator in a real KWin", () => {
         // Above the column's windows (and under the focus frame, added before it).
         const order = s.stackingOrder.map((id) => s.windows.find((w) => w.id === id)?.caption);
         expect(order.indexOf(DESTINATION)).toBeGreaterThan(Math.max(order.indexOf("a"), order.indexOf("c")));
-        // On screen once faded in (shortDuration): a 6 px band in Breeze's accent, half of it in the gap, and an accent tint over c.
+        // On screen once faded in (shortDuration): Breeze's accent at 20% over c, right to its edge, and no band: the gap stays dark.
         const y = Math.round(column.y + column.height * 0.75);
+        const tinted = (p: string) => [1, 3, 5].every((i) => Math.abs(parseInt(p.slice(i, i + 2), 16) - parseInt(TINT.slice(i, i + 2), 16)) <= 2);
         // Again after a shot that caught the fade-in, until it may be fading out (veryLongDuration after the swap).
-        let look = { band: "", inside: "" };
+        let look = { gap: "", edge: "", inside: "" };
         do {
             const png = readPng(await screenshot(session, "1-indicator-after-swap"));
-            look = { band: png.pixel(column.x - 2, y), inside: png.pixel(column.x + 100, y) };
-        } while (look.band !== ACCENT && Date.now() < start + 400 * SLOW);
-        expect(look.band).toBe(ACCENT);
-        expect(["#4d4d4d", ACCENT]).not.toContain(look.inside);
+            look = { gap: png.pixel(column.x - 2, y), edge: png.pixel(column.x + 1, y), inside: png.pixel(column.x + 100, y) };
+        } while (!tinted(look.inside) && Date.now() < start + 400 * SLOW);
+        expect([look.gap, tinted(look.edge), tinted(look.inside)]).toEqual(["#000000", true, true]);
         await probe.waitFor((x) => !windowByCaption(x, DESTINATION), { since: probe.mark(), timeoutMs: 30_000, description: "the indicator gone" });
         // veryLongDuration, then a fade over longDuration (at normal speed 400 and 200 ms).
         expect(Date.now() - start).toBeGreaterThanOrEqual(400 * SLOW);

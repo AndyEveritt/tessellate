@@ -9,10 +9,12 @@
 //   - focus: a `borderWidth` band just outside the rectangle, so inside the
 //     gap and never over the window's content;
 //   - selection: a band twice as thick (the outer half in the gap, the inner
-//     half over the selection's edge) and a translucent accent fill.
+//     half over the selection's edge) and a translucent accent fill;
+//   - selection without `bordered`: the fill alone, over the rectangle
+//     exactly, its corners the windows' own (the move indicator).
 // The controller drives it through src/ui (Highlight): show(rect, desktops,
 // above) and hide(); the move indicator, a third instance in the selection
-// look, through flash(rect, desktops, above) (src/ui Flash), which shows it
+// look with no band, through flash(rect, desktops, above) (src/ui Flash), which shows it
 // for flashTime and then fades it out over Kirigami's longDuration. The window (KWIN-NOTES.md 9, 38-41, 46, 65, 74):
 //   - frameless, placed exactly (BypassWindowManagerHint) and
 //     input-transparent, so clicks reach the windows under it;
@@ -42,6 +44,8 @@ QtObject {
 
     /** The selection highlight instead of the focus frame. */
     property bool selection: false
+    /** The band; without it the selection look is its fill alone, over the rectangle exactly (the move indicator). */
+    property bool bordered: true
     /**
      * Border width in logical pixels: the borderWidth setting (main.qml), so
      * a pixel-exact width rather than a Kirigami unit; it is drawn in whole
@@ -290,16 +294,16 @@ QtObject {
             Rectangle {
                 readonly property color accent: frame.borderColor !== "" ? frame.borderColor : Kirigami.Theme.highlightColor
 
-                /** A corner's outer radius: concentric with the window's, the band round it; a square corner stays square. */
+                /** A corner's outer radius: concentric with the window's, the band round it; a square corner stays square. Without the band, the window's. */
                 function outer(r) {
-                    return r > 0 ? r + surface.band : 0;
+                    return r > 0 && frame.bordered ? r + surface.band : r;
                 }
 
                 anchors.fill: parent
-                anchors.margins: surface.margin - surface.band
+                anchors.margins: frame.bordered ? surface.margin - surface.band : surface.margin
                 color: frame.selection ? Qt.rgba(accent.r, accent.g, accent.b, 0.2) : "transparent"
                 border.color: accent
-                border.width: frame.selection ? 2 * surface.band : surface.band
+                border.width: !frame.bordered ? 0 : frame.selection ? 2 * surface.band : surface.band
                 topLeftRadius: outer(frame.corners.topLeft)
                 topRightRadius: outer(frame.corners.topRight)
                 bottomRightRadius: outer(frame.corners.bottomRight)
