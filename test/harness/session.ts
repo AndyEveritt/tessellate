@@ -68,6 +68,10 @@ export interface SessionOptions {
     animations?: number;
     /** Lines appended to the session's kwinrc, e.g. an effect's settings group. */
     kwinrc?: string[];
+    /** Extra arguments for kwin_wayland, such as Qt's `-reverse` (right-to-left layout). */
+    extraArgs?: string[];
+    /** Appended to the session's kdeglobals: a colour scheme's groups, say, as System Settings writes them. */
+    kdeglobals?: string;
 }
 
 export interface SessionDirs {
@@ -92,7 +96,7 @@ export function kwinArgs(opts: SessionOptions, socket: string): string[] {
         "--scale", String(opts.layout ? 1 : (opts.scale ?? 1)),
     ];
     if (opts.xwayland) args.push("--xwayland");
-    return args;
+    return [...args, ...(opts.extraArgs ?? [])];
 }
 
 /**
@@ -360,7 +364,7 @@ async function makeDirs(): Promise<SessionDirs> {
 /** Deterministic defaults: no animations (unless asked for), so geometry settles immediately. */
 function writeTestConfig(dirs: SessionDirs, opts: SessionOptions): void {
     writeFileSync(path.join(dirs.config, "kwinoutputconfig.json"), JSON.stringify(outputConfig(opts)));
-    writeFileSync(path.join(dirs.config, "kdeglobals"), `[KDE]\nAnimationDurationFactor=${opts.animations ?? 0}\n`);
+    writeFileSync(path.join(dirs.config, "kdeglobals"), `[KDE]\nAnimationDurationFactor=${opts.animations ?? 0}\n` + (opts.kdeglobals ? `\n${opts.kdeglobals}\n` : ""));
     writeFileSync(path.join(dirs.config, "kwinrc"), [
         "[Compositing]",
         "AnimationSpeed=0",

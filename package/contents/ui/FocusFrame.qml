@@ -36,7 +36,11 @@ QtObject {
 
     /** The selection highlight instead of the focus frame. */
     property bool selection: false
-    /** Border width in logical pixels (the setting; the gap must be at least this plus 2). */
+    /**
+     * Border width in logical pixels: the borderWidth setting (main.qml), so
+     * a pixel-exact width rather than a Kirigami unit; it is drawn in whole
+     * device pixels at any scale. The gap is at least this plus 2.
+     */
     property int borderWidth: 3
     /** Caption of the internal window. */
     property string title: selection ? "Tessellate selection" : "Tessellate focus frame"

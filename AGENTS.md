@@ -143,6 +143,11 @@ disable it the same way (`false`, then `start` again) and run
   `animations: factor` sets the animation speed and makes KWin run its
   effects (off by default, so geometry settles at once); `kwinrc: [lines]`
   adds to the session's kwinrc, e.g. an effect's settings.
+  `extraArgs: ["-reverse"]` lays KWin's own QML out right to left, as an
+  RTL language does, and `kdeglobals` adds groups to the session's
+  kdeglobals, such as a colour scheme's (`test/fixtures/high-contrast.colors`;
+  read them in the session through a `QtObject`'s `Kirigami.Theme`, as
+  `theme.itest.ts` does).
 - `Probe.load(session)` loads `test/fixtures/probe-script`, which reports
   KWin's state (outputs, desktops, windows, tile trees) as JSON lines on
   stderr. **Assert on what the probe reports, never on what our code thinks.**
