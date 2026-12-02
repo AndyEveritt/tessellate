@@ -1247,6 +1247,14 @@ export class FakeKWin {
     }
 
     /** @internal Window::exitQuickTileMode: every tile forgets the window (Tile::forget), which doesn't move it. */
+    /** KWin lets go of the window, untiling it where it is, as sendToOutput does before the client acks the move (KWIN-NOTES.md 93). */
+    untile(window: Window): void {
+        const w = this.impl(window);
+        if (!w.requested) return;
+        this.roots.forEach((root) => root.visit((t) => { t.drop(w); }));
+        w.requestTile(null);
+    }
+
     forgetWindow(w: FakeWindow): void {
         this.roots.forEach((root) => root.visit((t) => { t.drop(w); }));
         w.requested = null;
@@ -1282,6 +1290,9 @@ export class FakeKWin {
     stepMove(window: Window, to: QPoint): void {
         const w = this.impl(window);
         this.cursor = { ...to };
+        // The pointer has moved: the active output is the one under it (KWIN-NOTES.md 94).
+        const under = this.fakeOutputs.findIndex((o) => to.x >= o.geometry.x && to.x < o.geometry.x + o.geometry.width && to.y >= o.geometry.y && to.y < o.geometry.y + o.geometry.height);
+        if (under >= 0) this.activeOutput = this.outputs[under]!;
         w.interactiveMoveResizeStepped.emit(w.frame.toQRect());
         this.outline = null;
     }

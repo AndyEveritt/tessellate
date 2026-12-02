@@ -766,6 +766,7 @@ export class Controller {
         this.expected.delete(t.ref);
         // Not while it is being dragged: it is where the pointer is, not where it will land.
         if (place === t.place || t.moving === "move") return;
+        if (this.inTransit(t)) return;
         const activities = keys.map((k) => k.activity);
         if (t.activities.some((a) => activities.indexOf(a) < 0)) this.queue.push({ kind: "remove", win: t.ref });
         t.place = place;
@@ -775,6 +776,25 @@ export class Controller {
             const minimised = t.window.minimized && !this.driver.hidden(t.ref);
             this.queue.push({ kind: "add", ws, win: t.ref, floating, minimised, maximised: t.window.maximizeMode !== 0 });
         }
+    }
+
+    /**
+     * The active window, untiled (or in its tile there), which KWin is moving to its active screen
+     * (Window to Screen: sendToOutput makes the window's new screen the
+     * active one, KWIN-NOTES.md 167) and the engine already has tiled there,
+     * reported back on another screen: a slow client acking a configure
+     * from before the move (93, 100). Taken for the user moving it, the
+     * report would put it back where it came from.
+     */
+    private inTransit(t: Tracked): boolean {
+        const w = t.window;
+        const to = this.workspace.activeScreen?.name;
+        // Untiled by KWin's move, or already in the tile the driver gave it there.
+        if ((w.tile !== null && w.tile !== this.driver.assignedTile(t.ref)) || this.workspace.activeWindow !== w || !to || w.output?.name === to) return false;
+        return (this.engine.state.windows.get(t.ref) ?? []).some((m) => {
+            const ws = this.engine.state.workspaces.get(m.ws);
+            return !m.floating && !!ws && ws.tiling && ws.key.output === to;
+        });
     }
 
     /**
@@ -1122,7 +1142,14 @@ export class Controller {
             // An arrival is over once the window has caught up (place), also when no output change says so.
             if (t && this.expected.has(ref) && this.arrived(t)) this.place(t);
             const ws = t && !t.moving ? this.tiledOn(ref) : null;
-            if (t && ws && this.places.visible(ws.key) && t.window.tile !== this.driver.assignedTile(ref)) this.stale.add(wsKey(ws.key));
+            if (!t || !ws || !this.places.visible(ws.key) || t.window.tile === this.driver.assignedTile(ref)) return;
+            // The active window untiled by KWin, not into another tile, KWin's active screen another one:
+            // Window to Screen (sendToOutput makes the window's new screen the active one, KWIN-NOTES.md
+            // 167). The window gets there only as its client acks, the frame it leaves its tile with first
+            // (93, 100); putting it back meanwhile would undo the move. Its arrival places it (place).
+            const w = t.window;
+            if (w.tile === null && this.workspace.activeWindow === w && this.workspace.activeScreen?.name !== w.output?.name) return;
+            this.stale.add(wsKey(ws.key));
         });
         this.suspects.clear();
     }

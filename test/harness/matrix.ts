@@ -140,7 +140,8 @@ export async function openOn(session: KWinSession, probe: Probe, output: string,
         const x = windowByCaption(s, opts.title);
         return !!x && x.tile !== null && (o === undefined || x.output === o);
     };
-    const s = await probe.waitFor((x) => tiled(x), { description: `${opts.title} tiled` });
+    // Tiled, and every client has taken its tile's size: a window sent away while KWin still configures it into its tile can be put back there.
+    const s = await probe.waitFor((x) => tiled(x) && tilesFilled(x), { description: `${opts.title} tiled` });
     if (windowByCaption(s, opts.title)?.output !== output) await probe.invoke("sendToScreen", { caption: opts.title, screen: output });
     await probe.waitFor((x) => tiled(x, output) && tilesFilled(x), { description: `${opts.title} tiled on ${output}` });
     return w;
