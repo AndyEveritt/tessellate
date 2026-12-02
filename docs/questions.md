@@ -26,13 +26,6 @@ with Plasma's own actions.
 
 **Assumed for now:** A.
 
-## Q2. Tag names for phase ends
-
-**Context:** you tagged Gate 2's point as `Gate2`. Phase ends are tagged in
-the same style: `Phase2`, `Phase3`, ….
-
-**Assumed for now:** `PhaseN`. Say if you'd prefer another name or format.
-
 ## Q3. Activate a tab when it is dropped?
 
 **Context:** a window you drag by its title bar keeps whatever focus it had.

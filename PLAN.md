@@ -752,6 +752,7 @@ No open questions remain. Each design question raised in this plan is settled be
 | Dragging a tab within its bar (Phase 4) | Reorders the stack (`reorderTab`); the tab shown stays the same. Dragging it out of the bar is the tab drag-out ticket |
 | User minimises a stack's visible member | That member parks on its own and the next member shows; the stack stays in the layout |
 | Layout animations (Phase 5) | `tessellate-anim` animates every non-interactive frame change of a normal window (no S7 bridge to tell Tessellate's changes from others), in TypeScript bundled like the script; Tessellate loads it at start if installed and never depends on it |
+| Phase-end tags (Q2) | `PhaseN` (`Phase2`, `Phase3`, …), alongside the maintainer's own gate tags (`Gate2`); answered 2 Dec 2026 |
 
 ## Sources
 
