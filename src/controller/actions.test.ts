@@ -297,6 +297,22 @@ describe("shortcuts: moving", () => {
         expect(frame().x).toBe(1004);
     });
 
+    it("D16: a nudge right after one the opposite way undoes it, clamped or not; any other action ends that", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        const w = t.open("float", { type: { transient: true }, frame: { x: 20, y: 70, width: 500, height: 400 } });
+        t.settle();
+        const x = () => w.frameGeometry.x;
+        // Left stops at the screen's edge after 20 px; Right goes back those 20, not 48.
+        t.press("Tessellate Move Left");
+        t.press("Tessellate Move Right");
+        expect(x()).toBe(20);
+        t.press("Tessellate Move Left");
+        t.press("Tessellate Toggle Monocle");
+        t.press("Tessellate Move Right");
+        expect(x()).toBe(48);
+    });
+
     it("D12: forgets the frame it last asked for a floating window once the window closes", () => {
         const t = keys();
         t.openAll(["a"]);
@@ -324,7 +340,13 @@ describe("shortcuts: moving", () => {
         // 4 px left at the screen's edge: those, then the left edge goes out for the other 44. Still growing.
         t.press("Tessellate Resize Right");
         expect(frame()).toEqual({ x: 956, y: 100, width: 644, height: 400 });
-        // Left always shrinks, from the right edge, even with room on the left.
+        // Left right after it undoes it exactly, the left edge going back too (D16); Right again grows it again.
+        t.press("Tessellate Resize Left");
+        expect(frame()).toEqual({ x: 1000, y: 100, width: 596, height: 400 });
+        t.press("Tessellate Resize Right");
+        // Otherwise Left always shrinks, from the right edge, even with room on the left.
+        t.kwin.activate(t.kwin.windows[0]!);
+        t.kwin.activate(w);
         t.press("Tessellate Resize Left");
         expect(frame()).toEqual({ x: 956, y: 100, width: 596, height: 400 });
         // Down grows the bottom edge; Up shrinks it again, the top staying put, down to the 300 px minimum.

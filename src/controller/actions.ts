@@ -110,7 +110,13 @@ export class Actions {
      */
     private readonly asked = new Map<WinRef, { trail: Rect[]; to: Rect }>();
     /** Meta+arrow's last jumps, which the opposite arrow retraces (PLAN.md D17); every other action ends them. */
-    readonly trail = new FocusTrail();
+    private readonly trail = new FocusTrail();
+    /**
+     * A floating window's last nudges and resizes, oldest first, which the
+     * opposite arrow undoes (PLAN.md D16): the window, the frame it had and
+     * the one it was given. Any action but those on a floating window ends them.
+     */
+    private frames: { ref: WinRef; kind: "nudge" | "resize"; dir: Direction; from: Rect; to: Rect }[] = [];
 
     constructor(private readonly host: ActionHost) {}
 
@@ -118,6 +124,7 @@ export class Actions {
         const c = this.context();
         const { engine } = this.host;
         if (action.kind !== "focus") this.trail.clear();
+        if (!((action.kind === "move" || action.kind === "resize") && this.floating(c))) this.frames = [];
         switch (action.kind) {
             case "toggleTiling":
                 this.host.run({ kind: "toggleTiling", ws: c.key });
@@ -165,6 +172,18 @@ export class Actions {
             case "swap":
                 return this.carry(c.key, "swap", { kind: "swap", ws: c.key, dir: action.dir });
         }
+    }
+
+    /** KWin activated ref (null: no window of ours): Meta+arrow retraces only from where the last jump landed (D17). */
+    activated(ref: WinRef | null): void {
+        this.trail.activated(ref);
+        const last = this.frames[this.frames.length - 1];
+        if (last && last.ref !== ref) this.frames = [];
+    }
+
+    /** The layouts of these workspaces (wsKeys) changed: no going back through them (D17). */
+    changed(keys: ReadonlySet<string>): void {
+        this.trail.changed(keys);
     }
 
     /** The window closed (or is no longer managed): forget the frame last asked for it. */
@@ -409,6 +428,7 @@ export class Actions {
     /** Meta+Shift+arrow on a floating window: resizeStep() px that way, never past its work area's edge (nor back from beyond it). */
     private nudge(w: Window, dir: Direction): void {
         const r = this.frame(w);
+        if (this.unstep(w, "nudge", dir, r)) return;
         const area = this.workArea(w);
         const to = { ...r };
         const step = this.host.resizeStep();
@@ -416,7 +436,7 @@ export class Actions {
         else if (dir === "left") to.x = Math.min(r.x, Math.max(r.x - step, area.x));
         else if (dir === "down") to.y = Math.max(r.y, Math.min(r.y + step, area.y + area.height - r.height));
         else to.y = Math.min(r.y, Math.max(r.y - step, area.y));
-        this.setFrame(w, r, to);
+        this.stepped(w, "nudge", dir, r, to);
     }
 
     /**
@@ -430,6 +450,7 @@ export class Actions {
      */
     private resizeFrame(w: Window, dir: Direction): void {
         const r = this.frame(w);
+        if (this.unstep(w, "resize", dir, r)) return;
         const area = this.workArea(w);
         const across = dir === "left" || dir === "right";
         const least = this.host.engine.state.options.minWindowSize;
@@ -450,7 +471,33 @@ export class Actions {
             if (cut <= 0) return;
             size -= cut;
         }
-        this.setFrame(w, r, across ? { ...r, x: start, width: size } : { ...r, y: start, height: size });
+        this.stepped(w, "resize", dir, r, across ? { ...r, x: start, width: size } : { ...r, y: start, height: size });
+    }
+
+    /**
+     * D16: right after a nudge or resize of w the opposite way, with w still
+     * at the frame it gave (r), gives back the frame it had: exact even
+     * where that step was clamped or grew the other edge. Whether it did.
+     */
+    private unstep(w: Window, kind: "nudge" | "resize", dir: Direction, r: Rect): boolean {
+        const last = this.frames[this.frames.length - 1];
+        if (!last || last.ref !== this.host.ref(w) || !sameRect(last.to, r)) {
+            this.frames = [];
+            return false;
+        }
+        if (last.kind !== kind || last.dir !== OPPOSITE[dir]) return false;
+        this.frames.pop();
+        this.setFrame(w, r, last.from);
+        return true;
+    }
+
+    /** A nudge or resize of w from r to `to`, which the opposite arrow next undoes (D16). */
+    private stepped(w: Window, kind: "nudge" | "resize", dir: Direction, r: Rect, to: Rect): void {
+        const ref = this.host.ref(w);
+        if (ref === null || sameRect(r, to)) return;
+        this.frames.push({ ref, kind, dir, from: r, to });
+        if (this.frames.length > 64) this.frames.shift();
+        this.setFrame(w, r, to);
     }
 
     /** The frame w was last given, while KWin reports one on the way there; else its frame (the client chose another). */
