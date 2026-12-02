@@ -5,9 +5,9 @@
 // by `make build` and copied to contents/code/ by `make package`) and starts
 // the controller with KWin's workspace and the UI the controller drives
 // (src/ui: the QML objects below, which own their internal windows: the
-// focus frame, the selection highlight and the stacks' tab bars; and the
-// OSD, which asks plasmashell to show its messages). QML can
-// import an ECMAScript module directly (KWIN-NOTES.md 71). org.kde.kwin is
+// focus frame, the selection highlight, the move indicator and the stacks'
+// tab bars; and the OSD, which asks plasmashell to show its messages). QML
+// can import an ECMAScript module directly (KWIN-NOTES.md 71). org.kde.kwin is
 // imported as KWinComponents, not KWin, which would hide KWin's `KWin`
 // context object (KWIN-NOTES.md 82).
 // The controller applies its commands once per event-loop tick, through
@@ -67,6 +67,14 @@ Item {
         borderWidth: root.borderWidth
     }
 
+    // The move indicator (src/controller/indicator.ts): the selection's look, flashed.
+    FocusFrame {
+        id: destinationFrame
+        selection: true
+        title: "Tessellate destination"
+        borderWidth: root.borderWidth
+    }
+
     Effects {
         id: effects
     }
@@ -85,7 +93,7 @@ Item {
 
     Component.onCompleted: {
         config.reread();
-        controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, tabBars: tabBars, osd: osd }, {
+        controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, destination: destinationFrame, tabBars: tabBars, osd: osd }, {
             callLater: f => Qt.callLater(f),
             settings: config.values,
             effects: effects,

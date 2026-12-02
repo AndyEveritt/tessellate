@@ -145,7 +145,7 @@ tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's
 | Key | Values | Default |
 | --- | --- | --- |
 | `gap` | logical px between windows and at the screen's edges, 0 to 64; at least `borderWidth` + 2 | 8 |
-| `highlight` | `Border` (the focus frame), `DimInactive` (KWin's Dim Inactive effect), `Both`, `Off` | `Border` |
+| `highlight` | `Border` (the focus frame), `DimInactive` (KWin's Dim Inactive effect), `Both`, `Off`; the selection highlight and the move indicator (the flash around where a keyboard move put a window) show in every mode | `Border` |
 | `borderWidth` | the focus frame's width, 1 to 16 logical px (the selection's band is twice it) | 3 |
 | `animations` | load the tessellate-anim effect (below) | `true` |
 | `joinActiveStack` | new windows join the active stack (`PLAN.md` D4) | `true` |
@@ -207,7 +207,9 @@ it on there meanwhile (`KWIN-NOTES.md` 128, 129).
 - `session.invokeShortcut(name)` triggers any global shortcut over D-Bus,
   exactly as a key press would. This is how tests drive Tessellate's actions.
 - `probe.waitFor(predicate)` waits for a matching state; on timeout the error
-  shows the last state. Never use fixed sleeps.
+  shows the last state. Never use fixed sleeps. To catch something brief,
+  such as the move indicator's flash, take `probe.mark()` before the action
+  and pass it as `since`: every state from then on is checked.
 - `screenshot(session, name)` saves a PNG under `test-artifacts/<session>/`.
   Attach screenshots of any visual change to the PR.
 - `inputFor(session)` gives the session's emulated input client: `move`,

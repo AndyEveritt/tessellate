@@ -9,7 +9,9 @@
 //   - selection: a band twice as thick (the outer half in the gap, the inner
 //     half over the selection's edge) and a translucent accent fill.
 // The controller drives it through src/ui (Highlight): show(rect, desktops,
-// above) and hide(). The window (KWIN-NOTES.md 9, 38-41, 46, 65, 74):
+// above) and hide(); the move indicator, a third instance in the selection
+// look, through flash(rect, desktops, above) (src/ui Flash), which shows it
+// for flashTime and then fades it out over Kirigami's longDuration. The window (KWIN-NOTES.md 9, 38-41, 46, 65, 74):
 //   - frameless, placed exactly (BypassWindowManagerHint) and
 //     input-transparent, so clicks reach the windows under it;
 //   - a tooltip to KWin (a popup window), which KWin's Dim Inactive effect
@@ -45,6 +47,21 @@ QtObject {
     /** Caption of the internal window. */
     property string title: selection ? "Tessellate selection" : "Tessellate focus frame"
 
+    /**
+     * Whether animations are off (Instant): Kirigami's shortDuration is then
+     * 0 (its longDuration 1 and veryLongDuration 2; KWIN-NOTES.md 134).
+     */
+    readonly property bool instant: Kirigami.Units.shortDuration <= 0
+    /**
+     * How long flash() shows it before it fades out, in ms: Kirigami's
+     * veryLongDuration, so it follows the animation speed. With animations
+     * off it still shows, for 400 ms (that duration at normal speed), and
+     * then goes at once.
+     */
+    readonly property int flashTime: instant ? 400 : Kirigami.Units.veryLongDuration
+    /** How long the next fade takes, in ms: shortDuration, except longDuration for a flash's fade out. */
+    property int fadeTime: Kirigami.Units.shortDuration
+
     /** Whether show() was called last (the window may still be fading out). */
     property bool shown: false
     /** The internal window: a Window, replaced after an output scale change. */
@@ -67,6 +84,8 @@ QtObject {
      * them changes; it moves the window without fading.
      */
     function show(rect, onDesktops, aboveWindows) {
+        flashTimer.stop();
+        fadeTime = Kirigami.Units.shortDuration;
         if (!window || window.renderScale !== stacking.renderScale()) {
             recreate();
         }
@@ -85,12 +104,33 @@ QtObject {
         apply();
     }
 
+    /**
+     * Shows it as show() does, then after flashTime fades it out. Called
+     * again meanwhile, it moves at once, fades back in if it was fading out,
+     * and starts its time again.
+     */
+    function flash(rect, onDesktops, aboveWindows) {
+        show(rect, onDesktops, aboveWindows);
+        flashTimer.restart();
+    }
+
     /** Hides the highlight (fading out at the global animation speed). */
     function hide() {
+        flashTimer.stop();
+        fadeOut(instant ? 0 : Kirigami.Units.shortDuration);
+    }
+
+    function fadeOut(duration) {
+        fadeTime = duration;
         shown = false;
-        if (window && Kirigami.Units.shortDuration <= 0) {
+        if (window && duration <= 0) {
             window.visible = false;
         }
+    }
+
+    readonly property Timer flashTimer: Timer {
+        interval: frame.flashTime
+        onTriggered: frame.fadeOut(frame.instant ? 0 : Kirigami.Units.longDuration)
     }
 
     function recreate() {
@@ -185,7 +225,7 @@ QtObject {
 
                 Behavior on opacity {
                     NumberAnimation {
-                        duration: Kirigami.Units.shortDuration
+                        duration: frame.fadeTime
                         onRunningChanged: if (!running && !frame.shown) surface.visible = false
                     }
                 }

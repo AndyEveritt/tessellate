@@ -12,7 +12,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
+    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
     type InputClient, type Modifier, type ProbeState, type ProbeTile, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -337,5 +337,77 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await probe.waitFor(settled, { description: "b and c tiled again" });
         expect(messagesFromPackage(session)).toEqual([]);
         expect(session.lines.filter((l) => l.includes("Tessellate:") && l.includes("failed"))).toEqual([]);
+    });
+});
+
+describeWithKWin("the move indicator in a real KWin", () => {
+    const DESTINATION = "Tessellate destination";
+    /** Breeze's highlight colour (KWIN-NOTES.md 75). */
+    const ACCENT = "#3daee9";
+    /** The global animation speed: 5 times slower than normal, so the indicator lasts long enough to photograph. */
+    const SLOW = 5;
+    let session: KWinSession;
+    let probe: Probe;
+
+    const tree = (want: string) => probe.waitFor((s) => treeOf(s, "Virtual-0") === want && tilesFilled(s), { description: `${want}, every window in its tile` });
+    const frame = (s: ProbeState, caption: string) => windowByCaption(s, caption)!.frame;
+    const grow = (r: Rect, d: number): Rect => ({ x: r.x - d, y: r.y - d, width: r.width + 2 * d, height: r.height + 2 * d });
+
+    beforeAll(async () => {
+        const data = path.join(REPO_ROOT, "test-artifacts/.build/move-indicator-data");
+        rmSync(data, { recursive: true, force: true });
+        const mainQml = await installPackage(data);
+        session = await KWinSession.start({ name: "move-indicator", outputs: 1, width: 1600, height: 900, animations: SLOW });
+        probe = await Probe.load(session);
+        await session.loadScript(mainQml, "tessellate");
+        await until(session, STARTED, () => session.lines.some((l) => l.endsWith(STARTED)));
+    });
+
+    afterAll(async () => {
+        await session?.stop();
+    });
+
+    it("flashes the group a window went into, the selection's look, for Kirigami's veryLongDuration, then fades out; at the root, the whole tiled area", async () => {
+        // Grey, so the accent shows (the test window's default colour is close to Breeze's accent).
+        for (const title of ["a", "b", "c"]) await openTestWindow(session, { title, width: 400, height: 300, color: "#4d4d4d" }, probe);
+        await tree("row[a, column[b, c]]");
+        await probe.invoke("activate", { caption: "a" });
+        await probe.waitFor((s) => windowByCaption(s, "a")?.id === s.activeWindow, { description: "a active" });
+        const units = "import QtQuick\nimport org.kde.kirigami as K\nQtObject { property var value: K.Units.veryLongDuration }";
+        expect(await probe.invoke("evalQml", { qml: units })).toBe(String(400 * SLOW));
+
+        let mark = probe.mark();
+        const start = Date.now();
+        await session.invokeShortcut("Tessellate Swap Right");
+        let s = await tree("row[b, column[a, c]]");
+        // Around the column a went into, a and c with the gap's half between them: the selection's 3 px margin outside their frames.
+        const column = union(frame(s, "a"), frame(s, "c"));
+        s = await probe.waitFor((x) => JSON.stringify(windowByCaption(x, DESTINATION)?.frame) === JSON.stringify(grow(column, 3)),
+            { since: mark, description: "the indicator around the column" });
+        expect(windowByCaption(s, DESTINATION)?.desktops).toEqual([s.currentDesktop]);
+        // Above the column's windows (and under the focus frame, added before it).
+        const order = s.stackingOrder.map((id) => s.windows.find((w) => w.id === id)?.caption);
+        expect(order.indexOf(DESTINATION)).toBeGreaterThan(Math.max(order.indexOf("a"), order.indexOf("c")));
+        // On screen once faded in (shortDuration): a 6 px band in Breeze's accent, half of it in the gap, and an accent tint over c.
+        const y = Math.round(column.y + column.height * 0.75);
+        let look = { band: "", inside: "" };
+        for (let i = 0; i < 5 && look.band !== ACCENT; i++) {
+            const png = readPng(await screenshot(session, "1-indicator-after-swap"));
+            look = { band: png.pixel(column.x - 2, y), inside: png.pixel(column.x + 100, y) };
+        }
+        expect(look.band).toBe(ACCENT);
+        expect(["#4d4d4d", ACCENT]).not.toContain(look.inside);
+        await probe.waitFor((x) => !windowByCaption(x, DESTINATION), { since: probe.mark(), timeoutMs: 15_000, description: "the indicator gone" });
+        // veryLongDuration, then a fade over longDuration (at normal speed 400 and 200 ms).
+        expect(Date.now() - start).toBeGreaterThanOrEqual(400 * SLOW);
+
+        // The focus frame stays around a meanwhile: the indicator doesn't replace it.
+        expect(windowByCaption(probe.latest()!, "Tessellate focus frame")).toBeTruthy();
+        mark = probe.mark();
+        await session.invokeShortcut("Tessellate Swap Left");
+        s = await tree("row[a, column[b, c]]");
+        await probe.waitFor((x) => JSON.stringify(windowByCaption(x, DESTINATION)?.frame) === JSON.stringify(grow({ x: 8, y: 8, width: 1584, height: 884 }, 3)),
+            { since: mark, description: "the indicator around the whole tiled area" });
+        expect(messagesFromPackage(session)).toEqual([]);
     });
 });

@@ -10,6 +10,7 @@ describe("the controller's UI", () => {
     it("NO_UI, the controller's default, draws nothing", () => {
         expect(() => NO_UI.focus.show({ x: 0, y: 0, width: 1, height: 1 }, [], [])).not.toThrow();
         expect(() => NO_UI.selection.hide()).not.toThrow();
+        expect(() => NO_UI.destination.flash({ x: 0, y: 0, width: 1, height: 1 }, [], [])).not.toThrow();
         expect(() => NO_UI.tabBars.hide("n1")).not.toThrow();
         expect(() => NO_UI.osd.show({ kind: "tiling", on: true })).not.toThrow();
     });

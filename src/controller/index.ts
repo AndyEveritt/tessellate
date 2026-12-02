@@ -15,6 +15,7 @@ import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
 import { Drag, outputAt, type DragHost } from "./drag.js";
 import { DimInactive, dimsInactive, showsBorder, type Effects } from "./highlight.js";
+import { MoveIndicator } from "./indicator.js";
 import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
@@ -90,6 +91,7 @@ export class Controller {
     private readonly guard: Guard;
     private readonly actions: Actions;
     private readonly tabBars: TabBarSync;
+    private readonly indicator: MoveIndicator;
     private readonly connections = new Connections();
     private readonly tracked = new Map<WinRef, Tracked>();
     /** Commands and keyboard actions since the last tick, in order. */
@@ -182,6 +184,15 @@ export class Controller {
             resizeStep: () => this.settings.keyboardResizeStep,
             keepingFocus: (f) => this.keepingFocus(f),
             osd: (message) => this.guard.run("osd", () => ui.osd.show(message)),
+            moved: (key, windows) => this.indicator.moved(key, windows),
+        });
+        this.indicator = new MoveIndicator({
+            engine: this.engine,
+            workspace,
+            places: this.places,
+            flash: ui.destination,
+            gap: () => this.settings.gap,
+            window: (ref) => this.tracked.get(ref)?.window ?? null,
         });
         this.tabBars = new TabBarSync({
             engine: this.engine,
@@ -314,6 +325,7 @@ export class Controller {
         this.tracked.clear();
         this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
         this.guard.run("hiding the selection", () => this.ui.selection.hide());
+        this.guard.run("hiding the move indicator", () => this.indicator.hide());
         this.guard.run("unloading Dim Inactive", () => this.dim?.stop());
         this.guard.run("removing the tab bars", () => this.tabBars.dispose());
         if (this.drag) this.guard.run("hiding the outline", () => this.workspace.hideOutline());
@@ -758,6 +770,7 @@ export class Controller {
         this.focusShown();
         this.guard.run("tab bars", () => this.tabBars.update());
         this.showHighlights();
+        this.guard.run("move indicator", () => this.indicator.show());
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
         const active = this.workspace.activeWindow;
         this.activeAtTick = active ? refOf(active) : null;
@@ -820,13 +833,17 @@ export class Controller {
         }
     }
 
-    private run(cmd: Command): void {
+    /** Runs an engine command now; whether it changed any workspace's layout. */
+    private run(cmd: Command): boolean {
+        let any = false;
         this.guard.run(`engine ${cmd.kind}`, () => {
             if (this.settings.debug) console.info(`Tessellate debug: ${JSON.stringify(cmd)}`);
             const changed = this.engine.apply([cmd]);
             changed.forEach((k) => this.stale.add(k));
-            if (changed.size > 0) this.drag?.changed();
+            any = changed.size > 0;
+            if (any) this.drag?.changed();
         });
+        return any;
     }
 
     /**

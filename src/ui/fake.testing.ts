@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // A Ui for unit tests: it records what the controller last asked each
-// highlight and tab bar to show, as FocusFrame.qml and TabBar.qml would
-// draw them, and the OSD messages, and plays the user's input on a bar.
+// highlight and tab bar to show and the move indicator to flash, as
+// FocusFrame.qml and TabBar.qml would draw them, and the OSD messages, and
+// plays the user's input on a bar.
 
 import type { VirtualDesktop, Window } from "kwin-api";
-import type { Highlight, Osd, OsdMessage, Rect, TabBarHandlers, TabBars, TabBarView, Ui } from "./index.js";
+import type { Flash, Highlight, Osd, OsdMessage, Rect, TabBarHandlers, TabBars, TabBarView, Ui } from "./index.js";
 
 export interface Shown {
     rect: Rect;
@@ -31,6 +32,22 @@ export class FakeHighlight implements Highlight {
     hide(): void {
         this.shown = null;
         this.calls.push("hide");
+    }
+}
+
+export class FakeFlash implements Flash {
+    /** What it was last flashed around; null once hidden (by the controller: the QML hides it itself, later). */
+    shown: Shown | null = null;
+    /** Every flash so far, oldest first. */
+    readonly flashes: Shown[] = [];
+
+    flash(rect: Rect, desktops: readonly VirtualDesktop[], above: readonly Window[]): void {
+        this.shown = { rect: { ...rect }, desktops: [...desktops], above: [...above] };
+        this.flashes.push(this.shown);
+    }
+
+    hide(): void {
+        this.shown = null;
     }
 }
 
@@ -79,6 +96,7 @@ export class FakeOsd implements Osd {
 export class FakeUi implements Ui {
     readonly focus: FakeHighlight;
     readonly selection: FakeHighlight;
+    readonly destination = new FakeFlash();
     readonly tabBars = new FakeTabBars();
     readonly osd = new FakeOsd();
 

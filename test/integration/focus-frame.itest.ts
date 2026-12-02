@@ -274,6 +274,26 @@ describeWithKWin("the focus frame and the selection highlight", () => {
         expect([GREY, accent]).not.toContain(row.at(-1));
     });
 
+    it("flash (the move indicator): the selection's look for a moment, then gone by itself; flashed again meanwhile, it moves there", async () => {
+        const { probe } = ctx;
+        const a = await tiled("ff-a", 0);
+        const b = await tiled("ff-b", 1);
+        await create("dest", true);
+        // Animations off here: Kirigami's durations are the least it gives (KWIN-NOTES.md 134), so it shows for 400 ms and goes at once.
+        const units = "import QtQuick\nimport org.kde.kirigami as K\nQtObject { property var value: [K.Units.shortDuration, K.Units.longDuration, K.Units.veryLongDuration].join() }";
+        expect(await probe.invoke("evalQml", { qml: units })).toBe("0,1,2");
+        const mark = probe.mark();
+        const start = Date.now();
+        await probe.invoke("flashFrame", { id: "dest", rect: a, above: ["ff-a"] });
+        await probe.invoke("flashFrame", { id: "dest", rect: b, above: ["ff-b"] });
+        const s = await probe.waitFor((x) => JSON.stringify(frameOf(x, `${OVERLAY_PREFIX}dest`)) === JSON.stringify(grow(b, BORDER)),
+            { since: mark, description: "the indicator around ff-b" });
+        expect(s.overlays.dest!.kwin).toMatchObject({ layer: NORMAL_LAYER, wantsInput: false, popup: true, skipSwitcher: true });
+        expect(neighbours(s, `${OVERLAY_PREFIX}dest`).below).toBe("ff-b");
+        await probe.waitFor((x) => !windowByCaption(x, `${OVERLAY_PREFIX}dest`), { since: probe.mark(), description: "the indicator gone by itself" });
+        expect(Date.now() - start).toBeGreaterThanOrEqual(400);
+    });
+
     it("is recreated after an output scale change, at the new scale", async () => {
         const { probe, session } = ctx;
         let a = await tiled("ff-a", 0);

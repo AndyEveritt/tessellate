@@ -6,6 +6,7 @@
 // runs and is tested in Node without KWin. Its invariants are in INVARIANTS.md.
 
 import { applyCommand, type Command } from "./commands.js";
+import { movingWindows, viewDestination, type MovingCommand } from "./destination.js";
 import { dropTarget, type DropTarget, type Point } from "./drop.js";
 import { windowRects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
@@ -25,6 +26,7 @@ export type { DropTarget, DropZone, Point } from "./drop.js";
 export { rects } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
 export type { SelectionView } from "./selection.js";
+export type { MovingCommand } from "./destination.js";
 
 /** Commands in, layouts out (PLAN.md, "Engine interface"). Workspaces are named by WorkspaceKey or its wsKey. */
 export class Engine {
@@ -121,6 +123,28 @@ export class Engine {
     selection(key: WorkspaceKey | string): SelectionView | null {
         const ws = this.find(key);
         return ws ? viewSelection(this.state, ws) : null;
+    }
+
+    /**
+     * The windows a move (Meta+Shift+arrow), swap or moveTo on this
+     * workspace would carry: the selected node's; for a move, a focused
+     * stack's active member alone (it moves as a tab). Asked before the
+     * command, for destination() after it.
+     */
+    moving(key: WorkspaceKey | string, command: MovingCommand): WinRef[] {
+        const ws = this.find(key);
+        return ws ? movingWindows(this.state, ws, command) : [];
+    }
+
+    /**
+     * Where windows (moving's answer) went on this workspace, for the move
+     * indicator: the stack or group they joined, else the moved node's
+     * parent group, or at the root the whole tree. Null if they aren't all
+     * in its tree. A query, like selection().
+     */
+    destination(key: WorkspaceKey | string, windows: readonly WinRef[]): SelectionView | null {
+        const ws = this.find(key);
+        return ws ? viewDestination(ws, windows) : null;
     }
 
     private find(key: WorkspaceKey | string): Workspace | undefined {
