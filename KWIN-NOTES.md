@@ -5,30 +5,11 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # KWin behaviour Tessellate relies on
 
-Every KWin behaviour the code depends on is listed here with evidence: a link
-to KWin source, or a passing spike test. Source references are to KWin master
-at commit `a5b76bc` (1 Dec 2026) unless noted. Agents: add an entry, with
-evidence, before relying on anything new.
+Every KWin behaviour the code depends on is listed here with evidence: a link to KWin source, or a passing spike test. Source references are to KWin master at commit `a5b76bc` (1 Dec 2026) unless noted. Agents: add an entry, with evidence, before relying on anything new.
 
-Spike tests are cited as a file link plus the test name. Status: **source** = read in KWin's code, not yet exercised by a test;
-**tested** = covered by a passing integration test; **historical** = a row about code Tessellate no longer has, kept because rows are cited by number.
+Spike tests are cited as a file link plus the test name. Status: **source** = read in KWin's code, not yet exercised by a test; **tested** = covered by a passing integration test; **historical** = a row about code Tessellate no longer has, kept because rows are cited by number.
 
-The driver's unit tests run against a fake tile tree,
-[`src/driver/fake-kwin.testing.ts`](src/driver/fake-kwin.testing.ts), a port
-of KWin 6.8.3's tile code that models rows 1-4, 6, 21-26, 51, 66-70, 80, 102-104, 113, 153 and 168 (and
-33, 43 and 44 as far as the driver sees them), and the controller's view of
-rows 93 and 94 (a window's output follows its acked frame; the active
-output follows the pointer), which
-[`test/integration/multi-screen.itest.ts`](test/integration/multi-screen.itest.ts)
-checks in KWin; and interactive moves as rows 30, 31, 34 and 35 describe
-them (signals, cursor, outline, Escape; not where the window goes under the
-pointer), which the conformance table doesn't drive: S2 and
-[drag-drop](test/integration/drag-drop.itest.ts) check those.
-[`test/integration/tile-conformance.itest.ts`](test/integration/tile-conformance.itest.ts)
-runs its scenarios ([`src/driver/conformance.testing.ts`](src/driver/conformance.testing.ts))
-against a headless KWin, and the unit tests run the same scenarios against the
-fake, so a KWin change or a fake bug fails CI. Change the fake only together
-with a scenario that shows KWin doing the same.
+The driver's unit tests run against a fake tile tree, [`src/driver/fake-kwin.testing.ts`](src/driver/fake-kwin.testing.ts), a port of KWin 6.8.3's tile code that models rows 1-4, 6, 21-26, 51, 66-70, 80, 102-104, 113, 153 and 168 (and 33, 43 and 44 as far as the driver sees them), and the controller's view of rows 93 and 94 (a window's output follows its acked frame; the active output follows the pointer), which [`test/integration/multi-screen.itest.ts`](test/integration/multi-screen.itest.ts) checks in KWin; and interactive moves as rows 30, 31, 34 and 35 describe them (signals, cursor, outline, Escape; not where the window goes under the pointer), which the conformance table doesn't drive: S2 and [drag-drop](test/integration/drag-drop.itest.ts) check those. [`test/integration/tile-conformance.itest.ts`](test/integration/tile-conformance.itest.ts) runs its scenarios ([`src/driver/conformance.testing.ts`](src/driver/conformance.testing.ts)) against a headless KWin, and the unit tests run the same scenarios against the fake, so a KWin change or a fake bug fails CI. Change the fake only together with a scenario that shows KWin doing the same.
 
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |

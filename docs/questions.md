@@ -5,33 +5,21 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # Open questions
 
-Decisions waiting for you. Work carries on with the assumption shown; answer
-here (or in chat) and it gets changed if needed. Answered questions move to
-PLAN.md's decisions log.
+Decisions waiting for you. Work carries on with the assumption shown; answer here (or in chat) and it gets changed if needed. Answered questions move to PLAN.md's decisions log.
 
 ## Q1. Which monitor is "left of" your portrait screen?
 
-**Context:** with your layout (DP-6 3440×1440 at the top left, the laptop
-eDP-1 below it and offset right, DP-5 portrait to the right of DP-6 and
-offset down), Meta+Ctrl+Alt+Left and focus Left from DP-5 go to the laptop,
-not DP-6, even from DP-5's top part. That is KWin's own rule for "the screen
-in that direction" (its `findOutput`: the nearest screen by centre among
-screens that share a horizontal band), which Tessellate copies so it agrees
-with Plasma's own actions.
+**Context:** with your layout (DP-6 3440×1440 at the top left, the laptop eDP-1 below it and offset right, DP-5 portrait to the right of DP-6 and offset down), Meta+Ctrl+Alt+Left and focus Left from DP-5 go to the laptop, not DP-6, even from DP-5's top part. That is KWin's own rule for "the screen in that direction" (its `findOutput`: the nearest screen by centre among screens that share a horizontal band), which Tessellate copies so it agrees with Plasma's own actions.
 
 **Options:**
 - A. Keep KWin's rule (consistent with Plasma's built-in actions).
-- B. Prefer the screen that overlaps most with the window's position (from
-  DP-5's top part, Left goes to DP-6).
+- B. Prefer the screen that overlaps most with the window's position (from DP-5's top part, Left goes to DP-6).
 
 **Assumed for now:** A.
 
 ## Q3. Activate a tab when it is dropped?
 
-**Context:** a window you drag by its title bar keeps whatever focus it had.
-A tab dragged out of a stack's bar never got focus when pressed (clicking a
-tab only switches it once released), so after a drop-out nothing would have
-focus on it.
+**Context:** a window you drag by its title bar keeps whatever focus it had. A tab dragged out of a stack's bar never got focus when pressed (clicking a tab only switches it once released), so after a drop-out nothing would have focus on it.
 
 **Options:**
 - A. The dropped tab gets focus (it's the window you went for).
@@ -41,9 +29,7 @@ focus on it.
 
 ## Q4. Escape during a tab drag-out
 
-**Context:** to cancel a tab drag-out with Escape, Tessellate binds Escape
-globally only while the drag lasts (a few seconds), so apps don't see Escape
-during that time. Window drags don't need this (KWin handles Escape itself).
+**Context:** to cancel a tab drag-out with Escape, Tessellate binds Escape globally only while the drag lasts (a few seconds), so apps don't see Escape during that time. Window drags don't need this (KWin handles Escape itself).
 
 **Options:**
 - A. Keep it (Escape cancels, as for window drags).
@@ -53,244 +39,115 @@ during that time. Window drags don't need this (KWin handles Escape itself).
 
 ## Q5. Swap mode without holding a key
 
-**Context:** COSMIC's swap mode is: hold Super+X, pick a window with the
-arrows, let go to swap. A KWin script is told when a shortcut is pressed
-but never when its keys are let go, so Tessellate can't tell when Super+X
-is released. Instead it swaps at once with the window an arrow points to:
-Meta+Ctrl+Alt+Shift+arrows (free in Plasma, but four keys), each tile
-keeping its size; pressing again moves the window on (PLAN.md D14).
-Meta+X is left unused.
+**Context:** COSMIC's swap mode is: hold Super+X, pick a window with the arrows, let go to swap. A KWin script is told when a shortcut is pressed but never when its keys are let go, so Tessellate can't tell when Super+X is released. Instead it swaps at once with the window an arrow points to: Meta+Ctrl+Alt+Shift+arrows (free in Plasma, but four keys), each tile keeping its size; pressing again moves the window on (PLAN.md D14). Meta+X is left unused.
 
 **Options:**
 - A. Keep it: swap with the neighbour on Meta+Ctrl+Alt+Shift+arrows.
-- B. The same, with no keys bound by default (bind your own in System
-  Settings, or take keys in the Phase 6 preset).
-- C. Also make Meta+X "swap with the window focused before": focus the
-  window to move, then the one to swap with (arrows or mouse), then
-  Meta+X. No mode, and any two windows on a screen; one more thing to learn.
-- D. A Meta+X mode anyway: Meta+X, the arrows pick, Meta+X again swaps.
-  Escape can't cancel it (apps would lose Escape) and apps lose the
-  arrows while it lasts.
+- B. The same, with no keys bound by default (bind your own in System Settings, or take keys in the Phase 6 preset).
+- C. Also make Meta+X "swap with the window focused before": focus the window to move, then the one to swap with (arrows or mouse), then Meta+X. No mode, and any two windows on a screen; one more thing to learn.
+- D. A Meta+X mode anyway: Meta+X, the arrows pick, Meta+X again swaps. Escape can't cancel it (apps would lose Escape) and apps lose the arrows while it lasts.
 
 **Assumed for now:** A.
 
 ## Q6. A richer drop preview?
 
-**Context:** dragging a window or a tab shows KWin's own snap outline as the
-preview of where it will land (Phase 3). The plan lists an optional Phase 5
-upgrade: Tessellate's own input-transparent overlay drawing an
-accent-tinted target, with a tab-shaped ghost for stack drops. It isn't
-built, because the plain outline may be enough and it keeps the native look.
+**Context:** dragging a window or a tab shows KWin's own snap outline as the preview of where it will land (Phase 3). The plan lists an optional Phase 5 upgrade: Tessellate's own input-transparent overlay drawing an accent-tinted target, with a tab-shaped ghost for stack drops. It isn't built, because the plain outline may be enough and it keeps the native look.
 
 **Options:**
 - A. Keep KWin's outline.
 - B. Build the accent-tinted overlay.
 
-**Assumed for now:** A, unless the Phase 3 or 5 checks say the outline feels
-wrong.
+**Assumed for now:** A, unless the Phase 3 or 5 checks say the outline feels wrong.
 
 ## Q7. How long the move indicator shows, and with the highlight off
 
-**Context:** after a keyboard move (Meta+Shift+arrows, Meta+Ctrl+Alt+arrows,
-swap), the group or stack the window went into flashes in the selection's
-tint (no band), then fades out. It follows Plasma's animation
-speed: shown for 400 ms at normal speed, then a 200 ms fade (slower or
-faster with the speed slider). With animations off (Instant) it can't fade.
-It reports an action rather than focus, so the `highlight` setting (Border,
-Dim inactive, Both, Off) doesn't turn it off. Moves to another desktop and
-drags don't flash it.
+**Context:** after a keyboard move (Meta+Shift+arrows, Meta+Ctrl+Alt+arrows, swap), the group or stack the window went into flashes in the selection's tint (no band), then fades out. It follows Plasma's animation speed: shown for 400 ms at normal speed, then a 200 ms fade (slower or faster with the speed slider). With animations off (Instant) it can't fade. It reports an action rather than focus, so the `highlight` setting (Border, Dim inactive, Both, Off) doesn't turn it off. Moves to another desktop and drags don't flash it.
 
 **Options:**
-- A. As built: 400 ms + 200 ms fade, following the animation speed; with
-  Instant, shown for 400 ms with no fade; in every highlight mode.
-- B. Longer (about a second before the fade), if 400 ms is gone before you
-  look.
+- A. As built: 400 ms + 200 ms fade, following the animation speed; with Instant, shown for 400 ms with no fade; in every highlight mode.
+- B. Longer (about a second before the fade), if 400 ms is gone before you look.
 - C. Nothing with Instant: no animations means no flash either.
-- D. Off with `highlight` Off too, or a setting of its own on the settings
-  page.
+- D. Off with `highlight` Off too, or a setting of its own on the settings page.
 - E. Also flash after a move to another desktop, on the desktop shown.
 
 **Assumed for now:** A.
 
 ## Q8. The key preset's dialog without a pointer
 
-**Context:** a KWin script's own windows never get keyboard focus
-(`KWIN-NOTES.md` 137), so the tiling keys' consent dialog's buttons can
-only be clicked or tapped, not reached with Tab and Enter. Restore needs
-no dialog: KRunner runs "Tessellate: Restore Plasma Shortcuts" by name
-(138).
+**Context:** a KWin script's own windows never get keyboard focus (`KWIN-NOTES.md` 137), so the tiling keys' consent dialog's buttons can only be clicked or tapped, not reached with Tab and Enter. Restore needs no dialog: KRunner runs "Tessellate: Restore Plasma Shortcuts" by name (138).
 
 **Options:**
 - A. Keep it pointer-only.
-- B. While the dialog is open, take Return (Apply) and Escape (Not Now)
-  as global shortcuts; every application loses those keys meanwhile.
-- C. Add a third action, "Apply Tiling Keys Now", which applies without
-  the dialog: running it by name from KRunner is itself the consent.
+- B. While the dialog is open, take Return (Apply) and Escape (Not Now) as global shortcuts; every application loses those keys meanwhile.
+- C. Add a third action, "Apply Tiling Keys Now", which applies without the dialog: running it by name from KRunner is itself the consent.
 
 **Assumed for now:** A.
 
 ## Q9. Meta+arrows between floating and tiled windows
 
-**Context:** COSMIC's Super+arrows never cross between its floating and
-tiled windows: from a tiled window they walk the layout, from a floating
-one they look only at other floating windows (and only at their top-left
-corners). You asked for the arrows to reach floating windows and come
-back, so Tessellate decides by position, with Plasma's own measure (its
-"Switch to Window to the Right": the distance that way plus the offset
-across, plus offset² / distance, between window centres):
-from a floating window, the nearest window that way, tiled or floating;
-from a tiled window, the layout's next window as before, unless a floating
-window that way is at least as near, or the layout has nothing that way.
-Past all of them, the screen that way, as before. A selection (Meta+U)
-ignores floating windows. In monocle, a floating window that way comes
-before the next monocle window. A window whose centre is the focused
-window's (a dialog centred on its parent) is in no direction: reach it
-from a window beside it, or with Alt+Tab.
+**Context:** COSMIC's Super+arrows never cross between its floating and tiled windows: from a tiled window they walk the layout, from a floating one they look only at other floating windows (and only at their top-left corners). You asked for the arrows to reach floating windows and come back, so Tessellate decides by position, with Plasma's own measure (its "Switch to Window to the Right": the distance that way plus the offset across, plus offset² / distance, between window centres): from a floating window, the nearest window that way, tiled or floating; from a tiled window, the layout's next window as before, unless a floating window that way is at least as near, or the layout has nothing that way. Past all of them, the screen that way, as before. A selection (Meta+U) ignores floating windows. In monocle, a floating window that way comes before the next monocle window. A window whose centre is the focused window's (a dialog centred on its parent) is in no direction: reach it from a window beside it, or with Alt+Tab.
 
 **Options:**
-- A. As built: by position both ways, a floating window winning over the
-  layout's next window when at least as near.
-- B. From a tiled window, floating windows only once the layout has
-  nothing that way (the layout always first; floating windows over the
-  middle of the screen are then reached only from its edges).
-- C. COSMIC's rule: the arrows never cross; a separate key toggles focus
-  between the floating and the tiled windows.
-- D. As A, but a floating window over the focused window (its centre
-  inside it) comes first whatever the direction, so a dialog centred on
-  its parent is reachable.
+- A. As built: by position both ways, a floating window winning over the layout's next window when at least as near.
+- B. From a tiled window, floating windows only once the layout has nothing that way (the layout always first; floating windows over the middle of the screen are then reached only from its edges).
+- C. COSMIC's rule: the arrows never cross; a separate key toggles focus between the floating and the tiled windows.
+- D. As A, but a floating window over the focused window (its centre inside it) comes first whatever the direction, so a dialog centred on its parent is reachable.
 
 **Assumed for now:** A.
 
 ## Q10. Drop the companion service (`tessellated`) from v1?
 
-**Context:** the plan had a small C++ D-Bus service, installed from distro
-packages only, to keep per-desktop tiling, layout weights and stacks across
-logouts, signal the panel applet when they change, and hold the key
-preset's undo record. Spike S9 (`KWIN-NOTES.md` 136, 148-151) found the script
-can keep that state itself: QtCore's `Settings` writes
-`~/.local/state/tessellate/state.ini` whole (a crash leaves the old or the
-new file), it survives script reloads and KWin restarts, and the applet can
-read the same file. Tessellate now does this (`PLAN.md`, Saved state). What
-the service would still add: a change signal for the applet, which instead
-re-reads the file about once a second while shown (a `stat` when nothing
-changed), so its icon can lag Meta+Y by up to about two seconds (Tessellate
-writes within a second of a change). The key preset's undo record needs no
-service either: it is already kept in `~/.config/tessellaterc`, through the
-same `StateFile.qml`.
+**Context:** the plan had a small C++ D-Bus service, installed from distro packages only, to keep per-desktop tiling, layout weights and stacks across logouts, signal the panel applet when they change, and hold the key preset's undo record. Spike S9 (`KWIN-NOTES.md` 136, 148-151) found the script can keep that state itself: QtCore's `Settings` writes `~/.local/state/tessellate/state.ini` whole (a crash leaves the old or the new file), it survives script reloads and KWin restarts, and the applet can read the same file. Tessellate now does this (`PLAN.md`, Saved state). What the service would still add: a change signal for the applet, which instead re-reads the file about once a second while shown (a `stat` when nothing changed), so its icon can lag Meta+Y by up to about two seconds (Tessellate writes within a second of a change). The key preset's undo record needs no service either: it is already kept in `~/.config/tessellaterc`, through the same `StateFile.qml`.
 
 **Options:**
-- A. No service in v1: the state file, an applet that polls it, the key
-  preset's record in tessellaterc. Nothing compiled; everything installs
-  from the KDE Store.
-- B. Keep the service for the applet's change signal only (and the undo
-  record), as a distro package; the state stays in the file.
-- C. Move the state into the service as planned (the script calls it, and
-  keeps working without it), for one owner of the state.
+- A. No service in v1: the state file, an applet that polls it, the key preset's record in tessellaterc. Nothing compiled; everything installs from the KDE Store.
+- B. Keep the service for the applet's change signal only (and the undo record), as a distro package; the state stays in the file.
+- C. Move the state into the service as planned (the script calls it, and keeps working without it), for one owner of the state.
 
-**Assumed for now:** A; the service can come back if the applet's polling
-is noticeably slow or costly.
+**Assumed for now:** A; the service can come back if the applet's polling is noticeably slow or costly.
 
 ## Q11. The opposite arrow goes back: how far, and for which keys?
 
-**Context:** you asked that pressing the opposite arrow right after one
-return to where it came from (`row[a, column[b, c*]]`: Meta+Left gives a,
-Meta+Right gives c again, not b). Tessellate does this for every arrow
-key: focus (PLAN.md D17), and move, move to another screen or desktop,
-swap and resize, tiled or floating (D16), where the opposite key undoes
-the last step exactly (tree, sizes, focus, selection; a floating window's
-frame). How it behaves at the edges:
-- **Chains.** The opposite keys retrace several steps, newest first:
-  Move Right, Right, then Left, Left puts the window back where it
-  started; Focus Up, Left, then Right, Down comes back too. Past the
-  first step, the key does its usual thing again: in `row[x, a*, y]`, a
-  held Resize Right then a held Resize Left brings a back to its size,
-  then grows its left edge.
+**Context:** you asked that pressing the opposite arrow right after one return to where it came from (`row[a, column[b, c*]]`: Meta+Left gives a, Meta+Right gives c again, not b). Tessellate does this for every arrow key: focus (PLAN.md D17), and move, move to another screen or desktop, swap and resize, tiled or floating (D16), where the opposite key undoes the last step exactly (tree, sizes, focus, selection; a floating window's frame). How it behaves at the edges:
+- **Chains.** The opposite keys retrace several steps, newest first: Move Right, Right, then Left, Left puts the window back where it started; Focus Up, Left, then Right, Down comes back too. Past the first step, the key does its usual thing again: in `row[x, a*, y]`, a held Resize Right then a held Resize Left brings a back to its size, then grows its left edge.
 - **Undone, then the same key again** does that step again, afresh.
-- **Anything else in between ends it:** a click or Alt+Tab to another
-  window (even back again), a window opening or closing, a selection, a
-  flip, monocle, any other Tessellate key, a drag. For moves, also any
-  change of focus. A key that does nothing (focus with no window that way,
-  a move at the edge) doesn't end it.
-- **Across screens:** Meta+Right onto the next screen and Meta+Left back
-  returns to the window you left, if it is still shown there (from an
-  empty screen too, and on back along the way you came); Move to
-  Screen Right then Left puts the window back in its place, but only if
-  Left from there leads back to that same screen (with your portrait
-  screen, Left goes to the laptop, so that is a plain move).
-- **Floating windows (Q9):** from a tiled window onto a dialog and back
-  returns to that window too, and the other way round.
-- **Not remembered:** focus from a selection (Meta+arrows narrow it,
-  D11) and focus in monocle (the arrows cycle, so the opposite one cycles
-  back anyway).
+- **Anything else in between ends it:** a click or Alt+Tab to another window (even back again), a window opening or closing, a selection, a flip, monocle, any other Tessellate key, a drag. For moves, also any change of focus. A key that does nothing (focus with no window that way, a move at the edge) doesn't end it.
+- **Across screens:** Meta+Right onto the next screen and Meta+Left back returns to the window you left, if it is still shown there (from an empty screen too, and on back along the way you came); Move to Screen Right then Left puts the window back in its place, but only if Left from there leads back to that same screen (with your portrait screen, Left goes to the laptop, so that is a plain move).
+- **Floating windows (Q9):** from a tiled window onto a dialog and back returns to that window too, and the other way round.
+- **Not remembered:** focus from a selection (Meta+arrows narrow it, D11) and focus in monocle (the arrows cycle, so the opposite one cycles back anyway).
 
 **Options:**
 - A. As built: every arrow key, chained.
 - B. One step only: the second opposite press is a plain one.
-- C. Focus only (your example); moves, swaps and resizes stay COSMIC's,
-  which go on from where the window is.
-- D. Also undo after a click elsewhere and back, as long as the layout
-  hasn't changed.
+- C. Focus only (your example); moves, swaps and resizes stay COSMIC's, which go on from where the window is.
+- D. Also undo after a click elsewhere and back, as long as the layout hasn't changed.
 
 **Assumed for now:** A.
 
 ## Q12. The panel applet: what a click does, and on which screen
 
-**Context:** the plan says a click on the applet's icon toggles tiling, so
-it does; its popup opens from the context menu (right-click → Tiling
-Options…), from a key the user can give it (its Configure → Keyboard
-Shortcuts), and inline when it is on the desktop. Plasma's own applets
-mostly do the opposite (a click opens the popup, a middle click toggles:
-Volume, Notifications, Night Light), and COSMIC's opens its popup. The
-toggle is Tessellate's Meta+Y action, triggered over D-Bus, so it acts
-where Meta+Y would: the active window's desktop and screen (else the active
-screen's). With one screen that is the panel's; with several, a click on
-one screen's panel while a window on another is active toggles that other
-screen, and the icon, which shows the panel's screen, flicks to the
-expected state and back within 3 s. The applet's id is
-`org.tessellate.toggle` (users' panels keep it, so it can't change once
-released; `io.github.andyeveritt.tessellate.toggle` would follow AppStream's
-convention for a project hosted on GitHub).
+**Context:** the plan says a click on the applet's icon toggles tiling, so it does; its popup opens from the context menu (right-click → Tiling Options…), from a key the user can give it (its Configure → Keyboard Shortcuts), and inline when it is on the desktop. Plasma's own applets mostly do the opposite (a click opens the popup, a middle click toggles: Volume, Notifications, Night Light), and COSMIC's opens its popup. The toggle is Tessellate's Meta+Y action, triggered over D-Bus, so it acts where Meta+Y would: the active window's desktop and screen (else the active screen's). With one screen that is the panel's; with several, a click on one screen's panel while a window on another is active toggles that other screen, and the icon, which shows the panel's screen, flicks to the expected state and back within 3 s. The applet's id is `org.tessellate.toggle` (users' panels keep it, so it can't change once released; `io.github.andyeveritt.tessellate.toggle` would follow AppStream's convention for a project hosted on GitHub).
 
 **Options:**
-- A. As built: a click toggles; the popup from the context menu, its key or
-  the desktop; the active window's screen.
-- B. Plasma's convention: a click opens the popup (with the toggle first),
-  a middle click toggles.
-- C. As A or B, plus a Tessellate action with no key, "Toggle Tiling on the
-  Pointer's Screen", for the applet to trigger: the pointer is on the
-  panel's screen when it is clicked, so the toggle always acts where the
-  icon shows.
+- A. As built: a click toggles; the popup from the context menu, its key or the desktop; the active window's screen.
+- B. Plasma's convention: a click opens the popup (with the toggle first), a middle click toggles.
+- C. As A or B, plus a Tessellate action with no key, "Toggle Tiling on the Pointer's Screen", for the applet to trigger: the pointer is on the panel's screen when it is clicked, so the toggle always acts where the icon shows.
 
-**Assumed for now:** A, with the id `org.tessellate.toggle`; C would be a
-small change to the controller and the applet.
+**Assumed for now:** A, with the id `org.tessellate.toggle`; C would be a small change to the controller and the applet.
 
 ## Q13. The focus frame round floating windows: monocle, maximised, resizing
 
-**Context:** the focus frame now goes round the active floating window
-too, where tiling is on. Three cases needed a choice:
+**Context:** the focus frame now goes round the active floating window too, where tiling is on. Three cases needed a choice:
 
-- **Monocle.** The frame is hidden round the monocle window, which fills
-  the screen alone. A floating window over it (a dialog, a window floated
-  with Meta+F) is a different case: it sits over the monocle window at its
-  own size, and Meta+arrows go between the two, so it gets the frame, and
-  the frame goes when focus goes back to the monocle window.
-- **Maximised.** A maximised floating window gets no frame: the band
-  would fall outside the work area (under a panel, off the screen's edge
-  or onto the next screen), and a window filling the screen needs no frame
-  to be told apart. A maximised tiled window has none either.
-- **Resizing with the pointer.** The frame hides while a floating window
-  is dragged or resized by its edges, and comes back where it ends; round
-  a tiled window it stays during an edge resize, since the tiles move
-  with it.
+- **Monocle.** The frame is hidden round the monocle window, which fills the screen alone. A floating window over it (a dialog, a window floated with Meta+F) is a different case: it sits over the monocle window at its own size, and Meta+arrows go between the two, so it gets the frame, and the frame goes when focus goes back to the monocle window.
+- **Maximised.** A maximised floating window gets no frame: the band would fall outside the work area (under a panel, off the screen's edge or onto the next screen), and a window filling the screen needs no frame to be told apart. A maximised tiled window has none either.
+- **Resizing with the pointer.** The frame hides while a floating window is dragged or resized by its edges, and comes back where it ends; round a tiled window it stays during an edge resize, since the tiles move with it.
 
 **Options:**
-- A. As built: framed in monocle, not when maximised, hidden during an
-  edge resize.
+- A. As built: framed in monocle, not when maximised, hidden during an edge resize.
 - B. As A, but no frame on any window in monocle, floating ones included.
-- C. As A, but a maximised floating window framed inside its edges (the
-  band over the window's own border).
-- D. As A, but the frame follows a floating window during an edge resize
-  (a frame behind the window as it grows).
+- C. As A, but a maximised floating window framed inside its edges (the band over the window's own border).
+- D. As A, but the frame follows a floating window during an edge resize (a frame behind the window as it grows).
 
 **Assumed for now:** A.
 
@@ -317,17 +174,12 @@ too, where tiling is on. Three cases needed a choice:
 
 ## Q16. The COPR and OBS project names in the README
 
-**Context:** the README tells users how to install the distro packages, and
-COPR and OBS addresses carry the maintainer's account name
-(`dnf copr enable <user>/tessellate`, `home:<user>` on OBS;
-`docs/publishing.md` leaves `<user>` open). The README uses the GitHub
-account's name, lower-cased, as Fedora and openSUSE account names are.
+**Context:** the README tells users how to install the distro packages, and COPR and OBS addresses carry the maintainer's account name (`dnf copr enable <user>/tessellate`, `home:<user>` on OBS; `docs/publishing.md` leaves `<user>` open). The README uses the GitHub account's name, lower-cased, as Fedora and openSUSE account names are.
 
 **Options:**
 - A. `andyeveritt/tessellate` on COPR and `home:andyeveritt` on OBS.
 - B. Other account names: say which, and the README changes.
-- C. Leave the distro commands out of the README until the first release
-  is built on each service.
+- C. Leave the distro commands out of the README until the first release is built on each service.
 
 **Assumed for now:** A.
 
