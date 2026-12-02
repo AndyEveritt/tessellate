@@ -8,7 +8,8 @@
 // sending windows there. A key taken from Plasma falls back to Plasma's own
 // action, through the workspace's slots, whenever Tessellate has nothing to
 // do with it (the fallback rule): tiling is off on the active screen's
-// desktop, or the active window isn't tiled (KWIN-NOTES.md 84).
+// desktop, or the active window isn't tiled (KWIN-NOTES.md 84). The desktop
+// or a panel is no active window (139): the keys act on KWin's active screen.
 //
 // Actions run inside the controller's tick, after the commands queued
 // before them, so the engine's focus is KWin's; the controller applies the
@@ -172,7 +173,7 @@ export class Actions {
      */
     activeKey(): WorkspaceKey {
         const { engine, workspace, places } = this.host;
-        const active = workspace.activeWindow;
+        const active = this.activeWindow();
         const ref = active && this.host.ref(active);
         if (ref === null || !active) return places.keyOf(workspace.activeScreen);
         const activity = places.currentActivity();
@@ -180,10 +181,22 @@ export class Actions {
         return there ?? places.keysOf(active).find((k) => k.activity === activity) ?? places.keyOf(workspace.activeScreen);
     }
 
+    /**
+     * KWin's active window, unless it is the desktop or a panel. Focus onto
+     * a screen with no window (Switch to Screen) activates that screen's
+     * desktop window, plasmashell's (KWIN-NOTES.md 139): no window the keys
+     * act on, so they act on KWin's active screen, as with no active window,
+     * and never send the desktop elsewhere.
+     */
+    private activeWindow(): Window | null {
+        const w = this.host.workspace.activeWindow;
+        return w && !w.desktopWindow && !w.dock ? w : null;
+    }
+
     private context(): Context {
         const key = this.activeKey();
         const ws = this.host.engine.state.workspaces.get(wsKey(key));
-        const active = this.host.workspace.activeWindow;
+        const active = this.activeWindow();
         const ref = active && this.host.ref(active);
         const tiled = !!ws?.tiling && ref !== null && findWindow(ws.root, ref) !== null;
         const acting = tiled || (!!ws?.tiling && this.host.engine.selection(key) !== null);

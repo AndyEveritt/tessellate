@@ -562,4 +562,30 @@ describe("shortcuts: before KWin has caught up with a move to another screen", (
         t.press("Tessellate Focus Up");
         expect(t.kwin.plasma).toEqual(["slotSwitchToRightScreen"]);
     });
+
+    it("from a screen with no window, where KWin activated plasmashell's desktop, focus goes on from that screen; nothing moves the desktop", () => {
+        const t = keys({ outputs: THREE_OUTPUTS });
+        const [a] = t.openAll(["a"]);
+        // Switch to Screen activates the screen's desktop window (KWIN-NOTES.md 139), a window Tessellate ignores.
+        const desktop = (o: number) => t.kwin.addWindow({ caption: `desktop ${o}`, output: t.kwin.outputs[o], type: { desktopWindow: true, normalWindow: false } });
+        const [laptop, portrait] = [desktop(1), desktop(2)];
+        t.press("Tessellate Focus Right");
+        expect(t.kwin.plasma).toEqual(["slotSwitchToRightScreen"]);
+        t.kwin.activate(portrait);
+        t.settle();
+        // Left of the portrait screen is the laptop's, empty too: KWin's Switch to Screen from the active screen, the portrait one.
+        t.press("Tessellate Focus Left");
+        expect(t.kwin.plasma).toEqual(["slotSwitchToRightScreen", "slotSwitchToLeftScreen"]);
+        t.kwin.activate(laptop);
+        t.settle();
+        // Up from the laptop: the window last focused on the wide screen.
+        t.press("Tessellate Focus Up");
+        expect(t.active()).toBe("a");
+        // With the desktop active, the keys that move windows leave it where it is (and a stays where it is).
+        t.kwin.activate(portrait);
+        t.settle();
+        t.press("Tessellate Move to Screen Left");
+        t.press("Tessellate Move to Screen Up");
+        expect([portrait.output.name, a!.output.name, t.tree(0)]).toEqual(["Virtual-2", "Virtual-0", "a"]);
+    });
 });
