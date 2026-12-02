@@ -129,6 +129,25 @@ describe("Driver.apply", () => {
         expect(t.check()).toEqual([]);
     });
 
+    it("tabBarRect: the stack's header less its padding, down to its members' frames; null for anything else", () => {
+        const t = setup("column[a, row[stack[b, +c], d]]");
+        t.apply();
+        const stack = t.root.tiles[1]!.tiles[0]!;
+        type Split = Extract<LayoutNode, { kind: "split" }>;
+        const row = (t.engine.layout(KEY) as Split).children[1] as Split;
+        const stackId = row.children[0]!.id;
+        const bar = t.driver.tabBarRect(KEY, stackId);
+        // 8 px at the output's left edge, 4 between tiles; the header is 32 px, the frame starts 4 px into the body.
+        expect(bar).toEqual({ x: 8, y: stack.absoluteGeometry.y + 4, width: 800 - 12, height: 32 });
+        expect(t.window("c").frameGeometry).toMatchObject({ x: bar!.x, y: bar!.y + bar!.height, width: bar!.width });
+        expect([t.driver.tabBarRect(KEY, row.id), t.driver.tabBarRect({ ...KEY, desktop: "nowhere" }, stackId)]).toEqual([null, null]);
+        // At the output's top edge the header's full padding is above the bar.
+        const top = setup("row[stack[+a], b]");
+        top.apply();
+        const topId = (top.engine.layout(KEY) as Split).children[0]!.id;
+        expect(top.driver.tabBarRect(KEY, topId)).toEqual({ x: 8, y: 8, width: 800 - 12, height: 28 });
+    });
+
     it("unmanages windows that leave the layout, and moves windows between outputs", () => {
         const outputs = [
             { name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } },
