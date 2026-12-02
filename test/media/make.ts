@@ -20,7 +20,7 @@ import path from "node:path";
 import { parseArgs, promisify } from "node:util";
 import { REPO_ROOT, resolveQmlRuntime } from "../harness/index.js";
 import { SCENARIOS, type Scenario } from "./scenarios.js";
-import { DEFAULT_EFFECT, SLOWDOWN, Stage, WORK_DIR, type Effect, type Take } from "./stage.js";
+import { DEFAULT_EFFECT, Stage, WORK_DIR, type Effect, type Take } from "./stage.js";
 import { alike, readPpm, signature, signaturesAlike, type Image } from "./likeness.js";
 import { fingerprint, settledFrames, STEP_MS, timelineWithCues, type Cue } from "./timeline.js";
 
@@ -99,11 +99,11 @@ async function cueImage(cue: Cue): Promise<{ file: string; width: number; height
 
 async function writeClip(take: Take, frames: string, fingerprints: Record<string, Print>, force: boolean, effect: Effect): Promise<string> {
     const file = path.join(OUT_DIR, `${take.name}.gif`);
-    const print = fingerprint(take.segments, `${ENCODING} ${SLOWDOWN} ${effect.id} ${sourcesDigest()}`);
+    const print = fingerprint(take.segments, `${ENCODING} ${take.slowdown} ${effect.id} ${sourcesDigest()}`);
     const settled = signature(settledFrames(take.segments).map((hash) => readPpm(path.join(frames, `${hash}.ppm`))));
     const before = fingerprints[take.name];
     if (!force && existsSync(file) && before?.print === print && signaturesAlike(before.frames, settled)) return "unchanged";
-    const { frames: shown, cues } = timelineWithCues(take.segments, SLOWDOWN);
+    const { frames: shown, cues } = timelineWithCues(take.segments, take.slowdown);
     // The concat demuxer takes each file's duration; the last file is listed twice, or its duration is lost.
     // Each file read at 100 frames a second, so durations keep their hundredths: at the default 25, 20 ms becomes 10 and 30.
     const list = shown.flatMap((f) => [`file '${f.hash}.ppm'`, "option framerate 100", `duration ${(f.ms / 1000).toFixed(3)}`]);

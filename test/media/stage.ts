@@ -8,7 +8,7 @@
 // `still` saves one frame, `clip` a sequence of holds and recorded actions,
 // which make.ts turns into the PNGs and GIFs in docs/images/.
 //
-// KWin's animations run SLOWDOWN times slower than normal, so a recording
+// KWin's animations run SLOWDOWN (or the stage's slowdown) times slower than normal, so a recording
 // catches several frames of each step; make.ts plays them back at normal
 // speed from the frames' real times.
 
@@ -23,14 +23,14 @@ import { SHORTCUTS } from "../../src/controller/shortcuts.js";
 import { installDemoApps, KDEGLOBALS, openDemoWindow, startWallpaper, type DemoWindowOptions } from "./demo.js";
 import type { Cue, Segment } from "./timeline.js";
 
-/** How much slower than normal KWin animates while filming (kdeglobals AnimationDurationFactor). */
+/** How much slower than normal KWin animates while filming (kdeglobals AnimationDurationFactor), unless a stage says. */
 export const SLOWDOWN = 3;
 /**
  * How long the screen must stay the same before a step counts as done, in
- * real ms: well past the move indicator's flash, which holds still for
- * Kirigami's veryLongDuration (400 ms at normal speed; KWIN-NOTES.md 134).
+ * ms at normal speed: well past the move indicator's flash, which holds
+ * still for Kirigami's veryLongDuration (400 ms; KWIN-NOTES.md 134).
  */
-const QUIET_MS = 800 * SLOWDOWN;
+const QUIET_MS = 800;
 /** How long a clip shows the input's cue before sending the input, in playback ms. */
 const CUE_MS = 450;
 /** Evdev codes the cue names otherwise: KEY_SLASH. */
@@ -48,6 +48,10 @@ export interface Take {
     width: number;
     height: number;
     segments: Segment[];
+    /** The animation factor it was filmed at. */
+    slowdown: number;
+    /** An area to draw attention to (comparisons), in the take's pixels. */
+    highlight?: Rect;
 }
 
 export interface StageOptions {
@@ -67,6 +71,10 @@ export interface StageOptions {
     extraEnv?: Record<string, string>;
     /** The effect that animates layout changes. Default Tessellate's own, which Tessellate loads. */
     effect?: Effect;
+    /** How much slower than normal KWin animates. Default SLOWDOWN. */
+    slowdown?: number;
+    /** A folder with another build's tessellate.kwinscript and tessellate-anim.kwinscript to film. Default this checkout's (make package). */
+    build?: string;
 }
 
 /** Tessellate's own animation effect, which it loads itself. */
@@ -77,7 +85,12 @@ export const DEFAULT_EFFECT = "tessellate-anim";
  * its id ("none": none at all), and its package (a directory or archive)
  * if it isn't installed in the image.
  */
-export interface Effect { id: string; package?: string; }
+export interface Effect {
+    id: string;
+    package?: string;
+    /** Tessellate loads its own too, as when a user has both. */
+    withOwn?: boolean;
+}
 
 export class Stage {
     readonly takes: Take[] = [];
@@ -93,19 +106,30 @@ export class Stage {
         readonly recorder: ScreenRecorder,
         readonly screen: Rect,
         private readonly mainQml: string,
+        readonly slowdown: number,
     ) {}
 
     static async start(o: StageOptions): Promise<Stage> {
         const data = path.join(REPO_ROOT, `test-artifacts/.build/media-${o.name}-data`);
         rmSync(data, { recursive: true, force: true });
-        const mainQml = await installPackage(data, { effect: true });
+        let mainQml: string;
+        if (o.build) {
+            for (const [type, archive] of [["KWin/Script", "tessellate.kwinscript"], ["KWin/Effect", "tessellate-anim.kwinscript"]]) {
+                await run("kpackagetool6", [`--type=${type}`, "--install", path.join(o.build, archive!)], { XDG_DATA_HOME: data });
+            }
+            mainQml = path.join(data, "kwin/scripts/tessellate/contents/ui/main.qml");
+        } else {
+            mainQml = await installPackage(data, { effect: true });
+        }
         const effect = o.effect ?? { id: DEFAULT_EFFECT };
+        const slowdown = o.slowdown ?? SLOWDOWN;
         if (effect.package) await run("kpackagetool6", ["--type=KWin/Effect", "--install", effect.package], { XDG_DATA_HOME: data });
-        // Another effect than Tessellate's: Tessellate mustn't load its own (AGENTS.md, The animation effect).
-        const kwinrc = effect.id === DEFAULT_EFFECT ? (o.kwinrc ?? []) : [...(o.kwinrc ?? []), "[Script-tessellate]", "animations=false"];
+        // Another effect than Tessellate's: Tessellate mustn't load its own (AGENTS.md, The animation effect), unless both are wanted.
+        const own = effect.id === DEFAULT_EFFECT || effect.withOwn === true;
+        const kwinrc = own ? (o.kwinrc ?? []) : [...(o.kwinrc ?? []), "[Script-tessellate]", "animations=false"];
         const screen = { x: 0, y: 0, width: o.width ?? 832, height: o.height ?? 520 };
         const session = await KWinSession.start({
-            name: `media-${o.name}`, outputs: 1, width: screen.width, height: screen.height, animations: SLOWDOWN,
+            name: `media-${o.name}`, outputs: 1, width: screen.width, height: screen.height, animations: slowdown,
             kdeglobals: KDEGLOBALS, keyPresetDialog: o.keyPresetDialog, kwinrc,
             // Installed packages are listed when KWin starts (KWIN-NOTES.md 61): the effect must be there by then.
             extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}`, ...o.extraEnv },
@@ -114,7 +138,7 @@ export class Stage {
             installDemoApps(session);
             const probe = await Probe.load(session);
             const input = await inputFor(session);
-            const stage = new Stage(o.name, session, probe, input, await recorderFor(session), screen, mainQml);
+            const stage = new Stage(o.name, session, probe, input, await recorderFor(session), screen, mainQml, slowdown);
             if (effect.id !== DEFAULT_EFFECT && effect.id !== "none") {
                 const [loaded] = await session.bus.call("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.loadEffect", [gvString(effect.id)]);
                 if (loaded !== true) throw new Error(`KWin didn't load the effect ${effect.id}: is it installed? (--effect ${effect.id}=<package>)`);
@@ -208,8 +232,8 @@ export class Stage {
         await this.until((s) => s.activeWindow === windowByCaption(s, title)?.id, `${title} active`);
     }
 
-    /** Waits until the screen (the area) shows the same frame for QUIET_MS. */
-    async settle(area: Rect = this.screen, quietMs = QUIET_MS): Promise<void> {
+    /** Waits until the screen (the area) shows the same frame for QUIET_MS (at normal speed: times the slowdown). */
+    async settle(area: Rect = this.screen, quietMs = QUIET_MS * this.slowdown): Promise<void> {
         const dir = path.join(WORK_DIR, ".settle");
         const recording = this.recorder.record(area, dir);
         try {
@@ -225,7 +249,7 @@ export class Stage {
         rmSync(path.join(WORK_DIR, name), { recursive: true, force: true });
         await this.settle(area);
         const hash = await shotInto(this.recorder, area, path.join(WORK_DIR, name, "frames"), opts);
-        this.takes.push({ name, kind: "still", width: area.width, height: area.height, segments: [{ kind: "hold", hash, ms: 0 }] });
+        this.takes.push({ name, kind: "still", width: area.width, height: area.height, segments: [{ kind: "hold", hash, ms: 0 }], slowdown: this.slowdown });
     }
 
     /** Films a clip of the area: `body` holds frames and records actions on the Clip it is given. */
@@ -240,12 +264,14 @@ export class Stage {
         } finally {
             this.recordingClip = false;
         }
-        this.takes.push({ name, kind: "clip", width: area.width, height: area.height, segments: clip.segments });
+        this.takes.push({ name, kind: "clip", width: area.width, height: area.height, segments: clip.segments, slowdown: this.slowdown, highlight: clip.highlight });
     }
 }
 
 export class Clip {
     readonly segments: Segment[] = [];
+    /** An area to draw attention to, in the clip's pixels (comparisons). */
+    highlight?: Rect;
     private readonly dir: string;
 
     constructor(private readonly stage: Stage, readonly name: string, readonly area: Rect, private readonly cursor: boolean) {
@@ -294,7 +320,7 @@ export class Clip {
         const recording = this.stage.recorder.record(this.area, this.dir, { cursor: this.cursor });
         try {
             await action();
-            await quiet(recording.frames);
+            await quiet(recording.frames, QUIET_MS * this.stage.slowdown);
         } finally {
             await recording.stop();
         }
@@ -304,7 +330,7 @@ export class Clip {
 }
 
 /** Resolves once the last frame has stayed the same for `quietMs` (at most 30 s). */
-async function quiet(frames: RecordedFrame[], quietMs = QUIET_MS, timeoutMs = 30_000): Promise<void> {
+async function quiet(frames: RecordedFrame[], quietMs: number, timeoutMs = 30_000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
         const last = frames.at(-1);
