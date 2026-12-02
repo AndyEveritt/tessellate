@@ -64,6 +64,12 @@ function tessellateTiling(s: ProbeState): boolean {
     return windows.every((w) => !!w?.tile && w.desktops.join() === hwDesktop(s)) && new Set(windows.map((w) => w!.frame.x)).size > 1;
 }
 
+/** The environment step's four windows, tiled on the check's desktop and shown. */
+function envTiled(s: ProbeState): boolean {
+    const windows = [1, 2, 3, 4].map((i) => windowByCaption(s, `tessellate-hw-env-${i}`));
+    return windows.every((w) => !!w?.tile && !w.minimized && w.desktops.join() === hwDesktop(s));
+}
+
 /** Tessellate's stack of three on the check's desktop: every member in one tile, one shown; in monocle, filling the screen. */
 function tessellateStack(s: ProbeState, monocle = false): boolean {
     const members = [1, 2, 3].map((i) => windowByCaption(s, `tessellate-hw-stack-${i}`));
@@ -205,6 +211,8 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-applet-click": tessellateApplet,
     "ui-applet-popup": tessellateApplet,
     "ui-applet-look": tessellateApplet,
+    "env-hotplug": envTiled,
+    "env-lock-suspend": envTiled,
 };
 
 /** Answers; the others are "ok". */

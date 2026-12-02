@@ -1198,6 +1198,41 @@ def ui_applet(c: Check) -> None:
     c.ui.pause("Removed it?")
 
 
+def all_tiled(c: Check, captions: list[str]) -> bool:
+    """Every window tiled by Tessellate and none minimised: what the environment checks look for after each change."""
+    windows = [obj(c.invoke("window", caption=caption)) for caption in captions]
+    return all(w.get("tile") is not None and not w.get("minimized") for w in windows)
+
+
+def env_matrix(c: Check) -> None:
+    """The environment matrix's checks that need real hardware (docs/manual-testing/
+    environment-matrix.md): a monitor unplugged and plugged in, lock and unlock, suspend
+    and resume, with Tessellate (the build in build/) tiling windows on every screen.
+    After each the step checks itself that every window is still tiled, then asks how
+    it looked."""
+    run_tessellate(c)
+    captions = [f"{PREFIX}-env-{i}" for i in range(1, 5)]
+    open_tiled(c, captions)
+    c.ui.say(
+        "Tessellate tiles four windows on this desktop. Move two of them to your other monitor",
+        "(Meta+Ctrl+Alt+arrow, or Window to Next Screen), and note both layouts. Then unplug that",
+        "monitor (or switch it off at its button): its windows should be tiled on the screens left.",
+        "Plug it in again: they should go back to it, in the layout they had. With one monitor,",
+        "skip the questions about it.",
+    )
+    c.ui.pause("Done unplugging and plugging back in?")
+    wait_for("every window tiled", partial(all_tiled, c, captions))
+    c.ui.ask("env-hotplug", "Unplugged: every window tiled on the screens left; plugged in: each back, its layout as before")
+    c.ui.say(
+        "Lock the screen (Meta+L), wait a few seconds, and unlock. Then suspend (the power menu,",
+        "Sleep), wake the machine and unlock. Every window should be where it was, filling its",
+        "tile, the focus frame round the window that has focus, and new windows still tiled.",
+    )
+    c.ui.pause("Locked, unlocked, suspended and resumed?")
+    wait_for("every window tiled", partial(all_tiled, c, captions))
+    c.ui.ask("env-lock-suspend", "After unlock and after resume: every window where it was, the frame right, nothing flickering")
+
+
 def same_tile(c: Check, caption: str, other: str) -> bool:
     """Both windows in one tile: a stack's body."""
     tile = obj(c.invoke("window", caption=caption)).get("tile")
@@ -1232,4 +1267,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-settings", "UI: the settings page (KWin Scripts, Configure), each setting applied while Tessellate runs", ui_settings),
     ("ui-key-preset", "UI: the tiling keys: their dialog, the keys applied, and Plasma's shortcuts restored", ui_key_preset),
     ("ui-applet", "UI: the panel applet: its icon, a click, its popup with the keyboard, and its look", ui_applet),
+    ("env-matrix", "Environment: a monitor unplugged and plugged in, lock, suspend and resume, with Tessellate running", env_matrix),
 ]

@@ -516,6 +516,8 @@ installed applets only; it is skipped otherwise): the person adds it to a
 panel and checks its icon, a click, its popup with the keyboard and its
 look, then removes it; the popup's settings are put back afterwards.
 
+`env-matrix` is the environment matrix's part on real hardware (`docs/manual-testing/environment-matrix.md` has the rest): with Tessellate running (loaded as the `ui-` steps load it) and four test windows tiled, the person unplugs and plugs in a monitor, then locks, unlocks, suspends and resumes; after each the step checks that every window is still tiled before it asks.
+
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
 from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`
 56); change both together. Its `load_declarative_script` loads
