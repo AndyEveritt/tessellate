@@ -7,8 +7,8 @@
 // same frame merged. And the clip's fingerprint, which stays the same from
 // one run to the next while the UI does: what a recording catches between
 // two settled frames depends on timing, so only the settled frames (the
-// holds, and where each recording ends) count, with the sources that
-// decide how things move.
+// holds, and where each recording ends) and the clip's shape count, with
+// the sources that decide how things move.
 
 import { createHash } from "node:crypto";
 import type { RecordedFrame } from "../harness/recorder.js";
@@ -72,11 +72,24 @@ export function timelineWithCues(segments: Segment[], slowdown: number): { frame
     return { frames: out.filter((f) => f.ms > 0), cues: cues.filter((c) => c.end > c.start) };
 }
 
+/** The hashes of a clip's settled frames, in order: each hold, and where each recording ends; repeats once. */
+export function settledFrames(segments: Segment[]): string[] {
+    const out: string[] = [];
+    for (const s of segments) {
+        const hash = s.kind === "hold" ? s.hash : s.kind === "motion" ? s.frames.at(-1)?.hash : undefined;
+        if (hash !== undefined && out.at(-1) !== hash) out.push(hash);
+    }
+    return out;
+}
+
 /**
- * The settled frames of a clip and how long each is held, with `context`
- * (what else decides the result: sources, settings), as a hex digest.
+ * A clip's shape, as a hex digest: how long each hold is, its cues, and how
+ * many settled frames it has, with `context` (what else decides the result:
+ * sources, settings). The settled frames' pixels are compared apart, with
+ * a tolerance (likeness.ts): from one run to the next a few pixels differ
+ * by a level or two.
  */
 export function fingerprint(segments: Segment[], context: string): string {
-    const settled = segments.map((s) => (s.kind === "hold" ? [s.hash, s.ms] : s.kind === "cue" ? [s.cue] : [s.frames.at(-1)?.hash ?? ""]));
-    return createHash("sha256").update(JSON.stringify({ settled, context })).digest("hex");
+    const shape = segments.map((s) => (s.kind === "hold" ? s.ms : s.kind === "cue" ? s.cue : "motion"));
+    return createHash("sha256").update(JSON.stringify({ shape, settled: settledFrames(segments).length, context })).digest("hex");
 }

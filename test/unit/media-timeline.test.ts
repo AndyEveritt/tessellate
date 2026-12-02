@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { fingerprint, STEP_MS, timeline, timelineWithCues, type Segment } from "../media/timeline.js";
+import { fingerprint, settledFrames, STEP_MS, timeline, timelineWithCues, type Segment } from "../media/timeline.js";
 
 const motion = (...frames: [number, string][]): Segment => ({ kind: "motion", frames: frames.map(([ms, hash]) => ({ ms, hash })) });
 
@@ -52,16 +52,21 @@ describe("a clip's cues", () => {
 });
 
 describe("a clip's fingerprint", () => {
-    const clip = (between: string): Segment[] => [
+    const clip = (between: string, end = "c"): Segment[] => [
         { kind: "hold", hash: "a", ms: 500 },
-        motion([0, "a"], [40, between], [80, "c"]),
-        { kind: "hold", hash: "c", ms: 900 },
+        { kind: "cue", cue: { keys: "Meta+M" } },
+        motion([0, "a"], [40, between], [80, end]),
+        { kind: "hold", hash: end, ms: 900 },
     ];
 
-    it("depends on the settled frames and holds, not on what a recording caught between them", () => {
-        expect(fingerprint(clip("x"), "ctx")).toBe(fingerprint(clip("y"), "ctx"));
-        expect(fingerprint(clip("x"), "ctx")).not.toBe(fingerprint([...clip("x").slice(0, 2), { kind: "hold", hash: "c", ms: 800 }], "ctx"));
-        expect(fingerprint(clip("x"), "ctx")).not.toBe(fingerprint([...clip("x").slice(0, 1), motion([0, "a"], [80, "d"])], "ctx"));
+    it("has the settled frames, each once, not what a recording caught between them", () => {
+        expect(settledFrames(clip("x"))).toEqual(["a", "c"]);
+    });
+
+    it("depends on the clip's shape: holds, cues and how many settled frames, not their pixels", () => {
+        expect(fingerprint(clip("x"), "ctx")).toBe(fingerprint(clip("y", "d"), "ctx"));
+        expect(fingerprint(clip("x"), "ctx")).not.toBe(fingerprint([...clip("x").slice(0, 3), { kind: "hold", hash: "c", ms: 800 }], "ctx"));
+        expect(fingerprint(clip("x"), "ctx")).not.toBe(fingerprint([clip("x")[0]!, { kind: "cue", cue: { keys: "Meta+F" } }, ...clip("x").slice(2)], "ctx"));
     });
 
     it("depends on its context: sources and settings", () => {

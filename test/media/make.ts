@@ -7,9 +7,10 @@
 // NAME is a scenario or one of its takes. --reuse encodes the takes filmed
 // last time again, without KWin: for trying encoder settings. --effect
 // names the KWin effect that animates layout changes (stage.ts), by
-// default Tessellate's own. A still is written only if its pixels changed;
-// a clip only if its fingerprint (timeline.ts) did, recorded in
-// docs/images/fingerprints.json, or with --force. Frames and the
+// default Tessellate's own. A still is written only if its pixels changed
+// beyond rendering's noise (likeness.ts); a clip only if its fingerprint
+// (timeline.ts) or its settled frames did, recorded in
+// docs/images/fingerprints.json; or with --force. Frames and the
 // encoder's input stay in test-artifacts/media/<take>/.
 
 import { execFile } from "node:child_process";
@@ -20,7 +21,11 @@ import { parseArgs, promisify } from "node:util";
 import { REPO_ROOT, resolveQmlRuntime } from "../harness/index.js";
 import { SCENARIOS, type Scenario } from "./scenarios.js";
 import { DEFAULT_EFFECT, SLOWDOWN, Stage, WORK_DIR, type Effect, type Take } from "./stage.js";
-import { fingerprint, STEP_MS, timelineWithCues, type Cue } from "./timeline.js";
+import { alike, readPpm, signature, signaturesAlike, type Image } from "./likeness.js";
+import { fingerprint, settledFrames, STEP_MS, timelineWithCues, type Cue } from "./timeline.js";
+
+/** What fingerprints.json keeps of a clip: its fingerprint (timeline.ts) and its settled frames' signature (likeness.ts). */
+interface Print { print: string; frames: string; }
 
 const execFileP = promisify(execFile);
 export const OUT_DIR = path.join(REPO_ROOT, "docs/images");
@@ -60,11 +65,20 @@ function replaceIfChanged(fresh: string, file: string): boolean {
     return true;
 }
 
-async function writeStill(take: Take, frames: string): Promise<string> {
-    const segment = take.segments[0]!;
-    const fresh = path.join(WORK_DIR, take.name, `${take.name}.png`);
-    await ffmpeg(["-i", path.join(frames, `${segment.kind === "hold" ? segment.hash : ""}.ppm`), "-compression_level", "9", "-pred", "mixed", fresh]);
+/** A PNG's pixels. */
+async function readPng(file: string): Promise<Image> {
+    const { stdout } = await execFileP("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", file]);
+    const [width, height] = stdout.trim().split(",").map(Number) as [number, number];
+    const raw = await execFileP("ffmpeg", ["-v", "error", "-i", file, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { encoding: "buffer", maxBuffer: 1 << 26 });
+    return { width, height, rgb: raw.stdout };
+}
+
+async function writeStill(take: Take, frames: string, force: boolean): Promise<string> {
+    const still = path.join(frames, `${settledFrames(take.segments)[0]}.ppm`);
     const file = path.join(OUT_DIR, `${take.name}.png`);
+    if (!force && existsSync(file) && alike(readPpm(still), await readPng(file))) return "unchanged";
+    const fresh = path.join(WORK_DIR, take.name, `${take.name}.png`);
+    await ffmpeg(["-i", still, "-compression_level", "9", "-pred", "mixed", fresh]);
     return replaceIfChanged(fresh, file) ? "written" : "unchanged";
 }
 
@@ -83,10 +97,12 @@ async function cueImage(cue: Cue): Promise<{ file: string; width: number; height
     return { file, width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
-async function writeClip(take: Take, frames: string, fingerprints: Record<string, string>, force: boolean, effect: Effect): Promise<string> {
+async function writeClip(take: Take, frames: string, fingerprints: Record<string, Print>, force: boolean, effect: Effect): Promise<string> {
     const file = path.join(OUT_DIR, `${take.name}.gif`);
     const print = fingerprint(take.segments, `${ENCODING} ${SLOWDOWN} ${effect.id} ${sourcesDigest()}`);
-    if (!force && existsSync(file) && fingerprints[take.name] === print) return "unchanged";
+    const settled = signature(settledFrames(take.segments).map((hash) => readPpm(path.join(frames, `${hash}.ppm`))));
+    const before = fingerprints[take.name];
+    if (!force && existsSync(file) && before?.print === print && signaturesAlike(before.frames, settled)) return "unchanged";
     const { frames: shown, cues } = timelineWithCues(take.segments, SLOWDOWN);
     // The concat demuxer takes each file's duration; the last file is listed twice, or its duration is lost.
     // Each file read at 100 frames a second, so durations keep their hundredths: at the default 25, 20 ms becomes 10 and 30.
@@ -118,7 +134,7 @@ async function writeClip(take: Take, frames: string, fingerprints: Record<string
     const fresh = path.join(WORK_DIR, take.name, `${take.name}.gif`);
     await ffmpeg([...inputs, "-filter_complex", graph.join(";"), "-fps_mode", "vfr", "-loop", "0", fresh]);
     replaceIfChanged(fresh, file);
-    fingerprints[take.name] = print;
+    fingerprints[take.name] = { print, frames: settled };
     return "written";
 }
 
@@ -149,14 +165,14 @@ async function main(): Promise<void> {
     const unknown = only.filter((n) => !known.includes(n));
     if (unknown.length) throw new Error(`unknown media: ${unknown.join(", ")}; known: ${known.join(", ")}`);
     const chosen = SCENARIOS.filter((s) => only.length === 0 || only.includes(s.name) || s.takes.some((t) => only.includes(t)));
-    const fingerprints = existsSync(FINGERPRINTS) ? (JSON.parse(readFileSync(FINGERPRINTS, "utf8")) as Record<string, string>) : {};
+    const fingerprints = existsSync(FINGERPRINTS) ? (JSON.parse(readFileSync(FINGERPRINTS, "utf8")) as Record<string, Print>) : {};
     const started = Date.now();
     for (const scenario of chosen) {
         const t = Date.now();
         const takes = values.reuse ? scenario.takes.map(readTake) : await film(scenario, effect);
         for (const take of takes.filter((t) => only.length === 0 || only.includes(scenario.name) || only.includes(t.name))) {
             const frames = path.join(WORK_DIR, take.name, "frames");
-            const result = take.kind === "still" ? await writeStill(take, frames) : await writeClip(take, frames, fingerprints, values.force, effect);
+            const result = take.kind === "still" ? await writeStill(take, frames, values.force) : await writeClip(take, frames, fingerprints, values.force, effect);
             const ext = take.kind === "still" ? "png" : "gif";
             const size = statSync(path.join(OUT_DIR, `${take.name}.${ext}`)).size;
             console.log(`${take.name}.${ext}: ${result}, ${(size / 1024).toFixed(0)} KiB, ${take.width}x${take.height}`);
