@@ -4,7 +4,7 @@
 // The keys across the user's three screens with plasmashell running, as on
 // their desktop: each screen has plasmashell's desktop window, which KWin
 // activates when focus goes to a screen with no window (Switch to Screen,
-// KWIN-NOTES.md 94, 170). The wide screen (DP-6, 3440x1440), the laptop
+// KWIN-NOTES.md 94, 139). The wide screen (DP-6, 3440x1440), the laptop
 // panel below it (eDP-1, a 2048x1280 mode at scale 1.25: 1638.4x1024
 // logical) and the portrait screen right of the wide one (DP-5,
 // 1080x1920). Every assertion is on what the probe reports. The tests share

@@ -9,7 +9,7 @@
 // action, through the workspace's slots, whenever Tessellate has nothing to
 // do with it (the fallback rule): tiling is off on the active screen's
 // desktop, or the active window isn't tiled (KWIN-NOTES.md 84). The desktop
-// or a panel is no active window (170): the keys act on KWin's active screen.
+// or a panel is no active window (139): the keys act on KWin's active screen.
 //
 // Actions run inside the controller's tick, after the commands queued
 // before them, so the engine's focus is KWin's; the controller applies the
@@ -184,7 +184,7 @@ export class Actions {
     /**
      * KWin's active window, unless it is the desktop or a panel. Focus onto
      * a screen with no window (Switch to Screen) activates that screen's
-     * desktop window, plasmashell's (KWIN-NOTES.md 170): no window the keys
+     * desktop window, plasmashell's (KWIN-NOTES.md 139): no window the keys
      * act on, so they act on KWin's active screen, as with no active window,
      * and never send the desktop elsewhere.
      */

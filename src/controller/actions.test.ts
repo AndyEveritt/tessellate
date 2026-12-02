@@ -566,7 +566,7 @@ describe("shortcuts: before KWin has caught up with a move to another screen", (
     it("from a screen with no window, where KWin activated plasmashell's desktop, focus goes on from that screen; nothing moves the desktop", () => {
         const t = keys({ outputs: THREE_OUTPUTS });
         const [a] = t.openAll(["a"]);
-        // Switch to Screen activates the screen's desktop window (KWIN-NOTES.md 170), a window Tessellate ignores.
+        // Switch to Screen activates the screen's desktop window (KWIN-NOTES.md 139), a window Tessellate ignores.
         const desktop = (o: number) => t.kwin.addWindow({ caption: `desktop ${o}`, output: t.kwin.outputs[o], type: { desktopWindow: true, normalWindow: false } });
         const [laptop, portrait] = [desktop(1), desktop(2)];
         t.press("Tessellate Focus Right");
