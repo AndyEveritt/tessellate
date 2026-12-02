@@ -70,11 +70,16 @@ export async function withPackageLock<T>(f: () => Promise<T>): Promise<T> {
 export async function installPackage(dataHome: string, opts: { effect?: boolean } = {}): Promise<string> {
     await withPackageLock(async () => {
         const held = { TESSELLATE_PACKAGE_LOCK: "" };
-        if (!packageIsFresh()) await run("make", ["--no-print-directory", "package"], held);
+        await packageIfStale();
         await run("kpackagetool6", ["--type=KWin/Script", "--install", PACKAGE_ARCHIVE], { ...held, XDG_DATA_HOME: dataHome });
         if (opts.effect) await run("kpackagetool6", ["--type=KWin/Effect", "--install", EFFECT_ARCHIVE], { ...held, XDG_DATA_HOME: dataHome });
     });
     return path.join(dataHome, "kwin/scripts/tessellate/contents/ui/main.qml");
+}
+
+/** `make package`, unless build/'s package is newer than every source. Call it holding PACKAGE_LOCK. */
+export async function packageIfStale(): Promise<void> {
+    if (!packageIsFresh()) await run("make", ["--no-print-directory", "package"], { TESSELLATE_PACKAGE_LOCK: "" });
 }
 
 function packageIsFresh(): boolean {

@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Tessellate contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Arch Linux (AUR) recipe for Tessellate and its animation effect, one
+# package. It installs them from the release tarball, which has both built
+# (`make dist`), so it needs no Node and no network beyond the download.
+# `make dist` writes this file as build/PKGBUILD with pkgver and the checksum
+# filled in; that copy is the one to submit (AGENTS.md, Distro packages).
+#
+# Maintainer: set on submission to the AUR
+
+pkgname=kwin-tessellate
+_version=0.0.0
+pkgver=0.0.0
+pkgrel=1
+pkgdesc="Auto-tiling for KDE Plasma, on KWin's own tile layout"
+arch=('any')
+url='https://github.com/AndyEveritt/tessellate'
+license=('GPL-2.0-or-later')
+# KWin's QML has the rest too, but Arch lists what a package uses itself.
+depends=('kwin>=6.8' 'kirigami' 'libplasma' 'qt6-declarative')
+makedepends=('python')
+source=("$url/releases/download/v$_version/tessellate-$_version.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    cd "tessellate-$_version"
+    python tools/dist.py install --destdir "$pkgdir"
+}
