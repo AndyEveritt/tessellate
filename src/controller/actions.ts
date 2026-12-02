@@ -147,14 +147,22 @@ export class Actions {
     }
 
     /**
-     * The workspace the keys act on: the active window's (on the current
-     * activity), else the current desktop of the active screen.
+     * The workspace the keys act on: the active window's on the current
+     * activity, else the current desktop of the active screen. The active
+     * window's is where the engine has it: a window just moved to another
+     * screen is still on the old one in KWin until its client has redrawn
+     * it there (KWIN-NOTES.md 93), and a key pressed meanwhile acts on
+     * where it went. KWin's report of a move made outside Tessellate comes
+     * as a command queued before the key's action, so the engine has it.
      */
     activeKey(): WorkspaceKey {
-        const { workspace, places } = this.host;
+        const { engine, workspace, places } = this.host;
         const active = workspace.activeWindow;
-        const key = active && this.host.ref(active) ? places.keysOf(active).find((k) => k.activity === places.currentActivity()) : undefined;
-        return key ?? places.keyOf(workspace.activeScreen);
+        const ref = active && this.host.ref(active);
+        if (ref === null || !active) return places.keyOf(workspace.activeScreen);
+        const activity = places.currentActivity();
+        const there = (engine.state.windows.get(ref) ?? []).map((m) => engine.state.workspaces.get(m.ws)?.key).find((k) => k?.activity === activity);
+        return there ?? places.keysOf(active).find((k) => k.activity === activity) ?? places.keyOf(workspace.activeScreen);
     }
 
     private context(): Context {

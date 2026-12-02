@@ -15,9 +15,16 @@ const TWO_OUTPUTS = [
     { name: "Virtual-1", geometry: { x: 1600, y: 0, width: 1600, height: 900 } },
 ];
 
-/** A controller on two outputs side by side (and `desktops` desktops), and press(name) to trigger a shortcut and settle. */
-function keys(opts: { desktops?: number } = {}) {
-    const t = setup({ outputs: TWO_OUTPUTS, desktops: opts.desktops ?? 1 });
+/** The user's three screens (logical px): a wide one, a laptop below it offset right, a portrait one right of the wide one offset down. */
+const THREE_OUTPUTS = [
+    { name: "Virtual-0", geometry: { x: 0, y: 0, width: 3440, height: 1440 } },
+    { name: "Virtual-1", geometry: { x: 1392, y: 1440, width: 2048, height: 1280 } },
+    { name: "Virtual-2", geometry: { x: 3440, y: 175, width: 1080, height: 1920 } },
+];
+
+/** A controller on two outputs side by side, or `outputs` (and `desktops` desktops), and press(name) to trigger a shortcut and settle. */
+function keys(opts: { desktops?: number; outputs?: typeof TWO_OUTPUTS } = {}) {
+    const t = setup({ outputs: opts.outputs ?? TWO_OUTPUTS, desktops: opts.desktops ?? 1 });
     const press = (name: string): void => {
         t.controller.trigger(name);
         t.settle();
@@ -391,5 +398,63 @@ describe("shortcuts: tiling on and off (Meta+Y)", () => {
         t.press("Tessellate Toggle Tiling");
         expect(t.tree()).toBe("row[a, column[b, c]]");
         expect(t.tree(1)).toBe("empty");
+    });
+});
+
+describe("shortcuts: before KWin has caught up with a move to another screen", () => {
+    /** Runs the ticks queued so far, without letting clients ack: a slow client hasn't redrawn yet. */
+    const tick = (t: ReturnType<typeof keys>): void => t.ticks.splice(0).forEach((f) => f());
+
+    it("a key pressed before the moved window reaches its new screen in KWin acts where the engine moved it", () => {
+        const t = keys({ outputs: THREE_OUTPUTS });
+        const [a] = t.openAll(["a", "b"]);
+        t.kwin.activate(a!);
+        t.settle();
+        // Too wide for the portrait screen: KWin resizes it, so it is still on the first screen until its client acks.
+        t.controller.trigger("Tessellate Move to Screen Right");
+        tick(t);
+        expect(a!.output.name).toBe("Virtual-0");
+        t.controller.trigger("Tessellate Move to Screen Left");
+        tick(t);
+        t.settle();
+        expect([t.tree(0), t.tree(1), t.tree(2), a!.output.name]).toEqual(["b", "a", "empty", "Virtual-1"]);
+        expect(t.kwin.plasma).toEqual([]);
+    });
+
+    it("KWin's late report of the window on a screen it has left doesn't move it back", () => {
+        const t = keys({ outputs: THREE_OUTPUTS });
+        const [a] = t.openAll(["a", "b"]);
+        t.openAll(["c"], 2);
+        t.kwin.activate(a!);
+        t.settle();
+        t.controller.trigger("Tessellate Move to Screen Down");
+        tick(t);
+        t.controller.trigger("Tessellate Move to Screen Right");
+        tick(t);
+        // The client acks the configure that put it on the laptop's screen, then the last one.
+        t.kwin.setOutput(a!, t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.tree(0), t.tree(1), t.tree(2), a!.output.name]).toEqual(["b", "empty", "row[a, c]", "Virtual-2"]);
+    });
+
+    it("a window sent away and back before KWin reported it gone still follows the user's next move, to another desktop", () => {
+        const t = keys({ outputs: THREE_OUTPUTS, desktops: 2 });
+        const [a] = t.openAll(["a", "b"]);
+        t.kwin.activate(a!);
+        t.settle();
+        t.controller.trigger("Tessellate Move to Screen Down");
+        tick(t);
+        t.controller.trigger("Tessellate Move to Screen Up");
+        tick(t);
+        t.settle();
+        expect([t.tree(0), t.tree(1), a!.output.name]).toEqual(["column[b, a]", "empty", "Virtual-0"]);
+        // Plasma's Window to Desktop 2: KWin keeps it in its tile there (KWIN-NOTES.md 87).
+        const two = t.kwin.desktops[1]!;
+        a!.desktops = [two];
+        t.settle();
+        expect(t.tree(0)).toBe("b");
+        t.kwin.setCurrentDesktop(two);
+        t.settle();
+        expect(t.tree(0)).toBe("a");
     });
 });

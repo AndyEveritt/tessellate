@@ -327,6 +327,21 @@ export class Controller {
         const floating = t.floated || classify(factsOf(t.window)).kind !== "tile";
         const keys = this.places.keysOf(t.window);
         const place = JSON.stringify([keys.map(wsKey), floating]);
+        // Moved to another screen by Tessellate, a window gets there in KWin
+        // only as its client redraws it, configure by configure: a slow one
+        // is reported on the screen it was on, or one it passed through,
+        // after a later key has moved it on (KWIN-NOTES.md 93). While it is
+        // still in the tile the driver gave it, on the same desktop, that is
+        // KWin catching up, not the user moving it: the engine has it where
+        // it goes. An arrival back where KWin still has it is over.
+        const pending = this.expected.get(t.ref);
+        const to = pending === undefined ? undefined : this.engine.state.workspaces.get(pending)?.key;
+        const tile = t.window.tile;
+        if (to && keys.some((k) => wsKey(k) === pending)) {
+            if (place === t.place) this.expected.delete(t.ref);
+        } else if (to && t.moving !== "move" && keys.every((k) => k.desktop === to.desktop) && tile && tile === this.driver.assignedTile(t.ref)) {
+            return;
+        } else this.expected.delete(t.ref);
         // Not while it is being dragged: it is where the pointer is, not where it will land.
         if (place === t.place || t.moving === "move") return;
         const activities = keys.map((k) => k.activity);
