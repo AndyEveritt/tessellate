@@ -459,6 +459,8 @@ file only when it changed (150).
   `waitForKWinWindow(a11yBus(session), title)` gives a script's internal
   window as a screen reader sees it, and `centreOf` a control's centre on
   screen, to click it with `inputFor` (`key-preset-dialog.itest.ts`).
+- `lockscreen: true, logind: true` runs KWin's screen locker with a stand-in logind on the session's bus, which KWin takes as its system bus: `Logind.start(session)` then locks and unlocks the session (`lock()`, `unlock()`, as `loginctl` does) and suspends and resumes it (`sleep()`, `wake()`, logind's PrepareForSleep). Unlocking any other way would need a password PAM refuses in a container (`KWIN-NOTES.md` 164).
+- The environment matrix (`test/harness/matrix.ts`): `kscreen(session, ...args)` changes outputs at runtime with kscreen-doctor (`disable` and `enable` stand for unplugging and plugging in, `KWIN-NOTES.md` 163; `scale.2`, `rotation.left`), and `settled(probe, captions, { trees })` waits until each window is tiled, on screen, in a tile of its own output, exactly once, filling it; `tessellateErrors(session)` is what Tessellate logged going wrong.
 - `TestEffect.load(session)` loads a KWin JavaScript effect
   (`test/fixtures/s7-effect`) and collects what it logs; start the session
   with `extraEnv: TestEffect.env()` so KWin can find and run it

@@ -51,7 +51,7 @@ export function treesOf(s: ProbeState): string {
  * and in exactly one tile of all the trees; no tile holds a window KWin
  * no longer has.
  */
-export function tilingProblems(s: ProbeState, captions: string[], hidden: string[] = []): string[] {
+export function tilingProblems(s: ProbeState, captions: string[], hidden: string[] = [], frames = true): string[] {
     const problems: string[] = [];
     const where = new Map<string, { output: string; tile: ProbeTile }[]>();
     for (const [output, root] of Object.entries(s.tiles)) {
@@ -80,7 +80,7 @@ export function tilingProblems(s: ProbeState, captions: string[], hidden: string
         const [at] = tiles;
         if (!at || !screen) continue;
         if (at.output !== w.output) problems.push(`${caption} is on ${w.output} but in ${at.output}'s tiles`);
-        if (w.minimized) continue;
+        if (w.minimized || !frames) continue;
         if (!contains(screen.geometry, w.frame)) problems.push(`${caption}'s frame ${rect(w.frame)} isn't on ${screen.name} (${rect(screen.geometry)})`);
         if (!contains(at.tile.abs, w.frame)) problems.push(`${caption}'s frame ${rect(w.frame)} isn't in its tile ${rect(at.tile.abs)}`);
     }
@@ -101,6 +101,12 @@ export interface SettledOptions {
     trees?: string;
     /** The outputs KWin has, by name, in its order: what an output change must have done first. */
     screens?: string[];
+    /**
+     * Whether frames must be where their tiles are (default true). While the
+     * screen is locked clients aren't drawn, so they don't take new sizes
+     * until it is unlocked: then only the trees are checked.
+     */
+    frames?: boolean;
     /** Stack members hidden (minimised) by Tessellate. */
     hidden?: string[];
     description?: string;
@@ -116,13 +122,14 @@ export interface SettledOptions {
 export async function settled(probe: Probe, captions: string[], opts: SettledOptions = {}): Promise<ProbeState> {
     const description = opts.description ?? opts.trees ?? `${captions.join(", ")} tiled`;
     const screens = (s: ProbeState) => opts.screens === undefined || s.screens.map((o) => o.name).join() === opts.screens.join();
-    const ok = (s: ProbeState) => screens(s) && tilingProblems(s, captions, opts.hidden).length === 0 && tilesFilled(s) && (opts.trees === undefined || treesOf(s) === opts.trees);
+    const frames = opts.frames ?? true;
+    const ok = (s: ProbeState) => screens(s) && tilingProblems(s, captions, opts.hidden, frames).length === 0 && (!frames || tilesFilled(s)) && (opts.trees === undefined || treesOf(s) === opts.trees);
     try {
         return await probe.waitFor(ok, { description, timeoutMs: opts.timeoutMs });
     } catch (err) {
         const s = probe.latest();
-        const problems = tilingProblems(s, captions, opts.hidden);
-        throw new Error(`${description}: have ${s.screens.map((o) => o.name).join(", ")}: ${treesOf(s)}${problems.length > 0 ? `; ${problems.join("; ")}` : ""}${tilesFilled(s) ? "" : "; a window doesn't fill its tile"}\n${(err as Error).message.slice(0, 2000)}`);
+        const problems = tilingProblems(s, captions, opts.hidden, frames);
+        throw new Error(`${description}: have ${s.screens.map((o) => o.name).join(", ")}: ${treesOf(s)}${problems.length > 0 ? `; ${problems.join("; ")}` : ""}${!frames || tilesFilled(s) ? "" : "; a window doesn't fill its tile"}\n${(err as Error).message.slice(0, 2000)}`);
     }
 }
 
