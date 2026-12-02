@@ -159,7 +159,7 @@ describe("fake KWin", () => {
         const w = kwin.addWindow({ caption: "a" });
         expect(w.caption).toBe("a");
         expect(() => w.windowRole).toThrow('Window "a".windowRole is not modelled');
-        expect(() => kwin.workspace.cursorPos).toThrow("workspace.cursorPos is not modelled");
+        expect(() => kwin.workspace.screenAt).toThrow("workspace.screenAt is not modelled");
         expect(() => root.split(LayoutDirection.Floating)).toThrow("a floating layout is not modelled");
         const [left] = root.split(LayoutDirection.Horizontal);
         left!.remove();
@@ -196,6 +196,30 @@ describe("fake KWin", () => {
             "Virtual-0/desktop-1 [1,0] manage a",
             "Virtual-0/desktop-1 [1,1] remove",
         ]);
+    });
+
+    it("an interactive move, as spike S2 saw it: untiled on the first motion, steps at the cursor, KWin hiding the outline, Escape", () => {
+        const { kwin, root } = setup();
+        const w = kwin.addWindow({ caption: "a" });
+        const [left] = root.split(LayoutDirection.Horizontal);
+        left!.manage(w);
+        kwin.flush();
+        const seen: unknown[] = [];
+        w.interactiveMoveResizeStarted.connect(() => seen.push(["start", w.move, w.tile === left]));
+        w.interactiveMoveResizeStepped.connect(() => {
+            seen.push(["step", kwin.workspace.cursorPos]);
+            kwin.workspace.showOutline({ x: 1, y: 2, width: 3, height: 4 });
+        });
+        w.interactiveMoveResizeFinished.connect(() => seen.push(["finish", w.move, w.tile === left, kwin.outline]));
+        kwin.startMove(w, { x: 10, y: 20 });
+        expect([w.tile, left!.windows, root.tiles.length]).toEqual([null, [], 2]);
+        kwin.stepMove(w, { x: 30, y: 40 });
+        expect(kwin.outline).toBeNull();
+        kwin.workspace.showOutline({ x: 1, y: 2, width: 3, height: 4 });
+        kwin.cancelMove(w);
+        expect(seen).toEqual([["start", true, true], ["step", { x: 30, y: 40 }], ["finish", false, true, null]]);
+        expect(left!.windows).toEqual([w]);
+        expect(kwin.writes).toEqual(["Virtual-0/desktop-1 [] split", "Virtual-0/desktop-1 [0] manage a"]);
     });
 
     it("manage() refuses a window that isn't on the tile's desktop", () => {
