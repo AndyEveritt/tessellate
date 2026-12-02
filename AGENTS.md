@@ -488,8 +488,10 @@ look, then removes it; the popup's settings are put back afterwards.
 
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
 from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`
-56); change both together. `hw-check.itest.ts` runs the whole script against
-a headless KWin, answering on stdin.
+56); change both together. Its `load_declarative_script` loads
+`tools/kwinscript.py`'s copies too, and starts a script KWin numbered as one
+still running (`KWIN-NOTES.md` 159). `hw-check.itest.ts` runs the whole
+script against a headless KWin, answering on stdin.
 
 ## Rules
 

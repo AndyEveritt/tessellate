@@ -179,13 +179,30 @@ describeWithKWin("the installable KWin script", () => {
         await Probe.load(session);
         expect(count(STOPPED)).toBe(7);
         expect(await scripting("isScriptLoaded", "tessellate")).toBe(true);
-        // KWin numbers a script by how many it runs: Tessellate's next load must not take the probe's number.
-        expect(await session.unloadScript(Probe.pluginName)).toBe(true);
-        await until("the probe to unload", () => session.lines.some((l) => l.includes("TESSELLATE_PROBE_UNLOADED")));
         expect(await hostTool("unload")).not.toContain("next login");
         await until(STOPPED, () => count(STOPPED) === 8);
         expect((await readEnabled()).trim()).toBe("");
         expect(readFileSync(path.join(session.dirs.config, "kwinrc"), "utf8")).not.toContain("tessellateEnabled");
+    });
+
+    it("`load` starts its copy when KWin gives it the number of a script still running", async () => {
+        // Tessellate, loaded before the probe, is unloaded: KWin numbers the next script as the probe (KWIN-NOTES.md 159).
+        const objects = async (): Promise<string[]> =>
+            [...((await session.bus.introspect("org.kde.KWin", "/Scripting")) ?? "").matchAll(/<node name="(Script\d+)"/g)].map((m) => m[1]!);
+        expect(await scripting("isScriptLoaded", "tessellate")).toBe(false);
+        expect(await scripting("isScriptLoaded", Probe.pluginName)).toBe(true);
+        const probeObject = await objects();
+        expect(probeObject).toHaveLength(1);
+        // The second load unloads the first copy, and takes the probe's number again.
+        for (const n of [7, 8]) {
+            await hostTool("load");
+            await until(`start ${n}`, () => count(STARTED) === n);
+            // Two scripts, one object: Tessellate's took the probe's number.
+            expect(await objects()).toEqual(probeObject);
+        }
+        expect(count(STOPPED)).toBe(9);
+        await hostTool("unload");
+        expect(messagesFromPackage()).toEqual([]);
     });
 
     it("`load` checks in the journal that Tessellate started, and that KWin didn't unload it after", async () => {

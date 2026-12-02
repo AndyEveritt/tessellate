@@ -55,6 +55,37 @@ def bus_call(dest: str, path: str, method: str, *args: str) -> str:
     return done.stdout.strip()
 
 
+def script_objects() -> set[str]:
+    """The scripts' objects KWin has under /Scripting on the bus, `Script<n>`."""
+    try:
+        done = subprocess.run(
+            ["gdbus", "introspect", "--session", "--xml", "--dest", "org.kde.KWin", "--object-path", "/Scripting"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ProbeError(f"introspecting /Scripting: {error}") from error
+    return set(re.findall(r'<node name="(Script\d+)"', done.stdout))
+
+
+def load_declarative_script(qml: Path, plugin: str) -> None:
+    """Loads a declarative script into KWin under the name `plugin` and starts it. KWin numbers it by
+    how many scripts it has, so after an unload it can take the number of one still running, whose
+    object `Script.run` would reach (KWIN-NOTES.md 159): then Scripting.start(), which also starts
+    every script not yet running, as KWin's own reconfigure does (158)."""
+    before = script_objects()
+    reply = bus_call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript", gv_string(str(qml)), gv_string(plugin))
+    match = re.fullmatch(r"\((?:int32 )?(\d+),\)", reply)
+    if not match:
+        raise ProbeError(f"KWin refused to load {qml}: {reply}")
+    if f"Script{match[1]}" in before:
+        bus_call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start")
+    else:
+        bus_call("org.kde.KWin", f"/Scripting/Script{match[1]}", "org.kde.kwin.Script.run")
+
+
 def name_has_owner(name: str) -> bool:
     try:
         return bus_call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.NameHasOwner", gv_string(name)) == "(true,)"
@@ -100,14 +131,8 @@ class Probe:
         # Tessellate's focus frame, for the probe's `qml` overlays, and the component it uses; fresh for the same reason.
         for qml in FRAME_QML_FILES:
             shutil.copyfile(qml, self.copy.parent / qml.name)
-        reply = bus_call(
-            "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript", gv_string(str(self.copy)), gv_string(PLUGIN)
-        )
-        match = re.fullmatch(r"\((?:int32 )?(\d+),\)", reply)
-        if not match:
-            raise ProbeError(f"KWin refused to load the probe: {reply}")
+        load_declarative_script(self.copy, PLUGIN)
         self.loaded = True
-        bus_call("org.kde.KWin", f"/Scripting/Script{match[1]}", "org.kde.kwin.Script.run")
         # Its shortcuts exist once the script has started.
         wait_for("the probe to start", lambda: self.invoke("clearEvents", timeout=1) is None, timeout=15)
 

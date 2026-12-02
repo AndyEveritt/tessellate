@@ -75,7 +75,7 @@ APPLET_COPY_PREFIX = "tessellate-applet-dev-"
 # test/hw-check isn't a package (its name has a hyphen), so its modules are
 # imported from its directory, as .devcontainer/post_create.py does.
 sys.path.insert(0, str(REPO / "test/hw-check"))
-from probe import ProbeError, bus_call, gv_string, wait_for  # noqa: E402
+from probe import ProbeError, bus_call, gv_string, load_declarative_script, wait_for  # noqa: E402
 
 
 @contextlib.contextmanager
@@ -315,12 +315,8 @@ def load_copy(runtime: Path) -> tuple[Path, str]:
     copy = folder / PLUGIN
     with package_lock():
         shutil.copytree(STAGE, copy)
-    main_qml = gv_string(str(copy / "contents/ui/main.qml"))
-    reply = bus_call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript", main_qml, gv_string(PLUGIN))
-    script_id = reply.strip("(),").removeprefix("int32 ")
-    if not script_id.isdigit():
-        raise ProbeError(f"KWin refused to load {copy}: {reply}")
-    bus_call("org.kde.KWin", f"/Scripting/Script{script_id}", "org.kde.kwin.Script.run")
+    # Enabled first (keep_enabled): load_declarative_script may run Scripting.start(), which unloads a disabled one.
+    load_declarative_script(copy / "contents/ui/main.qml", PLUGIN)
     return copy, f"{effect} {enabled}".strip()
 
 

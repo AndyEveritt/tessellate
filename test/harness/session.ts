@@ -234,14 +234,24 @@ export class KWinSession {
         return () => this.listeners.delete(listener);
     }
 
-    /** Load a declarative (QML) KWin script and start it. Returns its id. */
+    /**
+     * Load a declarative (QML) KWin script and start it. Returns its id.
+     * Throws if KWin gave it the number of a script still running, which
+     * `run` would reach instead (KWIN-NOTES.md 159). tools/kwinscript.py
+     * then runs Scripting.start(), which tests can't: it would unload a
+     * Tessellate loaded from a disabled package on XDG_DATA_DIRS.
+     */
     async loadScript(mainQml: string, pluginName: string): Promise<number> {
+        const before = (await this.bus.introspect("org.kde.KWin", "/Scripting")) ?? "";
         const [id] = await this.bus.call(
             "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript",
             [gvString(mainQml), gvString(pluginName)],
         );
         if (typeof id !== "number" || id < 0) {
             throw new Error(`KWin refused to load ${mainQml} (id ${String(id)})\n${this.tail()}`);
+        }
+        if (before.includes(`<node name="Script${id}"`)) {
+            throw new Error(`KWin numbered ${mainQml} ${id}, as a script still running: unload the scripts loaded after one a test unloads (KWIN-NOTES.md 159)`);
         }
         await this.bus.call("org.kde.KWin", `/Scripting/Script${id}`, "org.kde.kwin.Script.run");
         return id;
