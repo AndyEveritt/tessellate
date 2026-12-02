@@ -275,6 +275,51 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await probe.waitFor(settled, { description: "c tiled again" });
     });
 
+    it("D12: Meta+Shift+arrows nudge a floating window 48 px within its screen; Meta+Alt+Shift+arrows resize it, held keys repeating", async () => {
+        await activate("c");
+        await session.invokeShortcut("Tessellate Toggle Float");
+        let s = await probe.waitFor((x) => windowByCaption(x, "c")?.tile === null && windowByCaption(x, "c")?.frame.width === 400, { description: "c floating" });
+        const start = windowByCaption(s, "c")!.frame;
+        const frame = (want: Partial<Rect>, description: string) =>
+            probe.waitFor((x) => {
+                const f = windowByCaption(x, "c")?.frame;
+                return !!f && Object.entries(want).every(([k, v]) => f[k as keyof Rect] === v);
+            }, { description });
+        await session.invokeShortcut("Tessellate Move Right");
+        await session.invokeShortcut("Tessellate Move Down");
+        await frame({ x: start.x + 48, y: start.y + 48 }, "c nudged right and down");
+        for (let i = 0; i < 40; i++) await session.invokeShortcut("Tessellate Move Left");
+        for (let i = 0; i < 40; i++) await session.invokeShortcut("Tessellate Move Up");
+        s = await frame({ x: 0, y: 0 }, "c stopped at the top left corner of Virtual-0");
+        expect([windowByCaption(s, "c")!.output, windowByCaption(s, "c")!.frame.width]).toEqual(["Virtual-0", 400]);
+        // Resize: 25 steps of 48 px fill the 1200 px to the right edge (steps sent before the client acks build on each other);
+        // with no room left, the left edge comes in instead; Left then grows back to the left.
+        for (let i = 0; i < 25; i++) await session.invokeShortcut("Tessellate Resize Right");
+        await frame({ x: 0, width: 1600 }, "c grown to the right edge");
+        await press("Right", ["Meta", "Alt", "Shift"]);
+        await frame({ x: 48, width: 1552 }, "c shrunk from the left");
+        await press("Left", ["Meta", "Alt", "Shift"]);
+        await frame({ x: 0, width: 1600 }, "c grown back to the left");
+        await screenshot(session, "4b-floating-resized");
+        // Held: KWin repeats the key and KGlobalAccel the shortcut (KWIN-NOTES.md 108). No room on the left, so
+        // the right edge comes in, step by step, and stops at COSMIC's 360 px however long the key is held.
+        await input.key("Meta", true);
+        await input.key("Alt", true);
+        await input.key("Shift", true);
+        await input.key("Left", true);
+        try {
+            await frame({ x: 0, width: 360 }, "c shrunk to 360 px by the held key");
+        } finally {
+            for (const k of ["Left", "Shift", "Alt", "Meta"]) await input.key(k, false);
+        }
+        // Tiled again, wrapping a, the last focused tiled window, as before.
+        await activate("a");
+        await activate("c");
+        await session.invokeShortcut("Tessellate Toggle Float");
+        await tree("row[column[a, c], b]");
+        await probe.waitFor(settled, { description: "c tiled again" });
+    });
+
     it("Meta+Y gives the screen back to the user's layout with every window untiled, where keys fall back to Plasma's; again, it retiles", async () => {
         await activate("a");
         await press("Y", ["Meta"]);

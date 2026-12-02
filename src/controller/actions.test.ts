@@ -215,8 +215,65 @@ describe("shortcuts: moving", () => {
         t.settle();
         t.press("Tessellate Move to Screen Right");
         expect([dialog.output.name, t.tree(1)]).toEqual(["Virtual-1", "empty"]);
+        // Floating: Meta+Shift+arrows nudge it (D12). Tiling off there: Plasma's action.
+        t.press("Tessellate Move Left");
+        expect([dialog.frameGeometry.x, t.kwin.plasma]).toEqual([1652, []]);
+        t.press("Tessellate Toggle Tiling");
         t.press("Tessellate Move Left");
         expect(t.kwin.plasma).toEqual(["slotWindowToPrevScreen"]);
+    });
+
+    it("D12: nudges the active floating window 48 px, clamped to its screen's work area", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        const w = t.open("float", { type: { transient: true }, frame: { x: 100, y: 70, width: 500, height: 400 } });
+        t.settle();
+        const frame = () => w.frameGeometry;
+        t.press("Tessellate Move Right");
+        expect(frame()).toEqual({ x: 148, y: 70, width: 500, height: 400 });
+        for (let i = 0; i < 4; i++) t.press("Tessellate Move Left");
+        t.press("Tessellate Move Up");
+        t.press("Tessellate Move Up");
+        expect(frame()).toEqual({ x: 0, y: 0, width: 500, height: 400 });
+        for (let i = 0; i < 30; i++) t.press("Tessellate Move Right");
+        for (let i = 0; i < 30; i++) t.press("Tessellate Move Down");
+        expect([frame(), w.output.name, t.tree(), t.kwin.plasma]).toEqual([{ x: 1100, y: 500, width: 500, height: 400 }, "Virtual-0", "a", []]);
+        // Two steps in one tick, before the client acks the first, still make two.
+        t.controller.trigger("Tessellate Move Left");
+        t.controller.trigger("Tessellate Move Left");
+        t.settle();
+        expect(frame().x).toBe(1004);
+    });
+
+    it("D12: resizes the active floating window by pushing an edge 48 px: grows into free space, else shrinks from the other side, never below 360x240 or its minimum", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        const w = t.open("float", { type: { transient: true, minSize: { width: 150, height: 300 } }, frame: { x: 1000, y: 100, width: 500, height: 400 } });
+        t.settle();
+        const frame = () => w.frameGeometry;
+        t.press("Tessellate Resize Right");
+        expect(frame()).toEqual({ x: 1000, y: 100, width: 548, height: 400 });
+        // 52 px of room left: 48, then the last 4, then the left edge comes in.
+        t.press("Tessellate Resize Right");
+        t.press("Tessellate Resize Right");
+        expect(frame()).toEqual({ x: 1000, y: 100, width: 600, height: 400 });
+        t.press("Tessellate Resize Right");
+        expect(frame()).toEqual({ x: 1048, y: 100, width: 552, height: 400 });
+        t.press("Tessellate Resize Left");
+        expect(frame()).toEqual({ x: 1000, y: 100, width: 600, height: 400 });
+        // Up grows into the 100 px above; at the top, the bottom edge comes up, but not below its 300 px minimum.
+        for (let i = 0; i < 3; i++) t.press("Tessellate Resize Up");
+        expect(frame()).toEqual({ x: 1000, y: 0, width: 600, height: 500 });
+        for (let i = 0; i < 5; i++) t.press("Tessellate Resize Up");
+        expect(frame()).toEqual({ x: 1000, y: 0, width: 600, height: 300 });
+        // Width stops at COSMIC's 360, the larger.
+        for (let i = 0; i < 10; i++) t.press("Tessellate Resize Right");
+        expect(frame()).toEqual({ x: 1240, y: 0, width: 360, height: 300 });
+        // Held: steps before the client acks build on each other.
+        t.controller.trigger("Tessellate Resize Down");
+        t.controller.trigger("Tessellate Resize Down");
+        t.settle();
+        expect([frame(), t.tree(), t.kwin.plasma]).toEqual([{ x: 1240, y: 0, width: 360, height: 396 }, "a", []]);
     });
 
     it("moves to the desktop that way in Plasma's grid and shows it; Plasma's action for a floating window", () => {
