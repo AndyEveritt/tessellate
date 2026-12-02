@@ -23,6 +23,17 @@ import { describeWithKWin } from "../harness/require-kwin.js";
 const [LEFT, RIGHT] = ["Virtual-0", "Virtual-1"] as const;
 const TREES = `${LEFT}: row[a, b] | ${RIGHT}: c`;
 
+/**
+ * What Tessellate did to the lock screen's windows, as the probe sees it:
+ * its focus frame round one (the frame follows the active window it
+ * manages, floating ones included), or put on every desktop to follow one.
+ */
+function untouched(s: ProbeState): string[] {
+    const frame = s.windows.find((w) => w.caption === "Tessellate focus frame");
+    return greeters(s).flatMap((g) => (frame && contains(frame.frame, g.frame, 4) ? [`the focus frame is round the greeter on ${g.output}`] : []))
+        .concat(frame && frame.desktops.length === 0 ? ["the focus frame is on every desktop, as a greeter is"] : []);
+}
+
 /** The lock screen's windows, one per output: the greeter's, which has no caption. */
 const greeters = (s: ProbeState) => s.windows.filter((w) => w.caption === "" && w.normal && w.managed);
 const locked = (s: ProbeState) => greeters(s).length === s.screens.length;
@@ -65,7 +76,9 @@ describeWithKWin("Tessellate through lock, unlock, suspend and resume", () => {
         await logind.lock();
         const s = await probe.waitFor(locked, { description: "the lock screen on both outputs" });
         expect(greeters(s).every((w) => w.tile === null)).toBe(true);
+        // Tessellate ignores the greeters (rules.ts, KWIN-NOTES.md 164): no focus frame round one, nothing kept above them.
         await settled(probe, open, { trees: TREES, frames: false, description: "the layout while locked" });
+        expect(untouched(probe.latest())).toEqual([]);
         await logind.unlock();
         await probe.waitFor((x) => greeters(x).length === 0, { description: "unlocked" });
         await settled(probe, open, { trees: TREES, description: "the layout after unlocking" });
@@ -84,6 +97,7 @@ describeWithKWin("Tessellate through lock, unlock, suspend and resume", () => {
         await framed("c");
         await logind.sleep();
         await probe.waitFor(locked, { description: "locked before sleeping" });
+        expect(untouched(probe.latest())).toEqual([]);
         // Resumed: the external monitor isn't back yet, then it is.
         await kscreen(session, `output.${RIGHT}.disable`);
         await logind.wake();

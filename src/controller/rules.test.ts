@@ -12,6 +12,7 @@ const normal: WindowFacts = {
     normalWindow: true, dialog: false, transient: false, specialWindow: false, popupWindow: false,
     minSize: { width: 150, height: 150 }, maxSize: { width: INT_MAX, height: INT_MAX },
     pid: 4242, resourceClass: "org.example.app", resourceName: "app", desktops: 1,
+    moveable: true, moveableAcrossScreens: true, resizeable: true, inputMethod: false,
 };
 const kind = (facts: Partial<WindowFacts>) => classify({ ...normal, ...facts }).kind;
 
@@ -29,8 +30,17 @@ describe("classify", () => {
         ["KWin's outline, or a tab bar marked as one (KWIN-NOTES 34, 40)", { outline: true }],
         ["the desktop", { desktopWindow: true, normalWindow: false }],
         ["a panel", { dock: true, normalWindow: false, specialWindow: true }],
+        // As KWin 6.8 reports the greeter: KWin's own process, on every desktop, unmovable (KWIN-NOTES 164).
+        ["the lock screen", { resourceName: "kwin_wayland", resourceClass: "kwin_wayland", pid: 77, desktops: 0, moveable: false, moveableAcrossScreens: false, resizeable: false }],
+        ["a client KWin started itself, however KWin lets it be moved", { resourceName: "kwin_wayland", resourceClass: "kwin_wayland", pid: 77 }],
+        ["a layer-shell surface of normal type (the logout screen, a full-screen overlay)", { desktops: 0, moveable: false, moveableAcrossScreens: false, resizeable: false }],
+        ["an input method's panel", { inputMethod: true }],
     ])("ignores %s", (_, facts) => {
         expect(kind(facts)).toBe("ignore");
+    });
+
+    it("still tiles a fullscreen window, which KWin lets nobody move or resize but can go to another screen", () => {
+        expect(kind({ moveable: false, resizeable: false })).toBe("tile");
     });
 
     it.each<[string, Partial<WindowFacts>]>([

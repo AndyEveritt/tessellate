@@ -31,7 +31,16 @@ export interface WindowFacts {
     resourceName: string;
     /** How many virtual desktops it is on; 0 for all of them. */
     desktops: number;
+    /** Whether the user can move it, move it to another screen, resize it: none of the three for a surface Plasma places itself (KWIN-NOTES.md 164). */
+    moveable: boolean;
+    moveableAcrossScreens: boolean;
+    resizeable: boolean;
+    /** An input method's panel (a virtual keyboard). */
+    inputMethod: boolean;
 }
+
+/** resourceName (and class) of a Wayland client whose connection KWin made itself, so whose process is KWin's: the lock screen's greeter (KWIN-NOTES.md 164). */
+const KWIN_OWN_CLIENT = "kwin_wayland";
 
 /** Leave the window alone; float it; or tile it. `why` is for logs and tests. */
 export type Verdict = { kind: "ignore" | "float" | "tile"; why: string };
@@ -47,6 +56,10 @@ export function classify(f: WindowFacts, floatingClasses: readonly string[] = []
     if (f.outline) return { kind: "ignore", why: "an outline" };
     if (f.desktopWindow || f.dock) return { kind: "ignore", why: "the desktop or a panel" };
     if (f.pid < 0 && f.resourceClass === "") return { kind: "float", why: "a KWin internal window" };
+    if (f.inputMethod) return { kind: "ignore", why: "an input method's panel" };
+    // Session-level windows nobody arranges (KWin's internal windows, Tessellate's own among them, float above): no focus frame, no layer, nothing saved.
+    if (f.pid >= 0 && f.resourceName === KWIN_OWN_CLIENT) return { kind: "ignore", why: "a client KWin started itself: the lock screen" };
+    if (!f.moveable && !f.moveableAcrossScreens && !f.resizeable) return { kind: "ignore", why: "placed by the session, not the user: a layer-shell surface (the logout screen, a full-screen overlay)" };
     if (floatingClasses.length > 0 && (floatingClasses.indexOf(f.resourceClass.toLowerCase()) >= 0 || floatingClasses.indexOf(f.resourceName.toLowerCase()) >= 0)) {
         return { kind: "float", why: "a floating class (settings)" };
     }
@@ -88,5 +101,9 @@ export function factsOf(w: Window): WindowFacts {
         resourceClass: w.resourceClass,
         resourceName: w.resourceName,
         desktops: w.onAllDesktops ? 0 : w.desktops.length,
+        moveable: w.moveable,
+        moveableAcrossScreens: w.moveableAcrossScreens,
+        resizeable: w.resizeable,
+        inputMethod: w.inputMethod,
     };
 }

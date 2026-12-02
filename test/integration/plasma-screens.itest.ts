@@ -160,7 +160,9 @@ describeWithKWin("the keys across three screens with plasmashell's desktops", ()
             ["Down", "a | column[k1, k2] | empty"],
             ["Right", "a | empty | column[k1, k2]"],
             ["Left", "a | column[k1, k2] | empty"],
-            ["Up", "column[a, column[k1, k2]] | empty | empty"],
+            // Left undid Right, and Up undoes Down: the opposite keys retrace a chain (Q11). Plasma's OSD (the
+            // selection's message) is a layer-shell surface Tessellate ignores, so its coming and going ends no chain (rules.ts).
+            ["Up", "row[a, column[k1, k2]] | empty | empty"],
             ["Right", "a | empty | column[k1, k2]"],
         ] as const) {
             await key(`Move to Screen ${dir}`);
