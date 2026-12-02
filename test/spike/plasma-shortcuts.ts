@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gvString } from "../harness/dbus.js";
-import { KWinSession } from "../harness/session.js";
+import { KWinSession, type SessionOptions } from "../harness/session.js";
 import {
     globalShortcuts, PLASMA_SHORTCUT_CLIENTS, startPlasmaShortcutClients, type GlobalShortcut,
 } from "../harness/shortcuts.js";
@@ -55,7 +55,7 @@ export const PLAN_BINDINGS: PlanBinding[] = [
     free("Meta+/", "Next (stack tab or monocle window)"),
     // Shift+/ is "?" on US layouts; KWin then reports Meta+? (KWIN-NOTES.md, entry 37).
     free("Meta+?", "Previous (pressed as Meta+Shift+/ on US layouts)"),
-    { key: "Meta+G", action: "Float / tile", plasma: ["kwin/Grid View"] },
+    free("Meta+F", "Float / tile"),
     free("Meta+S", "Toggle stack"),
     free("Meta+O", "Toggle orientation"),
     ...arrows("Meta+Ctrl+Alt+Shift", "Swap with the window in that direction"),
@@ -74,9 +74,9 @@ export interface ShortcutMap {
     versions: string[];
 }
 
-/** A fresh session with Plasma's shortcut clients running and Lock Session registered. */
-export async function plasmaSession(name: string): Promise<KWinSession> {
-    const session = await KWinSession.start({ name, lockscreen: true });
+/** A fresh session with Plasma's shortcut clients running and Lock Session registered; `opts` adds to the session's. */
+export async function plasmaSession(name: string, opts: SessionOptions = {}): Promise<KWinSession> {
+    const session = await KWinSession.start({ ...opts, name, lockscreen: true });
     try {
         await startPlasmaShortcutClients(session);
     } catch (err) {

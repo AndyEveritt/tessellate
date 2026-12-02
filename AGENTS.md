@@ -180,6 +180,42 @@ as Tessellate's loading isn't saved). Tessellate unloads it when it stops,
 or the setting changes, only if Tessellate loaded it and you haven't turned
 it on there meanwhile (`KWIN-NOTES.md` 128, 129).
 
+### The key preset (tiling keys)
+
+Focus, move and move to desktop have no keys of their own: their COSMIC
+keys (Meta+arrows, Meta+Shift+arrows, Meta+Ctrl+Shift+arrows) are
+Plasma's. (Float has Meta+F, which Plasma leaves free.) The opt-in preset
+(`PLAN.md`, Keyboard shortcuts), which users see as "tiling keys", gives
+them to Tessellate. Nothing changes until the user presses Apply in its
+consent dialog (`package/contents/ui/KeyPresetDialog.qml`, "Tessellate:
+Tiling Keys"), which lists each key, what it does now and what it will do.
+Tessellate opens it once, when it first starts (Not Now asks again at the
+next start; Apply or Don't Ask Again never), and whenever its shortcut
+action "Tessellate: Apply Tiling Keys…" is triggered. "Tessellate: Restore
+Plasma Shortcuts" puts back what it changed, at once. Both actions have no
+key: KRunner runs them by name (type "Restore Plasma", `KWIN-NOTES.md`
+138), System Settings → Shortcuts can bind them, and the applet will
+trigger them with `invokeShortcut`. The settings page can't (it is a form
+of settings only, 131). Both say how it went on Plasma's OSD. The dialog is
+used with the pointer: a script's window never has keyboard focus (137).
+User-facing text never names COSMIC.
+
+Applying takes each preset key from exactly the actions that have it (each
+keeps its other keys) and gives it to Tessellate's action, through
+KGlobalAccel's D-Bus interface as System Settings saves a shortcut
+(`KWIN-NOTES.md` 135; `src/controller/keypreset.ts` plans it,
+`keypreset-dbus.ts` does it). First it writes a record of every action it
+will change, with its keys before and after, to Tessellate's own state
+file, `~/.config/tessellaterc` group `[KeyPreset]` key `record` (JSON,
+written atomically by QtCore's `Settings`, `StateFile.qml`, 136), and checks
+it is saved; it marks it complete at the end. Restore gives the keys back
+from the record, keeping changes the user made since, then removes it, so
+an interrupted apply is restored exactly. `answered=true` there records
+that the dialog was answered (a script can't write its kwinrc group, and
+QSettings mustn't write KConfig's files, so this isn't a setting). To see
+the dialog again, delete that key. The preset is never applied while a
+record exists that Tessellate can't read.
+
 ## How integration tests work
 
 - `KWinSession.start({ outputs, width, height, scale, xwayland })` starts a
@@ -225,6 +261,14 @@ it on there meanwhile (`KWIN-NOTES.md` 128, 129).
   in the session (`spawnClient`, after `startActivityManager`) and checks
   Tessellate's OSD messages through the `osdText` signals its OSD service
   emits.
+- Sessions start with `[KeyPreset] answered=true` in their tessellaterc,
+  so no test sees the key preset's first-start dialog; `keyPresetDialog:
+  true` leaves it out. `tessellateState(probe, group, key)` and
+  `setTessellateState` read and write that file as Tessellate does.
+- With `extraEnv: A11Y_ENV` KWin is on the accessibility bus:
+  `waitForKWinWindow(a11yBus(session), title)` gives a script's internal
+  window as a screen reader sees it, and `centreOf` a control's centre on
+  screen, to click it with `inputFor` (`key-preset-dialog.itest.ts`).
 - `TestEffect.load(session)` loads a KWin JavaScript effect
   (`test/fixtures/s7-effect`) and collects what it logs; start the session
   with `extraEnv: TestEffect.env()` so KWin can find and run it
@@ -255,7 +299,10 @@ the setting (and an installed copy that was running) back afterwards.
 `ui-settings` needs Tessellate installed from the same build (the page is
 the installed copy's; it is skipped otherwise): the person applies each
 setting on the page and watches it take effect, and every setting is put
-back afterwards.
+back afterwards. `ui-key-preset` opens the key preset's dialog for the
+person to read and apply, has them try the keys and look in System
+Settings, then restores Plasma's shortcuts (also if the step is cut
+short); it is skipped where the preset is applied already.
 
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
 from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`

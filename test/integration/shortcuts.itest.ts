@@ -18,6 +18,7 @@ import {
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 import { SHORTCUTS } from "../../src/controller/shortcuts.js";
+import { KEY_PRESET_ACTIONS } from "../../src/controller/keypreset-dbus.js";
 
 const SELECTION = "Tessellate selection";
 /** Evdev KEY_SLASH: Meta+/ is Next; with Shift it arrives as Meta+? (KWIN-NOTES.md 37). */
@@ -83,7 +84,8 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
 
     it("registers every action with KGlobalAccel under KWin, with its text, binding only the conflict-free keys", async () => {
         const all = (await globalShortcuts(session.bus)).filter((s) => s.component === "kwin" && s.action.startsWith("Tessellate "));
-        expect(all.map((s) => [s.action, s.actionName, s.keys]).sort()).toEqual(SHORTCUTS.map((s) => [s.name, s.text, s.key ? [s.key] : []]).sort());
+        const preset = Object.values(KEY_PRESET_ACTIONS).map((a) => [a.name, a.text, []]);
+        expect(all.map((s) => [s.action, s.actionName, s.keys]).sort()).toEqual([...SHORTCUTS.map((s) => [s.name, s.text, s.key ? [s.key] : []]), ...preset].sort());
         // A script's shortcut has no declared default (KWIN-NOTES.md 83).
         expect(all.every((s) => s.defaultKeys.length === 0)).toBe(true);
         // KWin's rollOverDesktops, which main.qml passes on, is readable there (KWIN-NOTES.md 85).

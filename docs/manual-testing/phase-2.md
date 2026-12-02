@@ -25,9 +25,8 @@ everything.
    - Tessellate Focus Left/Right/Up/Down: Meta+arrows
    - Tessellate Move Left/Right/Up/Down: Meta+Shift+arrows
    - Tessellate Move to Desktop Left/Right/Up/Down: Meta+Ctrl+Shift+arrows
-   - Tessellate Toggle Float: any free key (for example Meta+G)
 
-Keys bound by default: Meta+Y, Meta+O, Meta+U, Meta+Shift+U,
+Keys bound by default: Meta+Y, Meta+F (float), Meta+O, Meta+U, Meta+Shift+U,
 Meta+Ctrl+Alt+arrows, Meta+Alt+Shift+arrows, Meta+S, Meta+/, Meta+?, Meta+M.
 
 ## Checklist
@@ -90,7 +89,7 @@ Tick each, or note what happened.
 - [ ] Meta+O flips the focused window's group.
 - [ ] Meta+Alt+Shift+arrows resize the focused window or selection in 48 px
       steps; holding repeats.
-- [ ] Toggle Float floats a tiled window (back to its previous size) and
+- [ ] Meta+F (Toggle Float) floats a tiled window (back to its previous size) and
       tiles it again.
 - [ ] On a floating window: Meta+Shift+arrows nudge it 48 px, staying on its
       monitor; Meta+Alt+Shift+Right/Down always grow it and Left/Up always

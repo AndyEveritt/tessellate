@@ -62,7 +62,7 @@ activity switching and the Cube effect); a fresh session still has them bound.
 | `Meta+M` | Monocle on/off | free | — |
 | `Meta+/` | Next (stack tab or monocle window) | free | — |
 | `Meta+?` | Previous (pressed as Meta+Shift+/ on US layouts) | free | — |
-| `Meta+G` | Float / tile | kwin: Toggle Grid View (`Grid View`) | yes |
+| `Meta+F` | Float / tile | free | — |
 | `Meta+S` | Toggle stack | free | — |
 | `Meta+O` | Toggle orientation | free | — |
 | `Meta+Ctrl+Alt+Shift+Left` | Swap with the window in that direction | free | — |

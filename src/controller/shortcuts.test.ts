@@ -17,10 +17,21 @@ describe("SHORTCUTS", () => {
 
     it("binds only the keys no Plasma 6.8 default uses (docs/plasma-shortcuts.md), and leaves the colliding ones unbound", () => {
         const arrows = (mods: string) => ["Left", "Right", "Up", "Down"].map((k) => `${mods}+${k}`);
-        const free = ["Meta+Y", ...arrows("Meta+Ctrl+Alt"), ...arrows("Meta+Alt+Shift"), ...arrows("Meta+Ctrl+Alt+Shift"), "Meta+U", "Meta+Shift+U", "Meta+M", "Meta+/", "Meta+?", "Meta+S", "Meta+O"];
+        const free = ["Meta+Y", "Meta+F", ...arrows("Meta+Ctrl+Alt"), ...arrows("Meta+Alt+Shift"), ...arrows("Meta+Ctrl+Alt+Shift"), "Meta+U", "Meta+Shift+U", "Meta+M", "Meta+/", "Meta+?", "Meta+S", "Meta+O"];
         expect(SHORTCUTS.map((s) => s.key).filter((k) => k !== "").sort()).toEqual(free.sort());
         const unbound = SHORTCUTS.filter((s) => s.key === "").map((s) => s.action.kind);
-        expect([...new Set(unbound)].sort()).toEqual(["float", "focus", "move", "moveToDesktop"]);
+        expect([...new Set(unbound)].sort()).toEqual(["focus", "move", "moveToDesktop"]);
+    });
+
+    it("gives the key preset's arrow keys (PLAN.md) to exactly the unbound actions: no HJKL", () => {
+        const preset = Object.fromEntries(SHORTCUTS.filter((s) => s.preset).map((s) => [s.name, s.preset]));
+        expect(preset).toEqual({
+            "Tessellate Focus Left": "Meta+Left", "Tessellate Focus Right": "Meta+Right", "Tessellate Focus Up": "Meta+Up", "Tessellate Focus Down": "Meta+Down",
+            "Tessellate Move Left": "Meta+Shift+Left", "Tessellate Move Right": "Meta+Shift+Right", "Tessellate Move Up": "Meta+Shift+Up", "Tessellate Move Down": "Meta+Shift+Down",
+            "Tessellate Move to Desktop Left": "Meta+Ctrl+Shift+Left", "Tessellate Move to Desktop Right": "Meta+Ctrl+Shift+Right",
+            "Tessellate Move to Desktop Up": "Meta+Ctrl+Shift+Up", "Tessellate Move to Desktop Down": "Meta+Ctrl+Shift+Down",
+        });
+        expect(SHORTCUTS.filter((s) => s.preset).every((s) => s.key === "")).toBe(true);
     });
 });
 
