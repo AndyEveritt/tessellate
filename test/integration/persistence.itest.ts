@@ -50,7 +50,7 @@ describeWithKWin("Tessellate remembers tiling, monocle and trees across logouts"
         const n = count(STOPPED);
         await session.unloadScript("tessellate");
         await until(session, STOPPED, () => count(STOPPED) > n);
-        // Every window untiled and none hidden, monocle's on d3 too, which isn't shown (KWIN-NOTES.md 152).
+        // Every window untiled and none hidden, monocle's on d3 too, which isn't shown (KWIN-NOTES.md 153).
         await probe.waitFor((s) => ["a2", "b2", "c2", "loose", "m1", "m2"].every((c) => {
             const w = windowByCaption(s, c);
             return !!w && w.tile === null && !w.minimized;

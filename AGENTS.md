@@ -96,7 +96,8 @@ python3 tools/kwinscript.py unload   # stop them; nothing of them stays loaded
 (so an installed copy's settings apply, `KWIN-NOTES.md` 72), and checks in
 the journal that it started; run it again after each `make package`. Once
 loaded, every desktop and screen tiles; `unload` puts back the custom-tile
-layout each one had and leaves every window untiled on screen.
+layout each one had and leaves every window untiled on screen, on every
+desktop and activity: shown, and snapped or maximised if it was before.
 `make dev` uses the same code against `make session`.
 
 ### Installing it

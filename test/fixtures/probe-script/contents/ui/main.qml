@@ -73,6 +73,20 @@ Item {
         return path;
     }
 
+    // The relative geometry of the quick tile (an edge or corner snap) t is, or null: a tile under no custom-tile root.
+    function quickTileOf(t) {
+        if (!t) {
+            return null;
+        }
+        let r = t;
+        while (r.parent) {
+            r = r.parent;
+        }
+        const ws = KWin.Workspace;
+        const custom = toArray(ws.screens).some(s => toArray(ws.desktops).some(d => ws.rootTile(s, d) === r));
+        return custom ? null : rect(t.relativeGeometry);
+    }
+
     function windowToJson(w) {
         return Object.assign({
             id: String(w.internalId),
@@ -92,6 +106,7 @@ Item {
             buffer: rect(w.bufferGeometry),
             tiled: !!w.tile,
             tile: pathOf(w.tile),
+            quickTile: quickTileOf(w.tile),
             keepAbove: w.keepAbove,
             layer: w.layer,
         }, hidingFields(w));

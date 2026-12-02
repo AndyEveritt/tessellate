@@ -57,6 +57,8 @@ export interface ProbeWindow {
     tiled: boolean;
     /** Window.tile as a child-index path from its root tile; null if untiled. */
     tile: number[] | null;
+    /** The relative geometry of the quick tile (KWin's edge or corner snap) Window.tile is; null if it is none. */
+    quickTile: Rect | null;
     keepAbove: boolean;
     /** KWin::Layer: Normal 2, Overlay 9 (src/effect/globals.h). */
     layer: number;

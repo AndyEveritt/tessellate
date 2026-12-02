@@ -11,14 +11,17 @@
 // up a stack desktop and a monocle desktop, one of them shown, then
 // unloads the script: with every client stopped (SIGSTOP), as busy apps
 // are, and on an activity that isn't current. Every assertion is on what
-// the probe reports.
+// the probe reports. Windows the user snapped (KWin's quick tiles, at an
+// edge or corner) or maximised before Tessellate tiled them come back so,
+// when it stops (on any desktop and activity) and when Meta+Y turns
+// tiling off.
 
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    contains, gvString, KWinSession, openTestWindow, Probe, REPO_ROOT, windowByCaption,
-    type ProbeState, type ProbeWindow, type TestWindow,
+    contains, gvString, KWinSession, openTestWindow, pointerDrag, Probe, REPO_ROOT, windowByCaption,
+    type ProbeState, type ProbeWindow, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, STOPPED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
@@ -225,6 +228,122 @@ describeWithKWin("stopping Tessellate undoes its tiling and hiding on every desk
         await scenario("d", "monocle", { stopped: true });
     });
 
+    /** Each snap the tests make: KWin's shortcut and the quick tile's relative geometry it gives (QuickRootTile). */
+    const SNAPS = {
+        l: { shortcut: "Window Quick Tile Left", quick: { x: 0, y: 0, width: 0.5, height: 1 } },
+        r: { shortcut: "Window Quick Tile Right", quick: { x: 0.5, y: 0, width: 0.5, height: 1 } },
+        c: { shortcut: "Window Quick Tile Top Right", quick: { x: 0.5, y: 0, width: 0.5, height: 0.5 } },
+        b: { shortcut: "Window Quick Tile Bottom", quick: { x: 0, y: 0.5, width: 1, height: 0.5 } },
+    } as const;
+    /** What each snapped window was before Tessellate tiled it, by caption. */
+    const snapped = new Map<string, { desktop: string; quick: Rect | null; frame: Rect; maximised: boolean }>();
+
+    /**
+     * On desktop d, with no tiling there: l and r snapped side by side, c
+     * to the top right corner, b to the bottom half, the split between the
+     * halves moved by a drag of l's edge, and m maximised.
+     */
+    const snapDesktop = async (d: string, x: string) => {
+        await setDesktop(d);
+        for (const [k, snap] of Object.entries(SNAPS)) {
+            await open(`${x}${k}`, d);
+            await probe.waitFor((s) => win(s, `${x}${k}`)?.id === s.activeWindow, { description: `${x}${k} active` });
+            await session.invokeShortcut(snap.shortcut);
+            await probe.waitFor((s) => JSON.stringify(win(s, `${x}${k}`)?.quickTile) === JSON.stringify(snap.quick), { description: `${x}${k} snapped` });
+        }
+        // The user drags l's right edge 160 px right: KWin moves the snaps' split to 0.6 (relayoutToFit).
+        await probe.invoke("activate", { caption: `${x}l` });
+        await probe.waitFor((y) => win(y, `${x}l`)?.id === y.activeWindow, { description: `${x}l active` });
+        await pointerDrag(session, { x: 800, y: 450 }, { x: 960, y: 450 }, { steps: 16 });
+        await probe.waitFor((y) => win(y, `${x}l`)?.quickTile?.width === 0.6 && win(y, `${x}r`)?.quickTile?.x === 0.6, { description: `${x}: the split at 0.6` });
+        await open(`${x}m`, d);
+        await probe.invoke("setMaximize", { caption: `${x}m`, vertical: true, horizontal: true });
+        Object.assign(expected.get(`${x}m`)!, { maximised: true });
+        // Snapped and maximised as KWin draws them, each client having acked its frame.
+        const s = await probe.waitFor((y) => win(y, `${x}m`)?.frame.width === 1600 && win(y, `${x}l`)?.frame.width === 960
+            && win(y, `${x}r`)?.frame.width === 640 && win(y, `${x}c`)?.frame.width === 640, { description: `${x}: every window at its snapped or maximised frame` });
+        for (const k of [...Object.keys(SNAPS), "m"]) {
+            const w = win(s, `${x}${k}`)!;
+            snapped.set(w.caption, { desktop: d, quick: w.quickTile, frame: w.frame, maximised: w.maximizeMode === 3 });
+        }
+    };
+    /** Every window of desktop d (shown) as the user left it: in the same quick tile with the same frame, or maximised. */
+    const snappedAgain = async (d: string) => {
+        await setDesktop(d);
+        const mine = [...snapped].filter(([, v]) => v.desktop === d);
+        const same = (w: ProbeWindow | undefined, v: (typeof mine)[number][1]) => !!w && !w.minimized && (w.maximizeMode === 3) === v.maximised
+            && JSON.stringify(w.quickTile) === JSON.stringify(v.quick) && JSON.stringify(w.frame) === JSON.stringify(v.frame);
+        await probe.waitFor((s) => mine.every(([c, v]) => same(win(s, c), v)), { description: `desktop ${d}: every window snapped or maximised as before` });
+    };
+    /** Tiled by Tessellate, in its custom tiles: no window of desktop d (shown) is snapped any longer, and m is still maximised. */
+    const tiledAll = async (d: string, x: string) => {
+        await setDesktop(d);
+        await probe.waitFor((s) => Object.keys(SNAPS).every((k) => {
+            const w = win(s, `${x}${k}`);
+            return !!w?.tiled && w.quickTile === null;
+        }) && win(s, `${x}m`)?.maximizeMode === 3, { description: `${x}: tiled by Tessellate, m maximised` });
+    };
+    /** Dragging l by its title bar takes it out of its quick tile at its size from before the snap, as KWin does. */
+    const unsnap = async (x: string) => {
+        // Over m, which is maximised.
+        await probe.invoke("activate", { caption: `${x}l` });
+        const f = win(await probe.waitFor((s) => win(s, `${x}l`)?.id === s.activeWindow, { description: `${x}l active` }), `${x}l`)!.frame;
+        await pointerDrag(session, { x: f.x + 100, y: f.y + 12 }, { x: f.x + 300, y: f.y + 200 }, { steps: 10 });
+        await probe.waitFor((s) => {
+            const w = win(s, `${x}l`);
+            return !!w && w.quickTile === null && !w.tiled && Math.round(w.frame.width) === 400 && Math.round(w.frame.height) === 336;
+        }, { description: `${x}l unsnapped at 400x336, its size from before the snap` });
+    };
+    const closeAll = async () => {
+        await Promise.all([...windows.values()].map((w) => w.close()));
+        windows.clear();
+        expected.clear();
+        snapped.clear();
+    };
+
+    it("snapped and maximised windows come back so when Tessellate stops, on the desktop shown and one that isn't", async () => {
+        const home = (await probe.dump()).currentDesktop!;
+        const [shown, hidden] = [await probe.invoke("createDesktop", { name: "snap shown" }) as string, await probe.invoke("createDesktop", { name: "snap hidden" }) as string];
+        try {
+            await snapDesktop(hidden, "u-");
+            await snapDesktop(shown, "v-");
+            await load();
+            // Tessellate tiles a desktop when it is shown.
+            await tiledAll(hidden, "u-");
+            await tiledAll(shown, "v-");
+            await unload();
+            await snappedAgain(shown);
+            await unsnap("v-");
+            await snappedAgain(hidden);
+            expect(messagesFromPackage(session)).toEqual([]);
+        } finally {
+            if (count(STARTED) > count(STOPPED)) await unload();
+            await setDesktop(home);
+            await closeAll();
+        }
+    });
+
+    it("snapped and maximised windows come back so when Meta+Y turns tiling off", async () => {
+        const home = (await probe.dump()).currentDesktop!;
+        const d = await probe.invoke("createDesktop", { name: "snap toggled" }) as string;
+        await load();
+        try {
+            await setDesktop(d);
+            await session.invokeShortcut("Tessellate Toggle Tiling");
+            await snapDesktop(d, "y-");
+            await session.invokeShortcut("Tessellate Toggle Tiling");
+            await tiledAll(d, "y-");
+            await session.invokeShortcut("Tessellate Toggle Tiling");
+            await snappedAgain(d);
+            await unsnap("y-");
+            expect(messagesFromPackage(session)).toEqual([]);
+        } finally {
+            if (count(STARTED) > count(STOPPED)) await unload();
+            await setDesktop(home);
+            await closeAll();
+        }
+    });
+
     // Last: it starts the activity manager.
     it("on an activity that isn't current", async () => {
         await session.startActivityManager();
@@ -235,5 +354,29 @@ describeWithKWin("stopping Tessellate undoes its tiling and hiding on every desk
         );
         await probe.waitFor((s) => s.activities.includes(String(other)), { description: "the other activity" });
         await scenario("e", "stack", { activity: String(other) });
+
+        // Snapped on the other activity, tiled while it is shown; Tessellate stops on the first one.
+        const first = (await probe.dump()).currentActivity;
+        const home = (await probe.dump()).currentDesktop!;
+        const d = await probe.invoke("createDesktop", { name: "snap other activity" }) as string;
+        try {
+            await setActivity(String(other));
+            await snapDesktop(d, "w-");
+            await load();
+            await tiledAll(d, "w-");
+            // The first activity's layout takes the root (KWIN-NOTES.md 27): a window opens there.
+            await setActivity(first);
+            await open("w-first", d);
+            await tiled("w-first");
+            await unload();
+            await setActivity(String(other));
+            await snappedAgain(d);
+            expect(messagesFromPackage(session)).toEqual([]);
+        } finally {
+            if (count(STARTED) > count(STOPPED)) await unload();
+            await setActivity(first);
+            await setDesktop(home);
+            await closeAll();
+        }
     });
 });
