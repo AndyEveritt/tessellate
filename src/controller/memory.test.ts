@@ -142,6 +142,36 @@ describe("Memory: what comes back", () => {
         expect(tree(wide)).toBe("a");
     });
 
+    it("follows KWin's report of a window back on the output that returned while it is still in a tile of the other: its frame never left (Q20, KWIN-NOTES.md 168)", () => {
+        const store = memoryStore();
+        const t = setup({ outputs: [{ name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } }, { name: "Virtual-1", geometry: { x: 1600, y: 0, width: 900, height: 1600 } }] }, () => {}, { store });
+        const [wide, portrait] = [t.kwin.outputs[0]!, t.kwin.outputs[1]!];
+        const tree = (o: typeof wide) => treeOf(t.kwin.rootTile(o, t.kwin.currentDesktop));
+        const open = (caption: string, output: typeof wide) => {
+            const w = t.open(caption, { output, frame: { x: output === wide ? 100 : 1700, y: 100, width: 300, height: 200 }, type: { resourceClass: caption.toUpperCase() } });
+            t.settle();
+            return w;
+        };
+        const a = open("a", wide);
+        open("b", portrait);
+        t.controller.trigger("Tessellate Toggle Stack");
+        t.settle();
+        const members = ["c", "d"].map((c) => open(c, portrait));
+        // Focus on the screen that stays, so KWin's report isn't a Window to Screen catching up (inTransit).
+        t.kwin.activate(a);
+        t.settle();
+        expect([tree(wide), tree(portrait)]).toEqual(["a", "column[_, b+c+d]"]);
+        t.kwin.unplug(portrait);
+        t.settle();
+        expect(tree(wide)).toBe("row[column[row[a, d], c], b]");
+        // Plugged in again, KWin reports d there by its frame, which its client, on a locked screen, never redrew
+        // in its tile here (KWIN-NOTES.md 168): d is still in that tile. Tessellate sends the others back.
+        t.kwin.plug(portrait);
+        t.kwin.setOutput(members[1]!, portrait);
+        t.settle();
+        expect([tree(wide), tree(portrait).replace("c+b+d", "b+c+d")]).toEqual(["a", "column[_, b+c+d]"]);
+    });
+
     it("puts tiling off back on its workspace", () => {
         const store = memoryStore(JSON.stringify({ version: 1, workspaces: [{ ...DESKTOP, tiling: false }] }));
         const t = login(store);

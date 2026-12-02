@@ -256,19 +256,19 @@ export class Driver {
     }
 
     /**
-     * The name of the output whose tile the driver last managed win's window
-     * into, while KWin still has it there (Window.tile is the tile asked
-     * for, KWIN-NOTES.md 93); null otherwise. KWin can report such a window
-     * on another output (Window.output follows its frame's centre): a
-     * hidden stack member keeps its old size at its tile's new top-left
-     * (168), a slow client's frame lags (93, 100). Every way the user or
-     * KWin moves it to another screen takes it out of the tile first: a
-     * title-bar drag (31), Window to Screen (84), the output going.
+     * For a stack member the driver hid (minimised), still in the tile it
+     * was managed into (Window.tile is the tile asked for, KWIN-NOTES.md
+     * 93): the name of that tile's output; null for any other window. KWin
+     * reports a window on the output nearest its frame's centre, and a
+     * hidden member keeps its old size at its tile's new top-left (168), so
+     * it can be reported on the next screen with no move at all. Only
+     * these: KWin can report a shown window on another output while it is
+     * still in its tile, and mean it (an output that comes back, 168).
      */
-    tiledOutput(win: WinRef): string | null {
+    hiddenOutput(win: WinRef): string | null {
         const assigned = this.assigned.get(win);
         const w = this.options.window(win);
-        if (!assigned || !w || w.tile !== assigned.tile) return null;
+        if (!assigned || !w || !this.hidden(win) || w.tile !== assigned.tile) return null;
         const [name] = JSON.parse(assigned.root) as [string, string];
         return name;
     }

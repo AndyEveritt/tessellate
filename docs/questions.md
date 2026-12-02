@@ -389,7 +389,7 @@ account's name, lower-cased, as Fedora and openSUSE account names are.
 - A. As built: leave it to KWin.
 - B. Tessellate remembers the window active when the screen locked and gives it focus back after unlocking, if it still exists and is shown.
 
-## Q18. A stack's hidden members over the next screen
+## Q24. A stack's hidden members over the next screen
 
 **Context:** a stack narrowed from its left edge (or made shorter from its top) leaves its hidden members at their old size from the stack's new top-left on: KWin gives a minimised window the tile's position but not its size (`KWIN-NOTES.md` 168). Tessellate no longer moves them to the screen their frame's centre is now over; they stay in the stack and fill it when shown. But KWin still counts them as on that screen while they are hidden, so the wide screen's Overview leaves them out and the portrait screen's shows them, and a task manager set to show only the current screen's tasks lists them on the portrait screen. A minimised client takes no new size, so Tessellate can't fix their frames while they stay hidden.
 

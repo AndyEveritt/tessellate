@@ -168,6 +168,22 @@ describe("stacks: one member shown", () => {
         t.press("Tessellate Resize Left");
         expect([members(0), t.tree(1)]).toEqual(["row[x, column[_, a+b+c]]", "empty"]);
     });
+
+    it("only the members the driver hid stay put: a shown window KWin reports on another screen, still in its tile, goes there", () => {
+        const t = harness(TWO_OUTPUTS);
+        for (const c of ["x", "a", "b", "c"]) {
+            t.open(c);
+            t.settle();
+            if (c === "a") t.press("Tessellate Toggle Stack");
+        }
+        expect([t.tree(0), t.shown()]).toEqual(["row[x, column[_, a+b+c]]", ["c", "x"]]);
+        // As after an output comes back: KWin re-reads each window's output from its frame, which a client on a
+        // locked screen hasn't redrawn in its tile (KWIN-NOTES.md 168). A hidden member stays; x goes.
+        t.kwin.setOutput(t.win("a"), t.kwin.outputs[1]!);
+        t.kwin.setOutput(t.win("x"), t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["column[_, a+b+c]", "x"]);
+    });
 });
 
 describe("monocle: one window shown", () => {

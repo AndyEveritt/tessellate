@@ -733,19 +733,16 @@ export class Controller {
     }
 
     /**
-     * The workspaces the window is on (Places.keysOf), on the output of the
-     * tile the driver put it in while KWin still has it there: KWin reports
-     * a window on the output nearest its frame's centre, and a frame can
-     * overrun its tile with no move by the user. A stack member hidden
-     * while its tile's left or top edge moves keeps its old size at the
-     * tile's new top-left (KWIN-NOTES.md 168), so a stack narrowed from its
-     * left edge beside another screen had its hidden members reported, and
-     * moved, there. The user's moves to another screen untile the window
-     * first (Driver.tiledOutput).
+     * The workspaces the window is on (Places.keysOf); a stack member the
+     * driver hid is on its stack's output, whatever output KWin reports
+     * (Driver.hiddenOutput). A member hidden while its tile's left or top
+     * edge moves keeps its old size at the tile's new top-left
+     * (KWIN-NOTES.md 168), so a stack narrowed from its left edge beside
+     * another screen had its hidden members reported, and moved, there.
      */
     private keysOf(t: Tracked): WorkspaceKey[] {
         const keys = this.places.keysOf(t.window);
-        const output = this.driver.tiledOutput(t.ref);
+        const output = this.driver.hiddenOutput(t.ref);
         return output === null ? keys : keys.map((k) => ({ ...k, output }));
     }
 
@@ -966,9 +963,11 @@ export class Controller {
      * nothing. Not one KWin has moved back already, or one gone since.
      */
     private sendBack(ref: WinRef, output: Output): void {
-        const w = this.tracked.get(ref)?.window;
+        const t = this.tracked.get(ref);
+        const w = t?.window;
         const memberships = this.engine.state.windows.get(ref) ?? [];
-        if (!w || w.output?.name === output.name) return;
+        // Back already: KWin reports it there (a stack member the driver hid counts as on its stack's output).
+        if (!t || !w || this.keysOf(t).some((k) => k.output === output.name)) return;
         let to: WorkspaceKey | null = null;
         for (const m of memberships) {
             const from = this.engine.state.workspaces.get(m.ws)?.key;
