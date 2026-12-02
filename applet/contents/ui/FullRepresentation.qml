@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The popup: tiling on this desktop, quick settings (gap, highlight,
-// animations: kwinrc keys Tessellate applies at once), the tiling keys'
+// The popup: tiling on this desktop, quick settings (gap and highlight:
+// kwinrc keys Tessellate applies at once), the tiling keys'
 // actions, and Tessellate's shortcuts with their keys now. Every control
 // takes keyboard focus in order (Tab), the shortcut list is one stop whose
 // rows the arrow keys walk, and each control has an accessible name.
@@ -29,7 +29,6 @@ PlasmaExtras.Representation {
     function showSettings() {
         gapBox.value = root.settings.gap;
         highlightBox.currentIndex = highlightBox.choices.findIndex(c => c.value === root.settings.highlight);
-        animationsBox.checked = root.settings.animations;
     }
 
     Component.onCompleted: showSettings()
@@ -153,16 +152,6 @@ PlasmaExtras.Representation {
                 model: choices
                 Accessible.name: i18n("Highlight the active window")
                 onActivated: root.setSetting("highlight", currentValue)
-            }
-
-            Item {
-                implicitWidth: 1
-            }
-            PlasmaComponents.CheckBox {
-                id: animationsBox
-                Layout.fillWidth: true
-                text: i18n("Animate layout changes")
-                onToggled: root.setSetting("animations", checked)
             }
         }
 

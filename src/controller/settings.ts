@@ -21,8 +21,6 @@ export interface Settings {
     borderColor: string;
     /** The frames' corner radius in logical px, or -1: as round as the windows' corners (corners.ts). */
     borderRadius: number;
-    /** Load the tessellate-anim effect, which animates layout changes. */
-    animations: boolean;
     /** New windows join the active stack (PLAN.md D4). */
     joinActiveStack: boolean;
     /** Meta+Shift+arrow at the edge of the layout goes on to the screen that way (PLAN.md D8). */
@@ -39,7 +37,7 @@ export interface Settings {
 }
 
 type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight";
-type BoolKey = "useAccentColor" | "animations" | "joinActiveStack" | "moveCrossesScreens" | "debug";
+type BoolKey = "useAccentColor" | "joinActiveStack" | "moveCrossesScreens" | "debug";
 
 /** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
 export const SETTINGS = {
@@ -51,7 +49,6 @@ export const SETTINGS = {
     borderColor: { type: "String", default: "#3daee9" },
     // -1: match the windows.
     borderRadius: { type: "Int", default: -1, min: -1, max: 32 },
-    animations: { type: "Bool", default: true },
     joinActiveStack: { type: "Bool", default: true },
     moveCrossesScreens: { type: "Bool", default: false },
     floatingClasses: { type: "String", default: "" },
@@ -118,7 +115,6 @@ export function readSettings(read: (key: string) => unknown): Settings {
         useAccentColor: bool("useAccentColor", read("useAccentColor")),
         borderColor: colorFor(read("borderColor")),
         borderRadius: int("borderRadius", read("borderRadius")),
-        animations: bool("animations", read("animations")),
         joinActiveStack: bool("joinActiveStack", read("joinActiveStack")),
         moveCrossesScreens: bool("moveCrossesScreens", read("moveCrossesScreens")),
         floatingClasses: classesFor(read("floatingClasses")),

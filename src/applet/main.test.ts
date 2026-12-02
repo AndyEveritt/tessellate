@@ -18,11 +18,10 @@ describe("writeSettingCommand", () => {
     it("writes each quick setting to Tessellate's kwinrc group with kwriteconfig6", () => {
         expect(writeSettingCommand("gap", 12)).toBe("'kwriteconfig6' '--file' 'kwinrc' '--group' 'Script-tessellate' '--key' 'gap' '12'");
         expect(writeSettingCommand("highlight", "DimInactive")).toContain("'--key' 'highlight' 'DimInactive'");
-        expect(writeSettingCommand("animations", false)).toContain("'--key' 'animations' 'false'");
     });
 
     it("refuses a value the setting can't take", () => {
-        for (const [key, value] of [["gap", 65], ["gap", -1], ["gap", 1.5], ["gap", "8"], ["highlight", "border"], ["highlight", "x'; rm -rf ~"], ["animations", "true"]] as const) {
+        for (const [key, value] of [["gap", 65], ["gap", -1], ["gap", 1.5], ["gap", "8"], ["highlight", "border"], ["highlight", "x'; rm -rf ~"]] as const) {
             expect(writeSettingCommand(key, value)).toBeNull();
         }
     });

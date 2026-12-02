@@ -151,11 +151,6 @@ describeWithKWin("the panel applet", () => {
         await input.keyPress("Down");
         await eventually("highlight=DimInactive in kwinrc", async () => (await kwinrc("highlight")) === "DimInactive");
 
-        await input.keyPress("Tab");
-        await focused(await control("Animate layout changes"));
-        await input.keyPress("Space");
-        await eventually("animations=false in kwinrc", async () => (await kwinrc("animations")) === "false");
-
         for (const name of ["Apply Tiling Keys…", "Restore Plasma Shortcuts", "Tessellate's shortcuts"]) {
             await input.keyPress("Tab");
             await focused(await control(name));

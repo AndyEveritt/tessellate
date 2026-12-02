@@ -1050,7 +1050,6 @@ def ui_settings(c: Check) -> None:
         "  Smallest tiled window 800 px wide: Meta+Alt+Shift+arrows stop sooner.",
         "  Moving past the layout's edge: on, Meta+Shift+Right on the right window moves it to",
         "    the next screen (with two screens); off, it stays.",
-        "  Animate layout changes: off, Meta+O flips at once; on, it glides again.",
         "  New windows join the active stack: off, a window opened beside a stack (Meta+S) isn't",
         "    added to it.",
         "  Windows that always float: org.qt-project.qml (these test windows' class): both float.",
@@ -1155,7 +1154,7 @@ def ui_applet(c: Check) -> None:
         )
         c.ui.record("ui-applet", "The panel applet", "skip", "the applet from this build isn't installed")
         return
-    for key in ("gap", "highlight", "animations"):
+    for key in ("gap", "highlight"):
         c.settings[key] = kwinrc("kreadconfig6", "--key", key) or None
     run_tessellate(c)
     open_tiled(c, [f"{PREFIX}-applet-{i}" for i in (1, 2)])
@@ -1179,9 +1178,9 @@ def ui_applet(c: Check) -> None:
     c.ui.ask("ui-applet-click", "A click on the icon toggles tiling on this desktop, at once")
     c.ui.say(
         "Right-click the icon, Tiling Options…: the popup. With the keyboard only: Tab goes through",
-        "Tile this desktop, Gap, Highlight, Animate layout changes, Apply Tiling Keys…, Restore Plasma",
-        "Shortcuts and the shortcut list (arrows walk it), Shift+Tab back. Space on Tile this desktop",
-        "toggles tiling; Up on Gap widens the gaps at once; Highlight and Animate take effect too.",
+        "Tile this desktop, Gap, Highlight, Apply Tiling Keys…, Restore Plasma Shortcuts and the",
+        "shortcut list (arrows walk it), Shift+Tab back. Space on Tile this desktop toggles tiling;",
+        "Up on Gap widens the gaps at once; Highlight takes effect too.",
         "The shortcut list shows Meta+Y and Tessellate's other keys as System Settings, Shortcuts,",
         "KWin has them (rebind one there: the list follows). Configure… (top right) opens",
         "Tessellate's settings page. Apply Tiling Keys… opens the tiling keys' dialog (press Not Now).",

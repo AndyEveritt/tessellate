@@ -30,7 +30,7 @@ export const ACTIONS = {
 export const SETTINGS_PAGE = ["kwin/effects/configs/kcm_kwin4_genericscripted", "--args", "tessellate KWin/Script", "--caption", "Tessellate"];
 
 /** The settings the popup changes, and the gap's range (its least is borderWidth + 2: readSettings). */
-export type QuickSetting = "gap" | "highlight" | "animations";
+export type QuickSetting = "gap" | "highlight";
 export const GAP_MAX = SETTINGS.gap.max;
 
 /** text as one word for sh: in single quotes, each ' as '\''. */
@@ -49,11 +49,8 @@ export function writeSettingCommand(key: QuickSetting, value: unknown): string |
     if (key === "gap") {
         if (typeof value !== "number" || !Number.isInteger(value) || value < SETTINGS.gap.min || value > SETTINGS.gap.max) return null;
         text = String(value);
-    } else if (key === "highlight") {
-        if ((SETTINGS.highlight.choices as readonly string[]).indexOf(String(value)) < 0) return null;
-        text = String(value);
     } else {
-        if (typeof value !== "boolean") return null;
+        if ((SETTINGS.highlight.choices as readonly string[]).indexOf(String(value)) < 0) return null;
         text = String(value);
     }
     return ["kwriteconfig6", "--file", "kwinrc", "--group", "Script-tessellate", "--key", key, text].map(shellQuote).join(" ");
