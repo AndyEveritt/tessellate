@@ -70,6 +70,20 @@ function tessellateStack(s: ProbeState, monocle = false): boolean {
         && shown.length === 1 && shown[0]!.frame.width > 1200 === monocle;
 }
 
+/**
+ * Tessellate (loaded by the step) has stacked the step's three windows on the check's desktop, one shown,
+ * and its tab bar (TabBar.qml) is on that desktop, in the normal layer, right on the shown one's frame.
+ */
+function tessellateTabBar(s: ProbeState): boolean {
+    const members = [1, 2, 3].map((i) => windowByCaption(s, `tessellate-hw-tabs-${i}`));
+    const bars = s.windows.filter((w) => w.caption.startsWith("Tessellate tab bar "));
+    const shown = members.filter((w) => w && !w.minimized);
+    const frame = shown.length === 1 ? shown[0]!.frame : undefined;
+    return members.every((w) => !!w?.tile && w.tile.join() === members[0]!.tile!.join() && w.desktops.join() === hwDesktop(s))
+        && bars.length === 1 && bars[0]!.desktops.join() === hwDesktop(s) && bars[0]!.layer === 2 && !!frame
+        && bars[0]!.frame.x === frame.x && bars[0]!.frame.width === frame.width && bars[0]!.frame.y + bars[0]!.frame.height === frame.y;
+}
+
 /** What each question's scenario looks like to the probe. */
 const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
@@ -101,6 +115,10 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-stacks-switch": (s) => tessellateStack(s),
     "ui-stacks-taskbar": (s) => tessellateStack(s),
     "ui-stacks-monocle": (s) => tessellateStack(s, true),
+    "ui-tab-bar-look": tessellateTabBar,
+    "ui-tab-bar-scale": tessellateTabBar,
+    "ui-tab-bar-drag": tessellateTabBar,
+    "ui-tab-bar-close": tessellateTabBar,
 };
 
 /** Answers; the others are "ok". */

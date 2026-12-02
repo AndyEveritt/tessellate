@@ -566,6 +566,58 @@ def ui_stacks(c: Check) -> None:
     c.ui.ask("ui-stacks-monocle", "Monocle shows one window and cycles")
 
 
+def active_caption(c: Check) -> object:
+    active = c.invoke("activeWindow")
+    return obj(active).get("caption") if active else None
+
+
+def ui_tab_bar(c: Check) -> None:
+    """Tessellate's tab bar (TabBar.qml, as tab-bar.itest.ts drives it) on a stack of three
+    windows: Meta+S on the first, then the others open into the stack."""
+    run_tessellate(c)
+    captions = [f"{PREFIX}-tabs-{i}" for i in range(1, 4)]
+    c.open(captions[0], f"--tw-color={COLORS[0]}")
+    wait_for(f"Tessellate to tile {captions[0]}", partial(tiled, c, captions[0]))
+    c.show(captions[0])
+    wait_for(f"{captions[0]} to have focus", lambda: active_caption(c) == captions[0])
+    kwin_shortcut("Tessellate Toggle Stack")
+    # A stack is a column of a header tile over a body tile holding the windows: one level deeper.
+    wait_for("the stack", lambda: len(items(obj(c.invoke("window", caption=captions[0])).get("tile"))) > 1)
+    for i, caption in enumerate(captions[1:], 1):
+        c.open(caption, f"--tw-color={COLORS[i]}")
+        wait_for(f"{caption} to join the stack", partial(same_tile, c, caption, captions[0]))
+    c.ui.say(
+        "Tessellate runs, with a stack of three windows: the tab bar sits on top of the window",
+        "shown, a tab per window (icon and title), the selected tab underlined in the accent",
+        "colour; the other two windows are minimised.",
+        "In System Settings, Colors & Themes, switch between Breeze Light and Breeze Dark, try",
+        "another accent colour, and a high-contrast scheme if you use one: the bar should follow.",
+    )
+    c.ui.ask("ui-tab-bar-look", "Tab bar fits the colour scheme, the selected tab underlined in the accent")
+    c.ui.say(
+        "Move the stack to each other output (focus a tab, Meta+U, then Meta+Ctrl+Alt+Left or",
+        "Right), and if you can, change an output's scale (System Settings, Display): the bar",
+        "should stay on the stack, sharp (text, icons, the underline and separators) everywhere.",
+    )
+    c.ui.ask("ui-tab-bar-scale", "Tab bar sharp and in place on every output (mixed scales, scale changes)")
+    c.ui.say(
+        "Drag a tab along the bar, slowly and fast, and drop it between two others: it follows",
+        "the pointer and the tabs take the new order. Scroll over the bar: the tabs cycle.",
+    )
+    c.ui.ask("ui-tab-bar-drag", "Dragging tabs to reorder them, and scrolling, feel right")
+    c.ui.say(
+        "Hover a tab: a close button shows at its end, and the tab is tinted. Click it: that",
+        "window closes. Middle-click another tab: it closes too. The pointer stays an arrow.",
+    )
+    c.ui.ask("ui-tab-bar-close", "Close button on hover, and middle click, close a tab's window")
+
+
+def same_tile(c: Check, caption: str, other: str) -> bool:
+    """Both windows in one tile: a stack's body."""
+    tile = obj(c.invoke("window", caption=caption)).get("tile")
+    return tile is not None and tile == obj(c.invoke("window", caption=other)).get("tile")
+
+
 STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("s3-anim-half", "S3: tab switches in a half-screen stack (minimise)", s3_anim_half),
     ("s3-anim-opacity", "S3, to compare: the same stack hidden by opacity (the fallback)", s3_anim_opacity),
@@ -585,4 +637,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-focus-frame", "UI: the focus frame and the selection highlight", ui_focus_frame),
     ("ui-drag", "UI: dragging tiled windows to rearrange them, with Tessellate running", ui_drag),
     ("ui-stacks", "UI: Tessellate's stacks and monocle: tab switches, task manager, Alt+Tab", ui_stacks),
+    ("ui-tab-bar", "UI: a stack's tab bar, with Tessellate running", ui_tab_bar),
 ]
