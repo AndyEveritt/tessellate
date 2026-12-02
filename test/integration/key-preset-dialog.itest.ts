@@ -10,7 +10,7 @@
 // dialog, whose Apply applies the preset. Screenshot:
 // test-artifacts/key-preset-dialog/.
 
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
@@ -104,5 +104,43 @@ describeWithKWin("the key preset's consent dialog", () => {
         expect(await keysOf("Tessellate Toggle Float")).toEqual(["Meta+G"]);
         expect(await keysOf("Grid View")).toEqual([]);
         expect(messagesFromPackage(session)).toEqual([]);
+    });
+});
+
+describeWithKWin("the key preset's consent dialog, right to left, high contrast, on a short screen", () => {
+    let session: KWinSession;
+    let probe: Probe;
+
+    beforeAll(async () => {
+        const data = path.join(REPO_ROOT, "test-artifacts/.build/key-preset-dialog-rtl-data");
+        rmSync(data, { recursive: true, force: true });
+        const mainQml = await installPackage(data);
+        session = await KWinSession.start({
+            name: "key-preset-dialog-rtl", outputs: 1, width: 1280, height: 600, scale: 2, keyPresetDialog: true, extraEnv: A11Y_ENV,
+            extraArgs: ["-reverse"], kdeglobals: readFileSync(path.join(REPO_ROOT, "test/fixtures/high-contrast.colors"), "utf8"),
+        });
+        probe = await Probe.load(session);
+        await session.loadScript(mainQml, "tessellate");
+        await until(session, STARTED, () => session.lines.some((l) => l.endsWith(STARTED)));
+    });
+
+    afterAll(async () => {
+        await session?.stop();
+    });
+
+    it("fits the screen, its table scrolling, with its buttons mirrored", async () => {
+        const a11y = await a11yBus(session);
+        const dialog = (await waitForKWinWindow(a11y, TITLE))!;
+        await screenshot(session, "rtl-high-contrast-scale-2");
+        const frame = (await probe.waitFor((s) => !!s.windows.find((w) => w.caption === TITLE), { description: "the dialog" })).windows.find((w) => w.caption === TITLE)!.frame;
+        const screen = probe.latest().screens[0]!.geometry;
+        expect(frame.y).toBeGreaterThanOrEqual(screen.y);
+        expect(frame.y + frame.height).toBeLessThanOrEqual(screen.y + screen.height);
+        const at = async (name: string) => centreOf(a11y, descendants(dialog).find((n) => n.role === "push button" && n.name === name && showing(n))!);
+        const [apply, notNow, never] = [await at("Apply"), await at("Not Now"), await at("Don't Ask Again")];
+        expect(apply.x).toBeLessThan(notNow.x);
+        expect(notNow.x).toBeLessThan(never.x);
+        expect(apply.y).toBeLessThan(frame.y + frame.height);
+        expect(descendants(dialog).some((n) => n.role === "scroll bar" && showing(n))).toBe(true);
     });
 });

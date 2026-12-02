@@ -8,7 +8,9 @@
 // Closing it is Not Now. It changes nothing itself: it reports the answer.
 // Theme compliance as for the other surfaces (PLAN.md, Visual
 // integration): Kirigami units and Kirigami.Theme colours, Qt Quick
-// Controls in Plasma's style, mirrored right to left; its text and buttons
+// Controls in Plasma's style (text in Kirigami.Theme's colour, which a
+// style without KDE's platform theme wouldn't use), mirrored right to
+// left; its text and buttons
 // are on the accessibility bus by their labels.
 // KWin gives an internal window its size when it is first shown, and takes
 // any later size it asks for as the size with the title bar, cutting the
@@ -56,7 +58,8 @@ Window {
     /** The key column: as wide as its widest key. */
     readonly property int keyWidth: Math.ceil(Math.max.apply(null, rows.map(r => bold.advanceWidth(r[0])))) + Kirigami.Units.smallSpacing
     readonly property int textWidth: width - 2 * margin
-    readonly property int columnWidth: Math.floor((textWidth - keyWidth - 2 * gap) / 2)
+    /** The other two columns share the rest, less room for the table's scroll bar. */
+    readonly property int columnWidth: Math.floor((textWidth - keyWidth - 2 * gap - Kirigami.Units.gridUnit) / 2)
 
     title: i18nd("tessellate", "Tessellate: COSMIC Keys")
     flags: Qt.Dialog
@@ -69,17 +72,22 @@ Window {
 
     onClosing: answer("notNow")
 
-    // Once every text has its width (the next turn), its height: then size, centre and show.
+    // Once every text has its width (the next turn), its height: then size, centre and show. On a
+    // screen too short for it all, the table scrolls; the rest always shows. 2: MaximizeArea, the work area.
     Component.onCompleted: Qt.callLater(() => {
-        let h = 0;
+        const ws = KWinComponents.Workspace;
+        const area = ws.activeScreen ? ws.clientArea(2, ws.activeScreen, ws.currentDesktop) : null;
+        let rest = 2 * margin;
         for (let i = 0; i < content.children.length; i++) {
-            h += content.children[i].height + (i > 0 ? content.spacing : 0);
+            rest += (content.children[i] === tableView ? 0 : content.children[i].height) + (i > 0 ? content.spacing : 0);
         }
-        height = h + 2 * margin;
-        const screen = KWinComponents.Workspace.activeScreen;
-        if (screen) {
-            x = screen.geometry.x + Math.round((screen.geometry.width - width) / 2);
-            y = screen.geometry.y + Math.max(0, Math.round((screen.geometry.height - height) / 2));
+        // Room for KWin's title bar too.
+        const room = area ? area.height - rest - 3 * Kirigami.Units.gridUnit : Infinity;
+        tableView.height = Math.min(tableView.contentHeight, Math.max(room, 4 * Kirigami.Units.gridUnit));
+        height = rest + tableView.height;
+        if (area) {
+            x = area.x + Math.max(0, Math.round((area.width - width) / 2));
+            y = area.y + Math.max(0, Math.round((area.height - height) / 2));
         }
         visible = true;
     })
@@ -108,27 +116,37 @@ Window {
         }
 
         QQC2.Label {
+
+            color: Kirigami.Theme.textColor
             width: parent.width
             wrapMode: Text.WordWrap
             text: i18nd("tessellate", "Tessellate can focus, move and float windows with the same keys as COSMIC. Plasma uses these keys now, so they stay Plasma's unless you apply them. Applying changes these shortcuts:")
         }
 
-        Item {
+        Flickable {
+            id: tableView
             width: parent.width
-            height: {
-                let h = 0;
-                for (let i = 0; i < table.count; i++) {
-                    h += (table.itemAt(i) ? table.itemAt(i).height : 0) + (i > 0 ? Kirigami.Units.smallSpacing : 0);
-                }
-                return h;
-            }
+            clip: true
+            contentWidth: width
+            contentHeight: table.height
+            boundsBehavior: Flickable.StopAtBounds
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
 
             Column {
+                id: table
                 width: parent.width
                 spacing: Kirigami.Units.smallSpacing
+                // A Column sets its height when it lays out, once shown: the rows' heights, added up now.
+                height: {
+                    let h = 0;
+                    for (let i = 0; i < rowRepeater.count; i++) {
+                        h += (rowRepeater.itemAt(i) ? rowRepeater.itemAt(i).height : 0) + (i > 0 ? spacing : 0);
+                    }
+                    return h;
+                }
 
                 Repeater {
-                    id: table
+                    id: rowRepeater
                     model: dialog.rows
                     delegate: Item {
                         id: row
@@ -138,6 +156,8 @@ Window {
                         height: Math.max(key.implicitHeight, now.implicitHeight, after.implicitHeight)
 
                         QQC2.Label {
+
+                            color: Kirigami.Theme.textColor
                             id: key
                             anchors.left: parent.left
                             width: dialog.keyWidth
@@ -145,6 +165,7 @@ Window {
                             text: row.modelData[0]
                         }
                         QQC2.Label {
+                            color: Kirigami.Theme.textColor
                             id: now
                             anchors.left: key.right
                             anchors.leftMargin: dialog.gap
@@ -154,6 +175,7 @@ Window {
                             text: row.modelData[1]
                         }
                         QQC2.Label {
+                            color: Kirigami.Theme.textColor
                             id: after
                             anchors.left: now.right
                             anchors.leftMargin: dialog.gap
@@ -168,12 +190,16 @@ Window {
         }
 
         QQC2.Label {
+
+            color: Kirigami.Theme.textColor
             width: parent.width
             wrapMode: Text.WordWrap
             text: i18nd("tessellate", "Where Tessellate has nothing to do (tiling off, or a window it doesn't tile), the arrow keys still quick-tile windows and move them to other screens and desktops, as now. Meta+G no longer shows the Overview grid; Meta+W still opens Overview.")
         }
 
         QQC2.Label {
+
+            color: Kirigami.Theme.textColor
             width: parent.width
             wrapMode: Text.WordWrap
             text: i18nd("tessellate", "Tessellate keeps a record of these shortcuts as they are now: \"Restore Plasma Shortcuts\" in Tessellate's settings, or its shortcut in System Settings, puts them back.")
