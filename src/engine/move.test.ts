@@ -124,6 +124,15 @@ describe("directional move (rules doc §3)", () => {
         const s = run(before, dirs);
         expect([s.targets, s.marked()]).toEqual([["tree"], canonMarked(after)]);
     });
+    // D16: the opposite moves, pressed next, undo them one by one, newest first.
+    const back = (dirs: string) => [...dirs].reverse().map((d) => ({ R: "L", L: "R", U: "D", D: "U" })[d] as string).join("");
+    it.each([...cases, ...regroups].filter(([, , , after]) => after !== EDGE))("D16: %s: %s, then the opposite moves, gives back the tree, focus and selection exactly", (_id, before, dirs) => {
+        // Two scenarios of one text have the same ids.
+        const exact = (s: ReturnType<typeof scenario>) => JSON.stringify([s.ws.root, s.ws.focusHistory, s.engine.state.selection]);
+        const s = run(before, dirs + back(dirs));
+        expect(s.targets.every((t) => t === "tree")).toBe(true);
+        expect([exact(s), s.engine.state.trail]).toEqual([exact(scenario(before)), []]);
+    });
     it("D8: the node takes half the screen and the others share the rest in their old proportions; then the move is at the edge, and does nothing", () => {
         const s = scenario("row[a:0.32, b:0.48, c*:0.2]");
         s.engine.apply([{ kind: "move", ws: s.key, dir: "right" }]);

@@ -567,7 +567,8 @@ describe("shortcuts: before KWin has caught up with a move to another screen", (
         t.controller.trigger("Tessellate Move to Screen Up");
         tick(t);
         t.settle();
-        expect([t.tree(0), t.tree(1), a!.output.name]).toEqual(["column[b, a]", "empty", "Virtual-0"]);
+        // Up right after Down undoes it (D16): back where it was, not under b.
+        expect([t.tree(0), t.tree(1), a!.output.name]).toEqual(["row[a, b]", "empty", "Virtual-0"]);
         // Plasma's Window to Desktop 2: KWin keeps it in its tile there (KWIN-NOTES.md 87).
         const two = t.kwin.desktops[1]!;
         a!.desktops = [two];

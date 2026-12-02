@@ -10,6 +10,7 @@
 import type { MoveCommand, MoveToCommand } from "./commands.js";
 import { place, wrap } from "./placement.js";
 import { detach } from "./removal.js";
+import { undoes } from "./retrace.js";
 import { selectedNode } from "./selection.js";
 import { findNode, insertChild, normalise, removeChild, renormalise, treeWindows, type Location } from "./tree.js";
 import { axisOf, group, isForward, leaf, workspace, wsKey, type Direction, type EngineState, type Group, type Node, type Stack, type WinRef, type Workspace } from "./types.js";
@@ -61,7 +62,9 @@ export function tabbed(state: EngineState, ws: Workspace, loc: Location): loc is
     return loc.node.kind === "stack" && loc.node.windows.length > 1 && state.selection?.ws !== wsKey(ws.key);
 }
 
+/** Also "tree" where the move undoes the last one (PLAN.md D16), which always changes the tree. */
 export function moveTarget(state: EngineState, ws: Workspace, dir: Direction): MoveTarget {
+    if (undoes(state, { kind: "move", dir, keys: [wsKey(ws.key)] })) return { kind: "tree" };
     const loc = selectedNode(state, ws);
     return loc && (tabbed(state, ws, loc) || climb(ws, loc, dir).kind !== "edge") ? { kind: "tree" } : { kind: "edge", dir };
 }

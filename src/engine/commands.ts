@@ -15,6 +15,7 @@ import { removeWindow } from "./removal.js";
 import { resize, resized } from "./resize.js";
 import { restoreLayout, type Shape } from "./restore.js";
 import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
+import { retracing, stepOf, undo, undoes } from "./retrace.js";
 import { reorderTab, toggleStack } from "./stacks.js";
 import { swap } from "./swap.js";
 import { workspace, wsKey, type Direction, type EngineState, type NodeId, type ParkReason, type Rect, type WinRef, type WorkspaceKey } from "./types.js";
@@ -328,10 +329,18 @@ const handlers: Handlers = {
 /**
  * Runs one command; returns the wsKeys of workspaces whose layout changed.
  * Any tree change can break the selection's path, so it is repaired after
- * every command (INVARIANTS.md item 7).
+ * every command (INVARIANTS.md item 7). A move, moveTo, swap or resize
+ * that is the opposite of the last one, with nothing changed since, undoes
+ * it instead (retrace.ts, PLAN.md D16).
  */
 export function applyCommand(state: EngineState, cmd: Command): string[] {
-    const changed = (handlers[cmd.kind] as (state: EngineState, cmd: Command) => string[])(state, cmd);
-    repairSelection(state);
-    return changed;
+    const pending = stepOf(cmd);
+    const last = pending && undoes(state, pending);
+    // The selection undo puts back fits the trees it puts back.
+    if (last) return undo(state, last);
+    return retracing(state, pending, () => {
+        const changed = (handlers[cmd.kind] as (state: EngineState, cmd: Command) => string[])(state, cmd);
+        repairSelection(state);
+        return changed;
+    });
 }

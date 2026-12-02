@@ -150,10 +150,35 @@ export interface EngineState {
     nextId: number;
     /** At most one, on the active workspace. */
     selection: Selection | null;
+    /**
+     * The keyboard moves, swaps and resizes just made, oldest first, each
+     * undone by the opposite arrow next (PLAN.md D16; retrace.ts).
+     */
+    trail: Step[];
+}
+
+/** A move, swap or resize by keyboard, as the opposite arrow undoes it (retrace.ts). */
+export interface Step {
+    kind: "move" | "moveTo" | "swap" | "resize";
+    /** Which way it went: for a moveTo, the way it travelled (opposite its side). */
+    dir: Direction;
+    /** The wsKeys of the workspaces it changes: its own, or a moveTo's from and to. */
+    keys: string[];
+    /** What it changed, as it was before: put back to undo it. */
+    before: Snapshot;
+    /** Those workspaces and the selection right after it (retrace.ts fingerprint): unchanged since, it can be undone. */
+    after: string;
+}
+
+/** Copies of what a step changes: its workspaces' trees and focus history, their tiled windows' memberships, and the selection. */
+export interface Snapshot {
+    workspaces: { key: string; root: Node | null; focusHistory: WinRef[] }[];
+    memberships: [WinRef, Membership[]][];
+    selection: Selection | null;
 }
 
 export function createState(options: Partial<EngineOptions> = {}): EngineState {
-    return { workspaces: new Map(), windows: new Map(), options: { joinActiveStack: true, minWindowSize: { width: 360, height: 240 }, ...options }, nextId: 1, selection: null };
+    return { workspaces: new Map(), windows: new Map(), options: { joinActiveStack: true, minWindowSize: { width: 360, height: 240 }, ...options }, nextId: 1, selection: null, trail: [] };
 }
 
 /** The one stable string encoding of a WorkspaceKey, for map keys. */
