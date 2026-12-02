@@ -512,6 +512,7 @@ script against a headless KWin, answering on stdin.
 
 ## Rules
 
+- Markdown is never hard-wrapped: each paragraph, list item and table cell is one line, and editors and viewers wrap it. Only real structure (blank lines, list items, headings, code blocks) gets line breaks. Code comments keep their normal wrapping.
 - Every KWin behaviour the code relies on needs an entry in `KWIN-NOTES.md`
   with evidence: a KWin source link or a passing spike test.
 - The engine (`src/engine`) imports nothing outside `src/engine`: no KWin, no
