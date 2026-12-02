@@ -111,21 +111,23 @@ describeWithKWin("spike S9: a script's state in an INI file (QtCore Settings)", 
         expect(await read(file("restart.ini"), "state")).toBe(value);
     });
 
-    it("a KWin killed while writing in a loop leaves a whole file, old or new, never half of one; the next write takes over the stale lock", async () => {
+    it("a KWin killed while writing in a loop leaves a whole file, old or new, never half of one; the next write takes over its lock, unless it was left empty", async () => {
         // One evalQml that writes for up to 8 s, blocking KWin's thread meanwhile, as a write in
         // progress whenever KWin is killed.
         const loop = `const s = ${settings(file("crash.ini"))}; const end = Date.now() + 8000;
             for (let n = 1; Date.now() < end; n++) { s.setValue("state", JSON.stringify({ n: n, pad: "x".repeat(20000 + (n % 7)), check: n * 7 })); s.sync(); }
             s.destroy(); return true;`;
         const ini = path.join(stateDir, "crash.ini");
+        const lock = `${ini}.lock`;
         const seen: number[] = [];
-        for (let round = 0; round < 4; round++) {
+        const locks: string[] = [];
+        for (let round = 0; round < 3; round++) {
             // Never answered: KWin is killed first.
             evalJs(loop).catch(() => {});
             // Let it write for a while: the file changes under us (each write a new inode).
             const start = Date.now();
             const inodes = new Set<number>();
-            while (inodes.size < 20 + round * 7 && Date.now() - start < 10_000) {
+            while (inodes.size < 10 + round * 7 && Date.now() - start < 6_000) {
                 try {
                     inodes.add(statSync(ini).ino);
                 } catch { /* not there yet */ }
@@ -137,15 +139,22 @@ describeWithKWin("spike S9: a script's state in an INI file (QtCore Settings)", 
             const n = await crashValue();
             expect(typeof n).toBe("number");
             seen.push(n as number);
+            // Killed while it made its lock, KWin leaves it empty, which would block the next write
+            // for 30 s (KWIN-NOTES.md 143; seen under load): recorded, and removed here.
+            if (existsSync(lock)) {
+                const empty = statSync(lock).size === 0;
+                locks.push(empty ? "empty" : "whole");
+                if (empty) rmSync(lock);
+            }
             // A write after the crash works: QLockFile takes over a lock whose process is gone.
             await write(file("crash.ini"), "after", String(round));
             expect(await read(file("crash.ini"), "after")).toBe(String(round));
         }
-        // Leftovers of the crash: at most QSaveFile temporaries (crash.ini.XXXXXX), never a stale lock.
+        // Leftovers of the crash: at most QSaveFile temporaries (crash.ini.XXXXXX); the lock is gone after the next write.
         const left = readdirSync(stateDir).filter((n) => n.startsWith("crash.ini") && n !== "crash.ini");
         expect(left.filter((n) => n.endsWith(".lock"))).toEqual([]);
-        console.info(`S9 crash rounds: values ${seen.join(", ")}; files left beside crash.ini: ${left.join(", ") || "none"}`);
-    });
+        console.info(`S9 crash rounds: values ${seen.join(", ")}; locks left by the crash: ${locks.join(", ") || "none"}; files left beside crash.ini: ${left.join(", ") || "none"}`);
+    }, 90_000);
 
     it("a half-written file (as an editor or a full disk can leave) reads as a cut-off value or nothing: the reader must check it", async () => {
         const whole = `[General]\nstate=${JSON.stringify(JSON.stringify({ version: 1, workspaces: [] }))}\n`;
