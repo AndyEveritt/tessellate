@@ -49,12 +49,20 @@ describeWithKWin("the highlight setting", () => {
             await sleep(50);
         }
     }
-    const kwriteconfig = (group: string, key: string, value: string | null, notify = false) =>
-        run("kwriteconfig6", ["--file", "kwinrc", "--group", group, "--key", key, ...(notify ? ["--notify"] : []), ...(value === null ? ["--delete"] : [value])], {
-            XDG_CONFIG_HOME: session.dirs.config,
-            // --notify tells KWin over the session's bus, as System Settings does.
-            DBUS_SESSION_BUS_ADDRESS: session.bus.address,
-        });
+    /**
+     * Writes a kwinrc key (null: deletes it); with notify, then tells KWin, as System Settings does
+     * (KWIN-NOTES.md 141): KConfig's ConfigChanged signal, sent with gdbus, not kwriteconfig6 --notify,
+     * which under load can exit before its signal leaves (none reached the bus in 9 of 80 writes).
+     */
+    async function kwriteconfig(group: string, key: string, value: string | null, notify = false): Promise<void> {
+        const env = { XDG_CONFIG_HOME: session.dirs.config, DBUS_SESSION_BUS_ADDRESS: session.bus.address };
+        await run("kwriteconfig6", ["--file", "kwinrc", "--group", group, "--key", key, ...(value === null ? ["--delete"] : [value])], env);
+        if (!notify) return;
+        // The key as a byte array with no trailing NUL (gdbus's b'...' adds one, and KWin then doesn't match "…Enabled").
+        const bytes = [...Buffer.from(key)].map((b) => `0x${b.toString(16)}`).join(", ");
+        await run("gdbus", ["emit", "--session", "--object-path", "/kwinrc", "--signal", "org.kde.kconfig.notify.ConfigChanged",
+            `{${gvString(group)}: [[byte ${bytes}]]}`], env);
+    }
     const count = (line: string) => session.lines.filter((l) => l.endsWith(line)).length;
 
     /** Loads Tessellate with these [Script-tessellate] settings (null: unset), once KWin has reread kwinrc. */
