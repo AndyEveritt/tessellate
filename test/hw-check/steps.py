@@ -10,6 +10,7 @@ for, and asks. Check.reset() puts the desktop back between steps.
 """
 
 import os
+import subprocess
 import sys
 import time
 from collections import Counter
@@ -19,7 +20,7 @@ from functools import partial
 from pathlib import Path
 from typing import cast
 
-from probe import REPO, Json, Probe, ProbeError, Windows, items, kwin_shortcut, obj, rect, wait_for
+from probe import REPO, Json, Probe, ProbeError, Windows, bus_call, gv_string, items, kwin_shortcut, obj, rect, wait_for
 from ui import Ui
 
 # tools/ isn't a package either: kwinscript loads and unloads Tessellate for the drag step.
@@ -52,6 +53,8 @@ class Check:
     foreign: list[str] = field(default_factory=list)
     #: The check loaded Tessellate (from build/) for a step, and unloads it in reset().
     tessellate: bool = False
+    #: kwinrc [Script-tessellate] keys a step changed, with the values they had (None: unset); reset() puts them back.
+    settings: dict[str, str | None] = field(default_factory=dict)
 
     def on_desktop(self, **args: Json) -> dict[str, Json]:
         """Arguments addressing the check's desktop, so no other desktop's tiles are touched."""
@@ -89,6 +92,15 @@ class Check:
             except ProbeError as error:
                 print(f"  (cleanup: {error})", flush=True)
             self.tessellate = False
+        if self.settings:
+            try:
+                for key, value in self.settings.items():
+                    write_setting(key, value)
+                # KWin rereads kwinrc, and loads an installed, enabled Tessellate the step replaced.
+                bus_call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start")
+            except ProbeError as error:
+                print(f"  (cleanup: {error})", flush=True)
+            self.settings = {}
         for action, args in actions:
             try:
                 self.probe.invoke(action, args)
@@ -730,6 +742,91 @@ def ui_animations(c: Check) -> None:
     c.ui.ask("ui-animations-drag", "Nothing animates during drags and edge resizes; maximise and minimise look as without Tessellate")
 
 
+def kwinrc(*args: str) -> str:
+    """Runs kreadconfig6 or kwriteconfig6 (args[0]) on kwinrc [Script-tessellate]; returns its output."""
+    try:
+        done = subprocess.run(
+            [args[0], "--file", "kwinrc", "--group", "Script-tessellate", *args[1:]],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ProbeError(f"{args[0]}: {error}") from error
+    if done.returncode != 0:
+        raise ProbeError(f"{args[0]}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def write_setting(key: str, value: str | None) -> None:
+    kwinrc("kwriteconfig6", "--key", key, *(["--delete"] if value is None else [value]))
+
+
+def dim_inactive_loaded() -> bool:
+    return bus_call("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.isEffectLoaded", gv_string("diminactive")) == "(true,)"
+
+
+def restart_tessellate(c: Check, **settings: str) -> None:
+    """Loads the build in build/ (in place of any running Tessellate) with these
+    [Script-tessellate] settings; reset() unloads it and puts the settings back."""
+    if not (kwinscript.STAGE / "contents/code/main.mjs").is_file():
+        raise ProbeError("no Tessellate package in build/: run `make package` in the devcontainer first")
+    for key, value in settings.items():
+        if key not in c.settings:
+            c.settings[key] = kwinrc("kreadconfig6", "--key", key) or None
+        write_setting(key, value)
+    kwinscript.unload_all(runtime())
+    # KWin reads kwinrc again only here (KWIN-NOTES.md 56, 71); this may load an installed copy, which load_copy replaces.
+    bus_call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start")
+    kwinscript.load_copy(runtime())
+    c.tessellate = True
+
+
+def ui_highlight_modes(c: Check) -> None:
+    """The highlight setting's other modes (src/controller/highlight.ts, as highlight.itest.ts
+    loads them): Tessellate from build/ with highlight DimInactive, Both and Off in turn, on two
+    tiled windows; afterwards Dim Inactive is as it was before the step."""
+    before = dim_inactive_loaded()
+    captions = [f"{PREFIX}-highlight-{i}" for i in (1, 2)]
+    modes = [
+        (
+            "DimInactive",
+            "Highlight: DimInactive. There is no focus frame; KWin's Dim Inactive effect dims every",
+            "window but the active one, on every desktop (it's global). Click each window in turn.",
+            "Try its strength in System Settings, Window Management, Desktop Effects, Dim Inactive",
+            "(the configure button): it changes at once. Is the active window clear, and not too dim?",
+        ),
+        (
+            "Both",
+            "Highlight: Both. The focus frame round the active window, and the others dimmed: the",
+            "frame keeps its full accent colour (it isn't dimmed). Click each window in turn.",
+        ),
+        (
+            "Off",
+            "Highlight: Off. No frame and nothing dimmed: only the title bars tell the active window.",
+            "Meta+U (Grow Selection) still shows the selection highlight; Meta+Shift+U ends it.",
+        ),
+    ]
+    for n, (mode, *text) in enumerate(modes):
+        restart_tessellate(c, highlight=mode)
+        for i, caption in enumerate(captions):
+            if n == 0:
+                c.open(caption, f"--tw-color={COLORS[i]}")
+            wait_for(f"Tessellate to tile {caption}", partial(tiled, c, caption))
+        c.ui.say(*text)
+        c.ui.ask(f"ui-highlight-{mode.lower()}", f"Highlight {mode} looks and works as described")
+    kwinscript.unload_all(runtime())
+    c.tessellate = False
+    now = dim_inactive_loaded()
+    state = {True: "loaded", False: "not loaded"}
+    c.ui.say(
+        f"Tessellate is unloaded. Dim Inactive was {state[before]} before this step and is {state[now]} now:",
+        "they should match. (In System Settings, Desktop Effects, its checkbox never changed.)",
+    )
+    c.ui.ask("ui-highlight-restored", "Dim Inactive is as it was before Tessellate ran")
+
+
 def same_tile(c: Check, caption: str, other: str) -> bool:
     """Both windows in one tile: a stack's body."""
     tile = obj(c.invoke("window", caption=caption)).get("tile")
@@ -758,4 +855,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-tab-bar", "UI: a stack's tab bar, with Tessellate running", ui_tab_bar),
     ("ui-osd", "UI: Tessellate's messages on Plasma's OSD (tiling, monocle, selection)", ui_osd),
     ("ui-animations", "UI: layout animations (tessellate-anim), with Tessellate running", ui_animations),
+    ("ui-highlight-modes", "UI: the highlight setting's Dim Inactive, Both and Off modes, with Tessellate running", ui_highlight_modes),
 ]

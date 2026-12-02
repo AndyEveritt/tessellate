@@ -12,6 +12,8 @@
 // above) and hide(). The window (KWIN-NOTES.md 9, 38-41, 46, 65, 74):
 //   - frameless, placed exactly (BypassWindowManagerHint) and
 //     input-transparent, so clicks reach the windows under it;
+//   - a tooltip to KWin (a popup window), which KWin's Dim Inactive effect
+//     never dims, so the highlight keeps its colour beside it (128);
 //   - never activated and not in Alt+Tab, Overview or the task manager;
 //   - in the normal layer (the outline marker) and kept by
 //     workspace.constrain directly above the windows it highlights, so a
@@ -34,7 +36,11 @@ QtObject {
 
     /** The selection highlight instead of the focus frame. */
     property bool selection: false
-    /** Border width in logical pixels (the setting; the gap must be at least this plus 2). */
+    /**
+     * Border width in logical pixels: the borderWidth setting (main.qml), so
+     * a pixel-exact width rather than a Kirigami unit; it is drawn in whole
+     * device pixels at any scale. The gap is at least this plus 2.
+     */
     property int borderWidth: 3
     /** Caption of the internal window. */
     property string title: selection ? "Tessellate selection" : "Tessellate focus frame"
@@ -161,7 +167,7 @@ QtObject {
             property bool __kwin_outline: true
 
             title: frame.title
-            flags: Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowTransparentForInput
+            flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowTransparentForInput
             color: "transparent"
             width: 1
             height: 1

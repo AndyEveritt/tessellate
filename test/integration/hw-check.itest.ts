@@ -96,6 +96,12 @@ function tessellateAnim(s: ProbeState, n: number): boolean {
     return windows.length === n && windows.every((w) => !!w.tile && w.desktops.join() === hwDesktop(s)) && new Set(windows.map((w) => JSON.stringify(w.frame))).size === n;
 }
 
+/** Tessellate (loaded by the step with a highlight setting) has tiled the step's two windows, with its focus frame or not. */
+function tessellateHighlight(s: ProbeState, frame: boolean): boolean {
+    const windows = [1, 2].map((i) => windowByCaption(s, `tessellate-hw-highlight-${i}`));
+    return windows.every((w) => !!w?.tile && w.desktops.join() === hwDesktop(s)) && !!windowByCaption(s, "Tessellate focus frame") === frame;
+}
+
 /** What each question's scenario looks like to the probe. */
 const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
@@ -138,6 +144,11 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-animations-speed": (s) => tessellateAnim(s, 3),
     "ui-animations-many": (s) => tessellateAnim(s, 6),
     "ui-animations-drag": (s) => tessellateAnim(s, 6),
+    "ui-highlight-diminactive": (s) => tessellateHighlight(s, false),
+    "ui-highlight-both": (s) => tessellateHighlight(s, true),
+    "ui-highlight-off": (s) => tessellateHighlight(s, false),
+    "ui-highlight-restored": (s) => [1, 2].every((i) => windowByCaption(s, `tessellate-hw-highlight-${i}`)?.tile === null)
+        && !windowByCaption(s, "Tessellate focus frame"),
 };
 
 /** Answers; the others are "ok". */
@@ -249,6 +260,11 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         const shortcuts = await busCall("--dest", "org.kde.kglobalaccel", "--object-path", "/component/kwin",
             "--method", "org.kde.kglobalaccel.Component.shortcutNames");
         expect(shortcuts.stdout).not.toContain("TessellateProbe");
+        // The highlight step's setting put back (unset), and Dim Inactive unloaded, as it was.
+        const setting = await promisify(execFile)("kreadconfig6", ["--file", "kwinrc", "--group", "Script-tessellate", "--key", "highlight"], { env: session.clientEnv });
+        expect(setting.stdout.trim()).toBe("");
+        const dim = await busCall("--dest", "org.kde.KWin", "--object-path", "/Effects", "--method", "org.kde.kwin.Effects.isEffectLoaded", "diminactive");
+        expect(dim.stdout.trim()).toBe("(false,)");
         const probe = await Probe.load(session);
         const s = await probe.dump();
         expect(s.desktops).toHaveLength(1);

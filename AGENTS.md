@@ -132,6 +132,39 @@ disable it the same way (`false`, then `start` again) and run
 `kpackagetool6 --type=KWin/Script --remove tessellate` (and
 `kpackagetool6 --type=KWin/Effect --remove tessellate-anim`).
 
+### Settings
+
+Until Phase 6 adds a settings page, Tessellate's settings are keys in
+kwinrc's `[Script-tessellate]` group (`KWIN-NOTES.md` 72), read once when it
+starts (`package/contents/ui/main.qml`):
+
+| Key | Values | Default |
+| --- | --- | --- |
+| `gap` | logical px between windows and at the screen's edges; at least `borderWidth` + 2 | 8 |
+| `highlight` | `Border` (the focus frame), `DimInactive` (KWin's Dim Inactive effect), `Both`, `Off` | `Border` |
+| `borderWidth` | the focus frame's width, whole logical px from 1 to 16 (the selection's band is twice it) | 3 |
+
+Set one, then have KWin reread kwinrc and restart Tessellate:
+
+```sh
+kwriteconfig6 --file kwinrc --group Script-tessellate --key highlight DimInactive
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start   # KWin rereads kwinrc
+python3 tools/kwinscript.py load                              # a build you load yourself
+```
+
+An installed copy restarts when you turn it off and on again: in System
+Settings → Window Management → KWin Scripts (Apply each time), or with
+`tessellateEnabled` `false`, `Scripting.start`, `true`, `Scripting.start`
+as above. `--delete` instead of a value goes back to the default.
+
+`DimInactive` and `Both` load KWin's own Dim Inactive effect over D-Bus
+while Tessellate runs, if it isn't loaded already. It is global: it dims
+inactive windows on every desktop, tiled or not, and its strength is set in
+System Settings → Desktop Effects → Dim Inactive (its checkbox stays off,
+as Tessellate's loading isn't saved). Tessellate unloads it when it stops
+only if Tessellate loaded it and you haven't turned it on there meanwhile
+(`KWIN-NOTES.md` 128, 129).
+
 ## How integration tests work
 
 - `KWinSession.start({ outputs, width, height, scale, xwayland })` starts a
@@ -143,6 +176,11 @@ disable it the same way (`false`, then `start` again) and run
   `animations: factor` sets the animation speed and makes KWin run its
   effects (off by default, so geometry settles at once); `kwinrc: [lines]`
   adds to the session's kwinrc, e.g. an effect's settings.
+  `extraArgs: ["-reverse"]` lays KWin's own QML out right to left, as an
+  RTL language does, and `kdeglobals` adds groups to the session's
+  kdeglobals, such as a colour scheme's (`test/fixtures/high-contrast.colors`;
+  read them in the session through a `QtObject`'s `Kirigami.Theme`, as
+  `theme.itest.ts` does).
 - `Probe.load(session)` loads `test/fixtures/probe-script`, which reports
   KWin's state (outputs, desktops, windows, tile trees) as JSON lines on
   stderr. **Assert on what the probe reports, never on what our code thinks.**
@@ -194,7 +232,9 @@ Plasma, GPU and output details to `test-artifacts/hw-check/<date>.md` to
 share. It cleans up on any exit, Ctrl+C included. Its `ui-drag`,
 `ui-stacks`, `ui-tab-bar`, `ui-osd` and `ui-animations` steps run Tessellate itself: each loads the `make package` build
 from `build/`, with its effect (as `tools/kwinscript.py load` does), unless Tessellate already
-runs, and unloads it again after the step.
+runs, and unloads it again after the step. `ui-highlight-modes` loads it in
+place of any running copy with each `highlight` setting in turn, and puts
+the setting (and an installed copy that was running) back afterwards.
 
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
 from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`

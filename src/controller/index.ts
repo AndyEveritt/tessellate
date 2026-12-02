@@ -15,6 +15,7 @@ import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
 import { Drag, outputAt, type DragHost } from "./drag.js";
 import { gapFor } from "./gap.js";
+import { DimInactive, dimsInactive, highlightFor, showsBorder, type Effects, type HighlightMode } from "./highlight.js";
 import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
@@ -46,6 +47,10 @@ export interface ControllerOptions {
     log?(message: string): void;
     /** The gap setting in px (main.qml reads kwinrc [Script-tessellate] gap; default 8), clamped by gapFor. */
     gap?: unknown;
+    /** The active-window highlight setting (main.qml reads kwinrc [Script-tessellate] highlight; default Border), read by highlightFor. */
+    highlight?: unknown;
+    /** KWin's effects (main.qml's Effects.qml), through which DimInactive and Both load Dim Inactive; without them nothing is dimmed. */
+    effects?: Effects;
     /**
      * Whether moving to the next desktop past the edge of Plasma's desktop
      * grid wraps around: KWin's rollOverDesktops option, which main.qml
@@ -119,6 +124,9 @@ export class Controller {
     private readonly opened = new Set<WinRef>();
     /** The gap in px: the padding the driver gives a root it takes over. */
     private readonly gap: number;
+    /** The active-window highlight setting, and KWin's Dim Inactive effect while it dims (highlight.ts). */
+    private readonly highlight: HighlightMode;
+    private readonly dim: DimInactive | null;
     /** The drag of a tiled window (by its title bar or its tab) in progress, if any (drag.ts). */
     private drag: Drag | null = null;
     /**
@@ -143,8 +151,11 @@ export class Controller {
 
     /** `ui`: what main.qml draws for the controller (src/ui). */
     constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI, private readonly options: ControllerOptions) {
-        this.guard = new Guard(options.log ?? ((m) => console.warn(m)));
+        const log = options.log ?? ((m: string) => console.warn(m));
+        this.guard = new Guard(log);
         this.gap = gapFor(options.gap, ui);
+        this.highlight = highlightFor(options.highlight);
+        this.dim = options.effects && dimsInactive(this.highlight) ? new DimInactive(options.effects, this.guard, log) : null;
         this.places = new Places(workspace);
         this.driver = new Driver(workspace, {
             // A window being moved is where the pointer is, not in its slot: the driver leaves it out until it lands.
@@ -198,6 +209,7 @@ export class Controller {
         });
         this.guard.run("tab bars", () => ui.tabBars.bind(this.tabBars.handlers()));
         this.wire();
+        this.guard.run("loading Dim Inactive", () => this.dim?.start());
         this.guard.run("adopting windows", () => this.adopt());
         this.request();
         // info, not log: a Plasma session shows only info and above.
@@ -275,6 +287,7 @@ export class Controller {
         this.tracked.clear();
         this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
         this.guard.run("hiding the selection", () => this.ui.selection.hide());
+        this.guard.run("unloading Dim Inactive", () => this.dim?.stop());
         this.guard.run("removing the tab bars", () => this.tabBars.dispose());
         if (this.drag) this.guard.run("hiding the outline", () => this.workspace.hideOutline());
         this.drag = null;
@@ -908,9 +921,11 @@ export class Controller {
      * bounding box of their frames, which KWin has put in the node's
      * tiles) while there is a selection on a workspace on screen, not in
      * monocle; the focus frame is hidden meanwhile. Otherwise the focus
-     * frame goes around the active window when it is tiled, not fullscreen
-     * or being dragged, and its workspace isn't in monocle (PLAN.md, Visual
-     * integration). Each is kept above the windows it highlights (src/ui).
+     * frame goes around the active window when the highlight setting draws
+     * it, the window is tiled, not fullscreen or being dragged, and its
+     * workspace isn't in monocle (PLAN.md, Visual integration). The
+     * selection highlight shows whatever the setting: it is how a
+     * selection is shown. Each is kept above the windows it highlights (src/ui).
      * A stack's member shown is highlighted with its tab bar, as one block.
      */
     private showHighlights(): void {
@@ -933,7 +948,7 @@ export class Controller {
             const w = this.workspace.activeWindow;
             const t = w ? this.tracked.get(refOf(w)) : undefined;
             const ws = t ? this.tiledOn(t.ref) : null;
-            if (w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted) {
+            if (showsBorder(this.highlight) && w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted) {
                 this.ui.focus.show(this.withBar(w), w.desktops, [w]);
                 this.framed = true;
             } else if (this.framed) {

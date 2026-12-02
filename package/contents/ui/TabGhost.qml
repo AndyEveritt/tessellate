@@ -8,7 +8,9 @@
 // input-transparent (the bar keeps the pointer, 120), never activated, and
 // in the overlay layer (no outline marker), so it is drawn over every
 // window and over KWin's outline of where the tab will land. Drawn as a
-// tab is, with the colour scheme's Header colours and an accent border.
+// tab is, with the colour scheme's Header colours, an accent border and
+// Kirigami's corner radius, mirrored in right-to-left languages (held by
+// its leading end, TabBar.dragOut).
 
 import QtQuick
 import QtQuick.Layouts
@@ -36,8 +38,9 @@ Window {
         Kirigami.Theme.inherit: false
         color: Kirigami.Theme.backgroundColor
         border.color: Kirigami.Theme.highlightColor
+        // A hairline, as Kirigami's separators are: one logical px at any scale.
         border.width: 1
-        radius: Kirigami.Units.smallSpacing
+        radius: Kirigami.Units.cornerRadius
         opacity: 0.9
 
         RowLayout {

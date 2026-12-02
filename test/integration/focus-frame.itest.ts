@@ -127,7 +127,8 @@ describeWithKWin("the focus frame and the selection highlight", () => {
         expect(windowByCaption(s, FOCUS)).toMatchObject({ managed: true, normal: true, dialog: false });
         expect(s.overlays.focus).toMatchObject({
             active: false, dpr: 1,
-            kwin: { layer: NORMAL_LAYER, outline: true, special: false, wantsInput: false, skipSwitcher: true, onAllDesktops: false },
+            // A popup window (Qt.ToolTip), which Dim Inactive leaves alone (KWIN-NOTES 128).
+            kwin: { layer: NORMAL_LAYER, outline: true, popup: true, special: false, wantsInput: false, skipSwitcher: true, onAllDesktops: false },
         });
         expect(s.activeWindow).toBe(idOf(s, "ff-a"));
         // On screen: the gap, a 3 px band in Kirigami's highlight colour, then the window, untouched.

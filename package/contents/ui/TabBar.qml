@@ -24,6 +24,10 @@
 //     raised over the stack covers the bar too; the constraint moves when
 //     the tab shown changes, and the bar is moved down onto the member
 //     when KWin adds it on top (Stacking.qml);
+//   - "keep above" while its member is the active window, which KWin's Dim
+//     Inactive effect never dims, so the active stack's bar isn't dimmed and
+//     an inactive one's is, with its window; the outline marker keeps it in
+//     the normal layer all the same (130);
 //   - on its stack's desktop only; KWin makes a new internal window, on all
 //     desktops and with no constraints, each time it is shown, so both are
 //     applied again whenever KWin adds it;
@@ -216,6 +220,12 @@ QtObject {
             }
             constrained = above;
         }
+        const active = !!above && above === KWin.Workspace.activeWindow;
+        if (w.keepAbove !== active) {
+            w.keepAbove = active;
+            // Dim Inactive decides as it paints: a new frame repaints the bar in its new state.
+            window.update();
+        }
     }
 
     readonly property Connections workspaceSignals: Connections {
@@ -227,6 +237,10 @@ QtObject {
                 tabBar.caption = tabBar.readable;
                 tabBar.apply();
             }
+        }
+
+        function onWindowActivated() {
+            tabBar.apply();
         }
 
         function onWindowRemoved(w) {

@@ -14,6 +14,10 @@
 // Qt.callLater (KWIN-NOTES.md 76). Each keyboard action (Tessellate.SHORTCUTS)
 // is a global shortcut, registered by a ShortcutHandler (KWIN-NOTES.md 83);
 // triggering it calls the controller.
+// Settings come from kwinrc [Script-tessellate] (KWIN-NOTES.md 72), read
+// once at start: gap, highlight (Border, DimInactive, Both or Off) and
+// borderWidth (src/controller: gap.ts, highlight.ts; PLAN.md, Settings).
+// The settings page writes them in Phase 6.
 
 import QtQuick
 import QtQml.Models
@@ -24,6 +28,8 @@ Item {
     id: root
 
     property var controller: null
+    /** The focus border's width (the selection's band is twice it), clamped. */
+    readonly property int borderWidth: Tessellate.borderWidthFor(KWin.readConfig("borderWidth", 3))
 
     Instantiator {
         model: Tessellate.SHORTCUTS
@@ -42,11 +48,17 @@ Item {
 
     FocusFrame {
         id: focusFrame
+        borderWidth: root.borderWidth
     }
 
     FocusFrame {
         id: selectionFrame
         selection: true
+        borderWidth: root.borderWidth
+    }
+
+    Effects {
+        id: effects
     }
 
     TabBars {
@@ -63,8 +75,9 @@ Item {
 
     Component.onCompleted: controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, tabBars: tabBars, osd: osd }, {
         callLater: f => Qt.callLater(f),
-        // kwinrc [Script-tessellate] (KWIN-NOTES.md 72); the settings page writes it in Phase 6.
         gap: KWin.readConfig("gap", 8),
+        highlight: KWin.readConfig("highlight", "Border"),
+        effects: effects,
         wrapDesktops: () => KWinComponents.Options.rollOverDesktops
     })
     Component.onDestruction: {
