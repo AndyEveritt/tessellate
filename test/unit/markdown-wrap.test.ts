@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REPO_ROOT } from "../harness/session.js";
+import { renderDoc } from "../spike/plasma-shortcuts.js";
 
 const TOOL = path.join(REPO_ROOT, "tools/markdown_wrap.py");
 
@@ -188,5 +189,15 @@ describe("markdown_wrap.py check and fix", () => {
             expect(run.stdout).not.toContain(`${code}:`);
         }
         expect(readFileSync(tabbed, "utf8")).toBe(md("- item", "\tmore"));
+    });
+
+    it("passes docs/plasma-shortcuts.md as `make shortcuts-doc` writes it", () => {
+        const dir = mkdtempSync(path.join(tmpdir(), "tessellate-md-"));
+        const doc = path.join(dir, "plasma-shortcuts.md");
+        const shortcut = { component: "kwin", componentName: "KWin", action: "Overview", actionName: "Toggle Overview", keys: ["Meta+W"], defaultKeys: ["Meta+W"] };
+        writeFileSync(doc, renderDoc({ shortcuts: [shortcut], optional: [], versions: ["kwin 6.8.3"] }));
+        const check = spawnSync("python3", [TOOL, "check", doc], { encoding: "utf8" });
+        expect(check.stdout).toBe("");
+        expect(check.status).toBe(0);
     });
 });

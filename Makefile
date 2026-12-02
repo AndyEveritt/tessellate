@@ -11,11 +11,14 @@ install:
 typecheck:
 	npm run typecheck
 
-# ESLint (including the layer-boundary rules), SPDX headers (REUSE), and
-# the Python scripts: mypy --strict and ruff (settings in pyproject.toml).
+# ESLint (including the layer-boundary rules), SPDX headers (REUSE),
+# Markdown that isn't hard-wrapped (tools/markdown_wrap.py; `fix` joins
+# it), and the Python scripts: mypy --strict and ruff (settings in
+# pyproject.toml).
 lint:
 	npm run lint
 	reuse lint
+	git ls-files -z '*.md' | xargs -0 python3 tools/markdown_wrap.py check
 	mypy
 	ruff check
 	ruff format --check

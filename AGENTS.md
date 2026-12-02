@@ -19,7 +19,7 @@ The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`; to l
 | --- | --- | --- |
 | `make install` | `npm ci`: the Node packages `package-lock.json` pins (`npm install` yourself to change them) | seconds |
 | `make typecheck` | `tsc` for the Node side and, against the ES2016 library KWin supports, for `src/` | seconds |
-| `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), and mypy, `ruff check` and `ruff format --check` for Python | seconds |
+| `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), hard-wrapped Markdown (`tools/markdown_wrap.py check`), and mypy, `ruff check` and `ruff format --check` for Python | seconds |
 | `make build` | Bundles `src/main.ts` into `build/main.mjs` and the panel applet's `src/applet/main.ts` into `build/applet.mjs`, with esbuild | seconds |
 | `make package` | Builds the installable script, `build/tessellate.kwinscript`, and its panel applet, `build/tessellate-toggle.plasmoid` (below) | seconds |
 | `make dist` | The release tarball distro packages build from, `build/tessellate-<version>.tar.gz`, and their recipes (below) | seconds |
@@ -210,7 +210,7 @@ Some spike results only a person on a real Plasma Wayland desktop with a GPU can
 ## Rules
 
 - A branch's merge commit carries a full pull-request description (CONTRIBUTING.md, Merging): why the change was needed, what changed, why this implementation was chosen, how it was tested, and what is left open.
-- Markdown is never hard-wrapped: each paragraph, list item and table cell is one line, and editors and viewers wrap it. Only real structure (blank lines, list items, headings, code blocks) gets line breaks. Code comments keep their normal wrapping.
+- Markdown is never hard-wrapped: each paragraph, list item and table cell is one line, and editors and viewers wrap it. Only real structure (blank lines, list items, headings, code blocks) gets line breaks. Code comments keep their normal wrapping. `make lint` fails on a hard-wrapped paragraph (`tools/markdown_wrap.py check`), and `python3 tools/markdown_wrap.py fix FILE...` joins its lines; code that writes Markdown, such as `make shortcuts-doc`, writes it unwrapped too.
 - Every KWin behaviour the code relies on needs an entry in `KWIN-NOTES.md` with evidence: a KWin source link or a passing spike test.
 - The engine (`src/engine`) imports nothing outside `src/engine`: no KWin, no packages. Only `src/driver`, `src/controller` and `src/ui` import `kwin-api`.
 - Only the driver writes to KWin tiles.

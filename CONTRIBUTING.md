@@ -78,6 +78,7 @@ When a change alters behaviour that a doc describes (README, AGENTS.md, PLAN.md,
 - **Evidence for KWin.** Every KWin behaviour the code relies on has a row in [KWIN-NOTES.md](KWIN-NOTES.md), with a link to KWin's source or a passing spike test. Add the row, with its evidence, before relying on something new; cite rows by number in comments and docs.
 - **Tests assert on KWin**, through the probe, not on what our code thinks it did. No fixed sleeps: wait for the state.
 - **Licensing.** Every file starts with an SPDX header, `GPL-2.0-or-later` (files with no comments, such as JSON and images, are listed in `REUSE.toml`); `reuse lint` checks it. Code taken from another project keeps its copyright lines.
+- **Markdown** is never hard-wrapped: each paragraph and list item is one line. `make lint` checks it; `python3 tools/markdown_wrap.py fix FILE...` joins wrapped lines.
 - **Python** tools are strictly typed (`mypy --strict`, ruff); anything that runs on the host uses the standard library only.
 - **Words.** User-facing text describes Tessellate itself: it never names COSMIC, whose rules the code and design docs cite.
 
