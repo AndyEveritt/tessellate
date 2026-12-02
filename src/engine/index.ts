@@ -81,8 +81,8 @@ export class Engine {
 
     /**
      * Whether Meta+Shift+arrow moves the workspace's selection or focused
-     * window within its tree (send move) or past its edge (rules doc §3; the
-     * controller sends moveTo to the screen in that direction, D3). A query.
+     * window within its tree (send move) or is past its edge (rules doc §3),
+     * where it stays on its screen (PLAN.md D8). A query.
      */
     moveTarget(key: WorkspaceKey | string, dir: Direction): MoveTarget {
         const ws = this.find(key);

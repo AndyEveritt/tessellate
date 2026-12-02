@@ -177,8 +177,9 @@ export interface ResizedCommand {
 
 /**
  * Meta+Shift+arrow: moves the selected node on the active workspace ws
- * within its tree (rules doc §3). Past the edge of the tree it does nothing:
- * Engine.moveTarget reports the edge, and the controller sends moveTo.
+ * within its tree (rules doc §3). At the edge of a root of three or more
+ * children it regroups the others (PLAN.md D8); past the edge of the tree
+ * it does nothing, and Engine.moveTarget reports the edge.
  */
 export interface MoveCommand {
     kind: "move";
@@ -191,10 +192,10 @@ export interface MoveCommand {
  * whole (axes and weights kept), wrapping to's root on side 0.5/0.5 (rules
  * doc §3, "Arriving on the other side"). side faces the source, opposite
  * the direction of travel: a move right arrives on the left. One command
- * for three actions:
- * - Meta+Shift+arrow past the edge of the tree (Engine.moveTarget says
- *   edge): to is the screen in that direction (PLAN.md D3);
- * - Meta+Ctrl+Alt+arrow: the screen in that direction, from anywhere;
+ * for these actions:
+ * - Meta+Ctrl+Alt+arrow: the screen in that direction, from anywhere
+ *   (PLAN.md D3; Meta+Shift+arrow past the edge of the tree only if a
+ *   setting asks for it, D8);
  * - Meta+Ctrl+Shift+arrow: the adjacent desktop of the same screen.
  * from and to are on one activity. The controller then sends the windows
  * there, as expected arrivals that need no placement.
