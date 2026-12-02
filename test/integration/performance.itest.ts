@@ -7,7 +7,7 @@
 // the xdg_toplevel.configure events each client got (harness/configures.ts),
 // every window on the workspace included. KWin's own configures come
 // first, without Tessellate: a window gets one for focus, for being hidden
-// or shown, and a new one two as it maps (KWIN-NOTES.md 160); where KWin
+// or shown, and a new one two as it maps (KWIN-NOTES.md 161); where KWin
 // sends one for the same event that makes Tessellate act, the two can go
 // out as one, so those counts are ranges. The tests share the session and
 // run in order; the counts go to test-artifacts/performance/configures.md.
@@ -142,7 +142,7 @@ describeWithKWin("configures per operation, in a real KWin", () => {
         await step("Meta+Alt+Shift+Left (D16 back)", () => key("Resize Left"), { a: 1, b: 1, c: 1 }, "row[a, column[b, c]] | e");
         await step("Meta+Shift+Left", () => key("Move Left"), { b: 1, c: 1 }, "row[a, row[c, b]] | e");
         await step("Meta+Shift+Right (D16 back)", () => key("Move Right"), { b: 1, c: 1 }, "row[a, column[b, c]] | e");
-        // Same sizes, swapped: KWin sends a configure for any change of tile (KWIN-NOTES.md 160).
+        // Same sizes, swapped: KWin sends a configure for any change of tile (KWIN-NOTES.md 161).
         await step("Meta+Shift+Up", () => key("Move Up"), { b: 1, c: 1 }, "row[a, column[c, b]] | e");
         await step("Meta+Shift+Down (D16 back)", () => key("Move Down"), { b: 1, c: 1 }, "row[a, column[b, c]] | e");
         await step("Meta+Shift+Right (out of the column)", () => key("Move Right"), { b: 1, c: 1 }, "row[a, row[b, c]] | e");

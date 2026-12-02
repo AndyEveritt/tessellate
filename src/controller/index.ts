@@ -926,7 +926,7 @@ export class Controller {
     /**
      * Activates the window each refocus slot shows now, once the driver has
      * shown it; with `hidden`, before, as KWin unminimises a window it
-     * activates (KWIN-NOTES.md 161).
+     * activates (KWIN-NOTES.md 162).
      */
     private focusShown(hidden = false): void {
         const refocus = this.refocus;
@@ -945,7 +945,7 @@ export class Controller {
      * The shown member of a stack or of monocle closed with focus: the
      * member shown next gets focus now, while KWin still has the closed
      * window active. KWin gives focus to another window as the closed one
-     * goes, after its `closed` (KWIN-NOTES.md 161), and can't pick a hidden
+     * goes, after its `closed` (KWIN-NOTES.md 162), and can't pick a hidden
      * member: it would pick a window the close doesn't touch, which the
      * tick would then take focus back from, two configures and the focus
      * frame there and back. KWin unminimises the member as it activates

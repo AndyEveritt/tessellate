@@ -1168,7 +1168,7 @@ export class FakeKWin {
      * if the closed one had it (activateNext); then every tile drops the
      * window (Tile listens to workspace.windowRemoved), and windowRemoved
      * fires (xdgshellwindow.cpp destroyWindow, workspace.cpp
-     * removeWaylandWindow; KWIN-NOTES.md 161).
+     * removeWaylandWindow; KWIN-NOTES.md 162).
      */
     closeWindow(window: Window): void {
         const w = this.impl(window);

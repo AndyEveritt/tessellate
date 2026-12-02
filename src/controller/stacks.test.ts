@@ -89,7 +89,7 @@ describe("stacks: one member shown", () => {
         expect([t.tree(), t.shown(), t.active()]).toEqual(["row[x, column[_, a+b]]", ["b", "x"], "b"]);
         const activated: (string | null)[] = [];
         t.kwin.workspace.windowActivated.connect((w) => activated.push(w?.caption ?? null));
-        // KWin would pick x, focused before the stack's hidden a (KWIN-NOTES.md 161).
+        // KWin would pick x, focused before the stack's hidden a (KWIN-NOTES.md 162).
         t.kwin.closeWindow(t.win("b"));
         t.settle();
         expect([t.shown(), t.active(), activated]).toEqual([["a", "x"], "a", ["a"]]);

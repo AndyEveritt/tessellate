@@ -341,7 +341,7 @@ account's name, lower-cased, as Fedora and openSUSE account names are.
 
 ## Q15. A new window's first tile: in the same turn as KWin's focus change?
 
-**Context:** a new window gets three configures and the window it takes focus from two: KWin sends each its focus change in the turn the window maps, and Tessellate tiles them in its next tick, a turn later (KWIN-NOTES.md 160). Placing the new window inside `windowAdded`, synchronously, would let KWin send each one configure fewer (focus and size together). It would mean applying a layout outside the tick, which batches all of a turn's changes (PLAN.md, Architecture), for this one signal. The same holds for KWin's focus change when a tiled window closes.
+**Context:** a new window gets three configures and the window it takes focus from two: KWin sends each its focus change in the turn the window maps, and Tessellate tiles them in its next tick, a turn later (KWIN-NOTES.md 161). Placing the new window inside `windowAdded`, synchronously, would let KWin send each one configure fewer (focus and size together). It would mean applying a layout outside the tick, which batches all of a turn's changes (PLAN.md, Architecture), for this one signal. The same holds for KWin's focus change when a tiled window closes.
 
 **Options:**
 - A. Keep one batch per tick: one configure more for the new window and the one losing focus, as now.
