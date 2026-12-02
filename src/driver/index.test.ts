@@ -225,3 +225,65 @@ describe("echoes and read-back", () => {
         expect(t.engine.apply([t.driver.readBack(KEY)!])).toEqual(new Set());
     });
 });
+
+describe("minimum sizes (KWIN-NOTES.md 102, 103)", () => {
+    // 1600x900 output: COSMIC's 360x240 is 0.225 x 0.2667 of it.
+    const MIN = { width: 360, height: 240 };
+    const mins = (tile: Tile): unknown => ({ min: [tile.minimumSize.width, tile.minimumSize.height].map((x) => Math.round(x * 1e4) / 1e4), tiles: tile.tiles.map(mins) });
+
+    it("gives each tile its windows' minimum between writes, capped at its size, and takes them off before the next change", () => {
+        const t = setup("row[a*, row[b:0.8, c], stack[d, +e]]", {}, { minimumSize: MIN });
+        t.apply();
+        expect(t.check()).toEqual([]);
+        // c is 0.0667 wide, below the minimum: it keeps that; the stack's header and body get 0.
+        expect(mins(t.root)).toEqual({ min: [0, 0], tiles: [
+            { min: [0.225, 0.2667], tiles: [] },
+            { min: [0.2917, 0.2667], tiles: [{ min: [0.225, 0.2667], tiles: [] }, { min: [0.0667, 0.2667], tiles: [] }] },
+            { min: [0.225, 0.2667], tiles: [{ min: [0, 0], tiles: [] }, { min: [0, 0], tiles: [] }] },
+        ] });
+        expect(t.apply(), "applying it again").toEqual([]);
+        t.run({ kind: "resize", ws: KEY, dir: "left", step: 48 });
+        const writes = t.apply();
+        expect(writes.indexOf("[0] minimumSize")).toBeLessThan(writes.findIndex((w) => w.endsWith("relativeGeometry")));
+        expect(t.check()).toEqual([]);
+    });
+
+    it("so KWin refuses a drag that would take a window below it, and the driver still writes anything", () => {
+        const t = setup("row[a, b]", {}, { minimumSize: MIN });
+        t.apply();
+        t.root.tiles[0]!.resizeByPixels(500, Edge.RightEdge);
+        expect(t.root.tiles[0]!.relativeGeometry.width).toBe(0.5);
+        t.root.tiles[0]!.resizeByPixels(400, Edge.RightEdge);
+        expect(t.root.tiles[0]!.relativeGeometry.width).toBe(0.75);
+        const layout: LayoutNode = { kind: "split", id: "s", axis: "row", weights: [0.95, 0.05], children: [slot("x", "a"), slot("y", "b")] };
+        t.apply(KEY, layout);
+        expect(t.check(layout)).toEqual([]);
+    });
+
+    it("resizing() drops the dragged tile's own minimum along each axis whose leading edge the pointer is nearer; the next apply puts it back", () => {
+        const t = setup("row[a, b]", {}, { minimumSize: MIN });
+        t.apply();
+        const b = t.window("b");
+        t.driver.resizing("b", { x: b.frameGeometry.x - 1, y: b.frameGeometry.y + 700 });
+        expect([t.root.tiles[1]!.minimumSize.width, t.root.tiles[1]!.minimumSize.height]).toEqual([0, 240 / 900]);
+        t.root.tiles[1]!.resizeByPixels(600, Edge.LeftEdge);
+        expect(t.root.tiles[1]!.relativeGeometry.width).toBeCloseTo(0.125, 9);
+        t.driver.resizing("a", { x: 799, y: 10 });
+        expect([t.root.tiles[0]!.minimumSize.width, t.root.tiles[0]!.minimumSize.height]).toEqual([0.225, 0]);
+        // The drag moved b's edge: off, the write that puts it back, then on.
+        expect(t.apply()).toEqual(["[0] minimumSize", "[1] minimumSize", "[0] relativeGeometry", "[0] minimumSize", "[1] minimumSize"]);
+        expect([t.root.tiles[1]!.minimumSize.width, t.root.tiles[1]!.minimumSize.height]).toEqual([0.225, 240 / 900]);
+        t.driver.resizing("nobody", { x: 0, y: 0 });
+    });
+
+    it("restore() puts the user's own minimum sizes back", () => {
+        const t = setup("row[a, b]", {}, { minimumSize: MIN });
+        t.root.split(1 as never);
+        t.root.tiles[0]!.minimumSize = { width: 0.1, height: 0.2 };
+        const before = mins(t.root);
+        t.apply();
+        expect(mins(t.root)).not.toEqual(before);
+        t.driver.restore();
+        expect(mins(t.root)).toEqual(before);
+    });
+});

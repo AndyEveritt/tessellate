@@ -11,6 +11,7 @@ import type { Tile, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { LayoutNode, NodeId, Rect, ResizedCommand, WinRef, WorkspaceKey } from "../engine/index.js";
 import type {} from "./kwin.js";
+import { lower, tighten } from "./minimums.js";
 import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, type Mirror } from "./reconcile.js";
 import { rootShape, type Slot } from "./shape.js";
 import { minimumsOf, takeSnapshot, type Snapshot } from "./snapshot.js";
@@ -30,6 +31,12 @@ export interface DriverOptions {
     gap?: number;
     /** A stack's tab-bar height in logical px (default 32, spike S4). */
     headerHeight?: number;
+    /**
+     * The least size of a window, in logical px, that KWin's tiles keep
+     * between the driver's writes, so a user's edge drag stops there
+     * (minimums.ts; the engine's minWindowSize). Default: none (0).
+     */
+    minimumSize?: { width: number; height: number };
     /** The WinRef of a KWin window, or null if it isn't one of the controller's (default: none is). */
     ref?(window: Window): WinRef | null;
 }
@@ -79,15 +86,51 @@ export class Driver {
      * Does nothing for an output or desktop KWin doesn't have.
      */
     apply(ws: WorkspaceKey, layout: LayoutNode | null): void {
+        this.write(ws, layout, true);
+    }
+
+    /** apply(), giving the tiles their minimum sizes afterwards if tight (not when putting back the user's layout). */
+    private write(ws: WorkspaceKey, layout: LayoutNode | null, tight: boolean): void {
         const root = this.rootTile(ws);
         if (!root) return;
         if (this.applyingNow) throw new Error("Driver.apply: called while applying (from a tile signal?)");
         this.applyingNow = true;
         try {
             const built = this.prepare(ws, root);
-            const height = root.absoluteGeometry.height;
-            new Reconciler(height > 0 ? (this.options.headerHeight ?? 32) / height : 0).root(built.tree, rootShape(layout));
+            const area = root.absoluteGeometry;
+            // The tiles' minimums come off before the first change and go back on after (minimums.ts).
+            new Reconciler(area.height > 0 ? (this.options.headerHeight ?? 32) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
             this.assign(rootKey(ws), built);
+            const min = this.options.minimumSize;
+            if (tight && min && area.width > 0 && area.height > 0) tighten(built.tree, { width: min.width / area.width, height: min.height / area.height });
+        } finally {
+            this.applyingNow = false;
+        }
+    }
+
+    /**
+     * An interactive resize of win's window starts, the pointer at `at`
+     * (global logical px). KWin's tile minimums stop the edge, except that
+     * a tile shrunk by its left or top edge past its own minimum moves its
+     * other edge out instead (KWIN-NOTES.md 102). So win's tile drops its own
+     * minimum along each axis where the pointer is nearer that edge than the
+     * other (it stays 0 till the next apply): then nothing stops the window
+     * shrinking, and the engine's read-back gives it its minimum back on
+     * release (Engine resized). Neighbours keep theirs.
+     */
+    resizing(win: WinRef, at: { x: number; y: number }): void {
+        const tile = this.assigned.get(win)?.tile;
+        const frame = this.options.window(win)?.frameGeometry;
+        if (!tile || !frame || this.applyingNow) return;
+        const min = tile.minimumSize;
+        const size = {
+            width: at.x < frame.x + frame.width / 2 ? 0 : min.width,
+            height: at.y < frame.y + frame.height / 2 ? 0 : min.height,
+        };
+        if (size.width === min.width && size.height === min.height) return;
+        this.applyingNow = true;
+        try {
+            tile.minimumSize = size;
         } finally {
             this.applyingNow = false;
         }
@@ -176,7 +219,14 @@ export class Driver {
         const keep = (node: LayoutNode): LayoutNode => node.kind === "split"
             ? { ...node, children: node.children.map(keep) }
             : { ...node, windows: node.windows.filter(free) };
-        if (snapshot.layout !== undefined) this.apply(ws, snapshot.layout && keep(snapshot.layout));
+        this.applyingNow = true;
+        try {
+            // Tessellate's minimums off every tile; the user's go back on below.
+            lower(root);
+        } finally {
+            this.applyingNow = false;
+        }
+        if (snapshot.layout !== undefined) this.write(ws, snapshot.layout && keep(snapshot.layout), false);
         this.applyingNow = true;
         try {
             if (snapshot.layout === undefined) {
@@ -224,6 +274,7 @@ export class Driver {
         if (first) this.snapshots.set(key, { ws, snapshot: takeSnapshot(root, (w) => this.options.ref?.(w) ?? null) });
         if (!built) {
             const tiles = root.tiles;
+            if (tiles.length > 0) lower(root);
             for (let i = tiles.length - 1; i >= 0; i--) removeTile(tiles[i] as Tile);
             built = { root, activity: ws.activity, tree: fresh(root) };
             this.built.set(rootKey(ws), built);

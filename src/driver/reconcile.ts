@@ -33,8 +33,8 @@ import { align, type GroupShape, type Shape } from "./shape.js";
  * Tile minimum size, relative to the output, set on the root before any
  * split (new tiles copy it). KWin's default (0.15) breaks splits and
  * ignores writes below it (KWIN-NOTES.md 22), and the driver must be able
- * to write any weights the engine has. Clamping drags to COSMIC's minimum
- * window size is the resize ticket's (PLAN.md, "Sizes").
+ * to write any weights the engine has. The other tiles get COSMIC's
+ * minimum window size between writes (minimums.ts), and 0 again before.
  */
 export const MINIMUM_SIZE = { width: 0, height: 0 };
 
@@ -80,8 +80,20 @@ const ACROSS: { [A in Axis]: Axis } = { row: "column", column: "row" };
 const EPSILON = 1e-9;
 
 export class Reconciler {
-    /** headerHeight: a stack header's height, relative to the work area's. */
-    constructor(private readonly headerHeight: number) {}
+    /**
+     * headerHeight: a stack header's height, relative to the work area's.
+     * unlock: called before the first change to KWin's tiles (a split, a
+     * removal, a direction or a geometry), not at all if there is none.
+     */
+    constructor(private readonly headerHeight: number, unlock: () => void = () => {}) {
+        let done = false;
+        this.unlock = () => {
+            if (!done) unlock();
+            done = true;
+        };
+    }
+
+    private readonly unlock: () => void;
 
     /**
      * Makes the root's tree match shape: first the tiles (while KWin's
@@ -90,6 +102,7 @@ export class Reconciler {
      */
     root(m: Mirror, shape: GroupShape): void {
         if (m.children.length === 0 && shape.children.length > 0) {
+            this.unlock();
             // An empty root splits into two equal children (KWIN-NOTES.md 2); a one-child layout deletes one.
             m.tile.split(DIRECTION[shape.axis]);
             m.children = m.tile.tiles.map(fresh);
@@ -119,6 +132,7 @@ export class Reconciler {
             const shares = m.children.map((c) => extent(c.tile, ACROSS[shape.axis]));
             const total = shares.reduce((a, b) => a + b, 0);
             const usable = total > 0 && shares.every((s) => s > 0 && Number.isFinite(s));
+            this.unlock();
             tile.layoutDirection = direction;
             this.write(m.children.map((c) => c.tile), divide(tile.relativeGeometry, shape.axis, shares.map((s) => (usable ? s / total : 1 / shares.length))));
         }
@@ -132,7 +146,10 @@ export class Reconciler {
         for (const e of entries) {
             if (!e.m) throw new Error("Driver: a new tile wasn't made");
             if (e.shape) kept.push({ m: e.m, shape: e.shape });
-            else removeTile(e.m.tile);
+            else {
+                this.unlock();
+                removeTile(e.m.tile);
+            }
         }
         m.children = kept.map((e) => e.m);
         const tiles = tile.tiles;
@@ -161,6 +178,7 @@ export class Reconciler {
         const isLeaf = (m: Mirror | null | undefined): boolean => !!m && m.children.length === 0;
         for (let start = 0; start < entries.length; start++) {
             if (entries[start]?.m) continue;
+            this.unlock();
             let end = start;
             while (end < entries.length && !entries[end]?.m) end++;
             const before = entries[start - 1]?.m;
@@ -187,6 +205,7 @@ export class Reconciler {
 
     /** Makes a leaf a group of two: split across its parent's direction, so it nests (KWIN-NOTES.md 2, 21), then turn it if need be (66). */
     private nest(m: Mirror, axis: Axis): void {
+        this.unlock();
         const tile = m.tile;
         const parent = tile.parent;
         if (!parent || parent.tiles.length < 2) throw new Error("Driver: only a tile with siblings can nest");
@@ -206,6 +225,7 @@ export class Reconciler {
      * child, flattened.
      */
     private flatten(m: Mirror): void {
+        this.unlock();
         const leaves = m.children.filter((c) => c.children.length === 0);
         const keep = leaves.reduce<Mirror | undefined>((a, b) => (!a || b.tile.windows.length > a.tile.windows.length ? b : a), undefined) ?? (m.children[0] as Mirror);
         if (keep.children.length > 0) this.flatten(keep);
@@ -234,6 +254,7 @@ export class Reconciler {
             tiles.forEach((t, i) => {
                 const r = rects[i] as QRect;
                 if (near(t.relativeGeometry, r)) return;
+                this.unlock();
                 t.relativeGeometry = r;
                 wrote = true;
             });
