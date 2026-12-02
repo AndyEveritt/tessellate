@@ -3,7 +3,8 @@
 //
 // The focus frame and the selection highlight never travel (FocusFrame.qml,
 // KWIN-NOTES.md 144): with KWin's effects on (animations: 1, as on a real
-// desktop) and Tessellate running with its effect, the probe logs every
+// desktop) and Tessellate running with Geometry Change, the animation
+// effect it recommends (test/harness/geometry-change.ts), the probe logs every
 // frame KWin gives their internal windows, change by change (watchFrames),
 // and each focus change, by a click or a key, and each change of the
 // selection shows them only where they end up: never at a place, or a size,
@@ -13,7 +14,7 @@ import path from "node:path";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
+    GEOMETRY_CHANGE_ENABLED, geometryChangeLoaded, installGeometryChange, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
     type InputClient, type ProbeState, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -47,15 +48,17 @@ describeWithKWin("the focus frame and the selection highlight with KWin's effect
     beforeAll(async () => {
         const data = path.join(REPO_ROOT, "test-artifacts/.build/frame-motion-data");
         rmSync(data, { recursive: true, force: true });
-        const mainQml = await installPackage(data, { effect: true });
+        const mainQml = await installPackage(data);
+        await installGeometryChange(data);
         session = await KWinSession.start({
-            name: "frame-motion", outputs: 1, width: 1280, height: 800, animations: 1,
+            name: "frame-motion", outputs: 1, width: 1280, height: 800, animations: 1, kwinrc: GEOMETRY_CHANGE_ENABLED,
             extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}` },
         });
         probe = await Probe.load(session);
         input = await inputFor(session);
         await session.loadScript(mainQml, "tessellate");
         await until(session, STARTED, () => session.lines.some((l) => l.endsWith(STARTED)));
+        expect(await geometryChangeLoaded(session)).toBe(true);
         for (const title of ["fm-a", "fm-b", "fm-c"]) {
             await openTestWindow(session, { title, width: 400, height: 300, color: "#4d4d4d" }, probe);
             await probe.waitFor((s) => !!windowByCaption(s, title)?.tile && tilesFilled(s), { description: `${title} tiled` });

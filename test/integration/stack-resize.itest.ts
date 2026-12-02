@@ -8,8 +8,8 @@
 // top edge moves (KWIN-NOTES.md 168), so KWin reports it on the screen
 // next to the stack; it stays in its stack all the same, by keys, by the
 // pointer and by a tile write as KWin's editor makes, with a slow member
-// too, and with and without the animation effect. Every assertion is on
-// what the probe reports. Each session's tests run in order.
+// too. Every assertion is on what the probe reports. Its tests run in
+// order.
 
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -45,7 +45,7 @@ function treeOf(s: ProbeState, o: string): string {
 
 const trees = (s: ProbeState): string => OUTPUTS.map((o) => treeOf(s, o)).join(" | ");
 
-for (const animated of [false, true]) describeWithKWin(`a stack resized beside another screen${animated ? ", animated" : ""}`, () => {
+describeWithKWin("a stack resized beside another screen", () => {
     let session: KWinSession;
     let probe: Probe;
     let input: InputClient;
@@ -95,19 +95,16 @@ for (const animated of [false, true]) describeWithKWin(`a stack resized beside a
     };
 
     beforeAll(async () => {
-        const data = path.join(REPO_ROOT, `test-artifacts/.build/stack-resize${animated ? "-animated" : ""}-data`);
+        const data = path.join(REPO_ROOT, "test-artifacts/.build/stack-resize-data");
         rmSync(data, { recursive: true, force: true });
-        const mainQml = await installPackage(data, { effect: animated });
+        const mainQml = await installPackage(data);
         session = await KWinSession.start({
-            name: `stack-resize${animated ? "-animated" : ""}`, layout: LAYOUT,
-            // Installed packages are listed when KWin starts (KWIN-NOTES.md 61): the effect is found, and Tessellate loads it.
-            ...(animated ? { animations: 1, extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}` } } : {}),
+            name: "stack-resize", layout: LAYOUT,
         });
         probe = await Probe.load(session);
         input = await inputFor(session);
         await session.loadScript(mainQml, "tessellate");
         await until(session, STARTED, () => session.lines.some((l) => l.endsWith(STARTED)));
-        if (animated) await until(session, "the effect loaded", () => session.lines.some((l) => l.endsWith("Tessellate loaded its animation effect")));
         for (const title of ["a", ...MEMBERS]) {
             clients.set(title, await openTestWindow(session, { title, width: 400, height: 300 }, probe));
             await probe.waitFor((s) => windowByCaption(s, title)?.tile !== null && s.activeWindow === windowByCaption(s, title)?.id, { description: `${title} tiled and active` });
