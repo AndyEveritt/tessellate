@@ -53,6 +53,12 @@ export interface SessionOptions {
      * Default false: tests never want the screen to lock.
      */
     lockscreen?: boolean;
+    /**
+     * Give KWin the session's bus as its system bus too, where a stand-in
+     * logind (logind.ts, `Logind.start`) can lock, unlock and suspend the
+     * session as systemd-logind would. Default false: KWin has no system bus.
+     */
+    logind?: boolean;
     /** Used for the socket and artifacts folder names. */
     name?: string;
     /** Where kwin.log and screenshots go. Default test-artifacts/<name>. */
@@ -146,6 +152,7 @@ export function sessionEnv(dirs: SessionDirs, busAddress: string, socket: string
     if (process.env.LIBGL_ALWAYS_SOFTWARE) env.LIBGL_ALWAYS_SOFTWARE = process.env.LIBGL_ALWAYS_SOFTWARE;
     if (opts.compose) env.KWIN_COMPOSE = opts.compose;
     if (opts.animations) env.KWIN_EFFECTS_FORCE_ANIMATIONS = "1";
+    if (opts.logind) env.DBUS_SYSTEM_BUS_ADDRESS = busAddress;
     return { ...env, ...opts.extraEnv };
 }
 

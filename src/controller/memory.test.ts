@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { wsKey } from "../engine/index.js";
 import { HELD_KEY, type MemoryFile } from "./memory.js";
-import { setup } from "./setup.testing.js";
+import { setup, treeOf } from "./setup.testing.js";
 
 const DESKTOP = { activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" };
 
@@ -113,6 +113,33 @@ describe("Memory: what comes back", () => {
         expect(t.tree()).toBe("row[a2, column[_, c2+b2]]");
         const root = t.kwin.rootTile(t.kwin.outputs[0]!, t.kwin.currentDesktop);
         expect(root.tiles[0]!.relativeGeometry.width).toBeCloseTo(weights?.[0] ?? 0, 2);
+    });
+
+    it("keeps an unplugged output's trees, and when it comes back sends its windows back and rebuilds them (Q20)", () => {
+        const store = memoryStore();
+        const tall = { x: 1600, y: 0, width: 900, height: 1600 };
+        const t = setup({ outputs: [{ name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } }, { name: "Virtual-1", geometry: tall }] }, () => {}, { store });
+        const [wide, portrait] = [t.kwin.outputs[0]!, t.kwin.outputs[1]!];
+        const tree = (o: typeof wide) => treeOf(t.kwin.rootTile(o, t.kwin.currentDesktop));
+        const open = (caption: string, output: typeof wide) => {
+            const w = t.open(caption, { output, frame: { x: output === wide ? 100 : 1700, y: 100, width: 300, height: 200 }, type: { resourceClass: caption.toUpperCase() } });
+            t.settle();
+            return w;
+        };
+        open("a", wide);
+        const moved = ["b", "c", "d"].map((c) => open(c, portrait));
+        expect(tree(portrait)).toBe("column[b, row[c, d]]");
+        t.kwin.unplug(portrait);
+        t.settle();
+        // Each tiled on the screen left, next to the window focused there.
+        expect(tree(wide)).toBe("row[column[row[a, d], c], b]");
+        // KWin moves one back itself; Tessellate sends the others.
+        t.kwin.plug(portrait);
+        t.kwin.sendToOutput(moved[2]!, portrait);
+        t.settle();
+        expect(moved.map((w) => w.output.name)).toEqual(["Virtual-1", "Virtual-1", "Virtual-1"]);
+        expect(tree(portrait)).toBe("column[b, row[c, d]]");
+        expect(tree(wide)).toBe("a");
     });
 
     it("puts tiling off back on its workspace", () => {

@@ -113,6 +113,40 @@ describe("Controller: echoes and read-back", () => {
 });
 
 describe("Controller: parking", () => {
+    it("waits for a window KWin untiled for another screen to get there, instead of putting it back (KWIN-NOTES.md 167)", () => {
+        const t = two();
+        const tick = () => t.ticks.splice(0).forEach((f) => f());
+        // Untiled in place, the screen it is on active: back in its tile at once.
+        t.kwin.untile(t.b);
+        t.settle();
+        expect(t.tree()).toBe("row[a, b]");
+        // KWin's Window to Next Screen: the other screen active, b untiled, its client yet to ack the move.
+        t.kwin.movePointer(t.kwin.outputs[1]!);
+        t.kwin.untile(t.b);
+        t.kwin.flush();
+        tick();
+        expect(t.b.tile).toBeNull();
+        // The client acks: b is on the other screen, and tiled there.
+        t.kwin.sendToOutput(t.b, t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
+    });
+
+    it("doesn't take a slow client's late ack from before KWin's Window to Screen for the user moving it back (KWIN-NOTES.md 100)", () => {
+        const t = two();
+        const tick = () => t.ticks.splice(0).forEach((f) => f());
+        t.kwin.movePointer(t.kwin.outputs[1]!);
+        t.kwin.untile(t.b);
+        t.kwin.flush();
+        tick();
+        // Reported on the screen it went to, then, acking an older configure, on the one it left.
+        t.kwin.setOutput(t.b, t.kwin.outputs[1]!);
+        tick();
+        t.kwin.setOutput(t.b, t.kwin.outputs[0]!);
+        tick();
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
+    });
+
     it("parks a maximised window and puts it back in its slot when unmaximised", () => {
         const t = two();
         t.a.setMaximize(true, true);

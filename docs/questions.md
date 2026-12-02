@@ -348,3 +348,45 @@ account's name, lower-cased, as Fedora and openSUSE account names are.
 - C. Tell the user in the docs to `unload` (or disable) and wait a few seconds before logging out when they want KWin's own layouts back for good.
 
 **Assumed for now:** A, with C's advice in `AGENTS.md`.
+
+## Q20. A monitor unplugged and plugged in again
+
+**Context:** the plan doesn't say what happens to a screen's windows and layout when its monitor goes and comes back (a laptop leaving its dock, a monitor switched off, a resume that wakes it late). KWin moves the windows of an output that goes to another output, and back when it returns, but only windows whose state it finds as it left it (its placement tracker, `KWIN-NOTES.md` 163): tiled windows Tessellate laid out on the other screen meanwhile often stay there. While the output is gone its windows are tiled on the screens left, each next to the window focused there, like any window moved to a screen.
+
+**Options:**
+- A. As COSMIC and KWin's own tracker intend: when the output comes back, its windows go back to it, and its layout comes back as it was (the same tree and sizes, matched by app as at a login), unless the user arranged that screen's windows meanwhile or opened another window there.
+- B. Windows stay where they are when the output comes back; the user moves them back.
+- C. As A, but without the layout: the windows go back and are placed afresh.
+
+**Assumed for now:** A. Tessellate notes the windows of each output that goes and keeps its saved trees (`Memory.outputsGone`); when it comes back it sends back those KWin hasn't (also one the user moved to a third screen meanwhile), and the trees come back once their apps' windows are all there (`src/controller/index.ts`, `outputsChanged`; `hotplug.itest.ts`).
+
+## Q21. A tile's direction changed by another script
+
+**Context:** PLAN.md asks for tests of anything that changes a tile's `layoutDirection` while it has children. Tessellate's own flips (Meta+O) set the direction and rewrite every child's geometry, and lay out soundly after any resize (`layout-direction.itest.ts`). Another script (or a future KWin editor) setting the direction of a tile Tessellate built is a different case: KWin tells nobody but that tile (`layoutDirectionChanged`, not the root's `layoutModified`, `KWIN-NOTES.md` 166), and moves no child, so the tiles overlap until Tessellate next writes that root (a window opening, a resize, a move), which turns it back and rewrites the children. KWin's own Meta+T editor can't change a direction, only split and remove, which Tessellate hears of.
+
+**Options:**
+- A. As built: put right on Tessellate's next write there.
+- B. Watch every group tile's `layoutDirectionChanged` too, and lay the root out again at once (one connection per group tile, made and undone as the driver builds and removes them).
+
+**Assumed for now:** A: only another script can do it, and Tessellate owns the tiles it built.
+
+## Q22. Layouts keyed by connector name, which some machines swap
+
+**Context:** saved state (layouts, tiling off, monocle) is keyed by each output's connector name (`DP-1`, `eDP-1`; `KWIN-NOTES.md` 151), as KWin's own outputs are named to scripts. Some firmware and docks give two monitors each other's connector name between boots (Polonium #235), and then each screen gets the other's layout. A script can't read an output's uuid (`Output` has no such property, `KWIN-NOTES.md` 160); whether KWin 6.8 gives scripts its manufacturer, model or serial number is not yet checked.
+
+**Options:**
+- A. As built: key by connector name; a swap gives each screen the other's layout until the user rearranges it.
+- B. Key by manufacturer, model and serial number, if KWin gives scripts them (to check), falling back to the connector name; two identical monitors without serial numbers would still be told apart by connector only.
+- C. B, and also check each saved layout's screen size and orientation, and ignore a layout saved for a screen of another shape.
+
+**Assumed for now:** A, until someone reports it on Plasma 6.8; B is the likely fix.
+
+## Q23. Focus after unlocking the screen
+
+**Context:** after the screen is unlocked, KWin can give focus to a window on another screen than the one that had it before the lock, with or without Tessellate (`KWIN-NOTES.md` 164). Tessellate leaves focus where KWin puts it.
+
+**Options:**
+- A. As built: leave it to KWin.
+- B. Tessellate remembers the window active when the screen locked and gives it focus back after unlocking, if it still exists and is shown.
+
+**Assumed for now:** A.

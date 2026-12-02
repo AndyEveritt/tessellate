@@ -68,6 +68,19 @@ export class Memory {
         this.written = serialise(state);
     }
 
+    /**
+     * These outputs are gone (unplugged): KWin has moved their windows to
+     * another output, which empties their trees. Each tree saved for them
+     * is kept and waits for its windows again, as at a login, so it comes
+     * back when the output does and KWin moves them back (docs/questions.md
+     * Q20).
+     */
+    outputsGone(outputs: string[]): void {
+        this.saved.forEach((ws, k) => {
+            if (ws.layout && outputs.indexOf(ws.output) >= 0) this.pending.add(k);
+        });
+    }
+
     /** Toggles that put saved tiling and monocle flags back on these workspaces (which exist now), once each. */
     restoreFlags(engine: Engine, keys: WorkspaceKey[]): Command[] {
         const out: Command[] = [];

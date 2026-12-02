@@ -142,12 +142,17 @@ export interface FakeWindowType {
     pid: number;
     resourceClass: string;
     resourceName: string;
+    moveable: boolean;
+    moveableAcrossScreens: boolean;
+    resizeable: boolean;
+    inputMethod: boolean;
 }
 
 const NORMAL_WINDOW: FakeWindowType = {
     managed: true, deleted: false, outline: false, desktopWindow: false, dock: false, normalWindow: true, dialog: false,
     transient: false, specialWindow: false, popupWindow: false, minSize: { width: 150, height: 150 },
     maxSize: { width: 2147483647, height: 2147483647 }, pid: 1000, resourceClass: "fake", resourceName: "fake",
+    moveable: true, moveableAcrossScreens: true, resizeable: true, inputMethod: false,
 };
 
 /** A window: KWin's side (the requested tile and geometry) and the client's (the frame it has acked). */
@@ -980,6 +985,7 @@ export class FakeKWin {
     readonly removedTiles: FakeTile[] = [];
     private readonly fakeOutputs: FakeOutput[];
     private readonly roots = new Map<string, FakeRootTile>();
+    private readonly unplugged = new Map<Output, FakeOutput>();
     private readonly fakeWindows: FakeWindow[] = [];
     private readonly impls = new WeakMap<Window, FakeWindow>();
     private nextId = 1;
@@ -1053,6 +1059,31 @@ export class FakeKWin {
         const w = this.impl(window);
         w.outputValue = output;
         w.outputChanged.emit();
+    }
+
+    /**
+     * The output is unplugged (or disabled): KWin moves each of its windows
+     * to the first output left, as sendToOutput does, drops the output and
+     * emits screensChanged (KWIN-NOTES.md 163).
+     */
+    unplug(output: Output): void {
+        const i = this.outputs.indexOf(output);
+        const to = this.outputs.find((o) => o !== output);
+        if (i < 0 || !to) return;
+        for (const w of this.fakeWindows) if (w.outputValue === output) this.sendToOutput(w.api, to);
+        this.unplugged.set(output, this.fakeOutputs.splice(i, 1)[0]!);
+        this.outputs.splice(i, 1);
+        this.workspaceImpl.screensChanged.emit();
+    }
+
+    /** The output is plugged in again, last; KWin then moves its windows back (sendToOutput each). */
+    plug(output: Output): void {
+        const fake = this.unplugged.get(output);
+        if (!fake) return;
+        this.unplugged.delete(output);
+        this.fakeOutputs.push(fake);
+        this.outputs.push(output);
+        this.workspaceImpl.screensChanged.emit();
     }
 
     /** The pointer moves onto output: it becomes KWin's active output (KWIN-NOTES.md 94). */
@@ -1216,6 +1247,14 @@ export class FakeKWin {
     }
 
     /** @internal Window::exitQuickTileMode: every tile forgets the window (Tile::forget), which doesn't move it. */
+    /** KWin lets go of the window, untiling it where it is, as sendToOutput does before the client acks the move (KWIN-NOTES.md 93). */
+    untile(window: Window): void {
+        const w = this.impl(window);
+        if (!w.requested) return;
+        this.roots.forEach((root) => root.visit((t) => { t.drop(w); }));
+        w.requestTile(null);
+    }
+
     forgetWindow(w: FakeWindow): void {
         this.roots.forEach((root) => root.visit((t) => { t.drop(w); }));
         w.requested = null;
@@ -1251,6 +1290,9 @@ export class FakeKWin {
     stepMove(window: Window, to: QPoint): void {
         const w = this.impl(window);
         this.cursor = { ...to };
+        // The pointer has moved: the active output is the one under it (KWIN-NOTES.md 94).
+        const under = this.fakeOutputs.findIndex((o) => to.x >= o.geometry.x && to.x < o.geometry.x + o.geometry.width && to.y >= o.geometry.y && to.y < o.geometry.y + o.geometry.height);
+        if (under >= 0) this.activeOutput = this.outputs[under]!;
         w.interactiveMoveResizeStepped.emit(w.frame.toQRect());
         this.outline = null;
     }

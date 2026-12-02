@@ -14,3 +14,5 @@ export * from "./a11y.js";
 export * from "./state.js";
 export * from "./plasma.js";
 export * from "./configures.js";
+export * from "./matrix.js";
+export * from "./logind.js";

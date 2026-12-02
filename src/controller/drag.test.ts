@@ -146,6 +146,17 @@ describe("Controller: dragging a tiled window", () => {
         expect([t.tree(0), t.tree(1)]).toEqual(["column[_, a+b]", "empty"]);
     });
 
+    it("drops where the pointer is released, even with no step since it got there (KWIN-NOTES.md 165)", () => {
+        const t = two();
+        t.drag(t.b, [100, 450]);
+        t.settle();
+        expect(t.kwin.outline).toEqual(LEFT);
+        // KWin held the move for a client that hadn't redrawn: the pointer is on the other output, with no step to say so.
+        t.kwin.cursor = { x: 2400, y: 450 };
+        t.drop(t.b);
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
+    });
+
     it("drops into the zone even when KWin's Shift snap tiled it elsewhere on release", () => {
         const t = two();
         t.drag(t.b, [100, 450]);
