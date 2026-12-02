@@ -265,7 +265,8 @@ export class Actions {
         const { engine, workspace } = this.host;
         const active = workspace.activeWindow;
         const last = active ? this.host.ref(active) : null;
-        const before = treeWindows(engine.state.workspaces.get(wsKey(from))?.root ?? null).sort((x, y) => Number(x === last) - Number(y === last));
+        const all = treeWindows(engine.state.workspaces.get(wsKey(from))?.root ?? null);
+        const before = all.filter((ref) => ref !== last).concat(all.filter((ref) => ref === last));
         this.host.run({ kind: "moveTo", from, to, side: OPPOSITE[dir] });
         for (const ref of before) {
             const w = this.host.window(ref);
