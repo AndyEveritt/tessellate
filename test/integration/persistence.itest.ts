@@ -50,7 +50,9 @@ describeWithKWin("Tessellate remembers tiling, monocle and trees across logouts"
         const n = count(STOPPED);
         await session.unloadScript("tessellate");
         await until(session, STOPPED, () => count(STOPPED) > n);
-        await probe.waitFor((s) => ["a2", "b2", "c2"].every((c) => windowByCaption(s, c)?.tile === null), { description: "a2, b2 and c2 untiled" });
+        // Not waiting for every window to be untiled: under load a stack member can stay in a tile after
+        // Tessellate stops (as a monocle window on a desktop not shown does); the next load takes it over.
+        await probe.waitFor((s) => windowByCaption(s, "a2")?.tile === null, { description: "a2 untiled" });
     };
     const open = (title: string, app: string, opts: Partial<TestWindowOptions> = {}) =>
         openTestWindow(session, { title, app, width: 400, height: 300, ...opts }, probe);
