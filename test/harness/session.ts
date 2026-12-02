@@ -72,6 +72,12 @@ export interface SessionOptions {
     extraArgs?: string[];
     /** Appended to the session's kdeglobals: a colour scheme's groups, say, as System Settings writes them. */
     kdeglobals?: string;
+    /**
+     * Let Tessellate open its key preset's consent dialog on start, as on a
+     * first run. Default false: the session's tessellaterc says it was
+     * answered (KeyPreset.qml), so no test sees it unless it asks.
+     */
+    keyPresetDialog?: boolean;
 }
 
 export interface SessionDirs {
@@ -376,6 +382,7 @@ function writeTestConfig(dirs: SessionDirs, opts: SessionOptions): void {
         ...(opts.kwinrc ?? []),
         "",
     ].join("\n"));
+    if (!opts.keyPresetDialog) writeFileSync(path.join(dirs.config, "tessellaterc"), "[KeyPreset]\nanswered=true\n");
 }
 
 /**

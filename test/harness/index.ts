@@ -10,3 +10,5 @@ export * from "./input.js";
 export * from "./shortcuts.js";
 export * from "./effect.js";
 export * from "./kcm.js";
+export * from "./a11y.js";
+export * from "./state.js";
