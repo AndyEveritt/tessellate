@@ -378,7 +378,11 @@ file only when it changed (150).
   RTL language does, and `kdeglobals` adds groups to the session's
   kdeglobals, such as a colour scheme's (`test/fixtures/high-contrast.colors`;
   read them in the session through a `QtObject`'s `Kirigami.Theme`, as
-  `theme.itest.ts` does).
+  `theme.itest.ts` does). The session's kwinrc starts with the
+  `[Xwayland] Scale` KWin writes, so KWin doesn't reconfigure itself as it
+  starts, which would unload a Tessellate loaded meanwhile from a disabled
+  package on `XDG_DATA_DIRS` (`KWIN-NOTES.md` 158); `firstStart: true`
+  leaves it out.
 - `Probe.load(session)` loads `test/fixtures/probe-script`, which reports
   KWin's state (outputs, desktops, windows, tile trees) as JSON lines on
   stderr. **Assert on what the probe reports, never on what our code thinks.**

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { testWindowArgs } from "../harness/clients.js";
-import { kwinArgs, sessionEnv, type SessionDirs } from "../harness/session.js";
+import { kwinArgs, sessionEnv, xwaylandScale, type SessionDirs } from "../harness/session.js";
 
 const dirs: SessionDirs = {
     root: "/t", runtime: "/t/runtime", home: "/t/home", config: "/t/home/.config",
@@ -25,6 +25,14 @@ describe("kwinArgs", () => {
 
     it("keeps the screen locker only when asked", () => {
         expect(kwinArgs({ lockscreen: true }, "s")).not.toContain("--no-lockscreen");
+    });
+});
+
+describe("xwaylandScale", () => {
+    it("is the largest output scale, as KWin writes it to kwinrc", () => {
+        expect(xwaylandScale({})).toBe("1");
+        expect(xwaylandScale({ scale: 1.25 })).toBe("1.25");
+        expect(xwaylandScale({ layout: [{ x: 0, y: 0, width: 800, height: 600, scale: 2 }, { x: 800, y: 0, width: 800, height: 600 }] })).toBe("2");
     });
 });
 
