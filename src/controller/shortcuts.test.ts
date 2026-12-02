@@ -22,6 +22,18 @@ describe("SHORTCUTS", () => {
         const unbound = SHORTCUTS.filter((s) => s.key === "").map((s) => s.action.kind);
         expect([...new Set(unbound)].sort()).toEqual(["float", "focus", "move", "moveToDesktop"]);
     });
+
+    it("gives the COSMIC preset's keys (PLAN.md) to exactly the unbound actions: no HJKL", () => {
+        const preset = Object.fromEntries(SHORTCUTS.filter((s) => s.preset).map((s) => [s.name, s.preset]));
+        expect(preset).toEqual({
+            "Tessellate Focus Left": "Meta+Left", "Tessellate Focus Right": "Meta+Right", "Tessellate Focus Up": "Meta+Up", "Tessellate Focus Down": "Meta+Down",
+            "Tessellate Move Left": "Meta+Shift+Left", "Tessellate Move Right": "Meta+Shift+Right", "Tessellate Move Up": "Meta+Shift+Up", "Tessellate Move Down": "Meta+Shift+Down",
+            "Tessellate Move to Desktop Left": "Meta+Ctrl+Shift+Left", "Tessellate Move to Desktop Right": "Meta+Ctrl+Shift+Right",
+            "Tessellate Move to Desktop Up": "Meta+Ctrl+Shift+Up", "Tessellate Move to Desktop Down": "Meta+Ctrl+Shift+Down",
+            "Tessellate Toggle Float": "Meta+G",
+        });
+        expect(SHORTCUTS.filter((s) => s.preset).every((s) => s.key === "")).toBe(true);
+    });
 });
 
 describe("outputInDirection (KWin's findOutput)", () => {
