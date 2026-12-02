@@ -115,6 +115,11 @@ function tessellateHighlight(s: ProbeState, frame: boolean): boolean {
     return windows.every((w) => !!w?.tile && w.desktops.join() === hwDesktop(s)) && !!windowByCaption(s, "Tessellate focus frame") === frame;
 }
 
+/** Tessellate (loaded by the border step) has tiled the step's two windows, with its focus frame. */
+function tessellateBorder(s: ProbeState): boolean {
+    return [1, 2].every((i) => !!windowByCaption(s, `tessellate-hw-border-${i}`)?.tile) && !!windowByCaption(s, "Tessellate focus frame");
+}
+
 /** Tessellate (loaded by the settings step) has tiled the step's two windows. */
 function tessellateSettings(s: ProbeState): boolean {
     return [1, 2].every((i) => !!windowByCaption(s, `tessellate-hw-settings-${i}`)?.tile);
@@ -177,6 +182,9 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-highlight-off": (s) => tessellateHighlight(s, false),
     "ui-highlight-restored": (s) => [1, 2].every((i) => windowByCaption(s, `tessellate-hw-highlight-${i}`)?.tile === null)
         && !windowByCaption(s, "Tessellate focus frame"),
+    "ui-border-match": tessellateBorder,
+    "ui-frame-motion": tessellateBorder,
+    "ui-border-custom": tessellateBorder,
     "ui-settings-page": tessellateSettings,
     "ui-settings-apply": tessellateSettings,
     "ui-key-preset-dialog": tessellateKeys,

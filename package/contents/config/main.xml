@@ -37,6 +37,20 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <min>1</min>
             <max>16</max>
         </entry>
+        <entry name="useAccentColor" type="Bool">
+            <label>Draw the focus border in the accent colour</label>
+            <default>true</default>
+        </entry>
+        <entry name="borderColor" type="String">
+            <label>Colour of the focus border when it isn't the accent colour, as #rrggbb</label>
+            <default>#3daee9</default>
+        </entry>
+        <entry name="borderRadius" type="Int">
+            <label>Corner radius of the focus border, in logical pixels; -1 matches the windows' corners</label>
+            <default>-1</default>
+            <min>-1</min>
+            <max>32</max>
+        </entry>
         <entry name="animations" type="Bool">
             <label>Animate layout changes</label>
             <default>true</default>

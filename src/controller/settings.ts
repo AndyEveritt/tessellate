@@ -15,6 +15,12 @@ export interface Settings {
     highlight: HighlightMode;
     /** The focus frame's width in logical px (the selection's band is twice it). */
     borderWidth: number;
+    /** The frames are in the accent colour (Kirigami's highlight colour, following the colour scheme), else in borderColor. */
+    useAccentColor: boolean;
+    /** The frames' colour when useAccentColor is off: #rrggbb. */
+    borderColor: string;
+    /** The frames' corner radius in logical px, or -1: as round as the windows' corners (corners.ts). */
+    borderRadius: number;
     /** Load the tessellate-anim effect, which animates layout changes. */
     animations: boolean;
     /** New windows join the active stack (PLAN.md D4). */
@@ -32,14 +38,19 @@ export interface Settings {
     debug: boolean;
 }
 
-type IntKey = "gap" | "borderWidth" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight";
-type BoolKey = "animations" | "joinActiveStack" | "moveCrossesScreens" | "debug";
+type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight";
+type BoolKey = "useAccentColor" | "animations" | "joinActiveStack" | "moveCrossesScreens" | "debug";
 
 /** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
 export const SETTINGS = {
     gap: { type: "Int", default: 8, min: 0, max: 64 },
     highlight: { type: "Enum", default: "Border", choices: ["Border", "DimInactive", "Both", "Off"] },
     borderWidth: { type: "Int", default: 3, min: 1, max: 16 },
+    useAccentColor: { type: "Bool", default: true },
+    // A String, not a Color: KConfig writes a Color as r,g,b, and its page widget is KDE's KColorButton.
+    borderColor: { type: "String", default: "#3daee9" },
+    // -1: match the windows.
+    borderRadius: { type: "Int", default: -1, min: -1, max: 32 },
     animations: { type: "Bool", default: true },
     joinActiveStack: { type: "Bool", default: true },
     moveCrossesScreens: { type: "Bool", default: false },
@@ -68,6 +79,21 @@ function bool(key: BoolKey, raw: unknown): boolean {
 }
 
 /**
+ * A colour as #rrggbb in lower case: #rgb or #rrggbb, or r,g,b as KConfig
+ * writes a colour (QSettings reads it as a list); anything else is the
+ * default.
+ */
+export function colorFor(raw: unknown): string {
+    const text = (Array.isArray(raw) ? raw.join(",") : typeof raw === "string" ? raw : "").trim().toLowerCase();
+    const hex = (n: number) => (n < 16 ? "0" : "") + n.toString(16);
+    if (/^#[0-9a-f]{6}$/.test(text)) return text;
+    if (/^#[0-9a-f]{3}$/.test(text)) return "#" + text.slice(1).split("").map((c) => c + c).join("");
+    const rgb = /^(\d{1,3}) *, *(\d{1,3}) *, *(\d{1,3})$/.exec(text);
+    if (rgb && rgb.slice(1).every((n) => Number(n) <= 255)) return "#" + rgb.slice(1).map((n) => hex(Number(n))).join("");
+    return SETTINGS.borderColor.default;
+}
+
+/**
  * The floating classes: one per line or separated by commas (QSettings
  * reads an unquoted list with commas as an array), in lower case, without
  * blanks or repeats.
@@ -89,6 +115,9 @@ export function readSettings(read: (key: string) => unknown): Settings {
         gap: Math.max(int("gap", read("gap")), borderWidth + 2),
         highlight: highlightFor(read("highlight")),
         borderWidth,
+        useAccentColor: bool("useAccentColor", read("useAccentColor")),
+        borderColor: colorFor(read("borderColor")),
+        borderRadius: int("borderRadius", read("borderRadius")),
         animations: bool("animations", read("animations")),
         joinActiveStack: bool("joinActiveStack", read("joinActiveStack")),
         moveCrossesScreens: bool("moveCrossesScreens", read("moveCrossesScreens")),

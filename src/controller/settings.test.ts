@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { classesFor, DEFAULT_SETTINGS, readSettings, SETTINGS } from "./settings.js";
+import { classesFor, colorFor, DEFAULT_SETTINGS, readSettings, SETTINGS } from "./settings.js";
 
 const MAIN_XML = readFileSync(new URL("../../package/contents/config/main.xml", import.meta.url), "utf8");
 
@@ -40,27 +40,30 @@ describe("settings", () => {
 
     it("default to main.xml's defaults", () => {
         expect(DEFAULT_SETTINGS).toEqual({
-            gap: 8, highlight: "Border", borderWidth: 3, animations: true, joinActiveStack: true, moveCrossesScreens: false,
-            floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360, minimumWindowHeight: 240, debug: false,
+            gap: 8, highlight: "Border", borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1, animations: true,
+            joinActiveStack: true, moveCrossesScreens: false, floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360,
+            minimumWindowHeight: 240, debug: false,
         });
     });
 
     it("read kwinrc's text (QSettings gives strings), and numbers and booleans", () => {
         const kwinrc: Record<string, unknown> = {
-            gap: "12", highlight: "diminactive", borderWidth: 4, animations: "false", joinActiveStack: "False",
+            gap: "12", highlight: "diminactive", borderWidth: 4, useAccentColor: "false", borderColor: "#E91E63", borderRadius: "0",
+            animations: "false", joinActiveStack: "False",
             moveCrossesScreens: "true", floatingClasses: "Steam\norg.kde.kcalc", keyboardResizeStep: "100",
             minimumWindowWidth: "400", minimumWindowHeight: 300, debug: true,
         };
         expect(readSettings((k) => kwinrc[k])).toEqual({
-            gap: 12, highlight: "DimInactive", borderWidth: 4, animations: false, joinActiveStack: false, moveCrossesScreens: true,
+            gap: 12, highlight: "DimInactive", borderWidth: 4, useAccentColor: false, borderColor: "#e91e63", borderRadius: 0,
+            animations: false, joinActiveStack: false, moveCrossesScreens: true,
             floatingClasses: ["steam", "org.kde.kcalc"], keyboardResizeStep: 100, minimumWindowWidth: 400, minimumWindowHeight: 300, debug: true,
         });
     });
 
     it("clamp numbers to main.xml's ranges, round them, and take the default for anything else", () => {
         const read = (value: unknown) => readSettings((k) => (k === "highlight" || k === "floatingClasses" ? undefined : value));
-        expect(read("5000")).toMatchObject({ gap: 64, borderWidth: 16, keyboardResizeStep: 400, minimumWindowWidth: 2000, minimumWindowHeight: 2000 });
-        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
+        expect(read("5000")).toMatchObject({ gap: 64, borderWidth: 16, borderRadius: 32, keyboardResizeStep: 400, minimumWindowWidth: 2000, minimumWindowHeight: 2000 });
+        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, borderRadius: -1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
         expect(read(" 50.6 ")).toMatchObject({ gap: 51, borderWidth: 16, keyboardResizeStep: 51 });
         for (const junk of ["", "wide", null, Infinity, {}, "maybe"]) expect(read(junk)).toEqual(DEFAULT_SETTINGS);
         expect(read("1")).toMatchObject({ animations: true, debug: true });
@@ -70,6 +73,12 @@ describe("settings", () => {
     it("keep the gap at least the border width plus 2 px, as the border is drawn in the gap", () => {
         const gap = (gap: unknown, borderWidth: unknown) => readSettings((k) => ({ gap, borderWidth })[k]).gap;
         expect([gap(4, 3), gap(0, 3), gap(-3, 3), gap(5, 3), gap(8, 10), gap(8, 4), gap(0, 1)]).toEqual([5, 5, 5, 5, 12, 8, 3]);
+    });
+
+    it("take a colour as #rrggbb, #rgb or KConfig's r,g,b, in lower case; anything else is the default", () => {
+        expect([colorFor("#E91E63"), colorFor(" #abc "), colorFor("233,30,99"), colorFor(["233", "30", "99"]), colorFor("0, 0, 0")])
+            .toEqual(["#e91e63", "#aabbcc", "#e91e63", "#e91e63", "#000000"]);
+        for (const junk of ["", "red", "#12345", "#1234567", "256,0,0", "1,2", undefined, 7]) expect(colorFor(junk)).toBe("#3daee9");
     });
 
     it("take floating classes one per line or separated by commas, in lower case, without blanks or repeats", () => {

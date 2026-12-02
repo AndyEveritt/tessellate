@@ -3,7 +3,9 @@
 //
 // The active-window highlight and, with `selection`, the selection highlight
 // (PLAN.md, Visual integration). It owns one KWin internal window and draws
-// an accent border around a rectangle in global logical coordinates:
+// a border around a rectangle in global logical coordinates, in the accent
+// colour or the one set (borderColor), its corners round the windows' own
+// or as set (cornerStyle):
 //   - focus: a `borderWidth` band just outside the rectangle, so inside the
 //     gap and never over the window's content;
 //   - selection: a band twice as thick (the outer half in the gap, the inner
@@ -26,7 +28,9 @@
 //     desktops and with no constraints, each time it is shown, so both are
 //     applied again whenever KWin adds it;
 //   - recreated when the largest output scale changes: an internal window
-//     renders at the scale it was created with.
+//     renders at the scale it was created with;
+//   - never travelling: it follows the same windows in one geometry change,
+//     and is shown afresh around others elsewhere, fading in there (144).
 
 import QtQuick
 import QtQuick.Window
@@ -44,6 +48,20 @@ QtObject {
      * device pixels at any scale. The gap is at least this plus 2.
      */
     property int borderWidth: 3
+    /** The colour: the borderColor setting (main.qml), or "" for the accent colour (Kirigami's highlight, following the colour scheme). */
+    property string borderColor: ""
+    /**
+     * The corners: `cornersFor(rect, windows, cornerStyle)` (main.qml gives
+     * src/controller/corners.ts's frameCorners and the setting) gives the
+     * radius of each corner of the rectangle: the windows' own, which the
+     * band goes round. Without them the corners are square.
+     */
+    property var cornerStyle: null
+    property var cornersFor: null
+    /** The rectangle shown last, and its corners (Corners, logical px). */
+    property var shownRect: null
+    property var corners: ({ topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 })
+
     /** Caption of the internal window. */
     property string title: selection ? "Tessellate selection" : "Tessellate focus frame"
 
@@ -81,7 +99,9 @@ QtObject {
      * Shows the highlight around `rect` (x, y, width, height: global logical
      * pixels), on `onDesktops` (VirtualDesktops; empty = all), directly above
      * each of `aboveWindows` (KWin Windows). Call it again whenever any of
-     * them changes; it moves the window without fading.
+     * them changes: around the same windows it follows them at once; around
+     * others somewhere else it never travels there, it fades in in place
+     * (KWIN-NOTES.md 144).
      */
     function show(rect, onDesktops, aboveWindows) {
         flashTimer.stop();
@@ -89,30 +109,52 @@ QtObject {
         if (!window || window.renderScale !== stacking.renderScale()) {
             recreate();
         }
+        const next = stacking.toArray(aboveWindows);
+        const same = next.length === above.length && next.every(w => above.indexOf(w) >= 0);
         desktops = stacking.toArray(onDesktops);
-        above = stacking.toArray(aboveWindows);
+        above = next;
+        shownRect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        updateCorners();
         // Whole logical pixels, rounded outwards, so the band never covers the rectangle.
         const m = window.margin;
         const x = Math.floor(rect.x) - m;
         const y = Math.floor(rect.y) - m;
-        window.x = x;
-        window.y = y;
-        window.width = Math.ceil(rect.x + rect.width) + m - x;
-        window.height = Math.ceil(rect.y + rect.height) + m - y;
+        const width = Math.ceil(rect.x + rect.width) + m - x;
+        const height = Math.ceil(rect.y + rect.height) + m - y;
+        const moved = x !== window.x || y !== window.y || width !== window.width || height !== window.height;
+        // Elsewhere around other windows, or hidden: a new KWin window, which KWin adds with its
+        // first frame, there and transparent; the old one goes at once, with no closing effect.
+        if (window.visible && moved && (!shown || !same)) {
+            window.visible = false;
+        }
+        // In one call: KWin takes a new position at once but a new size only with the frame
+        // drawn at that size, so separate writes would show it in between.
+        window.setGeometry(x, y, width, height);
+        if (!window.visible) {
+            window.level = 0;
+        }
         shown = true;
         window.visible = true;
+        window.fade(1);
         apply();
     }
 
     /**
      * Shows it as show() does, then after flashTime fades it out. Called
-     * again meanwhile, it moves at once, fades back in if it was fading out,
-     * and starts its time again.
+     * again meanwhile, it goes round the new windows as show() does (fading
+     * back in if it was fading out) and starts its time again.
      */
     function flash(rect, onDesktops, aboveWindows) {
         show(rect, onDesktops, aboveWindows);
         flashTimer.restart();
     }
+
+    function updateCorners() {
+        const square = { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 };
+        corners = cornersFor && cornerStyle && shownRect ? cornersFor(shownRect, above, cornerStyle) : square;
+    }
+
+    onCornerStyleChanged: updateCorners()
 
     /** Hides the highlight (fading out at the global animation speed). */
     function hide() {
@@ -123,8 +165,8 @@ QtObject {
     function fadeOut(duration) {
         fadeTime = duration;
         shown = false;
-        if (window && duration <= 0) {
-            window.visible = false;
+        if (window) {
+            window.fade(0);
         }
     }
 
@@ -151,6 +193,8 @@ QtObject {
         if (!w) {
             return;
         }
+        // Closed at once, with no fading out by KWin's effects (KWIN-NOTES.md 144).
+        w.skipsCloseAnimation = true;
         const ids = list => list.map(d => d.id).join();
         if (ids(stacking.toArray(w.desktops)) !== ids(desktops)) {
             w.desktops = desktops;
@@ -206,6 +250,21 @@ QtObject {
             // KWin's outline marker: the normal layer, not the overlay one (KWIN-NOTES.md 40).
             property bool __kwin_outline: true
 
+            /** How much of the highlight shows, 0 to 1: it fades in and out in place, never moving meanwhile. */
+            property real level: 0
+
+            /** Fades to `to` over frame.fadeTime; faded out, the window is hidden. */
+            function fade(to) {
+                fader.stop();
+                if (frame.fadeTime <= 0 || level === to) {
+                    level = to;
+                    fader.done();
+                } else {
+                    fader.to = to;
+                    fader.start();
+                }
+            }
+
             title: frame.title
             flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowTransparentForInput
             color: "transparent"
@@ -213,22 +272,40 @@ QtObject {
             height: 1
             visible: false
 
+            NumberAnimation {
+                id: fader
+
+                function done() {
+                    if (!frame.shown) {
+                        surface.visible = false;
+                    }
+                }
+
+                target: surface
+                property: "level"
+                duration: frame.fadeTime
+                onFinished: done()
+            }
+
             Rectangle {
-                readonly property color accent: Kirigami.Theme.highlightColor
+                readonly property color accent: frame.borderColor !== "" ? frame.borderColor : Kirigami.Theme.highlightColor
+
+                /** A corner's outer radius: concentric with the window's, the band round it; a square corner stays square. */
+                function outer(r) {
+                    return r > 0 ? r + surface.band : 0;
+                }
 
                 anchors.fill: parent
                 anchors.margins: surface.margin - surface.band
                 color: frame.selection ? Qt.rgba(accent.r, accent.g, accent.b, 0.2) : "transparent"
                 border.color: accent
                 border.width: frame.selection ? 2 * surface.band : surface.band
-                opacity: frame.shown ? 1 : 0
-
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: frame.fadeTime
-                        onRunningChanged: if (!running && !frame.shown) surface.visible = false
-                    }
-                }
+                topLeftRadius: outer(frame.corners.topLeft)
+                topRightRadius: outer(frame.corners.topRight)
+                bottomRightRadius: outer(frame.corners.bottomRight)
+                bottomLeftRadius: outer(frame.corners.bottomLeft)
+                antialiasing: topLeftRadius + topRightRadius + bottomRightRadius + bottomLeftRadius > 0
+                opacity: surface.level
             }
         }
     }

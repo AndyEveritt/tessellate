@@ -100,14 +100,11 @@ QtObject {
         }
         titles = tabs.map(t => t.title);
         active = view.active;
-        // QWindow geometry is whole logical pixels.
+        // QWindow geometry is whole logical pixels, set in one call so KWin never shows it in between (KWIN-NOTES.md 144).
         const r = view.rect;
         const x = Math.round(r.x);
         const y = Math.round(r.y);
-        window.x = x;
-        window.y = y;
-        window.width = Math.max(1, Math.round(r.x + r.width) - x);
-        window.height = Math.max(1, Math.round(r.y + r.height) - y);
+        window.setGeometry(x, y, Math.max(1, Math.round(r.x + r.width) - x), Math.max(1, Math.round(r.y + r.height) - y));
         shown = true;
         window.visible = true;
         apply();
