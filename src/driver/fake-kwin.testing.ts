@@ -988,6 +988,8 @@ export class FakeKWin {
     activity: string;
     /** @internal */
     active: Window | null = null;
+    /** The windows activated, the last most recently (KWin's focus chain). */
+    private focusChain: Window[] = [];
     /** @internal Workspace::m_activeOutput, once something has set it. */
     activeOutput: Output | null = null;
     private readonly workspaceImpl: FakeWorkspace;
@@ -1033,6 +1035,7 @@ export class FakeKWin {
             this.impl(window).minimized = false;
             this.activeOutput = window.output;
             this.toTop(window);
+            this.focusChain = this.focusChain.filter((x) => x !== window).concat([window]);
         }
         this.active = window;
         this.signals.windowActivated.emit(window);
@@ -1160,11 +1163,17 @@ export class FakeKWin {
     }
 
     /**
-     * The client closes: every tile drops the window (Tile listens to
-     * workspace.windowRemoved), then Window.closed and windowRemoved fire.
+     * The client closes: Window.closed fires, the window still active and
+     * in its tiles; then KWin gives focus to the window that had it last,
+     * if the closed one had it (activateNext); then every tile drops the
+     * window (Tile listens to workspace.windowRemoved), and windowRemoved
+     * fires (xdgshellwindow.cpp destroyWindow, workspace.cpp
+     * removeWaylandWindow; KWIN-NOTES.md 161).
      */
     closeWindow(window: Window): void {
         const w = this.impl(window);
+        w.closed.emit();
+        if (this.active === window) this.activateNext(window);
         this.fakeWindows.splice(this.fakeWindows.indexOf(w), 1);
         this.stack.splice(this.stack.indexOf(window), 1);
         for (let i = this.constraints.length - 1; i >= 0; i--) {
@@ -1174,8 +1183,20 @@ export class FakeKWin {
         this.roots.forEach((root) => trees.push(root));
         trees.forEach((tree) => tree.visit((t) => { t.drop(w); }));
         if (this.active === window) this.active = null;
-        w.closed.emit();
         this.signals.windowRemoved.emit(window);
+    }
+
+    /**
+     * Workspace::activateNextWindow, as the closed window goes: the window
+     * that had focus last before it, not minimised, on the current desktop
+     * (FocusChain::nextForDesktop); none if there is none.
+     */
+    private activateNext(window: Window): void {
+        const next = this.focusChain.slice().reverse().find((x) => {
+            const w = x !== window && this.impls.get(x);
+            return !!w && this.fakeWindows.indexOf(w) >= 0 && !w.minimized && w.isOnDesktop(this.current);
+        });
+        if (next) this.activate(next);
     }
 
     /**
