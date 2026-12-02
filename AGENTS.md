@@ -268,16 +268,46 @@ What Tessellate remembers across logouts and restarts (`PLAN.md`, Saved
 state) is in `$XDG_STATE_HOME/tessellate/state.ini` (usually
 `~/.local/state/tessellate/state.ini`): per desktop and screen (and
 activity), tiling off (Meta+Y), monocle on (Meta+M), and the tree's shape
-(weights, stacks) with each window as its app id, one JSON document under
-the key `state`, written by `package/contents/ui/StateFile.qml` (as the key
-preset's file is) within a second of one of them changing. A tree comes back when the same apps' windows are back
-on its desktop and screen, in any order; with any other mix, windows are
-placed as usual. To forget it all, stop Tessellate, delete
-`~/.local/state/tessellate/`, and start it again (a running Tessellate
-writes the file again on its next change). A damaged or unknown file is
-logged (`Tessellate: saved state: …`) and read as nothing saved. The format
-is `src/controller/saved.ts` (versioned: change `STATE_VERSION` with it);
-what is saved and restored when is `src/controller/memory.ts`.
+(weights, stacks) with each window as its app id. It is written by
+`package/contents/ui/StateFile.qml` (as the key preset's file is) within a
+second of one of them changing, and when Tessellate stops. A tree comes
+back when the same apps' windows are back on its desktop and screen, in any
+order; with any other mix, windows are placed as usual. To forget it all,
+stop Tessellate, delete `~/.local/state/tessellate/`, and start it again (a
+running Tessellate writes the file again on its next change). A damaged or
+unknown file is logged (`Tessellate: saved state: …`) and read as nothing
+saved. What is saved and restored when is `src/controller/memory.ts`.
+
+The format (`src/controller/saved.ts`; change `STATE_VERSION` with it),
+for readers such as the panel applet. The file is QSettings' INI format:
+read it with QtCore's `Settings`, `location:
+StandardPaths.writableLocation(StandardPaths.GenericStateLocation) +
+"/tessellate/state.ini"`, no `category` (group `[General]`), key `state`,
+whose value is a string holding one JSON document:
+
+```
+{ "version": 1,
+  "workspaces": [
+    { "activity": "<activity id>", "output": "<output name>", "desktop": "<virtual desktop id>",
+      "tiling": false,     // only when tiling is off there
+      "monocle": true,     // only when monocle is on there
+      "layout": <node> }   // only when the tree has a group or a stack
+  ] }
+<node> = { "axis": "row" | "column", "weights": [<number>, ...], "children": [<node>, ...] }   // weights sum to 1
+       | { "app": "<app id>" }                                                          // a window
+       | { "stack": ["<app id>", ...], "active": <index of the tab shown> }
+```
+
+A workspace with no entry has the defaults (tiling on, monocle off). The
+activity is KWin's `workspace.currentActivity` id (`""` in a session without
+kactivitymanagerd), the output the connector name (`Output.name`, as QML's
+`Screen.name`), the desktop KWin's virtual desktop id (`KWIN-NOTES.md`
+150); an app id is the window's `resourceClass` (133). A reader must
+expect anything: a missing file or key, a value that isn't a string or
+isn't JSON, another `version` (read as nothing), and must never write the
+file: a write takes its lock, which blocks KWin while held (147). To follow
+changes, call `sync()` about once a second and read again: it rereads the
+file only when it changed (149).
 
 ## How integration tests work
 
