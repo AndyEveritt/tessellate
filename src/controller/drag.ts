@@ -46,6 +46,8 @@ type Landing = { kind: "cancel" } | { kind: "loose"; key: WorkspaceKey } | { kin
 export class Drag {
     /** Toggle Float was pressed (an odd number of times) during the drag: drop it floating, no outline. */
     floating = false;
+    /** KWin maximised the window as it was released (the top edge's maximise zone, KWIN-NOTES.md 97). */
+    maximised = false;
     private landing: Landing = { kind: "cancel" };
     /** The pointer moved, or a tree changed, since the landing was worked out: work it out and show it again. */
     private moves = true;

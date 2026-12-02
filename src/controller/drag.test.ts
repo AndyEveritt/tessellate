@@ -154,6 +154,23 @@ describe("Controller: dragging a tiled window", () => {
         expect(t.tree()).toBe("row[b, a]");
     });
 
+    it("undoes KWin's maximise at the top edge, unless dropped floating", () => {
+        const t = two();
+        t.drag(t.b, [800, 2]);
+        t.b.setMaximize(true, true);
+        t.drop(t.b);
+        expect([t.tree(), t.b.maximizeMode]).toEqual(["column[b, a]", 0]);
+        t.drag(t.b, [800, 2]);
+        t.controller.trigger("Tessellate Toggle Float");
+        t.b.setMaximize(true, true);
+        t.drop(t.b);
+        expect([t.tree(), t.b.maximizeMode]).toEqual(["a", 3]);
+        // Unmaximised, it floats: the user dropped it floating.
+        t.b.setMaximize(false, false);
+        t.settle();
+        expect([t.tree(), t.b.tile]).toEqual(["a", null]);
+    });
+
     it("keeps up with the tree changing mid-drag: the layout is applied, the dragged slot left empty", () => {
         const t = two();
         t.drag(t.b, [100, 450]);

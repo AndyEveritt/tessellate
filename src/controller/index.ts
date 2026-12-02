@@ -276,9 +276,12 @@ export class Controller {
         // the driver's manage() would unmaximise it (KWIN-NOTES.md 80), so it
         // parks on maximizedAboutToChange, before any echo; the driver's own
         // changes (its manage() unmaximising, its minimising of stack members)
-        // happen while it is applying.
+        // happen while it is applying. A dragged window that KWin maximises
+        // on release (dropped at the top edge) is KWin's edge drop, which the
+        // drop undoes; it parks only if it is dropped floating.
         on(w.maximizedAboutToChange, "maximizedAboutToChange", (mode: number) => {
-            if (!this.driver.applying) this.reason(t, "maximised", mode !== 0);
+            if (this.drag?.ref === t.ref) this.drag.maximised = mode !== 0;
+            else if (!this.driver.applying) this.reason(t, "maximised", mode !== 0);
         });
         on(w.fullScreenChanged, "fullScreenChanged", () => this.reason(t, "fullscreen", w.fullScreen));
         on(w.minimizedChanged, "minimizedChanged", () => {
@@ -374,6 +377,7 @@ export class Controller {
             const on = this.places.keysOf(t.window).some((k) => wsKey(k) === wsKey(outcome.kind === "loose" ? outcome.key : drag.origin));
             if (outcome.kind === "float" || !on) t.floated = true;
             this.place(t);
+            if (drag.maximised) this.reason(t, "maximised", true);
         }
     }
 
