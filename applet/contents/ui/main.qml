@@ -65,6 +65,7 @@ PlasmoidItem {
     switchWidth: Kirigami.Units.gridUnit * 18
     switchHeight: Kirigami.Units.gridUnit * 20
     compactRepresentation: CompactRepresentation {}
+    fullRepresentation: FullRepresentation {}
 
     /** The state in words, for the tooltip and screen readers. */
     readonly property string stateText: tiling === "on" ? i18n("Tiling is on for this desktop")
