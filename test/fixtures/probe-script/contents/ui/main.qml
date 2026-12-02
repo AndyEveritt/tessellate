@@ -426,9 +426,12 @@ Item {
         schedule("move");
     }
 
-    // KWin's outline is an internal window; its frame while shown.
+    // KWin's outline is an internal window with no caption; its frame while
+    // shown. Other internal windows marked as outlines (the normal-layer
+    // marker, KWIN-NOTES.md 40), such as overlays and Tessellate's focus
+    // frame, have a title.
     function outlineRect() {
-        const w = toArray(KWin.Workspace.windows).find(x => x.outline && !x.deleted && !x.hidden && !x.caption.startsWith(overlayPrefix));
+        const w = toArray(KWin.Workspace.windows).find(x => x.outline && !x.deleted && !x.hidden && x.caption === "");
         return w ? rect(w.frameGeometry) : null;
     }
 
