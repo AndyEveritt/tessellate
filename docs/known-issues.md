@@ -38,6 +38,8 @@ When you fix one, or find a new one, update this file in the same change.
   *Workaround:* resize it. Meta+F on a window you floated puts back its own
   size. *Status:* KWin, cause not isolated (`KWIN-NOTES.md` 81, 101).
 
+- **A window can follow a screen that comes back while the screen is locked.** While the screen is locked, apps don't redraw, so a window Tessellate re-tiles (because a monitor went away) keeps its old size at its new tile's corner and can reach past its screen's edge. If the missing monitor comes back before the unlock and that frame reaches onto it, KWin reports the window there and Tessellate follows, as for a real move. *Workaround:* move it back (Meta+Ctrl+Alt+arrow). *Status:* open (`KWIN-NOTES.md` 168; a stack's hidden tabs are protected, other windows not yet).
+
 ## Stacks and monocle
 
 - **Hidden tabs are minimised.** A stack's other tabs and monocle's other
