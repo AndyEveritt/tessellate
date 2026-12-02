@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-.PHONY: install typecheck lint build package dev test itest ci session shortcuts-doc hw-check clean
+.PHONY: install typecheck lint build package dist dev test itest ci session shortcuts-doc hw-check clean
 
 # Installs exactly what package-lock.json pins. Use `npm install` yourself
 # when changing dependencies.
@@ -30,6 +30,13 @@ build:
 # build/tessellate-anim.kwinscript. AGENTS.md says how to install them.
 package: build
 	python3 tools/kwinscript.py package
+
+# The release tarball, build/tessellate-<version>.tar.gz: the sources and both
+# packages built, reproducibly; distro packages build from it, offline. Also
+# writes the recipes in packaging/ with its version and checksum to build/
+# (AGENTS.md, Distro packages).
+dist: package
+	python3 tools/dist.py tarball
 
 # Reloads the freshly built script into a running `make session`.
 dev: build

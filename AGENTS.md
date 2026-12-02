@@ -26,6 +26,7 @@ Without it KWin finds no render device and quits at startup.
 | `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), and mypy and ruff for Python | seconds |
 | `make build` | Bundles `src/main.ts` into `build/main.mjs`, and the effect `src/effect/main.ts` into `build/effect.js`, with esbuild | seconds |
 | `make package` | Builds the installable script, `build/tessellate.kwinscript`, and its effect, `build/tessellate-anim.kwinscript` (below) | seconds |
+| `make dist` | The release tarball distro packages build from, `build/tessellate-<version>.tar.gz`, and their recipes (below) | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
 | `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
 | `make ci` | All of the above; what CI runs | |
@@ -131,6 +132,47 @@ sends to the journal (`journalctl --user -b -g Tessellate`). To remove it,
 disable it the same way (`false`, then `start` again) and run
 `kpackagetool6 --type=KWin/Script --remove tessellate` (and
 `kpackagetool6 --type=KWin/Effect --remove tessellate-anim`).
+
+### Distro packages
+
+The AUR, COPR (Fedora) and OBS (openSUSE) build Tessellate from a release
+tarball, without Node (`PLAN.md`, Distro packages, says why). `make dist`
+(`tools/dist.py tarball`) makes it from a commit, refusing uncommitted
+changes to tracked files (`--allow-dirty` takes them):
+`build/tessellate-<version>.tar.gz` holds the tracked files (dot-files
+aside) and `build/tessellate/` and `build/tessellate-anim/`, built. Each
+entry has the commit's time (or `SOURCE_DATE_EPOCH`) and owner root, in
+sorted order, so the same commit gives the same bytes. Next to it go the
+recipes from `packaging/`, with package.json's version and the tarball's
+checksum filled in: `build/PKGBUILD` and `build/kwin-tessellate.spec`
+(Fedora and openSUSE alike). Both make one package, `kwin-tessellate`,
+with the script and its effect, which `tools/dist.py install --destdir D`
+(all the recipes run) puts at `D/usr/share/kwin/scripts/tessellate` and
+`D/usr/share/kwin/effects/tessellate-anim` (`KWIN-NOTES.md` 147); it runs on
+Python 3.11 or later. A copy installed with kpackagetool6 in
+`~/.local/share` hides the distro's: remove it (`kpackagetool6 --remove`,
+above). `test/integration/dist.itest.ts` checks the tarball and that what it
+installs runs in KWin.
+
+To check the recipes in the devcontainer (an Arch image) after `make dist`
+(the packages they build land in a scratch folder; `sudo pacman -S
+rpm-tools namcap` first):
+
+```sh
+cd "$(mktemp -d)" && cp ~-/build/{PKGBUILD,tessellate-*.tar.gz} . && makepkg -f && namcap PKGBUILD *.pkg.tar.zst
+rpmbuild -bb --define "_topdir $PWD" --define "_sourcedir $PWD" ~-/build/kwin-tessellate.spec   # add --define 'suse_version 1699' for openSUSE's
+```
+
+namcap's warnings that `org.kde.kwin` isn't installed and that `kwin` may
+not be needed are wrong: KWin provides that module itself, to its scripts.
+rpmlint isn't packaged for Arch (`pip install rpmlint` in a venv made with
+`--system-site-packages`, for rpm's bindings); expected from it: no
+signature or packager (COPR and OBS add them), no group (Fedora has none),
+the FSF's old address in the GPL's text (SPDX's copy), and the licence file
+in each package's `LICENSES/` as well as in `%license`.
+
+To publish a release (the KDE Store, a GitHub release, the AUR, COPR and
+OBS), follow `docs/publishing.md`.
 
 ### Settings
 
