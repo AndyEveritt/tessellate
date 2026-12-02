@@ -312,6 +312,7 @@ export class Controller {
         t.connections.disconnectAll();
         this.tracked.delete(t.ref);
         this.expected.delete(t.ref);
+        this.actions.forget(t.ref);
         this.queue.push({ kind: "remove", win: t.ref });
     }
 

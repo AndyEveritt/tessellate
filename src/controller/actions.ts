@@ -141,6 +141,11 @@ export class Actions {
         }
     }
 
+    /** The window closed (or is no longer managed): forget the frame last asked for it. */
+    forget(ref: WinRef): void {
+        this.asked.delete(ref);
+    }
+
     /**
      * The workspace the keys act on: the active window's (on the current
      * activity), else the current desktop of the active screen.

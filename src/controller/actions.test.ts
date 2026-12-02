@@ -245,6 +245,19 @@ describe("shortcuts: moving", () => {
         expect(frame().x).toBe(1004);
     });
 
+    it("D12: forgets the frame it last asked for a floating window once the window closes", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        const w = t.open("float", { type: { transient: true } });
+        t.settle();
+        const asked = (t.controller as unknown as { actions: { asked: Map<string, unknown> } }).actions.asked;
+        t.press("Tessellate Move Right");
+        expect([...asked.keys()]).toEqual([String(w.internalId)]);
+        t.kwin.closeWindow(w);
+        t.settle();
+        expect(asked.size).toBe(0);
+    });
+
     it("D12: resizes the active floating window by pushing an edge 48 px: grows into free space, else shrinks from the other side, never below 360x240 or its minimum", () => {
         const t = keys();
         t.openAll(["a"]);
