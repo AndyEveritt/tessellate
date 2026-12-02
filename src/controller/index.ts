@@ -60,7 +60,8 @@ export interface ControllerOptions {
     wrapDesktops?(): boolean;
     /**
      * Where what Tessellate remembers across logouts is kept (main.qml's
-     * StateStore.qml; memory.ts). Without it nothing is remembered.
+     * StateFile.qml for $XDG_STATE_HOME/tessellate/state.ini; memory.ts).
+     * Without it nothing is remembered.
      */
     store?: StateStore;
 }

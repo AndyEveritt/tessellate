@@ -13,12 +13,16 @@ import { setup } from "./setup.testing.js";
 const DESKTOP = { activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" };
 
 /** A store in memory: what was saved last, and every write. */
-function memoryStore(text: unknown = null) {
+function memoryStore(text = "") {
     const writes: string[] = [];
     const store: StateStore & { writes: string[]; last(): unknown } = {
         writes,
-        load: () => text,
-        save: (t) => {
+        read: (key) => {
+            expect(key).toBe("state");
+            return text;
+        },
+        save: (key, t) => {
+            expect(key).toBe("state");
             writes.push(t);
         },
         last: () => (writes.length > 0 ? JSON.parse(writes[writes.length - 1] as string) : null),
@@ -135,7 +139,7 @@ describe("Memory: what comes back", () => {
     });
 
     it("starts afresh from a damaged or unknown file, saying so, and replaces it on the next change", () => {
-        for (const text of ['{"version":1,"worksp', '{"version":9}', ["a", "b"]]) {
+        for (const text of ['{"version":1,"worksp', '{"version":9}', "a,b"]) {
             const store = memoryStore(text);
             const t = login(store);
             expect(t.log.some((l) => l.startsWith("Tessellate: saved state: "))).toBe(true);
@@ -148,7 +152,7 @@ describe("Memory: what comes back", () => {
 
     it("carries on when the store fails, logging once", () => {
         const store: StateStore = {
-            load: () => {
+            read: () => {
                 throw new Error("no store");
             },
             save: () => {

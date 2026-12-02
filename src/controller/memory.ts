@@ -3,7 +3,8 @@
 //
 // What Tessellate remembers across logouts and restarts (PLAN.md, Saved
 // state): per workspace, tiling off (Meta+Y), monocle on (Meta+M), and the
-// tree's shape by app id (saved.ts), kept in a file by StateStore.qml. The
+// tree's shape by app id (saved.ts), kept in a state file (StateFile.qml,
+// $XDG_STATE_HOME/tessellate/state.ini, key STATE_KEY). The
 // controller tells it every command it ran; it puts the flags back on each
 // workspace once it exists, rebuilds a saved tree once the same apps'
 // windows are back on its workspace, and writes on the tick when what it
@@ -11,12 +12,13 @@
 
 import { wsKey, type Command, type Engine, type WorkspaceKey } from "../engine/index.js";
 import { match, parseState, serialise, snapshot, STATE_VERSION, type AppOf, type SavedWorkspace } from "./saved.js";
+import type { StateFile } from "./statefile.js";
 
-/** Where the saved state lives (StateStore.qml): load returns what was saved last, or null. */
-export interface StateStore {
-    load(): unknown;
-    save(text: string): void;
-}
+/** What Memory needs of its state file: it reads once, and writes through save, coalesced. */
+export type StateStore = Pick<StateFile, "read" | "save">;
+
+/** The key the document is saved under, in the file's [General] group. */
+export const STATE_KEY = "state";
 
 /**
  * Commands by which the user arranges a tree: after one, a saved tree that
@@ -49,7 +51,7 @@ export class Memory {
     constructor(private readonly store: StateStore | null, log: (message: string) => void) {
         let raw: unknown = null;
         try {
-            raw = store ? store.load() : null;
+            raw = store ? store.read(STATE_KEY) : null;
         } catch (err) {
             raw = { failed: String(err) };
         }
@@ -143,7 +145,7 @@ export class Memory {
         const text = serialise({ version: STATE_VERSION, workspaces });
         if (text === this.written || !this.store) return;
         this.written = text;
-        this.store.save(text);
+        this.store.save(STATE_KEY, text);
     }
 
     private keep(k: string, e: SavedWorkspace): void {

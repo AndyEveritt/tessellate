@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The saved-state format (PLAN.md, Saved state): what Tessellate keeps
-// across logouts in $XDG_STATE_HOME/tessellate/state.ini (StateStore.qml),
+// across logouts in $XDG_STATE_HOME/tessellate/state.ini (StateFile.qml),
 // as one JSON document. Per workspace (activity, output name, desktop id,
 // all stable across logins: KWIN-NOTES.md 145): tiling off, monocle on, and
 // the tree's shape with each window as its app id. Reading never throws: a
@@ -37,7 +37,7 @@ export interface SavedState {
 export type AppOf = (win: WinRef) => string | null;
 
 /**
- * Reads what StateStore.load returned. Anything that isn't a version-1
+ * Reads what the state file holds (StateFile.read). Anything that isn't a version-1
  * document is nothing saved, with the reason in problem; within one, an
  * entry or a layout that isn't well formed is dropped on its own.
  */
@@ -66,7 +66,7 @@ export function parseState(raw: unknown): { state: SavedState; problem: string |
     return { state: { version: STATE_VERSION, workspaces }, problem: list.length === workspaces.length ? null : "some entries dropped" };
 }
 
-/** The document StateStore.save writes: entries in a stable order, so an unchanged state gives the same text. */
+/** The document Memory saves: entries in a stable order, so an unchanged state gives the same text. */
 export function serialise(state: SavedState): string {
     const key = (w: SavedWorkspace) => JSON.stringify([w.activity, w.output, w.desktop]);
     const workspaces = state.workspaces.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
