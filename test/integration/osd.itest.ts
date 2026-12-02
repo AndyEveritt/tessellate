@@ -5,7 +5,7 @@
 // Plasma's real OSD service: the installed package, plasmashell running in
 // the session, the keys pressed with emulated input. plasmashell's
 // org.kde.osdService emits osdText(icon, text) for every text it shows
-// (KWIN-NOTES.md 131), which the test collects. First, without plasmashell,
+// (KWIN-NOTES.md 121), which the test collects. First, without plasmashell,
 // the same keys still work and nothing is logged. Screenshots go to
 // test-artifacts/osd/.
 

@@ -80,7 +80,7 @@ describeWithKWin("KWin's QML engine runs strict JavaScript", () => {
         expect(value).toBe('["Close x","Tabs","2 tabs"]');
     });
 
-    it("has no i18n functions in an ES module the QML imports, as the bundle is: they belong to QML's context (KWIN-NOTES.md 132)", async () => {
+    it("has no i18n functions in an ES module the QML imports, as the bundle is: they belong to QML's context (KWIN-NOTES.md 122)", async () => {
         const module = path.join(session.artifactsDir, "i18n-probe.mjs");
         writeFileSync(module, "export function probe() { return [typeof i18nd, typeof i18n, typeof console, typeof Qt].join(); }\n");
         const value = await probe.invoke("evalQml", { qml: `import QtQuick\nimport "${pathToFileURL(module).href}" as M\nQtObject { property var value: M.probe() + " " + typeof i18nd }` });

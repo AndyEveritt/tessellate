@@ -4,10 +4,10 @@
 // Tessellate's on-screen messages (src/ui Osd; PLAN.md, Visual integration)
 // on Plasma's own OSD, the one volume and brightness use: plasmashell's
 // org.kde.osdService showText(icon, text), called over D-Bus with KWin's
-// DBusCall (KWIN-NOTES.md 131). The call is asynchronous: without
+// DBusCall (KWIN-NOTES.md 121). The call is asynchronous: without
 // plasmashell (a headless session) it just fails, and nothing is shown or
 // logged. The texts are here, in QML, because the bundle's ES module has
-// no i18n functions (KWIN-NOTES.md 116, 132).
+// no i18n functions (KWIN-NOTES.md 116, 122).
 
 import QtQuick
 import org.kde.kwin as KWinComponents

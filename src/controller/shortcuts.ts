@@ -51,7 +51,7 @@ function directional(kind: Directional, name: string, text: (word: string, place
  * Every action. Nothing takes Esc to end a selection: a script can only
  * bind it globally (KWIN-NOTES.md 86). COSMIC's swap mode (hold Super+X,
  * pick a window with the arrows, release) needs the release, which scripts
- * never see (KWIN-NOTES.md 130): Swap swaps with the neighbour that way,
+ * never see (KWIN-NOTES.md 120): Swap swaps with the neighbour that way,
  * one press each, and Meta+X stays free (PLAN.md D14).
  */
 export const SHORTCUTS: readonly Shortcut[] = [
