@@ -5,24 +5,13 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # Working on Tessellate (for AI agents and humans)
 
-Tessellate is a COSMIC-style tiling KWin script for Plasma 6.8+. The design
-lives in the implementation plan (`PLAN.md`), the engine's behaviour spec
-in `docs/cosmic-tiling-rules.md`; this file covers how to build and test.
-Users start at `README.md`, human contributors at `CONTRIBUTING.md`. Open
-issues are in `docs/known-issues.md`, questions waiting for the maintainer
-in `docs/questions.md` (add one there, with the answer you assume, and carry
-on), each phase's checks on real hardware in `docs/manual-testing/`, and
-the release checklist in `docs/publishing.md`.
+Tessellate is a COSMIC-style tiling KWin script for Plasma 6.8+. The design lives in the implementation plan (`PLAN.md`), the engine's behaviour spec in `docs/cosmic-tiling-rules.md`; this file covers how to build and test. Users start at `README.md`, human contributors at `CONTRIBUTING.md`. Open issues are in `docs/known-issues.md`, questions waiting for the maintainer in `docs/questions.md` (add one there, with the answer you assume, and carry on), each phase's checks on real hardware in `docs/manual-testing/`, and the release checklist in `docs/publishing.md`.
 
 ## Environment
 
-Work inside the devcontainer (`.devcontainer/`). It has KWin, Qt 6, Node and
-everything the tests need. Outside it, integration tests are skipped; inside
-it (`TESSELLATE_REQUIRE_KWIN=1`) a missing KWin is a failure.
+Work inside the devcontainer (`.devcontainer/`). It has KWin, Qt 6, Node and everything the tests need. Outside it, integration tests are skipped; inside it (`TESSELLATE_REQUIRE_KWIN=1`) a missing KWin is a failure.
 
-The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`;
-to load it at boot, add `udmabuf` to `/etc/modules-load.d/udmabuf.conf`).
-Without it KWin finds no render device and quits at startup.
+The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`; to load it at boot, add `udmabuf` to `/etc/modules-load.d/udmabuf.conf`). Without it KWin finds no render device and quits at startup.
 
 ## Commands
 
@@ -44,23 +33,13 @@ Without it KWin finds no render device and quits at startup.
 | `make hw-check` | Guided checks on a real Plasma desktop, outside the container (below) | ~20 min |
 | `make clean` | Removes `build/`, `test-artifacts/` and `node_modules/` | seconds |
 
-Run `make test` and `make lint` after every change and `make itest` before
-opening a PR.
+Run `make test` and `make lint` after every change and `make itest` before opening a PR.
 
 ## The package
 
-`package/` holds the script's package: `metadata.json` (id `tessellate`;
-`make package` adds `KPlugin.Version` from `package.json`) and
-`contents/ui/main.qml`, which imports the bundle as an ECMAScript module and
-starts the controller (`KWIN-NOTES.md` 71). `make package`
-(`tools/kwinscript.py`) adds the bundle as `contents/code/main.mjs` and the
-licence, in `build/tessellate/` and zipped as `build/tessellate.kwinscript`.
+`package/` holds the script's package: `metadata.json` (id `tessellate`; `make package` adds `KPlugin.Version` from `package.json`) and `contents/ui/main.qml`, which imports the bundle as an ECMAScript module and starts the controller (`KWIN-NOTES.md` 71). `make package` (`tools/kwinscript.py`) adds the bundle as `contents/code/main.mjs` and the licence, in `build/tessellate/` and zipped as `build/tessellate.kwinscript`.
 
-To try a change, run `make session` in one terminal and `make dev` in
-another after each edit: it reloads the script from a fresh copy (KWin would
-otherwise keep running the first one it loaded, `KWIN-NOTES.md` 56) and
-waits until the controller has logged that it started. Its output is in
-`test-artifacts/manual/kwin.log`.
+To try a change, run `make session` in one terminal and `make dev` in another after each edit: it reloads the script from a fresh copy (KWin would otherwise keep running the first one it loaded, `KWIN-NOTES.md` 56) and waits until the controller has logged that it started. Its output is in `test-artifacts/manual/kwin.log`.
 
 ### Animations: Geometry Change
 
@@ -70,50 +49,20 @@ Tessellate doesn't animate layout changes itself: it recommends Geometry Change,
 
 `tessellate-toggle` is a Plasma applet (id `org.tessellate.toggle`, "Tessellate Tiling"; `PLAN.md`, Panel applet), in QML with its logic in TypeScript: the package is `applet/`, to which `make package` adds `src/applet/`'s bundle (`build/applet.mjs`, checked by the same `make typecheck`, `make lint` and `make test`) as `contents/code/applet.mjs`, in `build/tessellate-toggle/` and zipped as `build/tessellate-toggle.plasmoid`. Its icon shows whether tiling is on for the current desktop on its panel's screen (outlined tiles while Tessellate isn't running or its state can't be read); a click toggles it as Meta+Y does, on the active window's desktop and screen (with one screen, the panel's; `docs/questions.md` Q12). Its popup opens from its context menu (Tiling Options…), or with a key set under its context menu's Configure Tessellate Tiling… → Keyboard Shortcuts, and shows inline on the desktop: tile this desktop, the gap and highlight settings, Configure… (Tessellate's settings page), the tiling keys' Apply and Restore, and Tessellate's shortcuts with the keys they have now.
 
-It has no IPC of Tessellate's own. It reads the saved state (below) and
-kwinrc's `[Script-tessellate]` with QtCore's `Settings`, once a second,
-never writing either; asks KWin whether Tessellate runs
-(`Scripting.isScriptLoaded`); triggers Tessellate's shortcut actions with
-KGlobalAccel's `invokeShortcut` and reads their keys with
-`allShortcutInfos`, over Plasma's `org.kde.plasma.workspace.dbus` QML module
-(`KWIN-NOTES.md` 155); writes a setting with `kwriteconfig6`, through
-Plasma5Support's executable engine, and opens the settings page with
-`kcmshell6` (156). Where it is comes from `Screen.name` and the task
-manager module's current desktop and activity (157).
+It has no IPC of Tessellate's own. It reads the saved state (below) and kwinrc's `[Script-tessellate]` with QtCore's `Settings`, once a second, never writing either; asks KWin whether Tessellate runs (`Scripting.isScriptLoaded`); triggers Tessellate's shortcut actions with KGlobalAccel's `invokeShortcut` and reads their keys with `allShortcutInfos`, over Plasma's `org.kde.plasma.workspace.dbus` QML module (`KWIN-NOTES.md` 155); writes a setting with `kwriteconfig6`, through Plasma5Support's executable engine, and opens the settings page with `kcmshell6` (156). Where it is comes from `Screen.name` and the task manager module's current desktop and activity (157).
 
-To try a build without installing it, on the host after `make package`:
-`python3 tools/kwinscript.py applet` shows it in a window of its own
-(`plasmawindowed`, its popup), from a fresh copy, until the window is
-closed. In a panel it must be added by hand, so `load` doesn't load it:
-install it (below), then right-click the panel → Add or Manage Widgets…
-and drag "Tessellate Tiling" onto it. Plasma's shell keeps running the
-version it loaded first, so after `--upgrade` restart it:
-`systemctl --user restart plasma-plasmashell`.
+To try a build without installing it, on the host after `make package`: `python3 tools/kwinscript.py applet` shows it in a window of its own (`plasmawindowed`, its popup), from a fresh copy, until the window is closed. In a panel it must be added by hand, so `load` doesn't load it: install it (below), then right-click the panel → Add or Manage Widgets… and drag "Tessellate Tiling" onto it. Plasma's shell keeps running the version it loaded first, so after `--upgrade` restart it: `systemctl --user restart plasma-plasmashell`.
 
 ### Trying it on your desktop
 
-To try a build on your own Plasma session, with no logout: run
-`make package` in the devcontainer, then in a terminal on the host (Python
-3.14 only, no Node), in the repository:
+To try a build on your own Plasma session, with no logout: run `make package` in the devcontainer, then in a terminal on the host (Python 3.14 only, no Node), in the repository:
 
 ```sh
 python3 tools/kwinscript.py load     # load build/tessellate/, replacing any running Tessellate
 python3 tools/kwinscript.py unload   # stop it; nothing of it stays loaded
 ```
 
-`load` refuses a package older than the sources. It loads a fresh copy from
-`$XDG_RUNTIME_DIR/tessellate-dev-*` each time, under the id `tessellate`
-(so an installed copy's settings apply, `KWIN-NOTES.md` 72), and checks in
-the journal that it started and wasn't stopped since; run it again after
-each `make package`. KWin stops a script under that id whenever it
-reconfigures (any Apply in its settings) while an installed copy is
-disabled (`KWIN-NOTES.md` 158), so `load` enables a disabled installed copy
-(`[Plugins] tessellateEnabled`) while its copy runs, and `unload` puts the
-setting back: log out without `unload` and the installed copy starts at
-login. Once loaded, every desktop and screen tiles; `unload` puts back the
-custom-tile layout each one had and leaves every window untiled on screen,
-on every desktop and activity: shown, and snapped or maximised if it was
-before. `make dev` uses the same code against `make session`.
+`load` refuses a package older than the sources. It loads a fresh copy from `$XDG_RUNTIME_DIR/tessellate-dev-*` each time, under the id `tessellate` (so an installed copy's settings apply, `KWIN-NOTES.md` 72), and checks in the journal that it started and wasn't stopped since; run it again after each `make package`. KWin stops a script under that id whenever it reconfigures (any Apply in its settings) while an installed copy is disabled (`KWIN-NOTES.md` 158), so `load` enables a disabled installed copy (`[Plugins] tessellateEnabled`) while its copy runs, and `unload` puts the setting back: log out without `unload` and the installed copy starts at login. Once loaded, every desktop and screen tiles; `unload` puts back the custom-tile layout each one had and leaves every window untiled on screen, on every desktop and activity: shown, and snapped or maximised if it was before. `make dev` uses the same code against `make session`.
 
 ### Installing it
 
@@ -131,8 +80,7 @@ kpackagetool6 --type=Plasma/Applet --install build/tessellate-toggle.plasmoid   
 kpackagetool6 --type=Plasma/Applet --upgrade build/tessellate-toggle.plasmoid   # later builds
 ```
 
-Then enable Tessellate under System Settings → Window Management → KWin
-Scripts, or:
+Then enable Tessellate under System Settings → Window Management → KWin Scripts, or:
 
 ```sh
 kwriteconfig6 --file kwinrc --group Plugins --key tessellateEnabled true
@@ -145,36 +93,20 @@ An upgraded installed copy takes effect only after you log out and in: KWin keep
 
 The AUR, COPR (Fedora) and OBS (openSUSE) build Tessellate from a release tarball, without Node (`PLAN.md`, Distro packages, says why). `make dist` (`tools/dist.py tarball`) makes it from a commit, refusing uncommitted changes to tracked files (`--allow-dirty` takes them): `build/tessellate-<version>.tar.gz` holds the tracked files (dot-files aside) and `build/tessellate/` and `build/tessellate-toggle/`, built. Each entry has the commit's time (or `SOURCE_DATE_EPOCH`) and owner root, in sorted order, so the same commit gives the same bytes. Next to it go the recipes from `packaging/`, with package.json's version and the tarball's checksum filled in: `build/PKGBUILD` and `build/kwin-tessellate.spec` (Fedora and openSUSE alike). Both make one package, `kwin-tessellate`, with the script and its panel applet, which `tools/dist.py install --destdir D` (all the recipes run) puts at `D/usr/share/kwin/scripts/tessellate` (`KWIN-NOTES.md` 147) and `D/usr/share/plasma/plasmoids/org.tessellate.toggle`, where Plasma finds system-wide applets; it runs on Python 3.11 or later. The recipes also ship `README.md` as documentation (`%doc`; on Arch in `/usr/share/doc/kwin-tessellate/`). One package: the applet is released with the script and does nothing without it, and what it needs (Plasma's shell, `kwriteconfig6`, `kcmshell6`) every Plasma session has; a user who doesn't want it doesn't add it to a panel. A copy installed with kpackagetool6 in `~/.local/share` hides the distro's: remove it (`kpackagetool6 --remove`, above). `test/integration/dist.itest.ts` checks the tarball, that what it installs runs in KWin, and that Plasma's package loader finds the applet.
 
-To check the recipes in the devcontainer (an Arch image) after `make dist`
-(the packages they build land in a scratch folder; `sudo pacman -S
-rpm-tools namcap` first):
+To check the recipes in the devcontainer (an Arch image) after `make dist` (the packages they build land in a scratch folder; `sudo pacman -S rpm-tools namcap` first):
 
 ```sh
 cd "$(mktemp -d)" && cp ~-/build/{PKGBUILD,tessellate-*.tar.gz} . && makepkg -f && namcap PKGBUILD *.pkg.tar.zst
 rpmbuild -bb --define "_topdir $PWD" --define "_sourcedir $PWD" ~-/build/kwin-tessellate.spec   # add --define 'suse_version 1699' for openSUSE's
 ```
 
-namcap's warnings that `org.kde.kwin` isn't installed and that `kwin` and
-`kconfig` may not be needed are wrong: KWin provides that module itself, to
-its scripts, and the applet runs `kwriteconfig6`, from `kconfig`.
-rpmlint isn't packaged for Arch (`pip install rpmlint` in a venv made with
-`--system-site-packages`, for rpm's bindings); expected from it: no
-signature or packager (COPR and OBS add them), no group (Fedora has none),
-the FSF's old address in the GPL's text (SPDX's copy), and the licence file
-in each package's `LICENSES/` as well as in `%license`.
+namcap's warnings that `org.kde.kwin` isn't installed and that `kwin` and `kconfig` may not be needed are wrong: KWin provides that module itself, to its scripts, and the applet runs `kwriteconfig6`, from `kconfig`. rpmlint isn't packaged for Arch (`pip install rpmlint` in a venv made with `--system-site-packages`, for rpm's bindings); expected from it: no signature or packager (COPR and OBS add them), no group (Fedora has none), the FSF's old address in the GPL's text (SPDX's copy), and the licence file in each package's `LICENSES/` as well as in `%license`.
 
-To publish a release (the KDE Store, a GitHub release, the AUR, COPR and
-OBS), follow `docs/publishing.md`.
+To publish a release (the KDE Store, a GitHub release, the AUR, COPR and OBS), follow `docs/publishing.md`.
 
 ### Settings
 
-Tessellate's settings page is System Settings → Window Management → KWin
-Scripts → Tessellate → Configure (an installed copy only: the page is the
-installed package's). It is KWin's generic page for scripts, which loads
-`package/contents/config/main.xml` (each setting's type, default and range)
-and `package/contents/ui/config.ui` (the form; its `kcfg_<key>` widgets are
-tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's
-`[Script-tessellate]` group:
+Tessellate's settings page is System Settings → Window Management → KWin Scripts → Tessellate → Configure (an installed copy only: the page is the installed package's). It is KWin's generic page for scripts, which loads `package/contents/config/main.xml` (each setting's type, default and range) and `package/contents/ui/config.ui` (the form; its `kcfg_<key>` widgets are tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's `[Script-tessellate]` group:
 
 | Key | Values | Default |
 | --- | --- | --- |
@@ -191,92 +123,25 @@ tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's
 | `minimumWindowWidth`, `minimumWindowHeight` | the smallest a tiled window is resized to, 100 to 2000 logical px | 360, 240 |
 | `debug` | log every engine command as `Tessellate debug: <json>`, and each tick's time as `Tessellate debug: tick <ms> ms` | `false` |
 
-Apply tells KWin nothing (`KWIN-NOTES.md` 132), so Tessellate reads the
-group itself (`package/contents/ui/Config.qml`, QtCore `Settings`) when it
-starts and again whenever the file changes (it looks once a second), checks
-each value (`src/controller/settings.ts`, which must agree with main.xml:
-a unit test compares them) and applies every change at once, with no
-restart: `Controller.configure`. `kwriteconfig6 --file kwinrc --group
-Script-tessellate --key gap 12` (or `--delete`) does the same from a
-terminal. To add a setting: an entry in main.xml, a `kcfg_` widget in
-config.ui, `SETTINGS` and `readSettings` in settings.ts, and what
-`configure` does with a change.
+Apply tells KWin nothing (`KWIN-NOTES.md` 132), so Tessellate reads the group itself (`package/contents/ui/Config.qml`, QtCore `Settings`) when it starts and again whenever the file changes (it looks once a second), checks each value (`src/controller/settings.ts`, which must agree with main.xml: a unit test compares them) and applies every change at once, with no restart: `Controller.configure`. `kwriteconfig6 --file kwinrc --group Script-tessellate --key gap 12` (or `--delete`) does the same from a terminal. To add a setting: an entry in main.xml, a `kcfg_` widget in config.ui, `SETTINGS` and `readSettings` in settings.ts, and what `configure` does with a change.
 
-`test/integration/settings.itest.ts` opens the page with KWin's own module
-in a `KCMultiDialog`, as System Settings does, with no screen
-(`test/fixtures/kcm-check`, compiled on first use by
-`test/harness/kcm.ts`): it checks the page loads with every setting, and
-presses Apply on changes while Tessellate runs.
+`test/integration/settings.itest.ts` opens the page with KWin's own module in a `KCMultiDialog`, as System Settings does, with no screen (`test/fixtures/kcm-check`, compiled on first use by `test/harness/kcm.ts`): it checks the page loads with every setting, and presses Apply on changes while Tessellate runs.
 
-`DimInactive` and `Both` load KWin's own Dim Inactive effect over D-Bus
-while Tessellate runs, if it isn't loaded already. It is global: it dims
-inactive windows on every desktop, tiled or not, and its strength is set in
-System Settings → Desktop Effects → Dim Inactive (its checkbox stays off,
-as Tessellate's loading isn't saved). Tessellate unloads it when it stops,
-or the setting changes, only if Tessellate loaded it and you haven't turned
-it on there meanwhile (`KWIN-NOTES.md` 128, 129).
+`DimInactive` and `Both` load KWin's own Dim Inactive effect over D-Bus while Tessellate runs, if it isn't loaded already. It is global: it dims inactive windows on every desktop, tiled or not, and its strength is set in System Settings → Desktop Effects → Dim Inactive (its checkbox stays off, as Tessellate's loading isn't saved). Tessellate unloads it when it stops, or the setting changes, only if Tessellate loaded it and you haven't turned it on there meanwhile (`KWIN-NOTES.md` 128, 129).
 
 ### The key preset (tiling keys)
 
-Focus, move and move to desktop have no keys of their own: their COSMIC
-keys (Meta+arrows, Meta+Shift+arrows, Meta+Ctrl+Shift+arrows) are
-Plasma's. (Float has Meta+F, which Plasma leaves free.) The opt-in preset
-(`PLAN.md`, Keyboard shortcuts), which users see as "tiling keys", gives
-them to Tessellate. Nothing changes until the user presses Apply in its
-consent dialog (`package/contents/ui/KeyPresetDialog.qml`, "Tessellate:
-Tiling Keys"), which lists each key, what it does now and what it will do.
-Tessellate opens it once, when it first starts (Not Now asks again at the
-next start; Apply or Don't Ask Again never), and whenever its shortcut
-action "Tessellate: Apply Tiling Keys…" is triggered. "Tessellate: Restore
-Plasma Shortcuts" puts back what it changed, at once. Both actions have no
-key: KRunner runs them by name (type "Restore Plasma", `KWIN-NOTES.md`
-138), System Settings → Shortcuts can bind them, and the panel applet
-triggers them with `invokeShortcut`. The settings page can't (it is a form
-of settings only, 131). Both say how it went on Plasma's OSD. The dialog is
-used with the pointer: a script's window never has keyboard focus (137).
-User-facing text never names COSMIC.
+Focus, move and move to desktop have no keys of their own: their COSMIC keys (Meta+arrows, Meta+Shift+arrows, Meta+Ctrl+Shift+arrows) are Plasma's. (Float has Meta+F, which Plasma leaves free.) The opt-in preset (`PLAN.md`, Keyboard shortcuts), which users see as "tiling keys", gives them to Tessellate. Nothing changes until the user presses Apply in its consent dialog (`package/contents/ui/KeyPresetDialog.qml`, "Tessellate: Tiling Keys"), which lists each key, what it does now and what it will do. Tessellate opens it once, when it first starts (Not Now asks again at the next start; Apply or Don't Ask Again never), and whenever its shortcut action "Tessellate: Apply Tiling Keys…" is triggered. "Tessellate: Restore Plasma Shortcuts" puts back what it changed, at once. Both actions have no key: KRunner runs them by name (type "Restore Plasma", `KWIN-NOTES.md` 138), System Settings → Shortcuts can bind them, and the panel applet triggers them with `invokeShortcut`. The settings page can't (it is a form of settings only, 131). Both say how it went on Plasma's OSD. The dialog is used with the pointer: a script's window never has keyboard focus (137). User-facing text never names COSMIC.
 
-Applying takes each preset key from exactly the actions that have it (each
-keeps its other keys) and gives it to Tessellate's action, through
-KGlobalAccel's D-Bus interface as System Settings saves a shortcut
-(`KWIN-NOTES.md` 135; `src/controller/keypreset.ts` plans it,
-`keypreset-dbus.ts` does it). First it writes a record of every action it
-will change, with its keys before and after, to Tessellate's own state
-file, `~/.config/tessellaterc` group `[KeyPreset]` key `record` (JSON,
-written atomically by QtCore's `Settings`, `StateFile.qml`, 136), and checks
-it is saved (while a lock file a crash left there can't be taken over yet,
-the write is refused and nothing changes, 148); it marks it complete at the
-end. Restore gives the keys back from the record, keeping changes the user
-made since, then removes it, so an interrupted apply is restored exactly.
-`answered=true` there records that the dialog was answered (a script can't
-write its kwinrc group, and QSettings mustn't write KConfig's files, so this
-isn't a setting). To see the dialog again, delete that key. The preset is
-never applied while a record exists that Tessellate can't read.
+Applying takes each preset key from exactly the actions that have it (each keeps its other keys) and gives it to Tessellate's action, through KGlobalAccel's D-Bus interface as System Settings saves a shortcut (`KWIN-NOTES.md` 135; `src/controller/keypreset.ts` plans it, `keypreset-dbus.ts` does it). First it writes a record of every action it will change, with its keys before and after, to Tessellate's own state file, `~/.config/tessellaterc` group `[KeyPreset]` key `record` (JSON, written atomically by QtCore's `Settings`, `StateFile.qml`, 136), and checks it is saved (while a lock file a crash left there can't be taken over yet, the write is refused and nothing changes, 148); it marks it complete at the end. Restore gives the keys back from the record, keeping changes the user made since, then removes it, so an interrupted apply is restored exactly. `answered=true` there records that the dialog was answered (a script can't write its kwinrc group, and QSettings mustn't write KConfig's files, so this isn't a setting). To see the dialog again, delete that key. The preset is never applied while a record exists that Tessellate can't read.
 
 ### Saved state
 
-What Tessellate remembers across logouts and restarts (`PLAN.md`, Saved
-state) is in `$XDG_STATE_HOME/tessellate/state.ini` (usually
-`~/.local/state/tessellate/state.ini`): per desktop and screen (and
-activity), tiling off (Meta+Y), monocle on (Meta+M), and the tree's shape
-(weights, stacks) with each window as its app id. It is written by
-`package/contents/ui/StateFile.qml` (as the key preset's file is) within a
-second of one of them changing, and when Tessellate stops. A tree comes
-back when the same apps' windows are back on its desktop and screen, in any
-order; with any other mix, windows are placed as usual. To forget it all,
-stop Tessellate, delete `~/.local/state/tessellate/`, and start it again (a
-running Tessellate writes the file again on its next change). A damaged or
-unknown file is logged (`Tessellate: saved state: …`) and read as nothing
-saved. What is saved and restored when is `src/controller/memory.ts`.
+What Tessellate remembers across logouts and restarts (`PLAN.md`, Saved state) is in `$XDG_STATE_HOME/tessellate/state.ini` (usually `~/.local/state/tessellate/state.ini`): per desktop and screen (and activity), tiling off (Meta+Y), monocle on (Meta+M), and the tree's shape (weights, stacks) with each window as its app id. It is written by `package/contents/ui/StateFile.qml` (as the key preset's file is) within a second of one of them changing, and when Tessellate stops. A tree comes back when the same apps' windows are back on its desktop and screen, in any order; with any other mix, windows are placed as usual. To forget it all, stop Tessellate, delete `~/.local/state/tessellate/`, and start it again (a running Tessellate writes the file again on its next change). A damaged or unknown file is logged (`Tessellate: saved state: …`) and read as nothing saved. What is saved and restored when is `src/controller/memory.ts`.
 
 The same file keeps, under the key `layouts`, the custom-tile layout (KWin's Meta+T editor's) each desktop and screen had before Tessellate took it over, with the last trees Tessellate built there (`src/driver/held.ts`). KWin saves Tessellate's tiles to kwinrc as it saves the user's (`KWIN-NOTES.md` 160), so after a logout, a KWin restart or a crash while Tessellate tiles, KWin starts with Tessellate's tiles; when Tessellate stops tiling there (Meta+Y, `unload`, disabled), or as it starts with tiling off there, it puts back the user's layout from this file. A layout the user makes while Tessellate isn't running is kept instead, unless it has the very tiles and padding of one of those trees. The key is Tessellate's own: readers shouldn't rely on it. If Tessellate never runs again after a logout or crash while it tiled, KWin keeps Tessellate's tiles (`docs/questions.md` Q17): before you stop using it, `unload` it (or disable it) and wait a few seconds, until KWin has saved your layouts, before logging out.
 
-The format (`src/controller/saved.ts`; change `STATE_VERSION` with it),
-for readers such as the panel applet. The file is QSettings' INI format:
-read it with QtCore's `Settings`, `location:
-StandardPaths.writableLocation(StandardPaths.GenericStateLocation) +
-"/tessellate/state.ini"`, no `category` (group `[General]`), key `state`,
-whose value is a string holding one JSON document:
+The format (`src/controller/saved.ts`; change `STATE_VERSION` with it), for readers such as the panel applet. The file is QSettings' INI format: read it with QtCore's `Settings`, `location: StandardPaths.writableLocation(StandardPaths.GenericStateLocation) + "/tessellate/state.ini"`, no `category` (group `[General]`), key `state`, whose value is a string holding one JSON document:
 
 ```
 { "version": 1,
@@ -291,99 +156,27 @@ whose value is a string holding one JSON document:
        | { "stack": ["<app id>", ...], "active": <index of the tab shown> }
 ```
 
-A workspace with no entry has the defaults (tiling on, monocle off). The
-activity is KWin's `workspace.currentActivity` id (`""` in a session without
-kactivitymanagerd), the output the connector name (`Output.name`, as QML's
-`Screen.name`), the desktop KWin's virtual desktop id (`KWIN-NOTES.md`
-151); an app id is the window's `resourceClass` (133). A reader must
-expect anything: a missing file or key, a value that isn't a string or
-isn't JSON, another `version` (read as nothing), and must never write the
-file: a write takes its lock, which blocks KWin while held (148). To follow
-changes, call `sync()` about once a second and read again: it rereads the
-file only when it changed (150).
+A workspace with no entry has the defaults (tiling on, monocle off). The activity is KWin's `workspace.currentActivity` id (`""` in a session without kactivitymanagerd), the output the connector name (`Output.name`, as QML's `Screen.name`), the desktop KWin's virtual desktop id (`KWIN-NOTES.md` 151); an app id is the window's `resourceClass` (133). A reader must expect anything: a missing file or key, a value that isn't a string or isn't JSON, another `version` (read as nothing), and must never write the file: a write takes its lock, which blocks KWin while held (148). To follow changes, call `sync()` about once a second and read again: it rereads the file only when it changed (150).
 
 ## How integration tests work
 
-- `KWinSession.start({ outputs, width, height, scale, xwayland })` starts a
-  private D-Bus bus and `kwin_wayland --virtual` with fresh config folders.
-  No GPU, root or DRM needed. `layout: [{ x, y, width, height, scale }, ...]`
-  gives each output its own position, logical size and scale instead, as a
-  real multi-monitor desk has them (for a manual session:
-  `npm run session -- --probe --layout "x,y,WxH@scale ..."`).
-  `animations: factor` sets the animation speed and makes KWin run its
-  effects (off by default, so geometry settles at once); `kwinrc: [lines]`
-  adds to the session's kwinrc, e.g. an effect's settings.
-  `extraArgs: ["-reverse"]` lays KWin's own QML out right to left, as an
-  RTL language does, and `kdeglobals` adds groups to the session's
-  kdeglobals, such as a colour scheme's (`test/fixtures/high-contrast.colors`;
-  read them in the session through a `QtObject`'s `Kirigami.Theme`, as
-  `theme.itest.ts` does). The session's kwinrc starts with the
-  `[Xwayland] Scale` KWin writes, so KWin doesn't reconfigure itself as it
-  starts, which would unload a Tessellate loaded meanwhile from a disabled
-  package on `XDG_DATA_DIRS` (`KWIN-NOTES.md` 158); `firstStart: true`
-  leaves it out.
-- `Probe.load(session)` loads `test/fixtures/probe-script`, which reports
-  KWin's state (outputs, desktops, windows, tile trees) as JSON lines on
-  stderr. **Assert on what the probe reports, never on what our code thinks.**
-- `openTestWindow(session, { title, ... }, probe)` opens a real Wayland window
-  (Qt `qml` runtime + `test/fixtures/test-window.qml`). Captions must be unique.
-  `csd: true` makes it draw its own decorations, as GTK and Chromium apps do.
-  To act like a slow app, stop its process (`SIGSTOP`) while keys are
-  pressed: KWin keeps it where it was until it redraws. `app: "a.test"`
-  gives it an app id (KWin's `resourceClass`) of its own, `test.a.qml`,
-  as windows of different apps have.
-- `session.restart()` stops KWin and starts it again on the same bus and
-  folders, as a logout and login leave them (`{ crash: true }`: killed,
-  as a crash). Clients go with it; load the probe and scripts again
-  (`persistence.itest.ts`).
-- `session.invokeShortcut(name)` triggers any global shortcut over D-Bus,
-  exactly as a key press would. This is how tests drive Tessellate's actions.
-- `probe.waitFor(predicate)` waits for a matching state; on timeout the error
-  shows the last state. Never use fixed sleeps. To catch something brief,
-  such as the move indicator's flash, take `probe.mark()` before the action
-  and pass it as `since`: every state from then on is checked.
-- `screenshot(session, name)` saves a PNG under `test-artifacts/<session>/`.
-  Attach screenshots of any visual change to the PR.
-- `inputFor(session)` gives the session's emulated input client: `move`,
-  `button`, `click`, `scroll`, `key`, `keyPress(key, modifiers)` and `drag`
-  (`pointerDrag(session, from, to, { modifiers, steps })` is a shortcut).
-  Coordinates are global logical compositor coordinates, as the probe reports
-  them. Each call resolves once KWin has processed the input; then
-  `probe.waitFor` the result. It goes through KWin's EIS plugin via a small C
-  helper (`test/fixtures/ei-client`), compiled on first use into
-  `test-artifacts/.build/`.
-- `session.bus.monitor(dest, path)` collects the signals of one D-Bus object
-  (`gdbus monitor`) and waits for them. `osd.itest.ts` starts plasmashell
-  in the session (`spawnClient`, after `startActivityManager`) and checks
-  Tessellate's OSD messages through the `osdText` signals its OSD service
-  emits.
-- `startPlasmaShell(session, args)` (`harness/plasma.ts`) starts
-  plasmashell with its default panel (`["-reverse"]`: right to left), and
-  `addToPanel(session, id, key)` adds an applet installed in the session
-  (`installApplet`), with a key that opens its popup, through
-  plasmashell's `evaluateScript` (`KWIN-NOTES.md` 157). With `A11Y_ENV`,
-  `a11yApp(bus, "plasmashell")` and `findA11y(bus, node, match)` find a
-  control as a screen reader does, a level at a time: walk only the window
-  that holds it, as a whole application takes seconds (`applet.itest.ts`,
-  `applet-look.itest.ts`). An applet's context menu isn't on the bus: use
-  the keyboard in it.
-- Sessions start with `[KeyPreset] answered=true` in their tessellaterc,
-  so no test sees the key preset's first-start dialog; `keyPresetDialog:
-  true` leaves it out. `tessellateState(probe, group, key)` and
-  `setTessellateState` read and write that file as Tessellate does.
-- With `extraEnv: A11Y_ENV` KWin is on the accessibility bus:
-  `waitForKWinWindow(a11yBus(session), title)` gives a script's internal
-  window as a screen reader sees it, and `centreOf` a control's centre on
-  screen, to click it with `inputFor` (`key-preset-dialog.itest.ts`).
+- `KWinSession.start({ outputs, width, height, scale, xwayland })` starts a private D-Bus bus and `kwin_wayland --virtual` with fresh config folders. No GPU, root or DRM needed. `layout: [{ x, y, width, height, scale }, ...]` gives each output its own position, logical size and scale instead, as a real multi-monitor desk has them (for a manual session: `npm run session -- --probe --layout "x,y,WxH@scale ..."`). `animations: factor` sets the animation speed and makes KWin run its effects (off by default, so geometry settles at once); `kwinrc: [lines]` adds to the session's kwinrc, e.g. an effect's settings. `extraArgs: ["-reverse"]` lays KWin's own QML out right to left, as an RTL language does, and `kdeglobals` adds groups to the session's kdeglobals, such as a colour scheme's (`test/fixtures/high-contrast.colors`; read them in the session through a `QtObject`'s `Kirigami.Theme`, as `theme.itest.ts` does). The session's kwinrc starts with the `[Xwayland] Scale` KWin writes, so KWin doesn't reconfigure itself as it starts, which would unload a Tessellate loaded meanwhile from a disabled package on `XDG_DATA_DIRS` (`KWIN-NOTES.md` 158); `firstStart: true` leaves it out.
+- `Probe.load(session)` loads `test/fixtures/probe-script`, which reports KWin's state (outputs, desktops, windows, tile trees) as JSON lines on stderr. **Assert on what the probe reports, never on what our code thinks.**
+- `openTestWindow(session, { title, ... }, probe)` opens a real Wayland window (Qt `qml` runtime + `test/fixtures/test-window.qml`). Captions must be unique. `csd: true` makes it draw its own decorations, as GTK and Chromium apps do. To act like a slow app, stop its process (`SIGSTOP`) while keys are pressed: KWin keeps it where it was until it redraws. `app: "a.test"` gives it an app id (KWin's `resourceClass`) of its own, `test.a.qml`, as windows of different apps have.
+- `session.restart()` stops KWin and starts it again on the same bus and folders, as a logout and login leave them (`{ crash: true }`: killed, as a crash). Clients go with it; load the probe and scripts again (`persistence.itest.ts`).
+- `session.invokeShortcut(name)` triggers any global shortcut over D-Bus, exactly as a key press would. This is how tests drive Tessellate's actions.
+- `probe.waitFor(predicate)` waits for a matching state; on timeout the error shows the last state. Never use fixed sleeps. To catch something brief, such as the move indicator's flash, take `probe.mark()` before the action and pass it as `since`: every state from then on is checked.
+- `screenshot(session, name)` saves a PNG under `test-artifacts/<session>/`. Attach screenshots of any visual change to the PR.
+- `inputFor(session)` gives the session's emulated input client: `move`, `button`, `click`, `scroll`, `key`, `keyPress(key, modifiers)` and `drag` (`pointerDrag(session, from, to, { modifiers, steps })` is a shortcut). Coordinates are global logical compositor coordinates, as the probe reports them. Each call resolves once KWin has processed the input; then `probe.waitFor` the result. It goes through KWin's EIS plugin via a small C helper (`test/fixtures/ei-client`), compiled on first use into `test-artifacts/.build/`.
+- `session.bus.monitor(dest, path)` collects the signals of one D-Bus object (`gdbus monitor`) and waits for them. `osd.itest.ts` starts plasmashell in the session (`spawnClient`, after `startActivityManager`) and checks Tessellate's OSD messages through the `osdText` signals its OSD service emits.
+- `startPlasmaShell(session, args)` (`harness/plasma.ts`) starts plasmashell with its default panel (`["-reverse"]`: right to left), and `addToPanel(session, id, key)` adds an applet installed in the session (`installApplet`), with a key that opens its popup, through plasmashell's `evaluateScript` (`KWIN-NOTES.md` 157). With `A11Y_ENV`, `a11yApp(bus, "plasmashell")` and `findA11y(bus, node, match)` find a control as a screen reader does, a level at a time: walk only the window that holds it, as a whole application takes seconds (`applet.itest.ts`, `applet-look.itest.ts`). An applet's context menu isn't on the bus: use the keyboard in it.
+- Sessions start with `[KeyPreset] answered=true` in their tessellaterc, so no test sees the key preset's first-start dialog; `keyPresetDialog: true` leaves it out. `tessellateState(probe, group, key)` and `setTessellateState` read and write that file as Tessellate does.
+- With `extraEnv: A11Y_ENV` KWin is on the accessibility bus: `waitForKWinWindow(a11yBus(session), title)` gives a script's internal window as a screen reader sees it, and `centreOf` a control's centre on screen, to click it with `inputFor` (`key-preset-dialog.itest.ts`).
 - `lockscreen: true, logind: true` runs KWin's screen locker with a stand-in logind on the session's bus, which KWin takes as its system bus: `Logind.start(session)` then locks and unlocks the session (`lock()`, `unlock()`, as `loginctl` does) and suspends and resumes it (`sleep()`, `wake()`, logind's PrepareForSleep). Unlocking any other way would need a password PAM refuses in a container (`KWIN-NOTES.md` 164).
 - The environment matrix (`test/harness/matrix.ts`): `kscreen(session, ...args)` changes outputs at runtime with kscreen-doctor (`disable` and `enable` stand for unplugging and plugging in, `KWIN-NOTES.md` 163; `scale.2`, `rotation.left`), and `settled(probe, captions, { trees })` waits until each window is tiled, on screen, in a tile of its own output, exactly once, filling it; `tessellateErrors(session)` is what Tessellate logged going wrong.
-- `TestEffect.load(session)` loads a KWin JavaScript effect
-  (`test/fixtures/s7-effect`) and collects what it logs; start the session
-  with `extraEnv: TestEffect.env()` so KWin can find and run it
-  (`KWIN-NOTES.md` 61).
+- `TestEffect.load(session)` loads a KWin JavaScript effect (`test/fixtures/s7-effect`) and collects what it logs; start the session with `extraEnv: TestEffect.env()` so KWin can find and run it (`KWIN-NOTES.md` 61).
 
-Logs: `test-artifacts/<session>/kwin.log` (KWin and client output).
-Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
+Logs: `test-artifacts/<session>/kwin.log` (KWin and client output). Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
 
 ## Performance
 
@@ -412,42 +205,20 @@ Some spike results only a person on a real Plasma Wayland desktop with a GPU can
 
 `env-matrix` is the environment matrix's part on real hardware (`docs/manual-testing/environment-matrix.md` has the rest): with Tessellate running (loaded as the `ui-` steps load it) and four test windows tiled, the person unplugs and plugs in a monitor, then locks, unlocks, suspends and resumes; after each the step checks that every window is still tiled before it asks.
 
-`test/hw-check/probe.py` drives the probe from Python as `test/harness` does
-from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`
-56); change both together. Its `load_declarative_script` loads
-`tools/kwinscript.py`'s copies too, and starts a script KWin numbered as one
-still running (`KWIN-NOTES.md` 159). `hw-check.itest.ts` runs the whole
-script against a headless KWin, answering on stdin.
+`test/hw-check/probe.py` drives the probe from Python as `test/harness` does from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md` 56); change both together. Its `load_declarative_script` loads `tools/kwinscript.py`'s copies too, and starts a script KWin numbered as one still running (`KWIN-NOTES.md` 159). `hw-check.itest.ts` runs the whole script against a headless KWin, answering on stdin.
 
 ## Rules
 
 - A branch's merge commit carries a full pull-request description (CONTRIBUTING.md, Merging): why the change was needed, what changed, why this implementation was chosen, how it was tested, and what is left open.
 - Markdown is never hard-wrapped: each paragraph, list item and table cell is one line, and editors and viewers wrap it. Only real structure (blank lines, list items, headings, code blocks) gets line breaks. Code comments keep their normal wrapping.
-- Every KWin behaviour the code relies on needs an entry in `KWIN-NOTES.md`
-  with evidence: a KWin source link or a passing spike test.
-- The engine (`src/engine`) imports nothing outside `src/engine`: no KWin, no
-  packages. Only `src/driver`, `src/controller` and `src/ui` import `kwin-api`.
+- Every KWin behaviour the code relies on needs an entry in `KWIN-NOTES.md` with evidence: a KWin source link or a passing spike test.
+- The engine (`src/engine`) imports nothing outside `src/engine`: no KWin, no packages. Only `src/driver`, `src/controller` and `src/ui` import `kwin-api`.
 - Only the driver writes to KWin tiles.
-- Test helpers (`*.testing.ts`) are imported only by tests and other test
-  helpers, so they never reach the shipped bundle.
-- `make lint` enforces the import, tile-write and test-helper rules above
-  (`eslint.config.js`; `test/unit/lint-boundaries.test.ts` proves each
-  fires). Engine invariants are listed in `INVARIANTS.md`.
-- Shipped code never assigns in a `return` or an arrow's expression body:
-  KWin's QML engine can drop the store (`KWIN-NOTES.md` 77; lint). Nor
-  does it use a module-level `const`, `let` or class before its
-  declaration: KWin's QML compiler warns, and `package.itest.ts` rejects
-  any warning (lint).
-- Controller signal handlers run under its `Guard` and connect through
-  `Connections`, so nothing throws into KWin and everything is disconnected
-  when its window goes and on `dispose`.
+- Test helpers (`*.testing.ts`) are imported only by tests and other test helpers, so they never reach the shipped bundle.
+- `make lint` enforces the import, tile-write and test-helper rules above (`eslint.config.js`; `test/unit/lint-boundaries.test.ts` proves each fires). Engine invariants are listed in `INVARIANTS.md`.
+- Shipped code never assigns in a `return` or an arrow's expression body: KWin's QML engine can drop the store (`KWIN-NOTES.md` 77; lint). Nor does it use a module-level `const`, `let` or class before its declaration: KWin's QML compiler warns, and `package.itest.ts` rejects any warning (lint).
+- Controller signal handlers run under its `Guard` and connect through `Connections`, so nothing throws into KWin and everything is disconnected when its window goes and on `dispose`.
 - PRs stay under ~400 changed lines and include their tests.
-- Scripts (tools outside the TypeScript code and harness) are strictly typed
-  Python: clean under `mypy --strict` and ruff (`pyproject.toml`, run by
-  `make lint`). Anything that runs on the host uses the standard library
-  only, and external tools through `subprocess`.
-- Every file starts with an SPDX header (`GPL-2.0-or-later`). Formats with no
-  comments (strict JSON) are listed in `REUSE.toml` instead.
-- Code ported or copied from another project keeps that project's
-  `SPDX-FileCopyrightText` lines next to ours (e.g. KWin's in
-  `src/driver/fake-kwin.testing.ts`).
+- Scripts (tools outside the TypeScript code and harness) are strictly typed Python: clean under `mypy --strict` and ruff (`pyproject.toml`, run by `make lint`). Anything that runs on the host uses the standard library only, and external tools through `subprocess`.
+- Every file starts with an SPDX header (`GPL-2.0-or-later`). Formats with no comments (strict JSON) are listed in `REUSE.toml` instead.
+- Code ported or copied from another project keeps that project's `SPDX-FileCopyrightText` lines next to ours (e.g. KWin's in `src/driver/fake-kwin.testing.ts`).
