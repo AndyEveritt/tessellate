@@ -36,6 +36,23 @@ export interface Highlight {
     hide(): void;
 }
 
+/**
+ * The move indicator: FocusFrame.qml's selection look, around where a
+ * keyboard move put a node, shown for a moment and then faded out on its
+ * own (PLAN.md, Visual integration).
+ */
+export interface Flash {
+    /**
+     * Shows it around `rect` on `desktops`, kept directly above each of
+     * `above`, as Highlight.show does, for FocusFrame.qml's flashTime (it
+     * follows the animation speed), then fades it out. Called again
+     * meanwhile, it moves there at once and starts its time again.
+     */
+    flash(rect: Rect, desktops: readonly VirtualDesktop[], above: readonly Window[]): void;
+    /** Hides it now (fading out at the global animation speed). */
+    hide(): void;
+}
+
 /** One tab of a stack's tab bar: a member and the title it shows (its icon is the window's). */
 export interface Tab {
     readonly window: Window;
@@ -116,6 +133,8 @@ export interface Ui {
     readonly focus: Highlight;
     /** The selection highlight: a thicker border and a translucent accent fill. */
     readonly selection: Highlight;
+    /** The move indicator: where a keyboard move put a node, for a moment. */
+    readonly destination: Flash;
     /** The stacks' tab bars. */
     readonly tabBars: TabBars;
     /** On-screen messages for the keyboard actions whose result isn't plain to see. */
@@ -127,4 +146,4 @@ function noHighlight(): Highlight {
 }
 
 /** A UI that draws nothing, for a controller constructed without one. */
-export const NO_UI: Ui = { focus: noHighlight(), selection: noHighlight(), tabBars: { bind() {}, show() {}, hide() {}, remove() {} }, osd: { show() {} } };
+export const NO_UI: Ui = { focus: noHighlight(), selection: noHighlight(), destination: { flash() {}, hide() {} }, tabBars: { bind() {}, show() {}, hide() {}, remove() {} }, osd: { show() {} } };

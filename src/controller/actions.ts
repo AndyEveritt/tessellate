@@ -54,8 +54,8 @@ export interface ActionHost {
     readonly engine: Engine;
     readonly workspace: Workspace;
     readonly places: Places;
-    /** Runs an engine command now; the controller applies what it changed at the end of the tick. */
-    run(cmd: Command): void;
+    /** Runs an engine command now; the controller applies what it changed at the end of the tick. Whether it changed anything. */
+    run(cmd: Command): boolean;
     /** The engine has put win on ws already: KWin's report of it there needs no placement. */
     expectArrival(win: WinRef, ws: WorkspaceKey): void;
     /** The KWin window of a window the controller manages; null if gone. */
@@ -76,6 +76,8 @@ export interface ActionHost {
     keepingFocus(f: () => void): void;
     /** Shows a message on Plasma's OSD. */
     osd(message: OsdMessage): void;
+    /** windows (Engine.moving's answer) moved by keyboard within or onto ws: the move indicator points out where (indicator.ts). */
+    moved(ws: WorkspaceKey, windows: readonly WinRef[]): void;
 }
 
 /** Where the keys act: the workspace, its engine state, the active window, and whether it (or a selection) is tiled there. */
@@ -137,17 +139,20 @@ export class Actions {
         if (!c.acting) return;
         switch (action.kind) {
             case "resize":
-                return this.host.run({ kind: "resize", ws: c.key, dir: action.dir, step: this.host.resizeStep() });
+                this.host.run({ kind: "resize", ws: c.key, dir: action.dir, step: this.host.resizeStep() });
+                return;
             case "grow":
             case "shrink":
                 this.host.run({ kind: action.kind === "grow" ? "selectOut" : "selectIn", ws: c.key });
                 return this.host.osd({ kind: "selected", count: engine.selection(c.key)?.windows.length ?? 1 });
             case "stack":
-                return this.host.run({ kind: "toggleStack", ws: c.key });
+                this.host.run({ kind: "toggleStack", ws: c.key });
+                return;
             case "flip":
-                return this.host.run({ kind: "flip", ws: c.key });
+                this.host.run({ kind: "flip", ws: c.key });
+                return;
             case "swap":
-                return this.host.run({ kind: "swap", ws: c.key, dir: action.dir });
+                return this.carry(c.key, "swap", { kind: "swap", ws: c.key, dir: action.dir });
         }
     }
 
@@ -241,7 +246,7 @@ export class Actions {
             if (fallback) this.plasma(fallback);
             return;
         }
-        if (this.host.engine.moveTarget(c.key, dir).kind === "tree") return this.host.run({ kind: "move", ws: c.key, dir });
+        if (this.host.engine.moveTarget(c.key, dir).kind === "tree") return this.carry(c.key, "move", { kind: "move", ws: c.key, dir });
         const output = this.host.moveCrossesScreens() ? this.outputFrom(c.key, dir) : null;
         if (output) this.moveTo(c.key, this.host.places.keyOf(output), dir, { output });
     }
@@ -291,6 +296,12 @@ export class Actions {
         }
     }
 
+    /** A move or swap of key's selected node; if it changed the tree, the move indicator shows where the node went. */
+    private carry(key: WorkspaceKey, command: "move" | "swap", cmd: Command): void {
+        const windows = this.host.engine.moving(key, command);
+        if (this.host.run(cmd)) this.host.moved(key, windows);
+    }
+
     /**
      * moveTo: the engine moves the selected node whole, then each of its
      * windows goes there in KWin, as an expected arrival (no placement
@@ -298,7 +309,8 @@ export class Actions {
      * active window goes last: each window sent to a desktop goes to the
      * front of its focus chain, and showing that desktop activates the
      * front one (KWIN-NOTES.md 88), so focus, and with it a selection
-     * (PLAN.md D9), stays where it was.
+     * (PLAN.md D9), stays where it was. Moved to another screen, the move
+     * indicator shows where it went; to another desktop, the switch does.
      */
     private moveTo(from: WorkspaceKey, to: WorkspaceKey, dir: Direction, where: { output?: Output; desktop?: VirtualDesktop }): void {
         const { engine, workspace } = this.host;
@@ -306,7 +318,8 @@ export class Actions {
         const last = active ? this.host.ref(active) : null;
         const all = treeWindows(engine.state.workspaces.get(wsKey(from))?.root ?? null);
         const before = all.filter((ref) => ref !== last).concat(all.filter((ref) => ref === last));
-        this.host.run({ kind: "moveTo", from, to, side: OPPOSITE[dir] });
+        const moving = engine.moving(from, "moveTo");
+        if (this.host.run({ kind: "moveTo", from, to, side: OPPOSITE[dir] }) && where.output) this.host.moved(to, moving);
         for (const ref of before) {
             const w = this.host.window(ref);
             if (!w || !engine.state.windows.get(ref)?.some((m) => m.ws === wsKey(to))) continue;
