@@ -159,11 +159,11 @@ export class KWinSession {
         readonly dirs: SessionDirs,
         readonly artifactsDir: string,
         private readonly dbusDaemon: ChildProcess,
-        private readonly kwin: ChildProcess,
+        private kwin: ChildProcess,
         private readonly log: WriteStream,
         socket: string,
         bus: SessionBus,
-        env: Record<string, string>,
+        private readonly env: Record<string, string>,
     ) {
         this.socket = socket;
         this.bus = bus;
@@ -287,6 +287,30 @@ export class KWinSession {
             if (Date.now() > deadline) throw new Error(`kactivitymanagerd did not start (is it installed?)\n${this.tail()}`);
             await sleep(100);
         }
+    }
+
+    /**
+     * Stops KWin and starts it again on the same bus, with the same config,
+     * data and state folders, as a logout and login (or, with `crash`, a
+     * KWin crash: SIGKILL, so nothing is saved on the way out) would leave
+     * them. Clients lose their connection and go; scripts, the probe
+     * included, must be loaded again.
+     */
+    async restart(opts: { crash?: boolean } = {}): Promise<void> {
+        if (opts.crash) this.kwin.kill("SIGKILL");
+        await terminate(this.kwin, 5_000);
+        await Promise.all([...this.children].map((child) => terminate(child, 2_000)));
+        // KWin's name goes with its connection; wait until the bus has seen it go.
+        const deadline = Date.now() + 5_000;
+        while (await this.bus.nameHasOwner("org.kde.KWin")) {
+            if (Date.now() > deadline) throw new Error("KWin's name stayed on the bus after it exited");
+            await sleep(50);
+        }
+        this.writeLog(`# restart${opts.crash ? " (crash)" : ""}: kwin_wayland ${kwinArgs(this.opts, this.socket).join(" ")}\n`);
+        this.kwin = spawn("kwin_wayland", kwinArgs(this.opts, this.socket), { env: this.env, stdio: ["ignore", "pipe", "pipe"] });
+        this.kwin.on("error", () => { /* reported by waitUntilReady */ });
+        this.pipe(this.kwin);
+        await this.waitUntilReady(this.opts.startTimeoutMs ?? 30_000);
     }
 
     /** Last lines of KWin's output, for error messages. */
