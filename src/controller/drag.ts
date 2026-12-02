@@ -2,15 +2,23 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Dragging a tiled window to rearrange the layout (PLAN.md, Mouse
-// interaction; docs/cosmic-tiling-rules.md §10). One Drag lives from the
-// window's interactiveMoveResizeStarted to its Finished. Its slot stays in
-// the tree meanwhile; KWin untiles the window on the first motion
-// (KWIN-NOTES.md 31), which is part of the drag, not the user floating it.
-// On each step the controller marks the drag moved; its next tick asks the
-// engine where the window would land (dropTarget, once per tick however
-// many steps came, and without a new prediction while the zone stays the
-// same) and shows that with KWin's outline, which KWin hides after every
-// step (34). The release gives the outcome the controller carries out.
+// interaction; docs/cosmic-tiling-rules.md §10), by its title bar or by its
+// tab in a stack's tab bar: one state machine for both (DragSource).
+// - A move: one Drag lives from the window's interactiveMoveResizeStarted
+//   to its Finished. Its slot stays in the tree meanwhile; KWin untiles the
+//   window on the first motion (KWIN-NOTES.md 31), which is part of the
+//   drag, not the user floating it. The pointer is KWin's cursor.
+// - A tab dragged out of its bar (PLAN.md, Window stacks): from the first
+//   motion past the bar's threshold to the release or Escape, which the bar
+//   reports, with the pointer (the bar keeps it, 120). The window stays in
+//   its tile, shown or hidden, and leaves its stack only if dropped
+//   elsewhere (§10 Z19, Z20); KWin moves nothing.
+// On each step (a KWin step, or the bar's report) the controller marks the
+// drag moved; its next tick asks the engine where the window would land
+// (dropTarget, once per tick however many steps came, and without a new
+// prediction while the zone stays the same) and shows that with KWin's
+// outline, which KWin hides after every step of a move (34). The release
+// gives the outcome the controller carries out.
 
 import type { Output, Tile, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
@@ -40,6 +48,13 @@ export type DropOutcome =
      */
     | { kind: "loose"; key: WorkspaceKey };
 
+/** What is dragged. */
+export type DragSource =
+    /** KWin's interactive move of a tiled window; Escape puts it back in startTile, the tile it had when the move started. */
+    | { kind: "move"; startTile: Tile | null }
+    /** A stack member's tab, dragged out of the stack's tab bar, which reports the pointer and cancels. */
+    | { kind: "tab" };
+
 /** Where the window would land if released now. */
 type Landing = { kind: "cancel" } | { kind: "loose"; key: WorkspaceKey } | { kind: "zone"; key: WorkspaceKey; target: DropTarget };
 
@@ -53,16 +68,36 @@ export class Drag {
     private moves = true;
     /** The last zone answer, and the workspace it was for, while the trees stay the same. */
     private previous: { key: string; target: DropTarget } | null = null;
+    /** Where the tab bar last said the pointer is (a tab); null: KWin's cursor. */
+    private point: Point | null = null;
+    /** A tab back over its own bar: released there, it cancels. */
+    private overBar = false;
+    /** Cancelled for good: a tab's Escape, or its release over its bar. */
+    private cancelled = false;
+
+    /** ref (window), tiled on origin, starts being dragged from source. */
+    constructor(private readonly host: DragHost, readonly ref: WinRef, readonly window: Window, readonly origin: WorkspaceKey, readonly source: DragSource) {}
+
+    /** Where the pointer is: as the tab bar reports it, else KWin's cursor. */
+    get pointer(): Point {
+        const p = this.point ?? this.host.workspace.cursorPos;
+        return { x: p.x, y: p.y };
+    }
 
     /**
-     * ref (window) starts a move while tiled on origin, in startTile: the
-     * tile it had when the move started, which Escape puts it back in.
+     * A step: KWin's (it has hidden the outline, and the pointer is
+     * somewhere else), or the tab bar's report of the pointer at point,
+     * back over the bar it came from if overBar.
      */
-    constructor(private readonly host: DragHost, readonly ref: WinRef, readonly window: Window, readonly origin: WorkspaceKey, private readonly startTile: Tile | null) {}
-
-    /** A step of the move: KWin has hidden the outline, and the pointer is somewhere else. */
-    moved(): void {
+    moved(point?: Point, overBar = false): void {
         this.moves = true;
+        if (point) this.point = { x: point.x, y: point.y };
+        this.overBar = overBar;
+    }
+
+    /** Escape on a tab drag, or its release over its own bar: it lands back where it was. */
+    cancel(): void {
+        this.cancelled = true;
     }
 
     /** The engine's trees changed: the same zone can land elsewhere, or be gone. */
@@ -85,14 +120,18 @@ export class Drag {
      * KWIN-NOTES.md 34). Over its own slot there is nothing to show, and
      * the outline KWin may show for an edge snap or Shift is hidden, as the
      * drop will undo those. Dropping floating, or over a workspace with
-     * tiling off, KWin's own outlines stand.
+     * tiling off, KWin's own outlines stand during a move; a tab has none,
+     * and KWin hides nothing during it (KWIN-NOTES.md 124), so ours is hidden.
      */
     show(): void {
         if (!this.moves) return;
         this.update();
         const { workspace } = this.host;
         const landing = this.landing;
-        if (this.floating || landing.kind === "loose") return;
+        if (this.floating || landing.kind === "loose") {
+            if (this.source.kind === "tab") workspace.hideOutline();
+            return;
+        }
         if (landing.kind === "cancel") workspace.hideOutline();
         else workspace.showOutline(this.outline(landing.key, landing.target.rect));
     }
@@ -102,23 +141,25 @@ export class Drag {
      * window. KWin has already done its own drop-time tiling (KWIN-NOTES.md
      * 32). Escape put the window back in its start tile (35): that cancels,
      * and so does Shift snapping it into the tile it came from, which only
-     * the pointer over its own slot can do.
+     * the pointer over its own slot can do. A tab cancels on Escape and
+     * over its own bar.
      */
     finish(): DropOutcome {
-        if (this.startTile && this.window.tile === this.startTile) return { kind: "cancel" };
+        const { source } = this;
+        if (this.cancelled || this.overBar || (source.kind === "move" && source.startTile && this.window.tile === source.startTile)) return { kind: "cancel" };
         if (this.floating) return { kind: "float" };
         if (this.moves) this.update();
         const landing = this.landing;
         return landing.kind === "zone" ? { kind: "drop", key: landing.key, zone: landing.target.zone } : landing;
     }
 
-    /** The landing at the pointer: the workspace on screen under it, and the zone there. */
+    /** The landing at the pointer: the workspace on screen under it, and the zone there; over the tab's own bar, none. */
     private update(): void {
         this.moves = false;
         const { engine, workspace, places } = this.host;
-        const p = workspace.cursorPos;
+        const p = this.pointer;
         const output = outputAt(workspace.screens, p);
-        if (!output) {
+        if (!output || this.overBar) {
             this.landing = { kind: "cancel" };
             return;
         }
@@ -151,7 +192,7 @@ export class Drag {
 }
 
 /** The output whose geometry holds p; else the nearest one. */
-function outputAt(screens: Output[], p: Point): Output | null {
+export function outputAt(screens: Output[], p: Point): Output | null {
     let best: Output | null = null;
     let distance = Infinity;
     for (const o of screens) {

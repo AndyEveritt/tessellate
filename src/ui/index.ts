@@ -67,6 +67,18 @@ export interface TabBarHandlers {
     cycle(window: Window, dir: "next" | "previous"): void;
     /** A tab dragged within its bar and dropped so that it ends up at index, in tab order. */
     reorder(window: Window, index: number): void;
+    /**
+     * window's tab is dragged out of its bar: the pointer is at (x, y),
+     * global logical px, back over its own bar if overBar. Called on each
+     * motion from the first one past the bar's threshold, until dragEnd.
+     */
+    dragOut(window: Window, x: number, y: number, overBar: boolean): void;
+    /**
+     * The tab dragged out is released at (x, y): dropped there if dropped,
+     * else cancelled (released over its own bar, which reorders it as
+     * reorder says, or Escape).
+     */
+    dragEnd(window: Window, x: number, y: number, dropped: boolean): void;
 }
 
 /** One tab bar per stack (TabBars.qml), by the stack's node id. */
