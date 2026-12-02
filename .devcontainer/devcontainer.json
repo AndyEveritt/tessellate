@@ -39,5 +39,8 @@
         "GitHub.vscode-pull-request-github"
       ]
     }
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
   }
 }
