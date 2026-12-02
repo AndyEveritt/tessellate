@@ -772,6 +772,12 @@ export class Controller {
         return null;
     }
 
+    /** w's frame, with the tab bar on it if it is the member a stack shows. */
+    private withBar(w: Window): Rect {
+        const bar = this.tabBars.barOver(w);
+        return bar ? union(bar, w.frameGeometry) : w.frameGeometry;
+    }
+
     /**
      * The selection highlight goes around the selected node's windows (the
      * bounding box of their frames, which KWin has put in the node's
@@ -782,12 +788,6 @@ export class Controller {
      * integration). Each is kept above the windows it highlights (src/ui).
      * A stack's member shown is highlighted with its tab bar, as one block.
      */
-    /** w's frame, with the tab bar on it if it is the member a stack shows. */
-    private withBar(w: Window): Rect {
-        const bar = this.tabBars.barOver(w);
-        return bar ? union(bar, w.frameGeometry) : w.frameGeometry;
-    }
-
     private showHighlights(): void {
         this.guard.run("selection highlight", () => {
             const sel = this.engine.state.selection;
