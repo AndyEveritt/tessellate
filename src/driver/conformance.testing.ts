@@ -3,7 +3,7 @@
 //
 // Test data (not shipped): KWin tile-API scenarios with the state KWin
 // 6.8.3 reaches after each step, as recorded by spikes S1 and S8
-// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70), by the controller ticket (80) and the resize ticket (102-104). The same table runs against the
+// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70), by the controller ticket (80), the resize ticket (102-104) and the stack-resize fix (163). The same table runs against the
 // fake (fake-kwin.test.ts) and against a headless KWin
 // (test/integration/tile-conformance.itest.ts), so a KWin change or a fake
 // bug fails CI. Output 1600x900, default padding 4.
@@ -566,6 +566,51 @@ export const SCENARIOS: Scenario[] = [
                 "  h 0.4,0 0.6x1",
                 "a [0] 4,4 634x892",
                 "b [0] 4,4 634x892",
+            ] },
+        ],
+    },
+    {
+        name: "a minimised window acks its tile's changes without resizing: it keeps its size, at the tile's new top-left, past the tile",
+        notes: [51, 163],
+        windows: ["a", "b"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [1], window: "a" },
+            { op: "manage", at: [1], window: "b" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.5x1",
+                "  h 0.5,0 0.5x1 [a, b]",
+                "a [1] 802,4 794x892",
+                "b [1] 802,4 794x892",
+            ] },
+            // The tile's left edge moves right: a's frame goes with it at its old width, its right edge past the output's.
+            { op: "setMinimized", window: "a", minimized: true },
+            { op: "setGeometry", at: [0], rel: col(0, 0.75) },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.75x1",
+                "  h 0.75,0 0.25x1 [a, b]",
+                "a [1] 1202,4 794x892 minimized",
+                "b [1] 1202,4 394x892",
+            ] },
+            // Shown again, it stays so until unmanaged and managed again.
+            { op: "setMinimized", window: "a", minimized: false },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.75x1",
+                "  h 0.75,0 0.25x1 [a, b]",
+                "a [1] 1202,4 794x892",
+                "b [1] 1202,4 394x892",
+            ] },
+            { op: "unmanage", at: [1], window: "a" },
+            { op: "manage", at: [1], window: "a" },
+            { op: "expect", state: [
+                ROOT,
+                "  h 0,0 0.75x1",
+                "  h 0.75,0 0.25x1 [b, a]",
+                "a [1] 1202,4 394x892",
+                "b [1] 1202,4 394x892",
             ] },
         ],
     },

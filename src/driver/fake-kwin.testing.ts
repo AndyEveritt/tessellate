@@ -311,23 +311,22 @@ class FakeWindow {
     }
 
     /**
-     * Window::moveResize. A configure asked for while minimised never reaches
-     * the client: it keeps its old size until the next one (KWIN-NOTES.md 51).
-     * The size the client has is applied at once, without the client, even
-     * while a configure for another size is on its way, which then gives
-     * the window that size when the client acks it (xdgshellwindow.cpp
-     * moveResizeInternal; KWIN-NOTES.md 113).
+     * Window::moveResize. The size the client has is applied at once,
+     * without the client, even while a configure for another size is on its
+     * way, which then gives the window that size when the client acks it
+     * (xdgshellwindow.cpp moveResizeInternal; KWIN-NOTES.md 113). A
+     * minimised window gets its configures too (ack).
      */
     moveResize(geometry: RectF): void {
         this.pending = geometry.copy();
         if (geometry.width === this.frame.width && geometry.height === this.frame.height) {
             if (!this.frame.equals(geometry)) this.commitFrame(geometry);
-        } else if (!this.minimizedValue) this.configuring = true;
+        } else this.configuring = true;
     }
 
     /** KWin sends the configure it scheduled, with what it asks for now (XdgSurfaceWindow::sendConfigure). */
     send(): void {
-        if (!this.configuring || this.minimizedValue) return;
+        if (!this.configuring) return;
         this.configuring = false;
         this.sent = this.pending.copy();
     }
@@ -353,13 +352,20 @@ class FakeWindow {
         this.moveResize(tile ? tile.windowGeometry() : (this.restore ?? this.pending));
     }
 
-    /** The client acks the last configure KWin sent (once sent, if KWin was about to). */
+    /**
+     * The client acks the last configure KWin sent (once sent, if KWin was
+     * about to). A minimised client acks it without redrawing, so it keeps
+     * its size, which KWin puts at the configure's top-left (BottomRight
+     * gravity), past its tile if the tile moved right or down, and keeps
+     * once it is shown again (KWIN-NOTES.md 51, 163).
+     */
     ack(): void {
         this.send();
         const sent = this.sent;
-        if (!sent || this.minimizedValue) return;
+        if (!sent) return;
         this.sent = null;
-        if (!this.frame.equals(sent)) this.commitFrame(sent);
+        const frame = this.minimizedValue ? new RectF(sent.left, sent.top, sent.left + this.frame.width, sent.top + this.frame.height) : sent;
+        if (!this.frame.equals(frame)) this.commitFrame(frame);
         if (this.committed !== this.requested) {
             this.committed = this.requested;
             this.tileChanged.emit(this.committed);
@@ -1234,7 +1240,7 @@ export class FakeKWin {
      * The next event-loop turn: deleteLater() destroys removed tiles (a
      * window that asked for one is left untiled), then each client acks its
      * last configure, so frameGeometryChanged and then tileChanged fire. A
-     * minimised client acks nothing (KWIN-NOTES.md 51).
+     * minimised client keeps its size (KWIN-NOTES.md 163).
      */
     flush(): void {
         this.removedTiles.splice(0).forEach((t) => t.destroy());
