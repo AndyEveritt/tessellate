@@ -38,8 +38,13 @@ const CUE_FADE_IN_MS = 150;
 const CUE_FADE_OUT_MS = 250;
 const CUE_MARGIN = 28;
 
-/** Files whose changes alter how things move between settled frames: a clip's fingerprint includes them. */
-const MOTION_SOURCES = ["package/contents/ui", "src/effect", "test/media"];
+/**
+ * Files whose changes alter how things move between settled frames, or a
+ * cue's look: a clip's fingerprint includes them. (The scenes' own look
+ * shows in the settled frames; a change to how make.ts encodes bumps
+ * ENCODING.)
+ */
+const MOTION_SOURCES = ["package/contents/ui", "src/effect", "test/media/cue.qml"];
 
 function sourcesDigest(): string {
     const hash = createHash("sha256");
