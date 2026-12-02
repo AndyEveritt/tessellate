@@ -79,7 +79,7 @@ describe("Controller: windows", () => {
         const b = t.open("b");
         const c = t.open("c");
         t.settle();
-        t.kwin.setOutput(b, t.kwin.outputs[1]!);
+        t.kwin.sendToOutput(b, t.kwin.outputs[1]!);
         t.settle();
         expect([t.tree(0), t.tree(1)]).toEqual(["row[a, c]", "b"]);
         c.desktops = [two!];
@@ -138,7 +138,7 @@ describe("Controller: batching and workspaces on screen", () => {
         t.settle();
         const apply = vi.spyOn(t.controller.engine, "apply");
         t.controller.expectArrival(String(b.internalId), { ...DESKTOP, output: "Virtual-1" });
-        t.kwin.setOutput(b, t.kwin.outputs[1]!);
+        t.kwin.sendToOutput(b, t.kwin.outputs[1]!);
         t.settle();
         expect(apply.mock.calls.flat(2).filter((c) => c.kind === "add")).toEqual([]);
     });

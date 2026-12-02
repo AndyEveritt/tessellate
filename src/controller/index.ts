@@ -594,7 +594,7 @@ export class Controller {
             this.suspects.add(t.ref);
         } else if (was === "resize") {
             // Read back, then apply even if the engine keeps its weights: that puts the tiles' minimums back (Driver.resizing).
-            for (const key of this.places.keysOf(t.window)) {
+            for (const key of this.keysOf(t)) {
                 this.edited.add(rootKey(key));
                 this.stale.add(wsKey(key));
             }
@@ -733,6 +733,23 @@ export class Controller {
     }
 
     /**
+     * The workspaces the window is on (Places.keysOf), on the output of the
+     * tile the driver put it in while KWin still has it there: KWin reports
+     * a window on the output nearest its frame's centre, and a frame can
+     * overrun its tile with no move by the user. A stack member hidden
+     * while its tile's left or top edge moves keeps its old size at the
+     * tile's new top-left (KWIN-NOTES.md 163), so a stack narrowed from its
+     * left edge beside another screen had its hidden members reported, and
+     * moved, there. The user's moves to another screen untile the window
+     * first (Driver.tiledOutput).
+     */
+    private keysOf(t: Tracked): WorkspaceKey[] {
+        const keys = this.places.keysOf(t.window);
+        const output = this.driver.tiledOutput(t.ref);
+        return output === null ? keys : keys.map((k) => ({ ...k, output }));
+    }
+
+    /**
      * Sends the window to its workspaces if they or its floating state
      * changed: KWin or the user moved it to another output, desktop or
      * activity. The engine moves a window when it is added on another
@@ -741,7 +758,7 @@ export class Controller {
      */
     private place(t: Tracked): void {
         const floating = t.floated || classify(factsOf(t.window), this.settings.floatingClasses).kind !== "tile";
-        const keys = this.places.keysOf(t.window);
+        const keys = this.keysOf(t);
         const place = JSON.stringify([keys.map(wsKey), floating]);
         // Moved to another screen by Tessellate, a window gets there in KWin
         // only as its client redraws it, configure by configure: a slow one

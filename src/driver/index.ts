@@ -256,6 +256,24 @@ export class Driver {
     }
 
     /**
+     * The name of the output whose tile the driver last managed win's window
+     * into, while KWin still has it there (Window.tile is the tile asked
+     * for, KWIN-NOTES.md 93); null otherwise. KWin can report such a window
+     * on another output (Window.output follows its frame's centre): a
+     * hidden stack member keeps its old size at its tile's new top-left
+     * (163), a slow client's frame lags (93, 100). Every way the user or
+     * KWin moves it to another screen takes it out of the tile first: a
+     * title-bar drag (31), Window to Screen (84), the output going.
+     */
+    tiledOutput(win: WinRef): string | null {
+        const assigned = this.assigned.get(win);
+        const w = this.options.window(win);
+        if (!assigned || !w || w.tile !== assigned.tile) return null;
+        const [name] = JSON.parse(assigned.root) as [string, string];
+        return name;
+    }
+
+    /**
      * The engine's read-back command for ws: each tile's relative geometry,
      * keyed by the LayoutNode id the driver built it for (a stack's is its
      * whole column, header included). Send it after the user resized tiles.
