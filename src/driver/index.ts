@@ -261,7 +261,7 @@ export class Driver {
      * for, KWIN-NOTES.md 93); null otherwise. KWin can report such a window
      * on another output (Window.output follows its frame's centre): a
      * hidden stack member keeps its old size at its tile's new top-left
-     * (163), a slow client's frame lags (93, 100). Every way the user or
+     * (168), a slow client's frame lags (93, 100). Every way the user or
      * KWin moves it to another screen takes it out of the tile first: a
      * title-bar drag (31), Window to Screen (84), the output going.
      */

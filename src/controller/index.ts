@@ -738,7 +738,7 @@ export class Controller {
      * a window on the output nearest its frame's centre, and a frame can
      * overrun its tile with no move by the user. A stack member hidden
      * while its tile's left or top edge moves keeps its old size at the
-     * tile's new top-left (KWIN-NOTES.md 163), so a stack narrowed from its
+     * tile's new top-left (KWIN-NOTES.md 168), so a stack narrowed from its
      * left edge beside another screen had its hidden members reported, and
      * moved, there. The user's moves to another screen untile the window
      * first (Driver.tiledOutput).

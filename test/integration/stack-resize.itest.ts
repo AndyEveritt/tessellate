@@ -5,7 +5,7 @@
 // plasma-screens.itest.ts lays them out: the wide DP-6, the laptop panel
 // below it at scale 1.25, the portrait DP-5 right of it). A hidden member
 // keeps its old size at its tile's new top-left when the tile's left or
-// top edge moves (KWIN-NOTES.md 163), so KWin reports it on the screen
+// top edge moves (KWIN-NOTES.md 168), so KWin reports it on the screen
 // next to the stack; it stays in its stack all the same, by keys, by the
 // pointer and by a tile write as KWin's editor makes, with a slow member
 // too, and with and without the animation effect. Every assertion is on

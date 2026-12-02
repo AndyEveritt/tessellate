@@ -153,7 +153,7 @@ describe("stacks: one member shown", () => {
         t.settle();
         expect([t.tree(0), t.shown()]).toEqual(["row[x, column[_, a+b+c]]", ["c", "x"]]);
         // Each key moves the x|stack edge 48 px right, to the minimum width. Hidden, a and b keep their
-        // 794 px at the body's new left edge (KWIN-NOTES.md 163), so KWin soon has them on Virtual-1.
+        // 794 px at the body's new left edge (KWIN-NOTES.md 168), so KWin soon has them on Virtual-1.
         for (let i = 0; i < 12; i++) t.press("Tessellate Resize Right");
         expect(t.win("c").frameGeometry.width).toBeLessThan(400);
         expect(["a", "b"].map((c) => t.win(c).output.name)).toEqual(["Virtual-1", "Virtual-1"]);

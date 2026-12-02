@@ -357,7 +357,7 @@ class FakeWindow {
      * about to). A minimised client acks it without redrawing, so it keeps
      * its size, which KWin puts at the configure's top-left (BottomRight
      * gravity), past its tile if the tile moved right or down, and keeps
-     * once it is shown again (KWIN-NOTES.md 51, 163).
+     * once it is shown again (KWIN-NOTES.md 51, 168).
      */
     ack(): void {
         this.send();
@@ -1240,7 +1240,7 @@ export class FakeKWin {
      * The next event-loop turn: deleteLater() destroys removed tiles (a
      * window that asked for one is left untiled), then each client acks its
      * last configure, so frameGeometryChanged and then tileChanged fire. A
-     * minimised client keeps its size (KWIN-NOTES.md 163).
+     * minimised client keeps its size (KWIN-NOTES.md 168).
      */
     flush(): void {
         this.removedTiles.splice(0).forEach((t) => t.destroy());
