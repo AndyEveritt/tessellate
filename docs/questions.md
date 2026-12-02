@@ -328,3 +328,23 @@ account's name, lower-cased, as Fedora and openSUSE account names are.
 
 **Assumed for now:** A, with C's advice in `AGENTS.md`.
 
+## Q14. The focus frame and move indicator: a new window each time they go elsewhere
+
+**Context:** the performance pass (PLAN.md, Testing strategy, Performance) found that most of a focus change's tick is KWin making a new internal window for the focus frame: it is shown afresh round each window it goes to, so that it never travels across the screen between them (KWIN-NOTES.md 144); the move indicator does the same after every keyboard move. In the headless session (software rendering) that is 3–12 ms of a focus change's tick and 6–27 ms of a move's; with highlight Off a focus change's tick is 2–8 ms. Whether it costs a frame on a GPU can only be measured on real hardware (the environment matrix).
+
+**Options:**
+- A. Keep a new window each time: no travel, as now; measure on real hardware first.
+- B. Keep one window: fade it out, move and resize it while it is invisible, fade it in. No window made per focus change, but KWin applies a new size only with a frame drawn at that size (144), so with animations off (no fade) it could show a frame at the old size.
+- C. As A, but reuse the window when the frame goes to a window of the same size (a tab switch, monocle's next window), where moving it shows nothing in between.
+
+**Assumed for now:** A, until the real-hardware frame times are in.
+
+## Q15. A new window's first tile: in the same turn as KWin's focus change?
+
+**Context:** a new window gets three configures and the window it takes focus from two: KWin sends each its focus change in the turn the window maps, and Tessellate tiles them in its next tick, a turn later (KWIN-NOTES.md 160). Placing the new window inside `windowAdded`, synchronously, would let KWin send each one configure fewer (focus and size together). It would mean applying a layout outside the tick, which batches all of a turn's changes (PLAN.md, Architecture), for this one signal. The same holds for KWin's focus change when a tiled window closes.
+
+**Options:**
+- A. Keep one batch per tick: one configure more for the new window and the one losing focus, as now.
+- B. Apply a new window's workspace at once in `windowAdded`, and the rest in the tick as now.
+
+**Assumed for now:** A: the configure is a state change the client handles cheaply, and the tick's batching is what keeps every other operation at one configure.
