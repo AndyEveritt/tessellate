@@ -211,7 +211,7 @@ describeWithKWin("dragging a tab out of a stack's tab bar in a real KWin", () =>
         await grab(0, 2);
         await hover({ x: 100, y: 450 });
         await outline(LEFT_QUARTER);
-        // Bound to Escape only while the drag lasts, as a session shortcut (KWIN-NOTES.md 122).
+        // Bound to Escape only while the drag lasts, as a session shortcut (KWIN-NOTES.md 117).
         const cancelKey = async () => (await globalShortcuts(session.bus)).filter((g) => g.action.includes("Tessellate Cancel Tab Drag")).map((g) => g.keys);
         expect(await cancelKey()).toEqual([["Esc"]]);
         await input.keyPress("Escape");

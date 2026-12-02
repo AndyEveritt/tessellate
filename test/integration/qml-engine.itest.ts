@@ -69,7 +69,7 @@ describeWithKWin("KWin's QML engine runs strict JavaScript", () => {
         expect(value).toBe(kwin);
     });
 
-    it("has KDE's i18n functions in every script's QML: i18nd with a script's own domain, i18n in KWin's (KWIN-NOTES.md 121)", async () => {
+    it("has KDE's i18n functions in every script's QML: i18nd with a script's own domain, i18n in KWin's (KWIN-NOTES.md 116)", async () => {
         const value = await probe.invoke("evalQml", {
             qml: 'import QtQuick\nQtObject { property var value: JSON.stringify([i18nd("tessellate", "Close %1", "x"), i18n("Tabs"), i18ndp("tessellate", "%1 tab", "%1 tabs", 2)]) }',
         });

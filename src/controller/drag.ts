@@ -121,7 +121,7 @@ export class Drag {
      * the outline KWin may show for an edge snap or Shift is hidden, as the
      * drop will undo those. Dropping floating, or over a workspace with
      * tiling off, KWin's own outlines stand during a move; a tab has none,
-     * and KWin hides nothing during it (KWIN-NOTES.md 124), so ours is hidden.
+     * and KWin hides nothing during it (KWIN-NOTES.md 119), so ours is hidden.
      */
     show(): void {
         if (!this.moves) return;

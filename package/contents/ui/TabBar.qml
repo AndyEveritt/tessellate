@@ -11,7 +11,7 @@
 // click closes it, the wheel cycles the tabs and dragging a tab along the
 // bar reorders it: each asks the controller (`handlers`, TabBarHandlers).
 // A tab dragged out of the bar is carried by a ghost (TabGhost.qml) while
-// the bar keeps the pointer (KWIN-NOTES.md 120) and tells the controller
+// the bar keeps the pointer (KWIN-NOTES.md 115) and tells the controller
 // where it is, which drops it where window drags drop (drag.ts); released
 // back over the bar it cancels and reorders, and Escape cancels it (a
 // global shortcut only while the drag lasts, 122).
@@ -273,13 +273,13 @@ QtObject {
 
     // Escape cancels a tab dragged out: a global shortcut, so it would take
     // every Escape press from every application, made only while the drag
-    // lasts (KWIN-NOTES.md 86, 122). Cancelled on the next tick, not inside
+    // lasts (KWIN-NOTES.md 86, 117). Cancelled on the next tick, not inside
     // the handler that the cancel destroys.
     readonly property Instantiator escapeKey: Instantiator {
         active: tabBar.dragged !== null
 
         delegate: KWin.ShortcutHandler {
-            // A session shortcut (the prefix): KGlobalAccel unregisters it when the drag ends, rather than keep it inactive (KWIN-NOTES.md 122).
+            // A session shortcut (the prefix): KGlobalAccel unregisters it when the drag ends, rather than keep it inactive (KWIN-NOTES.md 117).
             name: "_k_session:Tessellate Cancel Tab Drag"
             text: i18nd("tessellate", "Cancel Dragging a Tab")
             sequence: "Escape"
