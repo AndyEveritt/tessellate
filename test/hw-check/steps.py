@@ -945,8 +945,8 @@ def key_preset_record() -> str:
 def ui_key_preset(c: Check) -> None:
     """The opt-in COSMIC key preset (KeyPreset.qml, as key-preset.itest.ts drives it):
     Tessellate's Apply action opens the consent dialog; the person reads it and presses
-    Apply, tries the keys, and checks System Settings; then the check restores Plasma's
-    shortcuts, and the person checks they are as before. Skipped if the preset is
+    Apply, tries the keys, and checks System Settings; then runs Restore from KRunner, as
+    the dialog says, and checks every shortcut is as before. Skipped if the preset is
     already applied on this desktop, so the person's own preset is never undone."""
     if key_preset_record():
         c.ui.say(
@@ -977,13 +977,17 @@ def ui_key_preset(c: Check) -> None:
         "move to desktop and float actions have the keys, and the Plasma actions you noted don't.",
     )
     c.ui.ask("ui-key-preset-keys", "Each key does what it says, and System Settings shows the new bindings")
-    kwin_shortcut(KEY_PRESET_RESTORE)
-    wait_for("Plasma's shortcuts restored (the record removed)", lambda: key_preset_record() == "")
+    c.ui.say(
+        "Now restore Plasma's shortcuts as a user would: open KRunner (Alt+Space), type Restore Plasma,",
+        'and run "Tessellate: Restore Plasma Shortcuts - KWin". The OSD says "Plasma shortcuts restored".',
+    )
+    c.ui.pause("Ran it from KRunner?")
+    wait_for("Plasma's shortcuts restored (the record removed)", lambda: key_preset_record() == "", timeout=30)
     c.key_preset = False
     c.ui.say(
-        'The check restored Plasma\'s shortcuts ("Plasma shortcuts restored" on the OSD). Reopen System',
-        "Settings, Shortcuts, KWin: every action you noted has its keys back, exactly as before, and",
-        "Tessellate's focus, move, move to desktop and float actions have none. Meta+Left quick-tiles again.",
+        "Reopen System Settings, Shortcuts, KWin: every action you noted has its keys back, exactly as",
+        "before, and Tessellate's focus, move, move to desktop and float actions have none. Meta+Left",
+        "quick-tiles again.",
     )
     c.ui.ask("ui-key-preset-restored", "Every shortcut is back as it was before the check applied the preset")
 

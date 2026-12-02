@@ -18,6 +18,7 @@ import {
 } from "../harness/index.js";
 import { installPackage, LOCKING_ENV } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
+import { KEY_PRESET_ACTIONS } from "../../src/controller/keypreset-dbus.js";
 
 const RUN = path.join(REPO_ROOT, "test/hw-check/run.py");
 const FOREIGN = "hw-foreign-app";
@@ -232,10 +233,14 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
         const asked: string[] = [];
         const confirmed: string[] = [];
+        let keyPresetPauses = 0;
         for await (const line of createInterface({ input: child.stdout })) {
             const [marker, id = ""] = line.split(" ");
-            // The key preset step asks the person to press Apply in its dialog.
-            if (marker === "HW_CHECK_PAUSE" && id === "ui-key-preset") {
+            // The key preset step asks the person to press Apply in its dialog, then to run Restore from KRunner.
+            if (marker === "HW_CHECK_PAUSE" && id === "ui-key-preset") keyPresetPauses++;
+            if (marker === "HW_CHECK_PAUSE" && id === "ui-key-preset" && keyPresetPauses === 2) {
+                await session.invokeShortcut(KEY_PRESET_ACTIONS.restore.name);
+            } else if (marker === "HW_CHECK_PAUSE" && id === "ui-key-preset") {
                 const a11y = await a11yBus(session);
                 const dialog = (await waitForKWinWindow(a11y, "Tessellate: COSMIC Keys"))!;
                 const apply = descendants(dialog).find((n) => n.role === "push button" && n.name === "Apply" && showing(n))!;

@@ -19,7 +19,8 @@
 // which settle only once a window is shown: each text has an explicit
 // width, so its height is known at once.
 // An internal window never takes keyboard focus (152): the buttons are
-// for the pointer only, and the shortcut actions cover the keyboard.
+// for the pointer only. From the keyboard, KRunner runs the Apply and
+// Restore actions by name (153).
 
 import QtQuick
 import QtQuick.Window
@@ -202,7 +203,7 @@ Window {
             color: Kirigami.Theme.textColor
             width: parent.width
             wrapMode: Text.WordWrap
-            text: i18nd("tessellate", "Tessellate keeps a record of these shortcuts as they are now: \"Restore Plasma Shortcuts\" in Tessellate's settings, or its shortcut in System Settings, puts them back.")
+            text: i18nd("tessellate", "Tessellate keeps a record of these shortcuts as they are now. To put them back, run \"Tessellate: Restore Plasma Shortcuts\" from KRunner (search for \"Restore Plasma\"), or give it a key in System Settings, Shortcuts.")
         }
 
         Item {
