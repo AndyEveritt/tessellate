@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { fingerprint, settledFrames, STEP_MS, timeline, timelineWithCues, type Segment } from "../media/timeline.js";
+import { alignedTimelines, fingerprint, settledFrames, STEP_MS, timeline, timelineWithCues, type Segment } from "../media/timeline.js";
 
 const motion = (...frames: [number, string][]): Segment => ({ kind: "motion", frames: frames.map(([ms, hash]) => ({ ms, hash })) });
 
@@ -71,5 +71,25 @@ describe("a clip's fingerprint", () => {
 
     it("depends on its context: sources and settings", () => {
         expect(fingerprint(clip("x"), "one")).not.toBe(fingerprint(clip("x"), "two"));
+    });
+});
+
+describe("two clips side by side", () => {
+    it("keep step: each step as long as the longer one's, the other holding its last frame", () => {
+        const a: Segment[] = [{ kind: "hold", hash: "a", ms: 500 }, { kind: "cue", cue: { text: "Click" } }, motion([0, "a"], [STEP_MS, "b"])];
+        const b: Segment[] = [{ kind: "hold", hash: "x", ms: 500 }, { kind: "cue", cue: { text: "Click" } }, motion([0, "x"], [STEP_MS, "y"], [3 * STEP_MS, "z"])];
+        const out = alignedTimelines(a, b, 1, 1);
+        expect(out.a).toEqual([{ hash: "a", ms: 500 }, { hash: "a", ms: STEP_MS }, { hash: "b", ms: 3 * STEP_MS }]);
+        expect(out.b.reduce((n, f) => n + f.ms, 0)).toBe(500 + 4 * STEP_MS);
+        expect(out.cues).toEqual([{ cue: { text: "Click" }, start: 500, end: 500 + 4 * STEP_MS }]);
+    });
+
+    it("replays recordings slower", () => {
+        const a: Segment[] = [motion([0, "a"], [STEP_MS, "b"])];
+        expect(alignedTimelines(a, a, 1, 1, 4).a).toHaveLength(5);
+    });
+
+    it("refuses clips whose steps differ", () => {
+        expect(() => alignedTimelines([{ kind: "hold", hash: "a", ms: 1 }], [], 1, 1)).toThrow();
     });
 });

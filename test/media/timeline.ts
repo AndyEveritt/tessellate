@@ -93,3 +93,49 @@ export function fingerprint(segments: Segment[], context: string): string {
     const shape = segments.map((s) => (s.kind === "hold" ? s.ms : s.kind === "cue" ? s.cue : "motion"));
     return createHash("sha256").update(JSON.stringify({ shape, settled: settledFrames(segments).length, context })).digest("hex");
 }
+
+/** A motion segment's frames at normal speed, a frame every STEP_MS (repeats not merged). */
+function motionFrames(frames: RecordedFrame[], slowdown: number): Shown[] {
+    const at = frames.map((f) => ({ hash: f.hash, at: (f.ms - frames[0]!.ms) / slowdown }));
+    const out: Shown[] = [];
+    const end = at.at(-1)?.at ?? 0;
+    for (let t = 0, i = 0; t <= end; t += STEP_MS) {
+        while (i + 1 < at.length && at[i + 1]!.at <= t) i++;
+        out.push({ hash: at[i]!.hash, ms: STEP_MS });
+    }
+    return out;
+}
+
+/**
+ * Two clips of the same scenario (the same segments, filmed twice) step by
+ * step in time, for showing side by side: each segment lasts as long as
+ * the longer of the two, the shorter holding its last frame. `replay`
+ * plays recordings that many times slower than normal speed. The cues
+ * are the first clip's.
+ */
+export function alignedTimelines(a: Segment[], b: Segment[], slowA: number, slowB: number, replay = 1): { a: Shown[]; b: Shown[]; cues: ShownCue[] } {
+    if (a.length !== b.length || a.some((s, i) => s.kind !== b[i]!.kind)) throw new Error("the two clips don't have the same steps");
+    const out = { a: [] as Shown[], b: [] as Shown[], cues: [] as ShownCue[] };
+    let now = 0;
+    let open: ShownCue | null = null;
+    for (const [i, s] of a.entries()) {
+        const t = b[i]!;
+        if (s.kind === "cue") {
+            if (open) open.end = now;
+            open = s.cue && { cue: s.cue, start: now, end: now };
+            if (open) out.cues.push(open);
+            continue;
+        }
+        const part = (seg: Segment, slow: number): Shown[] => seg.kind === "hold" ? [{ hash: seg.hash, ms: seg.ms }]
+            : seg.kind === "motion" ? motionFrames(seg.frames, slow / replay) : [];
+        const [x, y] = [part(s, slowA), part(t, slowB)];
+        const length = (p: Shown[]) => p.reduce((sum, f) => sum + f.ms, 0);
+        const ms = Math.max(length(x), length(y));
+        for (const p of [x, y]) if (p.length > 0) p.at(-1)!.ms += ms - length(p);
+        out.a.push(...x);
+        out.b.push(...y);
+        now += ms;
+    }
+    if (open) open.end = now;
+    return out;
+}
