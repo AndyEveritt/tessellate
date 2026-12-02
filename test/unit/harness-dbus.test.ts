@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { gvString, parseGVariant } from "../harness/dbus.js";
+import { gvString, parseGVariant, parseMonitorLine } from "../harness/dbus.js";
 
 describe("parseGVariant", () => {
     it.each([
@@ -53,5 +53,15 @@ describe("gvString", () => {
         for (const s of ["plain", "it's", "back\\slash", "/tmp/a b/main.qml", "TessellateProbe Dump"]) {
             expect(parseGVariant(`(${gvString(s)},)`)).toEqual([s]);
         }
+    });
+});
+
+describe("parseMonitorLine", () => {
+    it("reads a signal as gdbus monitor prints it, and nothing else", () => {
+        expect(parseMonitorLine("/org/kde/osdService: org.kde.osdService.osdText ('view-grid', 'Tiling off')")).toEqual({
+            path: "/org/kde/osdService", member: "org.kde.osdService.osdText", args: ["view-grid", "Tiling off"],
+        });
+        expect(parseMonitorLine("Monitoring signals on object /org/kde/osdService owned by org.kde.plasmashell")).toBeNull();
+        expect(parseMonitorLine("The name org.kde.plasmashell is owned by :1.10")).toBeNull();
     });
 });

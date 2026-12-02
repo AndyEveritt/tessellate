@@ -3,10 +3,10 @@
 //
 // A Ui for unit tests: it records what the controller last asked each
 // highlight and tab bar to show, as FocusFrame.qml and TabBar.qml would
-// draw them, and plays the user's input on a bar.
+// draw them, and the OSD messages, and plays the user's input on a bar.
 
 import type { VirtualDesktop, Window } from "kwin-api";
-import type { Highlight, Rect, TabBarHandlers, TabBars, TabBarView, Ui } from "./index.js";
+import type { Highlight, Osd, OsdMessage, Rect, TabBarHandlers, TabBars, TabBarView, Ui } from "./index.js";
 
 export interface Shown {
     rect: Rect;
@@ -65,8 +65,18 @@ export class FakeTabBars implements TabBars {
     }
 }
 
+export class FakeOsd implements Osd {
+    /** Every message shown, oldest first. */
+    readonly shown: OsdMessage[] = [];
+
+    show(message: OsdMessage): void {
+        this.shown.push({ ...message });
+    }
+}
+
 export class FakeUi implements Ui {
     readonly focus = new FakeHighlight();
     readonly selection = new FakeHighlight();
     readonly tabBars = new FakeTabBars();
+    readonly osd = new FakeOsd();
 }

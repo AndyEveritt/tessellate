@@ -11,6 +11,7 @@ describe("the controller's UI", () => {
         expect(() => NO_UI.focus.show({ x: 0, y: 0, width: 1, height: 1 }, [], [])).not.toThrow();
         expect(() => NO_UI.selection.hide()).not.toThrow();
         expect(() => NO_UI.tabBars.hide("n1")).not.toThrow();
+        expect(() => NO_UI.osd.show({ kind: "tiling", on: true })).not.toThrow();
     });
 
     it("FakeUi records the last show and hide of each highlight", () => {

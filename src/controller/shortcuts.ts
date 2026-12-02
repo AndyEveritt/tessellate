@@ -32,7 +32,7 @@ export interface Shortcut {
     readonly action: Action;
 }
 
-type Directional = "focus" | "move" | "moveToScreen" | "moveToDesktop" | "resize";
+type Directional = "focus" | "move" | "moveToScreen" | "moveToDesktop" | "resize" | "swap";
 
 /** Each direction's word in names and keys, and the place it names in text. */
 const DIRECTIONS: [Direction, string, string][] = [
@@ -48,8 +48,11 @@ function directional(kind: Directional, name: string, text: (word: string, place
 }
 
 /**
- * Every action. Swap mode (Meta+X) is Phase 5. Nothing takes Esc to end a
- * selection: a script can only bind it globally (KWIN-NOTES.md 86).
+ * Every action. Nothing takes Esc to end a selection: a script can only
+ * bind it globally (KWIN-NOTES.md 86). COSMIC's swap mode (hold Super+X,
+ * pick a window with the arrows, release) needs the release, which scripts
+ * never see (KWIN-NOTES.md 120): Swap swaps with the neighbour that way,
+ * one press each, and Meta+X stays free (PLAN.md D14).
  */
 export const SHORTCUTS: readonly Shortcut[] = [
     { name: "Tessellate Toggle Tiling", text: "Tessellate: Toggle Tiling on This Desktop", key: "Meta+Y", action: { kind: "toggleTiling" } },
@@ -58,6 +61,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     ...directional("moveToScreen", "Tessellate Move to Screen", (_, place) => `Move Window or Selection to the Screen ${place}`, "Meta+Ctrl+Alt"),
     ...directional("moveToDesktop", "Tessellate Move to Desktop", (_, place) => `Move Window or Selection to the Desktop ${place}`),
     ...directional("resize", "Tessellate Resize", (word) => `Resize Window or Selection ${word}`, "Meta+Alt+Shift"),
+    ...directional("swap", "Tessellate Swap", (_, place) => `Swap Window or Selection with the Window ${place}`, "Meta+Ctrl+Alt+Shift"),
     { name: "Tessellate Grow Selection", text: "Tessellate: Grow Selection", key: "Meta+U", action: { kind: "grow" } },
     { name: "Tessellate Shrink Selection", text: "Tessellate: Shrink Selection", key: "Meta+Shift+U", action: { kind: "shrink" } },
     { name: "Tessellate Toggle Monocle", text: "Tessellate: Toggle Monocle on This Screen", key: "Meta+M", action: { kind: "monocle" } },

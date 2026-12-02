@@ -867,11 +867,69 @@ Z22  x dragged within 150 ms of entering a new zone, then dropped    →  the pr
 **Unconfirmed:** Z22 and the 500 ms delay are read from the code, not run;
 the 80 px band was not traced past `update_pointer_position`.
 
+## 11. Swap mode (Super+X)
+
+Sources: the default binding
+[keybindings.ron L87](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/data/keybindings.ron#L87),
+the action [actions.rs L884–L902](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/input/actions.rs#L884-L902),
+the keyboard grab [grabs/swap.rs L32–L92](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/grabs/swap.rs#L32-L92),
+the end of the mode [input/mod.rs L2409–L2427](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/input/mod.rs#L2409-L2427) and
+`keyboard_swap` [input/mod.rs L2701–L2810](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/input/mod.rs#L2701-L2810),
+`swap_trees` [mod.rs L840–L1286](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L840-L1286),
+`next_focus` with a swap descriptor [mod.rs L1837–L2082](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1837-L2082),
+the indicator [swap_indicator.rs L87–L105](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/element/swap_indicator.rs#L87-L105),
+drawn over the focused node [mod.rs L5415–L5445](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L5415-L5445).
+
+**How it is driven.** Pressing Super+X records the focused node (a window,
+a stack's focused tab, or a selected group) as the *source*, grabs the
+keyboard and starts the tiling overview with a `KeyboardSwap` trigger.
+While the keys are held, the grab ignores releases and turns every press
+of a key bound to a Focus action (the arrows, HJKL; matched by key alone,
+whatever the modifiers) into that Focus action: focus moves as Super+arrow
+moves it (§4), across outputs too, except that it never enters the
+source's own subtree (Focus In on the source and Focus Out to one of its
+ancestors do nothing). A "Swap windows" indicator (icon
+`window-swap-symbolic`) covers the focused node while it isn't the source.
+Releasing any modifier of the binding, or the X key itself, ends the mode
+and swaps the source with whatever has focus then. Escape cancels grabs
+only with no modifier held, so it doesn't end swap mode while Super is
+down; moving focus back to the source and releasing swaps nothing.
+
+**What the swap does** (`swap_trees`):
+
+- **W1. Two nodes of one tree.** `swap_nodes(…, TakeChildren)`: the two
+  nodes exchange places, each with its whole subtree. A group's sizes are
+  kept by index and not touched, so **each slot keeps its size** and the
+  nodes take the other's (unlike Move's M5, where the sizes go with the
+  nodes). Nothing else in the tree changes, and focus stays on the source,
+  now in its new place.
+- **W2. Nodes on another output or workspace** (focus moved there): the
+  nodes' data and children are exchanged between the two trees, again
+  leaving both slots' sizes; focus follows the source. With focus on an
+  empty workspace of another output, the source moves there (`move_tree`).
+- **W3. A stack's tab** (the source, or the target, is a stack with a
+  focused tab): only that tab is swapped. The other node's windows are put
+  into the stack at the tab's index, and the tab becomes a window of its
+  own in the other node's place. Two tabs of two stacks trade places, each
+  stack keeping which index is active.
+
+### Test cases
+
+```
+W1-1  row[a*:0.3, b:0.7]                 —Swap R→  row[b:0.3, a*:0.7]                slots keep their sizes
+W1-2  column[row[a*, b], c]              —Swap D→  column[row[c, b], a*]             any two windows; the tree's shape stays
+W1-3  row[a*, column[b, c]]              —Swap R→  row[b, column[a*, c]]             the target is Focus R's window (§4)
+W1-4  row[a*, b, c]   X held, R, R       —Swap→    row[c, b, a*]                     focus walks; one swap on release
+W1-5  row[column[a, b]*:0.6, c:0.4]      —Swap R→  row[c:0.6, column[a, b]*:0.4]     a selected group swaps whole
+W3-1  row[stack[a*, b], c]               —Swap R→  row[stack[c, b], a*]              a tab swaps alone
+W-edge row[a*, b]                        —Swap L→  Focus L leaves the output: W2 with that output's focused window
+```
+
 ## Not covered
 
-Swap mode (Super+X, `swap_trees`) and move to another workspace with
-Super+Ctrl+Shift+arrows were not read in detail. They need their own pass
-before those features are built.
+Move to another workspace with Super+Ctrl+Shift+arrows was not read in
+detail. Swap mode was read for §11, but its rendering in the overview (how
+the other windows look while it lasts) was not traced.
 
 ## Differences from PLAN.md
 

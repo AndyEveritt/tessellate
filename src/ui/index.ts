@@ -93,6 +93,24 @@ export interface TabBars {
     remove(id: string): void;
 }
 
+/**
+ * A short message on Plasma's on-screen display, the one volume and
+ * brightness use (PLAN.md, Visual integration). Osd.qml picks the icon and
+ * the translated text: "Tiling on", "Monocle 2 of 5", "3 windows selected".
+ */
+export type OsdMessage =
+    | { readonly kind: "tiling"; readonly on: boolean }
+    /** Monocle on, showing window index (1-based) of count, in the order it cycles; count 0: no window yet. */
+    | { readonly kind: "monocle"; readonly on: true; readonly index: number; readonly count: number }
+    | { readonly kind: "monocle"; readonly on: false }
+    /** The selection holds count windows (1: back to the focused window alone). */
+    | { readonly kind: "selected"; readonly count: number };
+
+/** Plasma's OSD (Osd.qml). Without plasmashell (a headless session) nothing shows and nothing fails. */
+export interface Osd {
+    show(message: OsdMessage): void;
+}
+
 export interface Ui {
     /** The active-window highlight: a border in the gap around the window. */
     readonly focus: Highlight;
@@ -100,6 +118,8 @@ export interface Ui {
     readonly selection: Highlight;
     /** The stacks' tab bars. */
     readonly tabBars: TabBars;
+    /** On-screen messages for the keyboard actions whose result isn't plain to see. */
+    readonly osd: Osd;
 }
 
 function noHighlight(): Highlight {
@@ -107,4 +127,4 @@ function noHighlight(): Highlight {
 }
 
 /** A UI that draws nothing, for a controller constructed without one. */
-export const NO_UI: Ui = { focus: noHighlight(), selection: noHighlight(), tabBars: { bind() {}, show() {}, hide() {}, remove() {} } };
+export const NO_UI: Ui = { focus: noHighlight(), selection: noHighlight(), tabBars: { bind() {}, show() {}, hide() {}, remove() {} }, osd: { show() {} } };

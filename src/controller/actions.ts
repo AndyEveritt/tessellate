@@ -17,6 +17,7 @@
 import type { Output, VirtualDesktop, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import { findWindow, isForward, treeWindows, wsKey, type Command, type Direction, type Engine, type Rect, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
+import type { OsdMessage } from "../ui/index.js";
 import { desktopInDirection, outputInDirection } from "./directions.js";
 import type { Places } from "./places.js";
 import type { Action } from "./shortcuts.js";
@@ -73,6 +74,8 @@ export interface ActionHost {
     moveCrossesScreens(): boolean;
     /** Runs f, after which the window that had focus keeps it if it is shown (KWin activates a window of a desktop it shows). */
     keepingFocus(f: () => void): void;
+    /** Shows a message on Plasma's OSD. */
+    osd(message: OsdMessage): void;
 }
 
 /** Where the keys act: the workspace, its engine state, the active window, and whether it (or a selection) is tiled there. */
@@ -104,17 +107,19 @@ export class Actions {
         const { engine } = this.host;
         switch (action.kind) {
             case "toggleTiling":
-                return this.host.run({ kind: "toggleTiling", ws: c.key });
+                this.host.run({ kind: "toggleTiling", ws: c.key });
+                return this.host.osd({ kind: "tiling", on: !!engine.state.workspaces.get(wsKey(c.key))?.tiling });
             case "focus":
                 return this.focus(c, action.dir);
             case "cycle": {
                 const win = c.ws?.tiling ? engine.cycleTarget(c.key, action.dir) : null;
-                if (win !== null) this.activate(win);
+                if (win !== null) this.activate(win, c.key);
                 return;
             }
             case "monocle":
-                if (c.ws?.tiling ?? true) this.host.run({ kind: "toggleMonocle", ws: c.key });
-                return;
+                if (!(c.ws?.tiling ?? true)) return;
+                this.host.run({ kind: "toggleMonocle", ws: c.key });
+                return this.host.osd(this.monocle(c.key));
             case "move":
                 return this.move(c, action.dir);
             case "resize": {
@@ -134,13 +139,15 @@ export class Actions {
             case "resize":
                 return this.host.run({ kind: "resize", ws: c.key, dir: action.dir, step: RESIZE_STEP });
             case "grow":
-                return this.host.run({ kind: "selectOut", ws: c.key });
             case "shrink":
-                return this.host.run({ kind: "selectIn", ws: c.key });
+                this.host.run({ kind: action.kind === "grow" ? "selectOut" : "selectIn", ws: c.key });
+                return this.host.osd({ kind: "selected", count: engine.selection(c.key)?.windows.length ?? 1 });
             case "stack":
                 return this.host.run({ kind: "toggleStack", ws: c.key });
             case "flip":
                 return this.host.run({ kind: "flip", ws: c.key });
+            case "swap":
+                return this.host.run({ kind: "swap", ws: c.key, dir: action.dir });
         }
     }
 
@@ -191,7 +198,7 @@ export class Actions {
         const target = this.host.engine.focusTarget(c.key, dir);
         if (target.kind === "window") {
             if (this.host.engine.selection(c.key)) this.host.run({ kind: "clearSelection" });
-            return this.activate(target.win);
+            return this.activate(target.win, c.key);
         }
         const output = this.outputFrom(c.key, dir);
         if (!output) return;
@@ -385,9 +392,26 @@ export class Actions {
         return rect(this.host.workspace.clientArea(MAXIMIZE_AREA, w.output, this.host.workspace.currentDesktop));
     }
 
-    private activate(ref: WinRef): void {
+    /** Activates ref; in monocle on key's workspace, where that shows it, says which it is of how many. */
+    private activate(ref: WinRef, key?: WorkspaceKey): void {
         const w = this.host.window(ref);
-        if (w) this.host.workspace.activeWindow = w;
+        if (!w) return;
+        this.host.workspace.activeWindow = w;
+        if (key && this.host.engine.state.workspaces.get(wsKey(key))?.monocle) this.host.osd(this.monocle(key, ref));
+    }
+
+    /**
+     * Monocle's state on key's workspace for the OSD: off, or the window it
+     * shows (shown, else the one it shows now) as its place among the
+     * windows it cycles through, in that order (PLAN.md, Visual integration).
+     */
+    private monocle(key: WorkspaceKey, shown?: WinRef): OsdMessage {
+        const { engine } = this.host;
+        if (!engine.state.workspaces.get(wsKey(key))?.monocle) return { kind: "monocle", on: false };
+        const layout = engine.layout(key);
+        const slot = layout?.kind === "slot" ? layout : null;
+        const windows = slot?.windows ?? [];
+        return { kind: "monocle", on: true, index: windows.indexOf(shown ?? slot?.visible ?? "") + 1, count: windows.length };
     }
 
     private outputFrom(key: WorkspaceKey, dir: Direction): Output | null {

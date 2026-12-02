@@ -84,6 +84,12 @@ function tessellateTabBar(s: ProbeState): boolean {
         && bars[0]!.frame.x === frame.x && bars[0]!.frame.width === frame.width && bars[0]!.frame.y + bars[0]!.frame.height === frame.y;
 }
 
+/** Tessellate (loaded by the step) tiles the step's three windows on the check's desktop, none hidden: tiling on, monocle off again. */
+function tessellateOsd(s: ProbeState): boolean {
+    const windows = [1, 2, 3].map((i) => windowByCaption(s, `tessellate-hw-osd-${i}`));
+    return windows.every((w) => !!w?.tile && !w.minimized && w.desktops.join() === hwDesktop(s)) && new Set(windows.map((w) => w!.frame.x)).size > 1;
+}
+
 /** What each question's scenario looks like to the probe. */
 const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
@@ -120,6 +126,8 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-tab-bar-drag": tessellateTabBar,
     "ui-tab-bar-drag-out": tessellateTabBar,
     "ui-tab-bar-close": tessellateTabBar,
+    "ui-osd-look": tessellateOsd,
+    "ui-osd-when": tessellateOsd,
 };
 
 /** Answers; the others are "ok". */

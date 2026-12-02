@@ -58,7 +58,7 @@ export const PLAN_BINDINGS: PlanBinding[] = [
     { key: "Meta+G", action: "Float / tile", plasma: ["kwin/Grid View"] },
     free("Meta+S", "Toggle stack"),
     free("Meta+O", "Toggle orientation"),
-    free("Meta+X", "Swap mode"),
+    ...arrows("Meta+Ctrl+Alt+Shift", "Swap with the window in that direction"),
 ];
 
 /** "component/action" of every shortcut whose active keys include `key`. */

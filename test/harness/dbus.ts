@@ -3,9 +3,11 @@
 //
 // Minimal D-Bus access for the test harness, via `gdbus` (from glib2).
 // Deliberately dependency-free: the harness only needs method calls with
-// simple arguments, and gdbus handles marshalling from introspection data.
+// simple arguments, and gdbus handles marshalling from introspection data,
+// and the signals of one object (`gdbus monitor`).
 
-import { execFile } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 
 const execFileP = promisify(execFile);
@@ -141,6 +143,64 @@ export function parseGVariant(text: string): GValue {
     return new GVariantParser(text.trim()).parse();
 }
 
+/** A D-Bus signal as `gdbus monitor` prints it. */
+export interface BusSignal {
+    path: string;
+    /** "interface.Member". */
+    member: string;
+    args: GValue[];
+}
+
+/** A `gdbus monitor` line ("/path: interface.Member (args)") as a signal; null for any other line. */
+export function parseMonitorLine(line: string): BusSignal | null {
+    const m = /^(\/\S*): (\S+) (\(.*\))$/.exec(line.trim());
+    if (!m) return null;
+    const args = parseGVariant(m[3]!);
+    return { path: m[1]!, member: m[2]!, args: Array.isArray(args) ? args : [args] };
+}
+
+/** The signals one object sends, collected from `gdbus monitor` (SessionBus.monitor) until stop(). */
+export class SignalMonitor {
+    readonly signals: BusSignal[] = [];
+    private readonly waiters = new Set<() => void>();
+
+    constructor(private readonly child: ChildProcess) {
+        if (child.stdout) {
+            createInterface({ input: child.stdout }).on("line", (line) => {
+                const signal = parseMonitorLine(line);
+                if (!signal) return;
+                this.signals.push(signal);
+                this.waiters.forEach((w) => w());
+            });
+        }
+    }
+
+    /** The first signal from index `since` on that matches; rejects after timeoutMs, listing what came. */
+    waitFor(match: (s: BusSignal) => boolean, opts: { since?: number; timeoutMs?: number; description?: string } = {}): Promise<BusSignal> {
+        const since = opts.since ?? 0;
+        return new Promise((resolve, reject) => {
+            const check = () => {
+                const found = this.signals.slice(since).find(match);
+                if (!found) return;
+                this.waiters.delete(check);
+                clearTimeout(timer);
+                resolve(found);
+            };
+            const timer = setTimeout(() => {
+                this.waiters.delete(check);
+                const seen = this.signals.slice(since).map((s) => `${s.member} ${JSON.stringify(s.args)}`).join("\n  ") || "none";
+                reject(new Error(`timed out waiting for ${opts.description ?? "a signal"}; signals since:\n  ${seen}`));
+            }, opts.timeoutMs ?? 10_000);
+            this.waiters.add(check);
+            check();
+        });
+    }
+
+    stop(): void {
+        this.child.kill();
+    }
+}
+
 export class SessionBus {
     constructor(readonly address: string) {}
 
@@ -182,6 +242,24 @@ export class SessionBus {
         } catch {
             return false;
         }
+    }
+
+    /**
+     * Collects the signals dest's object at path sends, from when `gdbus
+     * monitor` says it is watching (the name need not be owned yet).
+     */
+    async monitor(dest: string, path: string): Promise<SignalMonitor> {
+        const child = spawn("gdbus", ["monitor", "--session", "--dest", dest, "--object-path", path], {
+            env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: this.address },
+            stdio: ["ignore", "pipe", "ignore"],
+        });
+        const monitor = new SignalMonitor(child);
+        await new Promise<void>((resolve, reject) => {
+            child.once("error", reject);
+            child.once("exit", (code) => reject(new Error(`gdbus monitor exited (${code})`)));
+            createInterface({ input: child.stdout }).once("line", () => resolve());
+        });
+        return monitor;
     }
 
     /** Introspection XML of an object, or null if it doesn't exist (yet). */

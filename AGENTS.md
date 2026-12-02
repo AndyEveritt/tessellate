@@ -124,6 +124,11 @@ disable it the same way (`false`, then `start` again) and run
   `probe.waitFor` the result. It goes through KWin's EIS plugin via a small C
   helper (`test/fixtures/ei-client`), compiled on first use into
   `test-artifacts/.build/`.
+- `session.bus.monitor(dest, path)` collects the signals of one D-Bus object
+  (`gdbus monitor`) and waits for them. `osd.itest.ts` starts plasmashell
+  in the session (`spawnClient`, after `startActivityManager`) and checks
+  Tessellate's OSD messages through the `osdText` signals its OSD service
+  emits.
 - `TestEffect.load(session)` loads a KWin JavaScript effect
   (`test/fixtures/s7-effect`) and collects what it logs; start the session
   with `extraEnv: TestEffect.env()` so KWin can find and run it
@@ -146,7 +151,7 @@ something else removes it), opens its own test windows, sets up each
 scenario, asks OK / problem / skip, and writes the answers with the KWin,
 Plasma, GPU and output details to `test-artifacts/hw-check/<date>.md` to
 share. It cleans up on any exit, Ctrl+C included. Its `ui-drag`,
-`ui-stacks` and `ui-tab-bar` steps run Tessellate itself: each loads the `make package` build
+`ui-stacks`, `ui-tab-bar` and `ui-osd` steps run Tessellate itself: each loads the `make package` build
 from `build/` (as `tools/kwinscript.py load` does) unless Tessellate already
 runs, and unloads it again after the step.
 

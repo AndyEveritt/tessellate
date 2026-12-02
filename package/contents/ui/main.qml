@@ -5,7 +5,8 @@
 // by `make build` and copied to contents/code/ by `make package`) and starts
 // the controller with KWin's workspace and the UI the controller drives
 // (src/ui: the QML objects below, which own their internal windows: the
-// focus frame, the selection highlight and the stacks' tab bars). QML can
+// focus frame, the selection highlight and the stacks' tab bars; and the
+// OSD, which asks plasmashell to show its messages). QML can
 // import an ECMAScript module directly (KWIN-NOTES.md 71). org.kde.kwin is
 // not imported as KWin, which would hide KWin's `KWin` object (readConfig;
 // KWIN-NOTES.md 82).
@@ -52,7 +53,11 @@ Item {
         id: tabBars
     }
 
-    Component.onCompleted: controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, tabBars: tabBars }, {
+    Osd {
+        id: osd
+    }
+
+    Component.onCompleted: controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, tabBars: tabBars, osd: osd }, {
         callLater: f => Qt.callLater(f),
         // kwinrc [Script-tessellate] (KWIN-NOTES.md 72); the settings page writes it in Phase 6.
         gap: KWin.readConfig("gap", 8),

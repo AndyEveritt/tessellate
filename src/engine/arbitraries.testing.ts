@@ -77,6 +77,7 @@ export function commandArb({ ws = wsArb, win = winArb, garbageResized = true }: 
         { weight: 3, arbitrary: fc.record({ kind: fc.constant("move" as const), ws, dir: dirArb }) },
         { weight: 2, arbitrary: fc.record({ kind: fc.constant("moveTo" as const), from: ws, to: ws, side: dirArb }) },
         { weight: 1, arbitrary: fc.record({ kind: fc.constant("reorderTab" as const), win, index: fc.oneof(fc.integer({ min: -2, max: 9 }), fc.double()) }) },
+        { weight: 2, arbitrary: fc.record({ kind: fc.constant("swap" as const), ws, dir: dirArb }) },
     );
     return fc.oneof(...weighted);
 }
