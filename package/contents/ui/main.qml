@@ -20,8 +20,11 @@
 // QML below take each change at once (src/controller/settings.ts; PLAN.md,
 // Settings).
 // KeyPreset.qml offers the opt-in key preset, once, and on request.
+// What Tessellate remembers across logouts (tiling off, monocle, trees by
+// app id) is in a state file of its own (StateFile.qml, stateFile below).
 
 import QtQuick
+import QtCore
 import QtQml.Models
 import org.kde.kwin as KWinComponents
 import "../code/main.mjs" as Tessellate
@@ -101,6 +104,12 @@ Item {
         id: osd
     }
 
+    StateFile {
+        id: stateFile
+        standardLocation: StandardPaths.GenericStateLocation
+        fileName: "tessellate/state.ini"
+    }
+
     AnimEffect {
         wanted: config.values.animations
     }
@@ -115,6 +124,7 @@ Item {
             callLater: f => Qt.callLater(f),
             settings: config.values,
             effects: effects,
+            store: stateFile,
             wrapDesktops: () => KWinComponents.Options.rollOverDesktops
         });
     }
@@ -122,5 +132,6 @@ Item {
         if (controller) {
             controller.dispose();
         }
+        stateFile.flush();
     }
 }

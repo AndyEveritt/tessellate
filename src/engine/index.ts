@@ -29,6 +29,7 @@ export { rects } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
 export type { SelectionView } from "./selection.js";
 export type { MovingCommand } from "./destination.js";
+export { shapeWindows, type Shape } from "./restore.js";
 
 /** Commands in, layouts out (PLAN.md, "Engine interface"). Workspaces are named by WorkspaceKey or its wsKey. */
 export class Engine {

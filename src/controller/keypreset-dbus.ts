@@ -18,6 +18,7 @@ import {
     mergeRecord, planApply, planRestore, PRESET, recordFromText, recordKeys, recordToText, sameKeys, sequencesFrom, steps, TESSELLATE_COMPONENT,
     type ActionId, type ApplyPlan, type Binding, type Change, type PresetKey, type RestorePlan, type Sequence,
 } from "./keypreset.js";
+import type { StateFile } from "./statefile.js";
 
 /**
  * KGlobalAccel (org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel)
@@ -33,13 +34,8 @@ export interface GlobalAccel {
     setKeys(id: ActionId, keys: number[], reply: (ok: boolean) => void): void;
 }
 
-/** Tessellate's state file (StateFile.qml): string values, read afresh each time. */
-export interface StateStore {
-    read(key: string): string;
-    /** Writes the value to disk; true once it reads back the same. */
-    write(key: string, value: string): boolean;
-    remove(key: string): boolean;
-}
+/** What the preset needs of its state file (statefile.ts): its writes are immediate and checked. */
+export type StateStore = Pick<StateFile, "read" | "write" | "remove">;
 
 /**
  * The preset's own shortcut actions (KeyPreset.qml), with no key: the

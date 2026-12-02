@@ -253,13 +253,61 @@ KGlobalAccel's D-Bus interface as System Settings saves a shortcut
 will change, with its keys before and after, to Tessellate's own state
 file, `~/.config/tessellaterc` group `[KeyPreset]` key `record` (JSON,
 written atomically by QtCore's `Settings`, `StateFile.qml`, 136), and checks
-it is saved; it marks it complete at the end. Restore gives the keys back
+it is saved (while a lock file a crash left there can't be taken over yet,
+the write is refused and nothing changes, 148); it marks it complete at the end. Restore gives the keys back
 from the record, keeping changes the user made since, then removes it, so
 an interrupted apply is restored exactly. `answered=true` there records
 that the dialog was answered (a script can't write its kwinrc group, and
 QSettings mustn't write KConfig's files, so this isn't a setting). To see
 the dialog again, delete that key. The preset is never applied while a
 record exists that Tessellate can't read.
+
+### Saved state
+
+What Tessellate remembers across logouts and restarts (`PLAN.md`, Saved
+state) is in `$XDG_STATE_HOME/tessellate/state.ini` (usually
+`~/.local/state/tessellate/state.ini`): per desktop and screen (and
+activity), tiling off (Meta+Y), monocle on (Meta+M), and the tree's shape
+(weights, stacks) with each window as its app id. It is written by
+`package/contents/ui/StateFile.qml` (as the key preset's file is) within a
+second of one of them changing, and when Tessellate stops. A tree comes
+back when the same apps' windows are back on its desktop and screen, in any
+order; with any other mix, windows are placed as usual. To forget it all,
+stop Tessellate, delete `~/.local/state/tessellate/`, and start it again (a
+running Tessellate writes the file again on its next change). A damaged or
+unknown file is logged (`Tessellate: saved state: …`) and read as nothing
+saved. What is saved and restored when is `src/controller/memory.ts`.
+
+The format (`src/controller/saved.ts`; change `STATE_VERSION` with it),
+for readers such as the panel applet. The file is QSettings' INI format:
+read it with QtCore's `Settings`, `location:
+StandardPaths.writableLocation(StandardPaths.GenericStateLocation) +
+"/tessellate/state.ini"`, no `category` (group `[General]`), key `state`,
+whose value is a string holding one JSON document:
+
+```
+{ "version": 1,
+  "workspaces": [
+    { "activity": "<activity id>", "output": "<output name>", "desktop": "<virtual desktop id>",
+      "tiling": false,     // only when tiling is off there
+      "monocle": true,     // only when monocle is on there
+      "layout": <node> }   // only when the tree has a group or a stack
+  ] }
+<node> = { "axis": "row" | "column", "weights": [<number>, ...], "children": [<node>, ...] }   // weights sum to 1
+       | { "app": "<app id>" }                                                          // a window
+       | { "stack": ["<app id>", ...], "active": <index of the tab shown> }
+```
+
+A workspace with no entry has the defaults (tiling on, monocle off). The
+activity is KWin's `workspace.currentActivity` id (`""` in a session without
+kactivitymanagerd), the output the connector name (`Output.name`, as QML's
+`Screen.name`), the desktop KWin's virtual desktop id (`KWIN-NOTES.md`
+150); an app id is the window's `resourceClass` (133). A reader must
+expect anything: a missing file or key, a value that isn't a string or
+isn't JSON, another `version` (read as nothing), and must never write the
+file: a write takes its lock, which blocks KWin while held (148). To follow
+changes, call `sync()` about once a second and read again: it rereads the
+file only when it changed (150).
 
 ## How integration tests work
 
@@ -284,7 +332,13 @@ record exists that Tessellate can't read.
   (Qt `qml` runtime + `test/fixtures/test-window.qml`). Captions must be unique.
   `csd: true` makes it draw its own decorations, as GTK and Chromium apps do.
   To act like a slow app, stop its process (`SIGSTOP`) while keys are
-  pressed: KWin keeps it where it was until it redraws.
+  pressed: KWin keeps it where it was until it redraws. `app: "a.test"`
+  gives it an app id (KWin's `resourceClass`) of its own, `test.a.qml`,
+  as windows of different apps have.
+- `session.restart()` stops KWin and starts it again on the same bus and
+  folders, as a logout and login leave them (`{ crash: true }`: killed,
+  as a crash). Clients go with it; load the probe and scripts again
+  (`persistence.itest.ts`).
 - `session.invokeShortcut(name)` triggers any global shortcut over D-Bus,
   exactly as a key press would. This is how tests drive Tessellate's actions.
 - `probe.waitFor(predicate)` waits for a matching state; on timeout the error
@@ -343,7 +397,9 @@ place of any running copy with each `highlight` setting in turn, and puts
 the setting (and an installed copy that was running) back afterwards.
 `ui-border-style` loads it the same way with a Breeze-decorated window and
 one drawing its own title bar, for the frames' colour and corners and the
-focus frame never travelling between windows.
+focus frame never travelling between windows. A step that loads Tessellate
+puts its saved state (Saved state, above) back as it was before, so nothing
+one step's Tessellate remembers reaches the next step or stays.
 `ui-settings` needs Tessellate installed from the same build (the page is
 the installed copy's; it is skipped otherwise): the person applies each
 setting on the page and watches it take effect, and every setting is put
