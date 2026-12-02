@@ -12,3 +12,4 @@ export * from "./effect.js";
 export * from "./kcm.js";
 export * from "./a11y.js";
 export * from "./state.js";
+export * from "./plasma.js";

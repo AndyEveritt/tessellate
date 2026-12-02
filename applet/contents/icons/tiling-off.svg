@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Tiling off: two windows overlapping freely, the front one solid. Drawn as a
+mask (CompactRepresentation.qml colours it with the theme's text colour).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">
+  <path fill="#232629" fill-rule="evenodd" d="M3 3h12v4h-1V4H4v10h3v1H3z M8 8h11v11H8z"/>
+</svg>

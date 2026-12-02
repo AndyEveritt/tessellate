@@ -74,9 +74,59 @@ export function descendants(n: A11yNode): A11yNode[] {
     return n.children.flatMap((c) => [c, ...descendants(c)]);
 }
 
+/** ATSPI_STATE_CHECKED and ATSPI_STATE_FOCUSED. */
+export const CHECKED = 1 << 4;
+export const FOCUSED = 1 << 12;
+
+/**
+ * The application named `app` (e.g. "plasmashell") on the bus, as a node
+ * without children; undefined if it isn't there now.
+ */
+export async function a11yApp(bus: SessionBus, app: string): Promise<A11yNode | undefined> {
+    const desktop = await node(bus, "org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root", 1);
+    const found = desktop.children.find((a) => a.role === "application" && a.name === app);
+    return found && { ...found, children: [] };
+}
+
+/**
+ * The first node under `from`, breadth first down to `depth` levels, that
+ * `match` takes (its children not read), or undefined. Reads a level at a
+ * time, so it costs only what it walks: a whole application's tree is
+ * hundreds of D-Bus calls.
+ */
+export async function findA11y(bus: SessionBus, from: A11yNode, match: (n: A11yNode) => boolean | Promise<boolean>, depth = 30): Promise<A11yNode | undefined> {
+    let level = [from];
+    for (let d = 0; d < depth && level.length > 0; d++) {
+        const next: A11yNode[] = [];
+        for (const n of level) {
+            // A node can go while it is read (a list's rows made again): it and what was under it are skipped.
+            const kids = await bus.call(n.dest, n.path, `${ACCESSIBLE}.GetChildren`).then(([k]) => k as GValue[][], () => []);
+            for (const [dest, path] of kids) {
+                const child = await node(bus, String(dest), String(path), 0).catch(() => undefined);
+                if (child === undefined) continue;
+                if (await match(child)) return child;
+                next.push(child);
+            }
+        }
+        level = next;
+    }
+    return undefined;
+}
+
+/** A node read again: its name and states now, and its children down to depth. */
+export function refresh(bus: SessionBus, n: A11yNode, depth = 0): Promise<A11yNode> {
+    return node(bus, n.dest, n.path, depth);
+}
+
 /** The centre of a node on screen (AT-SPI Component extents in screen coordinates). */
 export async function centreOf(bus: SessionBus, n: A11yNode): Promise<{ x: number; y: number }> {
+    const { x, y, width, height } = await extentsOf(bus, n);
+    return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+}
+
+/** A node's rectangle on screen. */
+export async function extentsOf(bus: SessionBus, n: A11yNode): Promise<{ x: number; y: number; width: number; height: number }> {
     const [extents] = await bus.call(n.dest, n.path, "org.a11y.atspi.Component.GetExtents", ["uint32 0"]);
     const [x, y, width, height] = extents as number[];
-    return { x: Math.round(x! + width! / 2), y: Math.round(y! + height! / 2) };
+    return { x: x!, y: y!, width: width!, height: height! };
 }

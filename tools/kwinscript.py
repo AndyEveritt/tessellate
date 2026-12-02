@@ -8,7 +8,9 @@ them into a running KWin.
            (the same, zipped, for kpackagetool6 and the KDE Store), from package/
            and the bundle build/main.mjs (`make build`); and the effect's,
            build/tessellate-anim/ and build/tessellate-anim.kwinscript, from
-           package-anim/ and build/effect.js. KPlugin.Version comes from
+           package-anim/ and build/effect.js; and the panel applet's,
+           build/tessellate-toggle/ and build/tessellate-toggle.plasmoid, from
+           applet/ and build/applet.mjs. KPlugin.Version comes from
            package.json.
   load     loads the built packages into the KWin of this session (your desktop:
            no logout needed), in place of any Tessellate running there.
@@ -16,6 +18,9 @@ them into a running KWin.
            loaded copies.
   dev      packages, then loads the package into the headless KWin of a running
            `make session` (its session.json), as `load` does.
+  applet   shows the built panel applet in a window of its own (plasmawindowed),
+           from a fresh copy, until the window is closed. An applet goes in a
+           panel only as the user adds it, so `load` doesn't load it.
 
 KWin runs every copy under the id `tessellate`, the installed one's, so its
 settings apply and KWin never runs two (KWIN-NOTES.md 72). KWin loads an
@@ -48,12 +53,18 @@ PLUGIN = "tessellate"
 # Logged by the controller once it runs (src/controller/index.ts).
 STARTED = "Tessellate started"
 COPY_PREFIX = "tessellate-dev-"
-SOURCES = ("src", "package", "package-anim", "package.json")
+SOURCES = ("src", "package", "package-anim", "applet", "package.json")
 EFFECT = "tessellate-anim"
 EFFECT_STAGE = BUILD / EFFECT
 EFFECT_ARCHIVE = BUILD / f"{EFFECT}.kwinscript"
 EFFECT_DEV = f"{EFFECT}-dev"
 EFFECT_SOURCE = REPO / "src/effect/main.ts"
+# The panel applet (applet/): its folder and archive in build/; its id is in applet/metadata.json.
+APPLET = "tessellate-toggle"
+APPLET_STAGE = BUILD / APPLET
+APPLET_ARCHIVE = BUILD / f"{APPLET}.plasmoid"
+APPLET_ID = "org.tessellate.toggle"
+APPLET_COPY_PREFIX = "tessellate-applet-dev-"
 
 # test/hw-check isn't a package (its name has a hyphen), so its modules are
 # imported from its directory, as .devcontainer/post_create.py does.
@@ -127,10 +138,10 @@ def try_lock(lock: Path, me: str) -> bool:
 
 
 def package() -> None:
-    """Writes build/tessellate/, build/tessellate-anim/ and their archives next
-    to them, then swaps each in with a rename, so a reader never sees a
-    half-written package."""
-    bundles = (BUILD / "main.mjs", BUILD / "effect.js")
+    """Writes build/tessellate/, build/tessellate-anim/, build/tessellate-toggle/
+    and their archives next to them, then swaps each in with a rename, so a
+    reader never sees a half-written package."""
+    bundles = (BUILD / "main.mjs", BUILD / "effect.js", BUILD / "applet.mjs")
     for bundle in bundles:
         if not bundle.is_file():
             sys.exit(f"{bundle} is missing: run `make build` first")
@@ -139,7 +150,13 @@ def package() -> None:
         try:
             version = stage_package(REPO / "package", bundles[0].read_bytes(), "main.mjs", stage / PLUGIN)
             stage_package(REPO / "package-anim", effect_header() + bundles[1].read_bytes(), "main.js", stage / EFFECT)
-            for folder, archive, target in ((stage / PLUGIN, ARCHIVE, STAGE), (stage / EFFECT, EFFECT_ARCHIVE, EFFECT_STAGE)):
+            stage_package(REPO / "applet", bundles[2].read_bytes(), "applet.mjs", stage / APPLET)
+            built = (
+                (stage / PLUGIN, ARCHIVE, STAGE),
+                (stage / EFFECT, EFFECT_ARCHIVE, EFFECT_STAGE),
+                (stage / APPLET, APPLET_ARCHIVE, APPLET_STAGE),
+            )
+            for folder, archive, target in built:
                 write_archive(folder, stage / archive.name)
                 (stage / archive.name).replace(archive)
                 if target.exists():
@@ -147,7 +164,8 @@ def package() -> None:
                 folder.rename(target)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
-    print(f"Packaged {ARCHIVE.relative_to(REPO)} and {EFFECT_ARCHIVE.relative_to(REPO)} (version {version})")
+    archives = ", ".join(str(a.relative_to(REPO)) for a in (ARCHIVE, EFFECT_ARCHIVE, APPLET_ARCHIVE))
+    print(f"Packaged {archives} (version {version})")
 
 
 def effect_header() -> bytes:
@@ -279,9 +297,10 @@ def dev(session_file: Path) -> None:
 
 def check_built() -> None:
     """Exits unless build/ has a package newer than every source file."""
-    if not ARCHIVE.is_file() or not (STAGE / "contents/code/main.mjs").is_file() or not EFFECT_ARCHIVE.is_file():
+    archives = (ARCHIVE, EFFECT_ARCHIVE, APPLET_ARCHIVE)
+    if not all(a.is_file() for a in archives) or not (STAGE / "contents/code/main.mjs").is_file():
         sys.exit("No package in build/: run `make package` in the devcontainer first.")
-    built = min(ARCHIVE.stat().st_mtime, EFFECT_ARCHIVE.stat().st_mtime)
+    built = min(a.stat().st_mtime for a in archives)
     for name in SOURCES:
         path = REPO / name
         for file in [path] if path.is_file() else path.rglob("*"):
@@ -360,12 +379,37 @@ def unload() -> None:
             )
 
 
+def try_applet() -> None:
+    """Shows the build's panel applet in a window of its own (plasmawindowed, which shows its popup when
+    the window has room for it), from a fresh copy on XDG_DATA_DIRS, until the window is closed. Plasma
+    finds applets by id on its data paths, the user's own first, so an installed copy would hide it."""
+    check_built()
+    installed = data_home() / "plasma/plasmoids" / APPLET_ID
+    if installed.exists():
+        sys.exit(
+            f"An installed {APPLET_ID} ({installed}) would be shown instead of the build: remove it first:\n"
+            f"  kpackagetool6 --type=Plasma/Applet --remove {APPLET_ID}"
+        )
+    folder = Path(tempfile.mkdtemp(prefix=APPLET_COPY_PREFIX, dir=runtime_dir()))
+    try:
+        with package_lock():
+            shutil.copytree(APPLET_STAGE, folder / "plasma/plasmoids" / APPLET_ID)
+        dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+        print(f"Showing the panel applet from {folder}; close its window (or press Ctrl+C) to stop.")
+        # Ctrl+C stops it too.
+        with contextlib.suppress(KeyboardInterrupt):
+            subprocess.run(["plasmawindowed", APPLET_ID], env={**os.environ, "XDG_DATA_DIRS": f"{folder}:{dirs}"}, check=False)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("package", help="build build/tessellate.kwinscript")
     commands.add_parser("load", help="load the built package into this session's KWin")
     commands.add_parser("unload", help="unload Tessellate from this session's KWin")
+    commands.add_parser("applet", help="show the built panel applet in a window, until it is closed")
     dev_parser = commands.add_parser("dev", help="package and reload into a running `make session`")
     dev_parser.add_argument("--session", type=Path, default=REPO / "test-artifacts/manual/session.json", help="written by `make session`")
     args = parser.parse_args()
@@ -377,6 +421,8 @@ def main() -> None:
                 load()
             case "unload":
                 unload()
+            case "applet":
+                try_applet()
             case _:
                 dev(args.session)
     except ProbeError as error:

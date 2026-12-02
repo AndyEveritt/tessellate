@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Tiling unknown (Tessellate isn't running, or its state can't be read): the
+tiles of tiling-on.svg as outlines only. Drawn as a mask
+(CompactRepresentation.qml colours it with the theme's text colour).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">
+  <path fill="#232629" fill-rule="evenodd" d="M3 3h7v16H3z M4 4v14h5V4z M12 3h7v7h-7z M13 4v5h5V4z M12 12h7v7h-7z M13 13v5h5v-5z"/>
+</svg>

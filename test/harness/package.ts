@@ -17,6 +17,9 @@ import { REPO_ROOT, sleep, type KWinSession } from "./session.js";
 export const PACKAGE_ARCHIVE = path.join(REPO_ROOT, "build/tessellate.kwinscript");
 /** The tessellate-anim effect's package (package-anim/), which `make package` builds too. */
 export const EFFECT_ARCHIVE = path.join(REPO_ROOT, "build/tessellate-anim.kwinscript");
+/** The panel applet's package (applet/), which `make package` builds too, and its id. */
+export const APPLET_ARCHIVE = path.join(REPO_ROOT, "build/tessellate-toggle.plasmoid");
+export const APPLET_ID = "org.tessellate.toggle";
 /** Logged by the controller (src/controller/index.ts). */
 export const STARTED = "Tessellate started";
 export const STOPPED = "Tessellate stopped";
@@ -136,6 +139,18 @@ export async function installPackage(dataHome: string, opts: { effect?: boolean 
     return path.join(dataHome, "kwin/scripts/tessellate/contents/ui/main.qml");
 }
 
+/**
+ * Installs the panel applet (`make package`, unless fresh) with kpackagetool6
+ * into the session's own data folder, where its plasmashell finds it.
+ */
+export async function installApplet(session: KWinSession): Promise<void> {
+    await withPackageLock(async () => {
+        const held = { TESSELLATE_PACKAGE_LOCK: "" };
+        await packageIfStale();
+        await run("kpackagetool6", ["--type=Plasma/Applet", "--install", APPLET_ARCHIVE], { ...held, XDG_DATA_HOME: session.dirs.data });
+    });
+}
+
 /** `make package`, unless build/'s package is newer than every source. Call it holding PACKAGE_LOCK. */
 export async function packageIfStale(): Promise<void> {
     if (!packageIsFresh()) await run("make", ["--no-print-directory", "package"], { TESSELLATE_PACKAGE_LOCK: "" });
@@ -153,7 +168,7 @@ function packageIsFresh(): boolean {
         if (!s.isDirectory()) return s.mtimeMs > built;
         return readdirSync(p).some((name) => newer(path.join(p, name)));
     };
-    return !["src", "package", "package-anim", "package.json"].some((p) => newer(path.join(REPO_ROOT, p)));
+    return !["src", "package", "package-anim", "applet", "package.json"].some((p) => newer(path.join(REPO_ROOT, p)));
 }
 
 /** Calls org.kde.kwin.Scripting.<method> in the session's KWin. */

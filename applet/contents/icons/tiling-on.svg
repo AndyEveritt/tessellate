@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Tiling on: three tiles filling the screen, one beside two. Drawn as a mask
+(CompactRepresentation.qml colours it with the theme's text colour).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">
+  <path fill="#232629" d="M3 3h7v16H3z M12 3h7v7h-7z M12 12h7v7h-7z"/>
+</svg>
