@@ -56,7 +56,7 @@ class Check:
     tessellate: bool = False
     #: kwinrc [Script-tessellate] keys a step changed, with the values they had (None: unset); reset() puts them back.
     settings: dict[str, str | None] = field(default_factory=dict)
-    #: A step applied the COSMIC key preset: reset() restores Plasma's shortcuts before it unloads Tessellate.
+    #: A step applied the key preset: reset() restores Plasma's shortcuts before it unloads Tessellate.
     key_preset: bool = False
 
     def on_desktop(self, **args: Json) -> dict[str, Json]:
@@ -563,11 +563,10 @@ def ui_drag(c: Check) -> None:
     )
     c.ui.ask("ui-drag-kwin-snaps", "With Shift and at screen edges, only Tessellate's outline shows and wins")
     c.ui.say(
-        "If you bound 'Tessellate: Float or Tile Window or Selection' (System Settings,",
-        "Shortcuts, KWin), press it mid-drag: the outline goes and the window drops floating.",
-        "Overall: does rearranging feel like COSMIC's (or as you'd expect a tiler to)?",
+        "Press Meta+F (Tessellate: Float or Tile Window or Selection) mid-drag: the outline goes",
+        "and the window drops floating. Overall: does rearranging feel as you'd expect a tiler to?",
     )
-    c.ui.ask("ui-drag-feel", "Dragging to rearrange feels COSMIC-like")
+    c.ui.ask("ui-drag-feel", "Dragging to rearrange feels natural")
 
 
 def one_shown(c: Check, captions: list[str]) -> bool:
@@ -943,26 +942,26 @@ def key_preset_record() -> str:
 
 
 def ui_key_preset(c: Check) -> None:
-    """The opt-in COSMIC key preset (KeyPreset.qml, as key-preset.itest.ts drives it):
+    """The opt-in key preset (KeyPreset.qml, as key-preset.itest.ts drives it):
     Tessellate's Apply action opens the consent dialog; the person reads it and presses
     Apply, tries the keys, and checks System Settings; then runs Restore from KRunner, as
     the dialog says, and checks every shortcut is as before. Skipped if the preset is
     already applied on this desktop, so the person's own preset is never undone."""
     if key_preset_record():
         c.ui.say(
-            "The COSMIC key preset is applied on this desktop already. To check it, restore Plasma's",
-            'shortcuts first (System Settings, Shortcuts, KWin: "Tessellate: Restore Plasma Shortcuts").',
+            "Tessellate's tiling keys are applied on this desktop already. To check them, restore Plasma's",
+            'shortcuts first (KRunner: "Tessellate: Restore Plasma Shortcuts").',
         )
-        c.ui.record("ui-key-preset", "The COSMIC key preset", "skip", "already applied here")
+        c.ui.record("ui-key-preset", "The tiling keys", "skip", "already applied here")
         return
     run_tessellate(c)
     captions = [f"{PREFIX}-keys-{i}" for i in (1, 2)]
     open_tiled(c, captions)
     c.ui.say(
         "First, open System Settings, Shortcuts, KWin, and note Quick Tile Window to the Left/Right,",
-        "Move Window to Next Screen and Toggle Grid View (Meta+G): Restore must put them back. Next",
-        'the check opens Tessellate\'s COSMIC keys dialog, as its "Apply COSMIC Keys" action does (and',
-        "as Tessellate does on its first start). Read it, then press Apply in it.",
+        "Move Window to Next Screen and Window One Desktop to the Left: Restore must put them back.",
+        'Next the check opens Tessellate\'s "Tiling Keys" dialog, as its "Apply Tiling Keys" action does',
+        "(and as Tessellate does on its first start). Read it, then press Apply in it.",
     )
     kwin_shortcut(KEY_PRESET_APPLY)
     c.key_preset = True
@@ -970,11 +969,11 @@ def ui_key_preset(c: Check) -> None:
     wait_for("the preset applied (its record complete)", lambda: '\\"complete\\":true' in key_preset_record(), timeout=30)
     c.ui.ask("ui-key-preset-dialog", "The dialog says plainly which keys change and what they did; it looks like Plasma's dialogs")
     c.ui.say(
-        'Plasma\'s OSD said "COSMIC keys applied". Click a window, then try: Meta+Left and Meta+Right move',
-        "the focus between the two windows; Meta+Shift+Left swaps them; Meta+G floats the focused window",
-        "and Meta+G again tiles it; Meta+W still opens Overview. With tiling off (Meta+Y), Meta+Left",
-        "quick-tiles as before. In System Settings, Shortcuts, KWin (reopen it): Tessellate's focus, move,",
-        "move to desktop and float actions have the keys, and the Plasma actions you noted don't.",
+        'Plasma\'s OSD said "Tiling keys applied". Click a window, then try: Meta+Left and Meta+Right move',
+        "the focus between the two windows; Meta+Shift+Left swaps them; Meta+G still opens Overview's",
+        "grid. With tiling off (Meta+Y), Meta+Left quick-tiles as before. In System Settings, Shortcuts,",
+        "KWin (reopen it): Tessellate's focus, move and move to desktop actions have the keys, and the",
+        "Plasma actions you noted don't.",
     )
     c.ui.ask("ui-key-preset-keys", "Each key does what it says, and System Settings shows the new bindings")
     c.ui.say(
@@ -986,7 +985,7 @@ def ui_key_preset(c: Check) -> None:
     c.key_preset = False
     c.ui.say(
         "Reopen System Settings, Shortcuts, KWin: every action you noted has its keys back, exactly as",
-        "before, and Tessellate's focus, move, move to desktop and float actions have none. Meta+Left",
+        "before, and Tessellate's focus, move and move to desktop actions have none. Meta+Left",
         "quick-tiles again.",
     )
     c.ui.ask("ui-key-preset-restored", "Every shortcut is back as it was before the check applied the preset")
@@ -1022,5 +1021,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-animations", "UI: layout animations (tessellate-anim), with Tessellate running", ui_animations),
     ("ui-highlight-modes", "UI: the highlight setting's Dim Inactive, Both and Off modes, with Tessellate running", ui_highlight_modes),
     ("ui-settings", "UI: the settings page (KWin Scripts, Configure), each setting applied while Tessellate runs", ui_settings),
-    ("ui-key-preset", "UI: the COSMIC key preset: its dialog, the keys applied, and Plasma's shortcuts restored", ui_key_preset),
+    ("ui-key-preset", "UI: the tiling keys: their dialog, the keys applied, and Plasma's shortcuts restored", ui_key_preset),
 ]
