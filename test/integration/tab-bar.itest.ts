@@ -229,7 +229,7 @@ describeWithKWin("the stack tab bar", () => {
         await activate("b");
     });
 
-    it("is hidden in monocle and shown again after", async () => {
+    it("is hidden in monocle and shown again after, right above the member again although KWin adds it on top", async () => {
         await session.invokeShortcut("Tessellate Toggle Monocle");
         await probe.waitFor((s) => barsOf(s).length === 0, { description: "no bar in monocle" });
         await session.invokeShortcut("Tessellate Toggle Monocle");

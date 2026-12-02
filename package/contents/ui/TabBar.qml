@@ -17,7 +17,8 @@
 //   - in the normal layer (the outline marker) and kept by
 //     workspace.constrain directly above the member shown, so a window
 //     raised over the stack covers the bar too; the constraint moves when
-//     the tab shown changes;
+//     the tab shown changes, and the bar is moved down onto the member
+//     when KWin adds it on top;
 //   - on its stack's desktop only; KWin makes a new internal window, on all
 //     desktops and with no constraints, each time it is shown, so both are
 //     applied again whenever KWin adds it;
@@ -133,8 +134,31 @@ QtObject {
             }
             if (above) {
                 KWin.Workspace.constrain(above, w);
+                settle(w);
             }
             constrained = above;
+        }
+    }
+
+    /**
+     * Moves KWin's window `w` down to just over `above`. A window KWin adds
+     * goes on top of its layer and the constraint never lowers it, and
+     * scripts can't lower a window, so the windows stacked between the two
+     * (those above the member, which belong above the bar) are raised, in
+     * their order, over it (KWIN-NOTES.md 112). Minimised ones don't show
+     * and are left alone (108).
+     */
+    function settle(w) {
+        const order = toArray(KWin.Workspace.stackingOrder);
+        const from = order.indexOf(above);
+        const to = order.indexOf(w);
+        if (from < 0 || to <= from) {
+            return;
+        }
+        for (const x of order.slice(from + 1, to)) {
+            if (!x.minimized && !x.deleted) {
+                KWin.Workspace.raiseWindow(x);
+            }
         }
     }
 
