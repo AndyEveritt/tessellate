@@ -24,8 +24,8 @@ Without it KWin finds no render device and quits at startup.
 | --- | --- | --- |
 | `make typecheck` | `tsc` for the Node side and, against the ES2016 library KWin supports, for `src/` | seconds |
 | `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), and mypy and ruff for Python | seconds |
-| `make build` | Bundles `src/main.ts` into `build/main.mjs`, and the effect `src/effect/main.ts` into `build/effect.js`, with esbuild | seconds |
-| `make package` | Builds the installable script, `build/tessellate.kwinscript`, and its effect, `build/tessellate-anim.kwinscript` (below) | seconds |
+| `make build` | Bundles `src/main.ts` into `build/main.mjs`, the effect `src/effect/main.ts` into `build/effect.js` and the panel applet's `src/applet/main.ts` into `build/applet.mjs`, with esbuild | seconds |
+| `make package` | Builds the installable script, `build/tessellate.kwinscript`, its effect, `build/tessellate-anim.kwinscript`, and its panel applet, `build/tessellate-toggle.plasmoid` (below) | seconds |
 | `make dist` | The release tarball distro packages build from, `build/tessellate-<version>.tar.gz`, and their recipes (below) | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
 | `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
@@ -80,6 +80,44 @@ only, and an installed `tessellate-anim` must not be overwritten), with the
 installed one unloaded meanwhile. In a KWin started less than 20 s ago this
 waits until KWin's package list is read again (`KWIN-NOTES.md` 61).
 
+### The panel applet
+
+`tessellate-toggle` is a Plasma applet (id `org.tessellate.toggle`, "Tessellate
+Tiling"; `PLAN.md`, Panel applet), in QML with its logic in TypeScript: the
+package is `applet/`, to which `make package` adds `src/applet/`'s bundle
+(`build/applet.mjs`, checked by the same `make typecheck`, `make lint` and
+`make test`) as `contents/code/applet.mjs`, in `build/tessellate-toggle/` and
+zipped as `build/tessellate-toggle.plasmoid`. Its icon shows whether tiling
+is on for the current desktop on its panel's screen (outlined tiles while
+Tessellate isn't running or its state can't be read); a click toggles it as
+Meta+Y does, on the active window's desktop and screen (with one screen,
+the panel's; `docs/questions.md` Q12). Its popup opens from its context
+menu (Tiling Options…), or with a key set under its context menu's
+Configure Tessellate Tiling… → Keyboard Shortcuts, and shows inline on the
+desktop: tile this desktop, the gap, highlight and animations settings,
+Configure… (Tessellate's settings page), the tiling keys' Apply and Restore,
+and Tessellate's shortcuts with the keys they have now.
+
+It has no IPC of Tessellate's own. It reads the saved state (below) and
+kwinrc's `[Script-tessellate]` with QtCore's `Settings`, once a second,
+never writing either; asks KWin whether Tessellate runs
+(`Scripting.isScriptLoaded`); triggers Tessellate's shortcut actions with
+KGlobalAccel's `invokeShortcut` and reads their keys with
+`allShortcutInfos`, over Plasma's `org.kde.plasma.workspace.dbus` QML module
+(`KWIN-NOTES.md` 152); writes a setting with `kwriteconfig6`, through
+Plasma5Support's executable engine, and opens the settings page with
+`kcmshell6` (153). Where it is comes from `Screen.name` and the task
+manager module's current desktop and activity (154).
+
+To try a build without installing it, on the host after `make package`:
+`python3 tools/kwinscript.py applet` shows it in a window of its own
+(`plasmawindowed`, its popup), from a fresh copy, until the window is
+closed. In a panel it must be added by hand, so `load` doesn't load it:
+install it (below), then right-click the panel → Add or Manage Widgets…
+and drag "Tessellate Tiling" onto it. Plasma's shell keeps running the
+version it loaded first, so after `--upgrade` restart it:
+`systemctl --user restart plasma-plasmashell`.
+
 ### Trying it on your desktop
 
 To try a build on your own Plasma session, with no logout: run
@@ -112,6 +150,13 @@ kpackagetool6 --type=KWin/Script --upgrade build/tessellate.kwinscript        # 
 kpackagetool6 --type=KWin/Effect --upgrade build/tessellate-anim.kwinscript   # later builds
 ```
 
+and its panel applet, if you want it (then add it to a panel, above):
+
+```sh
+kpackagetool6 --type=Plasma/Applet --install build/tessellate-toggle.plasmoid   # first time
+kpackagetool6 --type=Plasma/Applet --upgrade build/tessellate-toggle.plasmoid   # later builds
+```
+
 The effect needs no enabling: Tessellate loads it while it runs. (Enabled
 under System Settings → Window Management → Desktop Effects, "Tessellate
 Animations", KWin loads it at login whether Tessellate runs or not.) An
@@ -141,19 +186,26 @@ tarball, without Node (`PLAN.md`, Distro packages, says why). `make dist`
 (`tools/dist.py tarball`) makes it from a commit, refusing uncommitted
 changes to tracked files (`--allow-dirty` takes them):
 `build/tessellate-<version>.tar.gz` holds the tracked files (dot-files
-aside) and `build/tessellate/` and `build/tessellate-anim/`, built. Each
+aside) and `build/tessellate/`, `build/tessellate-anim/` and
+`build/tessellate-toggle/`, built. Each
 entry has the commit's time (or `SOURCE_DATE_EPOCH`) and owner root, in
 sorted order, so the same commit gives the same bytes. Next to it go the
 recipes from `packaging/`, with package.json's version and the tarball's
 checksum filled in: `build/PKGBUILD` and `build/kwin-tessellate.spec`
 (Fedora and openSUSE alike). Both make one package, `kwin-tessellate`,
-with the script and its effect, which `tools/dist.py install --destdir D`
-(all the recipes run) puts at `D/usr/share/kwin/scripts/tessellate` and
-`D/usr/share/kwin/effects/tessellate-anim` (`KWIN-NOTES.md` 147); it runs on
-Python 3.11 or later. A copy installed with kpackagetool6 in
-`~/.local/share` hides the distro's: remove it (`kpackagetool6 --remove`,
-above). `test/integration/dist.itest.ts` checks the tarball and that what it
-installs runs in KWin.
+with the script, its effect and its panel applet, which `tools/dist.py
+install --destdir D` (all the recipes run) puts at
+`D/usr/share/kwin/scripts/tessellate`,
+`D/usr/share/kwin/effects/tessellate-anim` (`KWIN-NOTES.md` 147) and
+`D/usr/share/plasma/plasmoids/org.tessellate.toggle`, where Plasma finds
+system-wide applets; it runs on Python 3.11 or later. One package: the
+applet is released with the script and does nothing without it, and what
+it needs (Plasma's shell, `kwriteconfig6`, `kcmshell6`) every Plasma
+session has; a user who doesn't want it doesn't add it to a panel. A copy
+installed with kpackagetool6 in `~/.local/share` hides the distro's:
+remove it (`kpackagetool6 --remove`, above). `test/integration/dist.itest.ts`
+checks the tarball, that what it installs runs in KWin, and that Plasma's
+package loader finds the applet.
 
 To check the recipes in the devcontainer (an Arch image) after `make dist`
 (the packages they build land in a scratch folder; `sudo pacman -S
@@ -164,8 +216,9 @@ cd "$(mktemp -d)" && cp ~-/build/{PKGBUILD,tessellate-*.tar.gz} . && makepkg -f 
 rpmbuild -bb --define "_topdir $PWD" --define "_sourcedir $PWD" ~-/build/kwin-tessellate.spec   # add --define 'suse_version 1699' for openSUSE's
 ```
 
-namcap's warnings that `org.kde.kwin` isn't installed and that `kwin` may
-not be needed are wrong: KWin provides that module itself, to its scripts.
+namcap's warnings that `org.kde.kwin` isn't installed and that `kwin` and
+`kconfig` may not be needed are wrong: KWin provides that module itself, to
+its scripts, and the applet runs `kwriteconfig6`, from `kconfig`.
 rpmlint isn't packaged for Arch (`pip install rpmlint` in a venv made with
 `--system-site-packages`, for rpm's bindings); expected from it: no
 signature or packager (COPR and OBS add them), no group (Fedora has none),
@@ -240,8 +293,8 @@ next start; Apply or Don't Ask Again never), and whenever its shortcut
 action "Tessellate: Apply Tiling Keys…" is triggered. "Tessellate: Restore
 Plasma Shortcuts" puts back what it changed, at once. Both actions have no
 key: KRunner runs them by name (type "Restore Plasma", `KWIN-NOTES.md`
-138), System Settings → Shortcuts can bind them, and the applet will
-trigger them with `invokeShortcut`. The settings page can't (it is a form
+138), System Settings → Shortcuts can bind them, and the panel applet
+triggers them with `invokeShortcut`. The settings page can't (it is a form
 of settings only, 131). Both say how it went on Plasma's OSD. The dialog is
 used with the pointer: a script's window never has keyboard focus (137).
 User-facing text never names COSMIC.
@@ -361,6 +414,16 @@ file only when it changed (150).
   in the session (`spawnClient`, after `startActivityManager`) and checks
   Tessellate's OSD messages through the `osdText` signals its OSD service
   emits.
+- `startPlasmaShell(session, args)` (`harness/plasma.ts`) starts
+  plasmashell with its default panel (`["-reverse"]`: right to left), and
+  `addToPanel(session, id, key)` adds an applet installed in the session
+  (`installApplet`), with a key that opens its popup, through
+  plasmashell's `evaluateScript` (`KWIN-NOTES.md` 154). With `A11Y_ENV`,
+  `a11yApp(bus, "plasmashell")` and `findA11y(bus, node, match)` find a
+  control as a screen reader does, a level at a time: walk only the window
+  that holds it, as a whole application takes seconds (`applet.itest.ts`,
+  `applet-look.itest.ts`). An applet's context menu isn't on the bus: use
+  the keyboard in it.
 - Sessions start with `[KeyPreset] answered=true` in their tessellaterc,
   so no test sees the key preset's first-start dialog; `keyPresetDialog:
   true` leaves it out. `tessellateState(probe, group, key)` and
@@ -407,7 +470,11 @@ setting on the page and watches it take effect, and every setting is put
 back afterwards. `ui-key-preset` opens the key preset's dialog for the
 person to read and apply, has them try the keys and look in System
 Settings, then restores Plasma's shortcuts (also if the step is cut
-short); it is skipped where the preset is applied already.
+short); it is skipped where the preset is applied already. `ui-applet`
+needs the panel applet installed from the same build (Add Widgets lists
+installed applets only; it is skipped otherwise): the person adds it to a
+panel and checks its icon, a click, its popup with the keyboard and its
+look, then removes it; the popup's settings are put back afterwards.
 
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
 from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`

@@ -14,7 +14,7 @@ out through four channels:
 - OBS (openSUSE).
 
 Every channel ships the same build. The KDE Store takes the two
-`.kwinscript` files. The distro packages build from the release tarball on
+`.kwinscript` files and the panel applet's `.plasmoid`. The distro packages build from the release tarball on
 GitHub. How the tarball and recipes are made is in `AGENTS.md`, "Distro
 packages".
 
@@ -64,7 +64,7 @@ Then create the projects:
 
 1. In `package.json`, set `"version"` to the release's version, for example
    `0.1.0`, or `0.1.0-rc.1` for a pre-release. Nothing else holds the
-   version: `make package` writes it into both metadata.json files, and
+   version: `make package` writes it into the three metadata.json files, and
    `make dist` writes it into the recipes.
 2. Add an entry at the top of `%changelog` in
    `packaging/rpm/kwin-tessellate.spec`, in the format of the entries below
@@ -86,9 +86,10 @@ make dist
 This refuses uncommitted changes. It writes the following to `build/`:
 
 - `tessellate-<version>.tar.gz`: the release tarball, with the sources and
-  the built script and effect. The same commit always gives the same bytes.
-- `tessellate.kwinscript` and `tessellate-anim.kwinscript`: for the KDE
-  Store.
+  the built script, effect and panel applet. The same commit always gives
+  the same bytes.
+- `tessellate.kwinscript`, `tessellate-anim.kwinscript` and
+  `tessellate-toggle.plasmoid`: for the KDE Store.
 - `PKGBUILD` and `kwin-tessellate.spec`: the recipes, with this version and
   the tarball's checksum filled in.
 
@@ -99,7 +100,7 @@ checksum.
 
 ```sh
 gh release create v<version> \
-  build/tessellate-<version>.tar.gz build/tessellate.kwinscript build/tessellate-anim.kwinscript \
+  build/tessellate-<version>.tar.gz build/tessellate.kwinscript build/tessellate-anim.kwinscript build/tessellate-toggle.plasmoid \
   --title "Tessellate <version>" --notes-file <release notes>
 ```
 
@@ -109,7 +110,7 @@ before the distro builds in steps 6–8.
 
 ### 5. KDE Store
 
-Two products, created on the first release and updated after that:
+Three products, created on the first release and updated after that:
 
 - **Tessellate**, in category *KWin Scripts*: upload
   `build/tessellate.kwinscript`.
@@ -117,6 +118,12 @@ Two products, created on the first release and updated after that:
   `build/tessellate-anim.kwinscript`. Its description should say that it
   only animates Tessellate's layout changes, that Tessellate loads it by
   itself, and that it needs no enabling.
+- **Tessellate Tiling**, the panel applet, in category *Plasma 6
+  Extensions* (Plasma's widgets: the category Add Widgets → Get New Widgets
+  lists, `plasmoids.knsrc`): upload `build/tessellate-toggle.plasmoid`. Its
+  description should say that it needs Tessellate, installed and enabled,
+  and that the user adds it to a panel (right-click the panel → Add or
+  Manage Widgets…). Never name COSMIC in the store's text.
 
 On each release:
 
@@ -125,7 +132,8 @@ On each release:
 3. Add the changes to the changelog.
 
 Users then get it from System Settings → Window Management → KWin Scripts →
-Get New (Effects for the effect).
+Get New (Effects for the effect), and the applet from a panel's Add or
+Manage Widgets… → Get New Widgets.
 
 ### 6. AUR
 
@@ -189,7 +197,9 @@ sudo zypper install kwin-tessellate
 ### 9. After the release
 
 - Install from at least one channel on a real desktop, and check that the
-  journal says `Tessellate started` (`journalctl --user -b -g Tessellate`).
+  journal says `Tessellate started` (`journalctl --user -b -g Tessellate`),
+  and that "Tessellate Tiling" is in Add Widgets and its icon follows
+  Meta+Y once it is in a panel.
   A copy installed with `kpackagetool6` in `~/.local/share` hides a distro
   package's, so remove it first (`kpackagetool6 --type=KWin/Script --remove
   tessellate`).

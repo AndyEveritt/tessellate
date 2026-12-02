@@ -18,6 +18,9 @@ them into a running KWin.
            loaded copies.
   dev      packages, then loads the package into the headless KWin of a running
            `make session` (its session.json), as `load` does.
+  applet   shows the built panel applet in a window of its own (plasmawindowed),
+           from a fresh copy, until the window is closed. An applet goes in a
+           panel only as the user adds it, so `load` doesn't load it.
 
 KWin runs every copy under the id `tessellate`, the installed one's, so its
 settings apply and KWin never runs two (KWIN-NOTES.md 72). KWin loads an
@@ -60,6 +63,8 @@ EFFECT_SOURCE = REPO / "src/effect/main.ts"
 APPLET = "tessellate-toggle"
 APPLET_STAGE = BUILD / APPLET
 APPLET_ARCHIVE = BUILD / f"{APPLET}.plasmoid"
+APPLET_ID = "org.tessellate.toggle"
+APPLET_COPY_PREFIX = "tessellate-applet-dev-"
 
 # test/hw-check isn't a package (its name has a hyphen), so its modules are
 # imported from its directory, as .devcontainer/post_create.py does.
@@ -374,12 +379,37 @@ def unload() -> None:
             )
 
 
+def try_applet() -> None:
+    """Shows the build's panel applet in a window of its own (plasmawindowed, which shows its popup when
+    the window has room for it), from a fresh copy on XDG_DATA_DIRS, until the window is closed. Plasma
+    finds applets by id on its data paths, the user's own first, so an installed copy would hide it."""
+    check_built()
+    installed = data_home() / "plasma/plasmoids" / APPLET_ID
+    if installed.exists():
+        sys.exit(
+            f"An installed {APPLET_ID} ({installed}) would be shown instead of the build: remove it first:\n"
+            f"  kpackagetool6 --type=Plasma/Applet --remove {APPLET_ID}"
+        )
+    folder = Path(tempfile.mkdtemp(prefix=APPLET_COPY_PREFIX, dir=runtime_dir()))
+    try:
+        with package_lock():
+            shutil.copytree(APPLET_STAGE, folder / "plasma/plasmoids" / APPLET_ID)
+        dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+        print(f"Showing the panel applet from {folder}; close its window (or press Ctrl+C) to stop.")
+        # Ctrl+C stops it too.
+        with contextlib.suppress(KeyboardInterrupt):
+            subprocess.run(["plasmawindowed", APPLET_ID], env={**os.environ, "XDG_DATA_DIRS": f"{folder}:{dirs}"}, check=False)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("package", help="build build/tessellate.kwinscript")
     commands.add_parser("load", help="load the built package into this session's KWin")
     commands.add_parser("unload", help="unload Tessellate from this session's KWin")
+    commands.add_parser("applet", help="show the built panel applet in a window, until it is closed")
     dev_parser = commands.add_parser("dev", help="package and reload into a running `make session`")
     dev_parser.add_argument("--session", type=Path, default=REPO / "test-artifacts/manual/session.json", help="written by `make session`")
     args = parser.parse_args()
@@ -391,6 +421,8 @@ def main() -> None:
                 load()
             case "unload":
                 unload()
+            case "applet":
+                try_applet()
             case _:
                 dev(args.session)
     except ProbeError as error:

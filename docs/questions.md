@@ -240,6 +240,37 @@ frame). How it behaves at the edges:
 
 **Assumed for now:** A.
 
+## Q12. The panel applet: what a click does, and on which screen
+
+**Context:** the plan says a click on the applet's icon toggles tiling, so
+it does; its popup opens from the context menu (right-click → Tiling
+Options…), from a key the user can give it (its Configure → Keyboard
+Shortcuts), and inline when it is on the desktop. Plasma's own applets
+mostly do the opposite (a click opens the popup, a middle click toggles:
+Volume, Notifications, Night Light), and COSMIC's opens its popup. The
+toggle is Tessellate's Meta+Y action, triggered over D-Bus, so it acts
+where Meta+Y would: the active window's desktop and screen (else the active
+screen's). With one screen that is the panel's; with several, a click on
+one screen's panel while a window on another is active toggles that other
+screen, and the icon, which shows the panel's screen, flicks to the
+expected state and back within 3 s. The applet's id is
+`org.tessellate.toggle` (users' panels keep it, so it can't change once
+released; `io.github.andyeveritt.tessellate.toggle` would follow AppStream's
+convention for a project hosted on GitHub).
+
+**Options:**
+- A. As built: a click toggles; the popup from the context menu, its key or
+  the desktop; the active window's screen.
+- B. Plasma's convention: a click opens the popup (with the toggle first),
+  a middle click toggles.
+- C. As A or B, plus a Tessellate action with no key, "Toggle Tiling on the
+  Pointer's Screen", for the applet to trigger: the pointer is on the
+  panel's screen when it is clicked, so the toggle always acts where the
+  icon shows.
+
+**Assumed for now:** A, with the id `org.tessellate.toggle`; C would be a
+small change to the controller and the applet.
+
 ## Q13. The focus frame round floating windows: monocle, maximised, resizing
 
 **Context:** the focus frame now goes round the active floating window
