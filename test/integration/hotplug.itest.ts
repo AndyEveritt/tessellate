@@ -118,6 +118,26 @@ describeWithKWin("Tessellate through monitor hotplug, scale and rotation changes
         await settled(probe, open, { trees, description: "turned back" });
     });
 
+    it("a stack on the monitor unplugged and monocle on the one left: nothing lost or shown that was hidden, and both as they were after", async () => {
+        const activate = async (caption: string) => {
+            await probe.invoke("activate", { caption });
+            await probe.waitFor((s) => windowByCaption(s, caption)?.id === s.activeWindow, { description: `${caption} active` });
+        };
+        await activate("d");
+        await key("Grow Selection");
+        await key("Toggle Stack");
+        await activate("a");
+        await key("Toggle Monocle");
+        const trees = `${WIDE}: a+b | ${TALL}: column[column[c, column[_, d+e]], f]`;
+        await settled(probe, open, { trees, hidden: ["b", "e"] });
+        await kscreen(session, `output.${TALL}.disable`);
+        // Monocle there: one tile, the window arriving last shown (as a new one is), the others hidden.
+        const s = await settled(probe, open, { screens: [WIDE], trees: `${WIDE}: a+b+c+d+e+f`, hidden: open, description: "every window in monocle on the screen left" });
+        expect(open.filter((c) => !windowByCaption(s, c)?.minimized)).toHaveLength(1);
+        await kscreen(session, `output.${TALL}.enable`);
+        await settled(probe, open, { trees, hidden: ["b", "e"] });
+    });
+
     it("Tessellate kept running through it all, with nothing in KWin's log", () => {
         expect(session.lines.some((l) => l.endsWith(STOPPED))).toBe(false);
         expect(tessellateErrors(session)).toEqual([]);
