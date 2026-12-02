@@ -288,17 +288,17 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         for (let i = 0; i < 40; i++) await session.invokeShortcut("Tessellate Move Up");
         s = await frame({ x: 0, y: 0 }, "c stopped at the top left corner of Virtual-0");
         expect([windowByCaption(s, "c")!.output, windowByCaption(s, "c")!.frame.width]).toEqual(["Virtual-0", 400]);
-        // Resize: 25 steps of 48 px fill the 1200 px to the right edge (steps sent before the client acks build on each other);
-        // with no room left, the left edge comes in instead; Left then grows back to the left.
+        // Resize: Right always grows. 25 steps of 48 px fill the 1200 px to the right edge (steps sent before the
+        // client acks build on each other). Left always shrinks, from the right edge; Right grows it back.
         for (let i = 0; i < 25; i++) await session.invokeShortcut("Tessellate Resize Right");
         await frame({ x: 0, width: 1600 }, "c grown to the right edge");
-        await press("Right", ["Meta", "Alt", "Shift"]);
-        await frame({ x: 48, width: 1552 }, "c shrunk from the left");
         await press("Left", ["Meta", "Alt", "Shift"]);
-        await frame({ x: 0, width: 1600 }, "c grown back to the left");
+        await frame({ x: 0, width: 1552 }, "c shrunk from the right");
+        await press("Right", ["Meta", "Alt", "Shift"]);
+        await frame({ x: 0, width: 1600 }, "c grown back");
         await screenshot(session, "4b-floating-resized");
-        // Held: KWin repeats the key and KGlobalAccel the shortcut (KWIN-NOTES.md 91). No room on the left, so
-        // the right edge comes in, step by step, and stops at COSMIC's 360 px however long the key is held.
+        // Held: KWin repeats the key and KGlobalAccel the shortcut (KWIN-NOTES.md 91). The right edge comes in,
+        // step by step, and stops at COSMIC's 360 px however long the key is held.
         await input.key("Meta", true);
         await input.key("Alt", true);
         await input.key("Shift", true);

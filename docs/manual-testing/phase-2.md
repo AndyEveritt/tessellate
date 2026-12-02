@@ -93,8 +93,8 @@ Tick each, or note what happened.
 - [ ] Toggle Float floats a tiled window (back to its previous size) and
       tiles it again.
 - [ ] On a floating window: Meta+Shift+arrows nudge it 48 px, staying on its
-      monitor; Meta+Alt+Shift+arrows resize it from the edge in that
-      direction, never below 360×240. (D12)
+      monitor; Meta+Alt+Shift+Right/Down always grow it and Left/Up always
+      shrink it from the right/bottom edge, never below 360×240. (D12)
 - [ ] Meta+Y turns tiling off on this desktop of this monitor (your own
       custom-tile layout comes back) and on again.
 

@@ -284,35 +284,36 @@ describe("shortcuts: moving", () => {
         expect(asked.size).toBe(0);
     });
 
-    it("D12: resizes the active floating window by pushing an edge 48 px: grows into free space, else shrinks from the other side, never below 360x240 or its minimum", () => {
+    it("D12: Right and Down always grow a floating window, Left and Up always shrink it from its right and bottom edges, never below 360x240 or its minimum", () => {
         const t = keys();
         t.openAll(["a"]);
         const w = t.open("float", { type: { transient: true, minSize: { width: 150, height: 300 } }, frame: { x: 1000, y: 100, width: 500, height: 400 } });
         t.settle();
         const frame = () => w.frameGeometry;
+        // Right grows the right edge: 100 px of room on a 1600 px screen, so 48, then 48 again.
         t.press("Tessellate Resize Right");
         expect(frame()).toEqual({ x: 1000, y: 100, width: 548, height: 400 });
-        // 52 px of room left: 48, then the last 4, then the left edge comes in.
         t.press("Tessellate Resize Right");
+        expect(frame()).toEqual({ x: 1000, y: 100, width: 596, height: 400 });
+        // 4 px left at the screen's edge: those, then the left edge goes out for the other 44. Still growing.
         t.press("Tessellate Resize Right");
-        expect(frame()).toEqual({ x: 1000, y: 100, width: 600, height: 400 });
-        t.press("Tessellate Resize Right");
-        expect(frame()).toEqual({ x: 1048, y: 100, width: 552, height: 400 });
+        expect(frame()).toEqual({ x: 956, y: 100, width: 644, height: 400 });
+        // Left always shrinks, from the right edge, even with room on the left.
         t.press("Tessellate Resize Left");
-        expect(frame()).toEqual({ x: 1000, y: 100, width: 600, height: 400 });
-        // Up grows into the 100 px above; at the top, the bottom edge comes up, but not below its 300 px minimum.
-        for (let i = 0; i < 3; i++) t.press("Tessellate Resize Up");
-        expect(frame()).toEqual({ x: 1000, y: 0, width: 600, height: 500 });
-        for (let i = 0; i < 5; i++) t.press("Tessellate Resize Up");
-        expect(frame()).toEqual({ x: 1000, y: 0, width: 600, height: 300 });
+        expect(frame()).toEqual({ x: 956, y: 100, width: 596, height: 400 });
+        // Down grows the bottom edge; Up shrinks it again, the top staying put, down to the 300 px minimum.
+        t.press("Tessellate Resize Down");
+        expect(frame()).toEqual({ x: 956, y: 100, width: 596, height: 448 });
+        for (let i = 0; i < 6; i++) t.press("Tessellate Resize Up");
+        expect(frame()).toEqual({ x: 956, y: 100, width: 596, height: 300 });
         // Width stops at COSMIC's 360, the larger.
-        for (let i = 0; i < 10; i++) t.press("Tessellate Resize Right");
-        expect(frame()).toEqual({ x: 1240, y: 0, width: 360, height: 300 });
+        for (let i = 0; i < 10; i++) t.press("Tessellate Resize Left");
+        expect(frame()).toEqual({ x: 956, y: 100, width: 360, height: 300 });
         // Held: steps before the client acks build on each other.
         t.controller.trigger("Tessellate Resize Down");
         t.controller.trigger("Tessellate Resize Down");
         t.settle();
-        expect([frame(), t.tree(), t.kwin.plasma]).toEqual([{ x: 1240, y: 0, width: 360, height: 396 }, "a", []]);
+        expect([frame(), t.tree(), t.kwin.plasma]).toEqual([{ x: 956, y: 100, width: 360, height: 396 }, "a", []]);
     });
 
     it("moves to the desktop that way in Plasma's grid and shows it; Plasma's action for a floating window", () => {

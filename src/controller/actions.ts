@@ -352,11 +352,13 @@ export class Actions {
     }
 
     /**
-     * Meta+Alt+Shift+arrow on a floating window: pushes its edge facing dir
-     * resizeStep() px that way if there is room before the work area's
-     * edge (as much as there is), else pulls the opposite edge in, as a
-     * tile does (D6), never below its minimum size or the engine's (COSMIC's
-     * 360×240), whichever is larger.
+     * Meta+Alt+Shift+arrow on a floating window (D12): Left and Up always
+     * shrink it, pulling its right or bottom edge in resizeStep() px, never
+     * below its minimum size or the engine's (COSMIC's 360×240), whichever is
+     * larger; Right and Down always grow it, pushing its right or bottom edge
+     * out, or, with that edge at the work area's, its left or top edge, never
+     * past the work area. So the arrow's meaning never depends on where the
+     * window is (the user's rule).
      */
     private resizeFrame(w: Window, dir: Direction): void {
         const r = this.frame(w);
@@ -366,18 +368,19 @@ export class Actions {
         const min = across ? Math.max(w.minSize.width, least.width) : Math.max(w.minSize.height, least.height);
         let [start, size] = across ? [r.x, r.width] : [r.y, r.height];
         const [lo, hi] = across ? [area.x, area.x + area.width] : [area.y, area.y + area.height];
-        const forward = isForward(dir);
-        const room = forward ? hi - (start + size) : start - lo;
         const step = this.host.resizeStep();
-        if (room > 0) {
-            const grow = Math.min(step, room);
-            size += grow;
-            if (!forward) start -= grow;
+        if (isForward(dir)) {
+            // Grow: the far edge first, then the near one, up to the work area's edges.
+            const far = Math.max(0, Math.min(step, hi - (start + size)));
+            const near = Math.max(0, Math.min(step - far, start - lo));
+            if (far + near <= 0) return;
+            start -= near;
+            size += far + near;
         } else {
+            // Shrink from the far edge, the near one staying put.
             const cut = Math.min(step, size - min);
             if (cut <= 0) return;
             size -= cut;
-            if (forward) start += cut;
         }
         this.setFrame(w, r, across ? { ...r, x: start, width: size } : { ...r, y: start, height: size });
     }
