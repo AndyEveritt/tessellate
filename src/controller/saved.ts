@@ -4,7 +4,7 @@
 // The saved-state format (PLAN.md, Saved state): what Tessellate keeps
 // across logouts in $XDG_STATE_HOME/tessellate/state.ini (StateFile.qml),
 // as one JSON document. Per workspace (activity, output name, desktop id,
-// all stable across logins: KWIN-NOTES.md 145): tiling off, monocle on, and
+// all stable across logins: KWIN-NOTES.md 143): tiling off, monocle on, and
 // the tree's shape with each window as its app id. Reading never throws: a
 // missing, damaged or unknown file reads as nothing saved.
 

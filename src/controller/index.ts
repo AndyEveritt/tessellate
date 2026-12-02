@@ -18,7 +18,7 @@ import { DimInactive, dimsInactive, showsBorder, type Effects } from "./highligh
 import { MoveIndicator } from "./indicator.js";
 import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
-import { Memory, type StateStore } from "./memory.js";
+import { Memory, type MemoryFile } from "./memory.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
 import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
@@ -63,7 +63,7 @@ export interface ControllerOptions {
      * StateFile.qml for $XDG_STATE_HOME/tessellate/state.ini; memory.ts).
      * Without it nothing is remembered.
      */
-    store?: StateStore;
+    store?: MemoryFile;
 }
 
 /** A window the controller manages (tiled or floating), and its signal connections. */

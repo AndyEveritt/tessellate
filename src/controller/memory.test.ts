@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { wsKey } from "../engine/index.js";
-import type { StateStore } from "./memory.js";
+import type { MemoryFile } from "./memory.js";
 import { setup } from "./setup.testing.js";
 
 const DESKTOP = { activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" };
@@ -15,7 +15,7 @@ const DESKTOP = { activity: "activity-1", output: "Virtual-0", desktop: "desktop
 /** A store in memory: what was saved last, and every write. */
 function memoryStore(text = "") {
     const writes: string[] = [];
-    const store: StateStore & { writes: string[]; last(): unknown } = {
+    const store: MemoryFile & { writes: string[]; last(): unknown } = {
         writes,
         read: (key) => {
             expect(key).toBe("state");
@@ -31,7 +31,7 @@ function memoryStore(text = "") {
 }
 
 /** A controller with that store; open(caption, app) opens a window of app (its resourceClass). */
-function login(store: StateStore) {
+function login(store: MemoryFile) {
     const t = setup({}, () => {}, { store });
     const open = (caption: string, app: string) => {
         const w = t.open(caption, { type: { resourceClass: app } });
@@ -151,7 +151,7 @@ describe("Memory: what comes back", () => {
     });
 
     it("carries on when the store fails, logging once", () => {
-        const store: StateStore = {
+        const store: MemoryFile = {
             read: () => {
                 throw new Error("no store");
             },

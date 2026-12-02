@@ -25,7 +25,7 @@ describe("the saved state's format", () => {
     it("reads a missing, damaged or unknown file as nothing saved, saying why, and never throws", () => {
         const none = { version: STATE_VERSION, workspaces: [] };
         for (const raw of [null, undefined, ""]) expect(parseState(raw)).toEqual({ state: none, problem: null });
-        // What KWIN-NOTES.md 142 shows Settings reads from damaged files: a cut-off string, a list.
+        // What KWIN-NOTES.md 141 shows Settings reads from damaged files: a cut-off string, a list.
         expect(parseState('{"version":1,"worksp')).toEqual({ state: none, problem: "not JSON" });
         expect(parseState(["a", "b"])).toEqual({ state: none, problem: "not a string" });
         expect(parseState('{"version":2,"workspaces":[]}')).toEqual({ state: none, problem: "version 2, not 1" });

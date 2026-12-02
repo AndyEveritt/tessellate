@@ -15,7 +15,7 @@ import { match, parseState, serialise, snapshot, STATE_VERSION, type AppOf, type
 import type { StateFile } from "./statefile.js";
 
 /** What Memory needs of its state file: it reads once, and writes through save, coalesced. */
-export type StateStore = Pick<StateFile, "read" | "save">;
+export type MemoryFile = Pick<StateFile, "read" | "save">;
 
 /** The key the document is saved under, in the file's [General] group. */
 export const STATE_KEY = "state";
@@ -48,7 +48,7 @@ export class Memory {
     /** The text last read or written, so that an unchanged state is never written again. */
     private written: string;
 
-    constructor(private readonly store: StateStore | null, log: (message: string) => void) {
+    constructor(private readonly store: MemoryFile | null, log: (message: string) => void) {
         let raw: unknown = null;
         try {
             raw = store ? store.read(STATE_KEY) : null;
