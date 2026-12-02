@@ -132,7 +132,13 @@ python3 tools/kwinscript.py unload   # stop them; nothing of them stays loaded
 `load` refuses a package older than the sources. It loads a fresh copy from
 `$XDG_RUNTIME_DIR/tessellate-dev-*` each time, under the id `tessellate`
 (so an installed copy's settings apply, `KWIN-NOTES.md` 72), and checks in
-the journal that it started; run it again after each `make package`. Once
+the journal that it started and wasn't stopped since; run it again after
+each `make package`. KWin stops a script under that id whenever it
+reconfigures (any Apply in its settings) while an installed copy is
+disabled (`KWIN-NOTES.md` 158), so `load` enables a disabled installed copy
+(`[Plugins] tessellateEnabled`) while its copy runs, and `unload` puts the
+setting back: log out without `unload` and the installed copy starts at
+login. Once
 loaded, every desktop and screen tiles; `unload` puts back the custom-tile
 layout each one had and leaves every window untiled on screen, on every
 desktop and activity: shown, and snapped or maximised if it was before.

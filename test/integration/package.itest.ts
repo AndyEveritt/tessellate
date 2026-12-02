@@ -4,14 +4,14 @@
 // The installable package (`make package`): kpackagetool6 installs it, KWin
 // starts it when it is enabled in kwinrc and stops it when it is disabled,
 // as System Settings' KWin Scripts page does; `make dev`, and `load` and
-// `unload` on a desktop, (re)load it over D-Bus without a logout. KWin
-// unloads it when it reconfigures while it is disabled (KWIN-NOTES.md 158).
+// `unload` on a desktop, (re)load it over D-Bus without a logout, and keep
+// it loaded when KWin reconfigures (KWIN-NOTES.md 158).
 // controller.itest.ts checks what it does once loaded.
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { KWinSession, LOGGING_RULES, REPO_ROOT } from "../harness/index.js";
+import { KWinSession, LOGGING_RULES, Probe, REPO_ROOT } from "../harness/index.js";
 import { installPackage, withPackageLock, messagesFromPackage as fromPackage, run, scripting as call, STARTED, STOPPED, until as waitUntil } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
@@ -40,6 +40,8 @@ describeWithKWin("the installable KWin script", () => {
     const writeEnabled = (enabled: boolean): Promise<string> =>
         run("kwriteconfig6", ["--file", "kwinrc", "--group", "Plugins", "--key", "tessellateEnabled", String(enabled)],
             { XDG_CONFIG_HOME: session.dirs.config });
+    const readEnabled = (): Promise<string> =>
+        run("kreadconfig6", ["--file", "kwinrc", "--group", "Plugins", "--key", "tessellateEnabled"], { XDG_CONFIG_HOME: session.dirs.config });
     /** Also asks KWin to reread it, as the KWin Scripts settings page does. */
     async function setEnabled(enabled: boolean): Promise<void> {
         await writeEnabled(enabled);
@@ -123,7 +125,7 @@ describeWithKWin("the installable KWin script", () => {
         // The second load replaced the first.
         expect(count(STOPPED)).toBe(3);
         expect(await scripting("isScriptLoaded", "tessellate")).toBe(true);
-        expect(await scripting("unloadScript", "tessellate")).toBe(true);
+        await hostTool("unload");
         await until(STOPPED, () => count(STOPPED) === 4);
         expect(messagesFromPackage()).toEqual([]);
     });
@@ -166,4 +168,38 @@ describeWithKWin("the installable KWin script", () => {
         expect(messagesFromPackage()).toEqual([]);
     });
 
+    it("`load` enables a disabled installed copy while its copy runs, so KWin's reconfigure keeps it, and `unload` disables it again", async () => {
+        // Unset, as a distro package leaves it: disabled by default.
+        await run("kwriteconfig6", ["--file", "kwinrc", "--group", "Plugins", "--key", "tessellateEnabled", "--delete"], { XDG_CONFIG_HOME: session.dirs.config });
+        expect(await hostTool("load")).toContain("The installed Tessellate was disabled");
+        await until(STARTED, () => count(STARTED) === 6);
+        expect((await readEnabled()).trim()).toBe("true");
+        await reconfigure();
+        // KWin deletes a script it unloads when its event loop next runs, before the probe has started.
+        await Probe.load(session);
+        expect(count(STOPPED)).toBe(7);
+        expect(await scripting("isScriptLoaded", "tessellate")).toBe(true);
+        // KWin numbers a script by how many it runs: Tessellate's next load must not take the probe's number.
+        expect(await session.unloadScript(Probe.pluginName)).toBe(true);
+        await until("the probe to unload", () => session.lines.some((l) => l.includes("TESSELLATE_PROBE_UNLOADED")));
+        expect(await hostTool("unload")).not.toContain("next login");
+        await until(STOPPED, () => count(STOPPED) === 8);
+        expect((await readEnabled()).trim()).toBe("");
+        expect(readFileSync(path.join(session.dirs.config, "kwinrc"), "utf8")).not.toContain("tessellateEnabled");
+    });
+
+    it("`load` checks in the journal that Tessellate started, and that KWin didn't unload it after", async () => {
+        // A journal of KWin's output: test/fixtures/journalctl.py, as `journalctl` on PATH.
+        const bin = mkdtempSync(path.join(session.dirs.root, "bin-"));
+        symlinkSync(path.join(REPO_ROOT, "test/fixtures/journalctl.py"), path.join(bin, "journalctl"));
+        const journal = (append: string): Record<string, string> => ({
+            PATH: `${bin}:${session.clientEnv.PATH}`,
+            TESSELLATE_JOURNAL: path.join(session.artifactsDir, "kwin.log"),
+            TESSELLATE_JOURNAL_APPEND: append,
+        });
+        expect(await hostTool("load", journal(""))).toContain("; it started.");
+        await expect(hostTool("load", journal(STOPPED))).rejects.toThrow("KWin has unloaded Tessellate since it loaded it");
+        await hostTool("unload");
+        expect(messagesFromPackage()).toEqual([]);
+    });
 });
