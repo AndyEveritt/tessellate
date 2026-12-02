@@ -6,7 +6,7 @@
 // with any number of virtual outputs. No GPU, DRM, logind or root needed.
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, createWriteStream, existsSync, mkdirSync, writeFileSync, type WriteStream } from "node:fs";
+import { chmodSync, createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync, type WriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -16,6 +16,8 @@ import { SessionBus, gvString } from "./dbus.js";
 import { componentPath } from "./shortcuts.js";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+/** The session's QT_LOGGING_RULES: scripts' output, which the probe reports through. */
+export const LOGGING_RULES = "js.debug=true;qml.debug=true;kwin_scripting.debug=true";
 
 /** One output of SessionOptions.layout, in logical pixels. */
 export interface OutputLayout {
@@ -78,6 +80,14 @@ export interface SessionOptions {
      * answered (KeyPreset.qml), so no test sees it unless it asks.
      */
     keyPresetDialog?: boolean;
+    /**
+     * Start KWin as for the first time on this kwinrc: without the
+     * `[Xwayland] Scale` it writes, so it writes it and reconfigures itself
+     * (Scripting.start() included) just after it starts. Default false:
+     * kwinrc has the value KWin would write, as on a desktop it ran on
+     * before, and KWin doesn't reconfigure until asked (KWIN-NOTES.md 158).
+     */
+    firstStart?: boolean;
 }
 
 export interface SessionDirs {
@@ -130,7 +140,7 @@ export function sessionEnv(dirs: SessionDirs, busAddress: string, socket: string
         // Script output (console.log) must reach stderr in a fixed format,
         // because the probe reports state through it.
         QT_FORCE_STDERR_LOGGING: "1",
-        QT_LOGGING_RULES: "js.debug=true;qml.debug=true;kwin_scripting.debug=true",
+        QT_LOGGING_RULES: LOGGING_RULES,
         QT_MESSAGE_PATTERN: "%{category}: %{message}",
     };
     if (process.env.LIBGL_ALWAYS_SOFTWARE) env.LIBGL_ALWAYS_SOFTWARE = process.env.LIBGL_ALWAYS_SOFTWARE;
@@ -210,7 +220,7 @@ export class KWinSession {
         log.write(`# kwin_wayland ${kwinArgs(opts, socket).join(" ")}\n`);
 
         try {
-            await session.waitUntilReady(opts.startTimeoutMs ?? 30_000);
+            await session.waitUntilReady(opts.startTimeoutMs ?? 30_000, opts.firstStart ? null : xwaylandScale(opts));
         } catch (err) {
             await session.stop();
             throw err;
@@ -224,14 +234,24 @@ export class KWinSession {
         return () => this.listeners.delete(listener);
     }
 
-    /** Load a declarative (QML) KWin script and start it. Returns its id. */
+    /**
+     * Load a declarative (QML) KWin script and start it. Returns its id.
+     * Throws if KWin gave it the number of a script still running, which
+     * `run` would reach instead (KWIN-NOTES.md 159). tools/kwinscript.py
+     * then runs Scripting.start(), which tests can't: it would unload a
+     * Tessellate loaded from a disabled package on XDG_DATA_DIRS.
+     */
     async loadScript(mainQml: string, pluginName: string): Promise<number> {
+        const before = (await this.bus.introspect("org.kde.KWin", "/Scripting")) ?? "";
         const [id] = await this.bus.call(
             "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript",
             [gvString(mainQml), gvString(pluginName)],
         );
         if (typeof id !== "number" || id < 0) {
             throw new Error(`KWin refused to load ${mainQml} (id ${String(id)})\n${this.tail()}`);
+        }
+        if (before.includes(`<node name="Script${id}"`)) {
+            throw new Error(`KWin numbered ${mainQml} ${id}, as a script still running: unload the scripts loaded after one a test unloads (KWIN-NOTES.md 159)`);
         }
         await this.bus.call("org.kde.KWin", `/Scripting/Script${id}`, "org.kde.kwin.Script.run");
         return id;
@@ -306,11 +326,12 @@ export class KWinSession {
             if (Date.now() > deadline) throw new Error("KWin's name stayed on the bus after it exited");
             await sleep(50);
         }
+        const scale = this.opts.firstStart ? null : writtenXwaylandScale(this.dirs);
         this.writeLog(`# restart${opts.crash ? " (crash)" : ""}: kwin_wayland ${kwinArgs(this.opts, this.socket).join(" ")}\n`);
         this.kwin = spawn("kwin_wayland", kwinArgs(this.opts, this.socket), { env: this.env, stdio: ["ignore", "pipe", "pipe"] });
         this.kwin.on("error", () => { /* reported by waitUntilReady */ });
         this.pipe(this.kwin);
-        await this.waitUntilReady(this.opts.startTimeoutMs ?? 30_000);
+        await this.waitUntilReady(this.opts.startTimeoutMs ?? 30_000, scale);
     }
 
     /** Last lines of KWin's output, for error messages. */
@@ -350,7 +371,8 @@ export class KWinSession {
         }
     }
 
-    private async waitUntilReady(timeoutMs: number): Promise<void> {
+    /** Also checks that KWin left kwinrc's `[Xwayland] Scale` as it was, `scale` (null: don't). */
+    private async waitUntilReady(timeoutMs: number, scale: string | null): Promise<void> {
         const deadline = Date.now() + timeoutMs;
         let exited: string | null = null;
         this.kwin.once("exit", (code, signal) => { exited = `kwin_wayland exited (code ${code}, signal ${signal})`; });
@@ -366,10 +388,26 @@ export class KWinSession {
 
         while (Date.now() < deadline) {
             if (exited) throw new Error(`${exited}\n${this.tail()}`);
-            if (await ready()) return;
+            if (await ready()) {
+                if (scale !== null) this.checkNoReconfigure(scale);
+                return;
+            }
             await sleep(100);
         }
         throw new Error(`KWin was not ready after ${timeoutMs} ms\n${this.tail()}`);
+    }
+
+    /**
+     * KWin writes `[Xwayland] Scale` while it starts, before /Scripting
+     * exists, and reconfigures itself if that changed it (KWIN-NOTES.md
+     * 158), which would unload a Tessellate loaded meanwhile from a disabled
+     * package on XDG_DATA_DIRS.
+     */
+    private checkNoReconfigure(scale: string): void {
+        const written = writtenXwaylandScale(this.dirs);
+        if (written !== scale) {
+            throw new Error(`KWin changed the session's [Xwayland] Scale=${scale} to ${written}, so it reconfigures itself now (KWIN-NOTES.md 158)`);
+        }
     }
 }
 
@@ -403,10 +441,25 @@ function writeTestConfig(dirs: SessionDirs, opts: SessionOptions): void {
         // New windows take focus, so "the active window" is predictable.
         "FocusStealingPreventionLevel=0",
         "",
+        ...(opts.firstStart ? [] : ["[Xwayland]", `Scale=${xwaylandScale(opts)}`, ""]),
         ...(opts.kwinrc ?? []),
         "",
     ].join("\n"));
     if (!opts.keyPresetDialog) writeFileSync(path.join(dirs.config, "tessellaterc"), "[KeyPreset]\nanswered=true\n");
+}
+
+/**
+ * What KWin writes as kwinrc's `[Xwayland] Scale` (Workspace::updateXwaylandScale):
+ * the largest output scale, printed as KConfig prints a double.
+ */
+export function xwaylandScale(opts: SessionOptions): string {
+    return String(Math.max(...(opts.layout?.map((o) => o.scale ?? 1) ?? [opts.scale ?? 1])));
+}
+
+/** kwinrc's `[Xwayland] Scale`, or null. */
+function writtenXwaylandScale(dirs: SessionDirs): string | null {
+    const kwinrc = readFileSync(path.join(dirs.config, "kwinrc"), "utf8");
+    return /^\[Xwayland\]\n(?:[^[\n].*\n)*?Scale=(.*)$/m.exec(kwinrc)?.[1] ?? null;
 }
 
 /**

@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Settings for the repository's Python scripts (test/hw-check and tools,
-# which run on the host as well as in the devcontainer, and .devcontainer's
-# setup scripts): strictly typed, standard library only. `make lint` runs
+# which run on the host as well as in the devcontainer, .devcontainer's
+# setup scripts and a test fixture): strictly typed, standard library only. `make lint` runs
 # mypy and ruff with these settings. No package is built from this file.
 
 [tool.mypy]
 python_version = "3.14"
 strict = true
 warn_unreachable = true
-files = ["test/hw-check", "tools", ".devcontainer"]
+files = ["test/hw-check", "tools", ".devcontainer", "test/fixtures/journalctl.py"]
 # None of the directories is a package (test/hw-check has a hyphen in its
 # name): their modules are top-level.
 mypy_path = ["test/hw-check", "tools", ".devcontainer"]
@@ -19,7 +19,7 @@ explicit_package_bases = true
 [tool.ruff]
 target-version = "py314"
 line-length = 140
-include = ["test/hw-check/*.py", "tools/*.py", ".devcontainer/*.py"]
+include = ["test/hw-check/*.py", "tools/*.py", ".devcontainer/*.py", "test/fixtures/*.py"]
 src = ["test/hw-check", "tools", ".devcontainer"]
 
 [tool.ruff.lint]

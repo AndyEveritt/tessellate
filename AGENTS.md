@@ -132,7 +132,13 @@ python3 tools/kwinscript.py unload   # stop them; nothing of them stays loaded
 `load` refuses a package older than the sources. It loads a fresh copy from
 `$XDG_RUNTIME_DIR/tessellate-dev-*` each time, under the id `tessellate`
 (so an installed copy's settings apply, `KWIN-NOTES.md` 72), and checks in
-the journal that it started; run it again after each `make package`. Once
+the journal that it started and wasn't stopped since; run it again after
+each `make package`. KWin stops a script under that id whenever it
+reconfigures (any Apply in its settings) while an installed copy is
+disabled (`KWIN-NOTES.md` 158), so `load` enables a disabled installed copy
+(`[Plugins] tessellateEnabled`) while its copy runs, and `unload` puts the
+setting back: log out without `unload` and the installed copy starts at
+login. Once
 loaded, every desktop and screen tiles; `unload` puts back the custom-tile
 layout each one had and leaves every window untiled on screen, on every
 desktop and activity: shown, and snapped or maximised if it was before.
@@ -378,7 +384,11 @@ file only when it changed (150).
   RTL language does, and `kdeglobals` adds groups to the session's
   kdeglobals, such as a colour scheme's (`test/fixtures/high-contrast.colors`;
   read them in the session through a `QtObject`'s `Kirigami.Theme`, as
-  `theme.itest.ts` does).
+  `theme.itest.ts` does). The session's kwinrc starts with the
+  `[Xwayland] Scale` KWin writes, so KWin doesn't reconfigure itself as it
+  starts, which would unload a Tessellate loaded meanwhile from a disabled
+  package on `XDG_DATA_DIRS` (`KWIN-NOTES.md` 158); `firstStart: true`
+  leaves it out.
 - `Probe.load(session)` loads `test/fixtures/probe-script`, which reports
   KWin's state (outputs, desktops, windows, tile trees) as JSON lines on
   stderr. **Assert on what the probe reports, never on what our code thinks.**
@@ -478,8 +488,10 @@ look, then removes it; the popup's settings are put back afterwards.
 
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
 from TypeScript (command arguments go through an INI file, `KWIN-NOTES.md`
-56); change both together. `hw-check.itest.ts` runs the whole script against
-a headless KWin, answering on stdin.
+56); change both together. Its `load_declarative_script` loads
+`tools/kwinscript.py`'s copies too, and starts a script KWin numbered as one
+still running (`KWIN-NOTES.md` 159). `hw-check.itest.ts` runs the whole
+script against a headless KWin, answering on stdin.
 
 ## Rules
 

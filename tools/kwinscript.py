@@ -23,7 +23,10 @@ them into a running KWin.
            panel only as the user adds it, so `load` doesn't load it.
 
 KWin runs every copy under the id `tessellate`, the installed one's, so its
-settings apply and KWin never runs two (KWIN-NOTES.md 72). KWin loads an
+settings apply and KWin never runs two (KWIN-NOTES.md 72). Whenever KWin
+reconfigures (any settings page's Apply), it unloads that id if an installed
+copy is disabled (KWIN-NOTES.md 158): so while a copy runs, an installed one
+is enabled in kwinrc, and `unload` puts the setting back. KWin loads an
 effect only by id, from the packages on its data paths: `load` copies the
 effect into $XDG_DATA_HOME/kwin/effects under the id tessellate-anim-dev, so an
 installed tessellate-anim is never overwritten, and unloads the installed one
@@ -50,8 +53,11 @@ BUILD = REPO / "build"
 STAGE = BUILD / "tessellate"
 ARCHIVE = BUILD / "tessellate.kwinscript"
 PLUGIN = "tessellate"
-# Logged by the controller once it runs (src/controller/index.ts).
+# Logged by the controller once it runs, and when it stops (src/controller/index.ts).
 STARTED = "Tessellate started"
+STOPPED = "Tessellate stopped"
+# In a loaded copy's folder: what kwinrc's [Plugins] tessellateEnabled was before load_copy enabled it.
+ENABLED_BEFORE = "enabled-before.json"
 COPY_PREFIX = "tessellate-dev-"
 SOURCES = ("src", "package", "package-anim", "applet", "package.json")
 EFFECT = "tessellate-anim"
@@ -69,7 +75,7 @@ APPLET_COPY_PREFIX = "tessellate-applet-dev-"
 # test/hw-check isn't a package (its name has a hyphen), so its modules are
 # imported from its directory, as .devcontainer/post_create.py does.
 sys.path.insert(0, str(REPO / "test/hw-check"))
-from probe import ProbeError, bus_call, gv_string, wait_for  # noqa: E402
+from probe import ProbeError, bus_call, gv_string, load_declarative_script, wait_for  # noqa: E402
 
 
 @contextlib.contextmanager
@@ -207,6 +213,8 @@ def unload_all(runtime: Path) -> None:
     # KWin deletes the script later (deleteLater); until then it refuses to load another.
     wait_for("Tessellate to unload", lambda: not script_loaded(), timeout=10)
     for old in runtime.glob(COPY_PREFIX + "*"):
+        with contextlib.suppress(OSError, ValueError):
+            set_enabled(json.loads((old / ENABLED_BEFORE).read_text())["value"])
         shutil.rmtree(old, ignore_errors=True)
     # No /Effects without compositing: then no effect runs either.
     with contextlib.suppress(ProbeError):
@@ -252,24 +260,64 @@ def load_effect() -> str:
     return f"Loaded the effect from {copy}."
 
 
+def plugins_entry(plugin: str = PLUGIN) -> str | None:
+    """kwinrc's [Plugins] <plugin>Enabled, None if unset."""
+    unset = "\x1funset"
+    done = subprocess.run(
+        ["kreadconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", f"{plugin}Enabled", "--default", unset],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    value = done.stdout.removesuffix("\n")
+    return None if value == unset else value
+
+
+def kwin_enables(value: str | None) -> bool:
+    """Whether KWin takes a [Plugins] entry for enabled (QVariant's toBool; unset: Tessellate's EnabledByDefault, false)."""
+    return value is not None and value.strip().lower() not in ("", "0", "false")
+
+
+def set_enabled(value: str | None) -> None:
+    """Writes [Plugins] tessellateEnabled (None: deletes it), with no notification, so KWin doesn't reconfigure."""
+    key = ["kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", f"{PLUGIN}Enabled"]
+    subprocess.run([*key, "--delete"] if value is None else [*key, value], check=True)
+
+
+def keep_enabled(folder: Path) -> str:
+    """Enables an installed Tessellate in kwinrc if it is disabled, so KWin keeps a copy loaded under its id
+    through a reconfigure (KWIN-NOTES.md 158); records what it was in folder, for unload_all. Says what it did."""
+    if not installed():
+        return ""
+    before = plugins_entry()
+    if kwin_enables(before):
+        return ""
+    (folder / ENABLED_BEFORE).write_text(json.dumps({"value": before}))
+    set_enabled("true")
+    return (
+        "The installed Tessellate was disabled: it is enabled in kwinrc while this copy runs, or KWin would stop"
+        " this copy the next time it reconfigures. `unload` disables it again; log out without it and the"
+        " installed copy starts at login."
+    )
+
+
 def load_copy(runtime: Path) -> tuple[Path, str]:
     """Loads the effect (load_effect, so Tessellate doesn't load its installed
     one), then a fresh copy of build/tessellate/ in place of any running
-    Tessellate; returns the copy's folder and what load_effect said. KWin's QML
-    engine caches components by URL, so loading from the same path again would
-    run the old version (KWIN-NOTES.md 56)."""
+    Tessellate, with an installed copy enabled (keep_enabled); returns the
+    copy's folder and what it did. KWin's QML engine caches components by
+    URL, so loading from the same path again would run the old version
+    (KWIN-NOTES.md 56)."""
     unload_all(runtime)
     effect = load_effect()
-    copy = Path(tempfile.mkdtemp(prefix=COPY_PREFIX, dir=runtime)) / PLUGIN
+    folder = Path(tempfile.mkdtemp(prefix=COPY_PREFIX, dir=runtime))
+    enabled = keep_enabled(folder)
+    copy = folder / PLUGIN
     with package_lock():
         shutil.copytree(STAGE, copy)
-    main_qml = gv_string(str(copy / "contents/ui/main.qml"))
-    reply = bus_call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadDeclarativeScript", main_qml, gv_string(PLUGIN))
-    script_id = reply.strip("(),").removeprefix("int32 ")
-    if not script_id.isdigit():
-        raise ProbeError(f"KWin refused to load {copy}: {reply}")
-    bus_call("org.kde.KWin", f"/Scripting/Script{script_id}", "org.kde.kwin.Script.run")
-    return copy, effect
+    # Enabled first (keep_enabled): load_declarative_script may run Scripting.start(), which unloads a disabled one.
+    load_declarative_script(copy / "contents/ui/main.qml", PLUGIN)
+    return copy, f"{effect} {enabled}".strip()
 
 
 def dev(session_file: Path) -> None:
@@ -341,31 +389,33 @@ def load() -> None:
 
     with contextlib.suppress(ProbeError):
         wait_for("the script to start", lambda: any(STARTED in line for line in since_load()), timeout=5)
+    lines = since_load()
     # QML and JavaScript warnings and errors name the file they come from.
-    problems = [line for line in since_load() if str(copy) in line]
+    problems = [line for line in lines if str(copy) in line]
     if problems:
         sys.exit("Tessellate loaded with errors (it stays loaded until `unload`):\n" + "\n".join(problems))
-    if any(STARTED in line for line in since_load()):
+    # The copy load_copy replaced logs that it stopped before this one starts.
+    started = max((i for i, line in enumerate(lines) if STARTED in line), default=None)
+    if (started is not None and any(STOPPED in line for line in lines[started:])) or not script_loaded():
+        sys.exit("KWin has unloaded Tessellate since it loaded it; see journalctl --user -g Tessellate")
+    if started is not None:
         print(f"Loaded Tessellate from {copy}; it started. Its messages: journalctl --user -f -g Tessellate")
     else:
         print(f"Loaded Tessellate from {copy}, but the journal does not show that it started; see journalctl --user -g Tessellate")
 
 
+def installed(kind: str = "scripts", plugin: str = PLUGIN) -> bool:
+    """Whether KWin finds an installed Tessellate (or, kind "effects", its effect) on its data paths (KWIN-NOTES.md 147)."""
+    dirs = [data_home(), *map(Path, (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"))]
+    return any((d / "kwin" / kind / plugin / "metadata.json").is_file() for d in dirs)
+
+
 def installed_and_enabled(kind: str = "scripts", plugin: str = PLUGIN) -> bool:
     """Whether an installed Tessellate (or, kind "effects", its effect) is enabled in kwinrc, so KWin loads it at login."""
-    dirs = [data_home(), *map(Path, (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"))]
-    if not any((d / "kwin" / kind / plugin / "metadata.json").is_file() for d in dirs):
-        return False
     try:
-        done = subprocess.run(
-            ["kreadconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", f"{plugin}Enabled"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
+        return installed(kind, plugin) and plugins_entry(plugin) == "true"
+    except OSError, subprocess.CalledProcessError:
         return False
-    return done.stdout.strip() == "true"
 
 
 def unload() -> None:
