@@ -196,3 +196,46 @@ same `StateFile.qml`.
 
 **Assumed for now:** A; the service can come back if the applet's polling
 is noticeably slow or costly.
+
+## Q11. The opposite arrow goes back: how far, and for which keys?
+
+**Context:** you asked that pressing the opposite arrow right after one
+return to where it came from (`row[a, column[b, c*]]`: Meta+Left gives a,
+Meta+Right gives c again, not b). Tessellate does this for every arrow
+key: focus (PLAN.md D17), and move, move to another screen or desktop,
+swap and resize, tiled or floating (D16), where the opposite key undoes
+the last step exactly (tree, sizes, focus, selection; a floating window's
+frame). How it behaves at the edges:
+- **Chains.** The opposite keys retrace several steps, newest first:
+  Move Right, Right, then Left, Left puts the window back where it
+  started; Focus Up, Left, then Right, Down comes back too. Past the
+  first step, the key does its usual thing again: in `row[x, a*, y]`, a
+  held Resize Right then a held Resize Left brings a back to its size,
+  then grows its left edge.
+- **Undone, then the same key again** does that step again, afresh.
+- **Anything else in between ends it:** a click or Alt+Tab to another
+  window (even back again), a window opening or closing, a selection, a
+  flip, monocle, any other Tessellate key, a drag. For moves, also any
+  change of focus. A key that does nothing (focus with no window that way,
+  a move at the edge) doesn't end it.
+- **Across screens:** Meta+Right onto the next screen and Meta+Left back
+  returns to the window you left, if it is still shown there (from an
+  empty screen too, and on back along the way you came); Move to
+  Screen Right then Left puts the window back in its place, but only if
+  Left from there leads back to that same screen (with your portrait
+  screen, Left goes to the laptop, so that is a plain move).
+- **Floating windows (Q9):** from a tiled window onto a dialog and back
+  returns to that window too, and the other way round.
+- **Not remembered:** focus from a selection (Meta+arrows narrow it,
+  D11) and focus in monocle (the arrows cycle, so the opposite one cycles
+  back anyway).
+
+**Options:**
+- A. As built: every arrow key, chained.
+- B. One step only: the second opposite press is a plain one.
+- C. Focus only (your example); moves, swaps and resizes stay COSMIC's,
+  which go on from where the window is.
+- D. Also undo after a click elsewhere and back, as long as the layout
+  hasn't changed.
+
+**Assumed for now:** A.

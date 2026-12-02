@@ -101,7 +101,14 @@ describeWithKWin("the keys across three screens with plasmashell's desktops", ()
     it("Meta+arrows go on from a screen with no window, where KWin activated its desktop, to the screen that way", async () => {
         await key("Focus Right");
         await onEmpty(PORTRAIT);
-        // Left of the portrait screen is the laptop (KWin's rule), empty too.
+        // Left right after Right goes back to the window it left (D17).
+        await key("Focus Left");
+        await active("a");
+        await key("Focus Right");
+        await onEmpty(PORTRAIT);
+        // Any other key ends that (this one has nothing to act on): Left of the portrait screen is the laptop
+        // (KWin's rule), empty too.
+        await press("Grow Selection");
         await key("Focus Left");
         await onEmpty(LAPTOP);
         await key("Focus Up");

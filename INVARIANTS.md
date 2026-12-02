@@ -83,3 +83,13 @@ moving it away).
     no selection, toggling the stack of a focused window that is a plain leaf
     twice gives back a tree deep-equal to the original (ids included: the
     node keeps its id) and no selection.
+
+## Retracing
+
+14. **A step and its opposite, next, change nothing.** A move, moveTo,
+    swap or resize that changes anything, followed at once by the same
+    command the opposite way (a moveTo: back from the workspace it went to,
+    to the one it came from), gives back every workspace's tree deep-equal
+    (ids and weights included), its focus history, the windows'
+    memberships and the selection (PLAN.md D16; property test in
+    `retrace.test.ts`).

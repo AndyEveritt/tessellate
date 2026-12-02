@@ -42,13 +42,23 @@ describe("keyboard resize (rules doc §6)", () => {
         expect(checkInvariants(engine.state)).toEqual([]);
         expect(changed.flat().length > 0).toBe(tree() !== canon(before));
     });
+    // D16: the opposite presses, next, undo them exactly, clamped (R6) or not.
+    it.each(cases.filter(([, before, , , after]) => canon(after) !== canon(before)))("D16: %s: %s, then the opposite presses, gives back the weights exactly", (_id, before, presses, step) => {
+        const s = scenario(before);
+        const was = JSON.stringify(s.ws.root);
+        const back = [...presses].reverse().map((p) => ({ R: "L", L: "R", U: "D", D: "U" })[p] as string);
+        for (const p of presses + back.join("")) s.engine.apply([{ kind: "resize", ws: s.key, dir: D[p] as Direction, step }]);
+        expect(JSON.stringify(s.ws.root)).toBe(was);
+    });
 
     it("moves edges by exact pixels (R1, R6)", () => {
         const { engine, key } = scenario("row[a*:1555/1920, b]");
         engine.apply([{ kind: "resize", ws: key, dir: "left", step: 12 }]);
         expect(engine.rects(key).get("a")?.width).toBe(1543);
-        engine.apply([{ kind: "resize", ws: key, dir: "right", step: 1000 }]);
-        expect(engine.rects(key).get("b")?.width).toBe(360);
+        // Right next would undo Left (D16): R6 starts afresh.
+        const r6 = scenario("row[a*:1555/1920, b]");
+        r6.engine.apply([{ kind: "resize", ws: r6.key, dir: "right", step: 1000 }]);
+        expect(r6.engine.rects(r6.key).get("b")?.width).toBe(360);
     });
 
     it("takes the minimum window size as an option", () => {

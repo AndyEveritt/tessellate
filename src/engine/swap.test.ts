@@ -48,6 +48,11 @@ describe("swap with the neighbour (rules doc §11, PLAN.md D14)", () => {
         expect(s.marked()).toBe(canonMarked(after === EDGE ? before : after));
     });
 
+    it.each(cases.filter(([, , , after]) => after !== EDGE))("D16: %s: %s, then the opposite swaps, gives back the tree exactly", (_id, before, dirs) => {
+        const back = [...dirs].reverse().map((d) => ({ R: "L", L: "R", U: "D", D: "U" })[d] as string).join("");
+        expect(JSON.stringify(run(before, dirs + back).ws.root)).toBe(JSON.stringify(scenario(before).ws.root));
+    });
+
     it("keeps focus, the selection and every node id; nothing in monocle", () => {
         const s = run("row[column[a*, b]*, c]", "R");
         expect(s.marked()).toBe(canonMarked("row[c, column[a, b]*]"));
@@ -92,6 +97,8 @@ const shaped: fc.Arbitrary<Command[]> = fc.array(
 function checkSwap(cmds: Command[], dir: Direction): void {
     const engine = new Engine();
     engine.apply(cmds);
+    // A swap the opposite way of a last random one would undo it (D16, retrace.test.ts): here, the swap itself.
+    engine.state.trail = [];
     engine.state.workspaces.forEach((ws, k) => {
         const from = selectedNode(engine.state, ws);
         const to = swapTarget(engine.state, ws, dir);

@@ -371,6 +371,7 @@ export class Controller {
         on(ws.windowActivated, "windowActivated", (w: Window | null) => {
             if (this.focusKept) return;
             const t = w && this.tracked.get(refOf(w));
+            this.actions.activated(t ? t.ref : null);
             if (t) this.queue.push({ kind: "focus", win: t.ref });
         });
         on(ws.currentDesktopChanged, "currentDesktopChanged", () => this.dirty(true, true));
@@ -880,6 +881,7 @@ export class Controller {
             this.memory.noted(cmd, changed);
             changed.forEach((k) => this.stale.add(k));
             any = changed.size > 0;
+            if (any) this.actions.changed(changed);
             if (any) this.drag?.changed();
         });
         return any;

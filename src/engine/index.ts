@@ -95,7 +95,8 @@ export class Engine {
     /**
      * Whether Meta+Shift+arrow moves the workspace's selection or focused
      * window within its tree (send move) or is past its edge (rules doc §3),
-     * where it stays on its screen (PLAN.md D8). A query.
+     * where it stays on its screen (PLAN.md D8). A move that undoes the
+     * last one (D16, retrace.ts) is within the tree. A query.
      */
     moveTarget(key: WorkspaceKey | string, dir: Direction): MoveTarget {
         const ws = this.find(key);

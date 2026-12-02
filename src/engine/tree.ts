@@ -52,6 +52,13 @@ export function climb(root: Node | null, loc: Location, axis: Axis, forward: boo
     return null;
 }
 
+/** A copy of node and everything below it, ids included, sharing nothing with it. */
+export function cloneNode(node: Node): Node {
+    if (node.kind === "leaf") return { ...node };
+    if (node.kind === "stack") return { ...node, windows: node.windows.slice() };
+    return { ...node, children: node.children.map(cloneNode), weights: node.weights.slice() };
+}
+
 /** The windows a leaf or stack holds (none for a group). */
 export function nodeWindows(node: Node): WinRef[] {
     return node.kind === "leaf" ? [node.window] : node.kind === "stack" ? node.windows : [];

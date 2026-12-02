@@ -22,6 +22,7 @@ import type { OsdMessage } from "../ui/index.js";
 import { desktopInDirection, outputInDirection } from "./directions.js";
 import type { Places } from "./places.js";
 import type { Action } from "./shortcuts.js";
+import { FocusTrail } from "./trail.js";
 
 /** KWin's own actions a script can call (workspace_wrapper.h slots; src/driver/kwin.ts). */
 export type PlasmaAction =
@@ -108,12 +109,22 @@ export class Actions {
      * (a held key) starts from what was last asked for, not from the frame.
      */
     private readonly asked = new Map<WinRef, { trail: Rect[]; to: Rect }>();
+    /** Meta+arrow's last jumps, which the opposite arrow retraces (PLAN.md D17); every other action ends them. */
+    private readonly trail = new FocusTrail();
+    /**
+     * A floating window's last nudges and resizes, oldest first, which the
+     * opposite arrow undoes (PLAN.md D16): the window, the frame it had and
+     * the one it was given. Any action but those on a floating window ends them.
+     */
+    private frames: { ref: WinRef; kind: "nudge" | "resize"; dir: Direction; from: Rect; to: Rect }[] = [];
 
     constructor(private readonly host: ActionHost) {}
 
     run(action: Action): void {
         const c = this.context();
         const { engine } = this.host;
+        if (action.kind !== "focus") this.trail.clear();
+        if (!((action.kind === "move" || action.kind === "resize") && this.floating(c))) this.frames = [];
         switch (action.kind) {
             case "toggleTiling":
                 this.host.run({ kind: "toggleTiling", ws: c.key });
@@ -161,6 +172,18 @@ export class Actions {
             case "swap":
                 return this.carry(c.key, "swap", { kind: "swap", ws: c.key, dir: action.dir });
         }
+    }
+
+    /** KWin activated ref (null: no window of ours): Meta+arrow retraces only from where the last jump landed (D17). */
+    activated(ref: WinRef | null): void {
+        this.trail.activated(ref);
+        const last = this.frames[this.frames.length - 1];
+        if (last && last.ref !== ref) this.frames = [];
+    }
+
+    /** The layouts of these workspaces (wsKeys) changed: no going back through them (D17). */
+    changed(keys: ReadonlySet<string>): void {
+        this.trail.changed(keys);
     }
 
     /** The window closed (or is no longer managed): forget the frame last asked for it. */
@@ -217,13 +240,21 @@ export class Actions {
      * screen itself, if it has none); no screen that way, nothing. Plasma's
      * quick tile for a window Tessellate doesn't tile or float. A selection ends
      * here rather than on KWin's activation, which never comes when the
-     * engine narrows it to the window already focused (PLAN.md D11).
+     * engine narrows it to the window already focused (PLAN.md D11). Right
+     * after a press the opposite way, the window that press came from
+     * instead (D17, retrace).
      */
     private focus(c: Context, dir: Direction): void {
-        if (!c.ws?.tiling || (c.active && !c.acting && !this.floating(c))) return this.plasma(QUICK_TILE[dir]);
+        if (!c.ws?.tiling || (c.active && !c.acting && !this.floating(c))) {
+            this.trail.clear();
+            return this.plasma(QUICK_TILE[dir]);
+        }
+        if (this.retrace(c, dir)) return;
         const target = this.host.engine.focusTarget(c.key, dir, this.host.floatingFrames(c.key));
         if (target.kind === "window") {
-            if (this.host.engine.selection(c.key)) this.host.run({ kind: "clearSelection" });
+            const selected = this.host.engine.selection(c.key) !== null;
+            if (selected) this.host.run({ kind: "clearSelection" });
+            this.jumped(c, target.win, dir, c.key, selected);
             return this.activate(target.win, c.key);
         }
         const output = this.outputFrom(c.key, dir);
@@ -233,8 +264,46 @@ export class Actions {
             const w = this.host.window(ref);
             return !!w && !w.minimized;
         });
+        this.jumped(c, win ?? null, dir, this.host.places.keyOf(output), false);
         if (win !== undefined) this.activate(win);
         else this.switchTo(output, dir);
+    }
+
+    /**
+     * D17: right after a Meta+arrow the opposite way, with focus where it
+     * landed, activates the window it came from, if that is still shown
+     * where it was (tiled, or floating (D15), on a workspace on screen in
+     * the engine and in KWin, not in monocle, not minimised, not closed);
+     * whether it did. Not from a selection, nor in monocle, where the
+     * arrows cycle (and cycle back) instead.
+     */
+    private retrace(c: Context, dir: Direction): boolean {
+        const from = this.trail.back(dir, c.ref, wsKey(c.key));
+        if (from === null) return false;
+        const { engine, places } = this.host;
+        const w = this.host.window(from);
+        const activity = places.currentActivity();
+        const ws = (engine.state.windows.get(from) ?? []).map((m) => engine.state.workspaces.get(m.ws)).find((s) => s?.key.activity === activity);
+        // Where the engine has it, and where KWin has it now (a move to another desktop may not have reached the engine yet).
+        const there = !!ws && ws.tiling && !ws.monocle && places.visible(ws.key) && (findWindow(ws.root, from) !== null || ws.floating.has(from));
+        const shown = !!w && !w.minimized && there && places.keysOf(w).some((k) => places.visible(k));
+        if (!shown || c.ws?.monocle || engine.selection(c.key)) {
+            this.trail.clear();
+            return false;
+        }
+        this.trail.retraced();
+        this.activate(from);
+        return true;
+    }
+
+    /**
+     * D17: a press moved focus from c's window to `to` on workspace key
+     * (null: onto that screen, which has no window of ours); recorded
+     * unless it started from a selection, in monocle, or from no window.
+     */
+    private jumped(c: Context, to: WinRef | null, dir: Direction, key: WorkspaceKey, selected: boolean): void {
+        if (selected || c.ref === null || c.ws?.monocle) this.trail.clear();
+        else this.trail.went({ from: c.ref, to, dir, keys: [wsKey(c.key), wsKey(key)] });
     }
 
     /**
@@ -362,6 +431,7 @@ export class Actions {
     /** Meta+Shift+arrow on a floating window: resizeStep() px that way, never past its work area's edge (nor back from beyond it). */
     private nudge(w: Window, dir: Direction): void {
         const r = this.frame(w);
+        if (this.unstep(w, "nudge", dir, r)) return;
         const area = this.workArea(w);
         const to = { ...r };
         const step = this.host.resizeStep();
@@ -369,7 +439,7 @@ export class Actions {
         else if (dir === "left") to.x = Math.min(r.x, Math.max(r.x - step, area.x));
         else if (dir === "down") to.y = Math.max(r.y, Math.min(r.y + step, area.y + area.height - r.height));
         else to.y = Math.min(r.y, Math.max(r.y - step, area.y));
-        this.setFrame(w, r, to);
+        this.stepped(w, "nudge", dir, r, to);
     }
 
     /**
@@ -383,6 +453,7 @@ export class Actions {
      */
     private resizeFrame(w: Window, dir: Direction): void {
         const r = this.frame(w);
+        if (this.unstep(w, "resize", dir, r)) return;
         const area = this.workArea(w);
         const across = dir === "left" || dir === "right";
         const least = this.host.engine.state.options.minWindowSize;
@@ -403,7 +474,33 @@ export class Actions {
             if (cut <= 0) return;
             size -= cut;
         }
-        this.setFrame(w, r, across ? { ...r, x: start, width: size } : { ...r, y: start, height: size });
+        this.stepped(w, "resize", dir, r, across ? { ...r, x: start, width: size } : { ...r, y: start, height: size });
+    }
+
+    /**
+     * D16: right after a nudge or resize of w the opposite way, with w still
+     * at the frame it gave (r), gives back the frame it had: exact even
+     * where that step was clamped or grew the other edge. Whether it did.
+     */
+    private unstep(w: Window, kind: "nudge" | "resize", dir: Direction, r: Rect): boolean {
+        const last = this.frames[this.frames.length - 1];
+        if (!last || last.ref !== this.host.ref(w) || !sameRect(last.to, r)) {
+            this.frames = [];
+            return false;
+        }
+        if (last.kind !== kind || last.dir !== OPPOSITE[dir]) return false;
+        this.frames.pop();
+        this.setFrame(w, r, last.from);
+        return true;
+    }
+
+    /** A nudge or resize of w from r to `to`, which the opposite arrow next undoes (D16). */
+    private stepped(w: Window, kind: "nudge" | "resize", dir: Direction, r: Rect, to: Rect): void {
+        const ref = this.host.ref(w);
+        if (ref === null || sameRect(r, to)) return;
+        this.frames.push({ ref, kind, dir, from: r, to });
+        if (this.frames.length > 64) this.frames.shift();
+        this.setFrame(w, r, to);
     }
 
     /** The frame w was last given, while KWin reports one on the way there; else its frame (the client chose another). */

@@ -141,8 +141,9 @@ describeWithKWin("Tessellate across three screens of different sizes and scales"
         await layout("a | row[c, b] | column[d, e]");
         await key("Move to Screen Up");
         await layout("column[a, b] | c | column[d, e]");
+        // Down right after Up undoes it (D16): back beside c, not above it; then Right undoes the Left too.
         await key("Move to Screen Down");
-        await layout("a | column[b, c] | column[d, e]");
+        await layout("a | row[c, b] | column[d, e]");
         await key("Move to Screen Right");
         await layout("a | c | row[b, column[d, e]]");
         await active("b");
@@ -188,6 +189,10 @@ describeWithKWin("Tessellate across three screens of different sizes and scales"
         await activate("a");
         await key("Focus Right");
         await active("e");
+        // Left right after Right goes back where it came from (D17); from e afresh, the tree walk.
+        await key("Focus Left");
+        await active("a");
+        await activate("e");
         await key("Focus Left");
         await active("d");
         await key("Focus Left");
@@ -243,8 +248,9 @@ describeWithKWin("Tessellate across three screens of different sizes and scales"
         // It has the configure for the laptop's screen and hasn't drawn it: back up before it does.
         await busy;
         await key("Move to Screen Up");
-        // KWin moves it to the laptop's screen once it draws that, and back once it draws the last one.
-        await layout("column[a, s] | b | row[row[c, d], e]");
+        // KWin moves it to the laptop's screen once it draws that, and back once it draws the last one,
+        // where it was: Up right after Down undoes it (D16).
+        await layout("row[a, s] | b | row[row[c, d], e]");
         await clients.get("s")!.close();
         await layout("a | b | row[row[c, d], e]");
         expect(messagesFromPackage(session)).toEqual([]);
