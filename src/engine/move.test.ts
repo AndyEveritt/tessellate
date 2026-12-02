@@ -27,7 +27,7 @@ const EDGE = "⇒ edge";
 
 // docs/cosmic-tiling-rules.md §3: [id, before, Move directions, after or EDGE].
 const cases: [string, string, string, string][] = [
-    // D3: Up/Down past the edge go to the screen in that direction, not a workspace.
+    // MoveFurther: past the edge of the tree nothing moves (D8; COSMIC goes on to an output or a workspace).
     ["M0-1", "a*", "R", EDGE],
     ["M0-2", "a*", "U", EDGE],
     ["M1-1", "column[a*, b]", "R", "row[b, a*]"],
@@ -109,6 +109,39 @@ describe("directional move (rules doc §3)", () => {
         // Down too, and backward was never affected (M2-2).
         expect(run("column[column[b, a*]:0.75, c:0.25]", "D").marked()).toBe(canonMarked("column[b:1/2, a*:1/3, c:1/6]"));
     });
+    // D8: COSMIC's MoveFurther leaves the tree here; Tessellate regroups the others and stays on the screen.
+    const regroups: [string, string, string, string][] = [
+        ["D8-1", "row[a, b, c*]", "R", "row[row[a, b]:2/3, c*:1/3]"],
+        ["D8-2", "row[a*, b, c]", "L", "row[a*:1/3, row[b, c]:2/3]"],
+        ["D8-3", "column[a, b, c*]", "D", "column[column[a, b]:2/3, c*:1/3]"],
+        ["D8-4", "column[a*, b, c]", "U", "column[a*:1/3, column[b, c]:2/3]"],
+        ["D8-5: four children", "row[a, b, c, d*]", "R", "row[row[a, b, c]:0.75, d*:0.25]"],
+        ["D8-6: a selected group", "row[a, b, column[c, d]*]", "R", "row[row[a, b]:2/3, column[c, d]*:1/3]"],
+        ["D8-7: a focused stack", "row[stack[a*, b]*, c, d]", "L", "row[stack[a*, b]*:1/3, row[c, d]:2/3]"],
+        ["D8-8: nested groups go along whole", "row[a, column[b, c], d*]", "R", "row[row[a, column[b, c]]:2/3, d*:1/3]"],
+    ];
+    it.each(regroups)("%s: %s Move %s regroups the rest", (_id, before, dirs, after) => {
+        const s = run(before, dirs);
+        expect([s.targets, s.marked()]).toEqual([["tree"], canonMarked(after)]);
+    });
+    it("D8: keeps every rectangle where it was; then the move is at the edge, and does nothing", () => {
+        const s = scenario("row[a:0.2, b:0.3, c*:0.5]");
+        const before = s.engine.rects(s.key);
+        s.engine.apply([{ kind: "move", ws: s.key, dir: "right" }]);
+        expect(s.marked()).toBe(canonMarked("row[row[a:0.4, b:0.6]:0.5, c*:0.5]"));
+        const after = s.engine.rects(s.key);
+        for (const [win, r] of before) {
+            const got = after.get(win);
+            for (const k of ["x", "y", "width", "height"] as const) expect(got?.[k]).toBeCloseTo(r[k], 9);
+        }
+        // Two children left: the edge, as M7-1 (and a lone window, M0-1).
+        expect(s.engine.moveTarget(s.key, "right")).toEqual({ kind: "edge", dir: "right" });
+        expect(run("row[a, b, c*]", "RR").targets).toEqual(["tree", "edge"]);
+    });
+    it("D8: a node inside the root, or one moving across it, still follows §3 (M6-4, M1-3)", () => {
+        expect(run("row[a, b*, c]", "R").marked()).toBe(canonMarked("row[a, row[b*, c]]"));
+        expect(run("row[a, b, c*]", "D").marked()).toBe(canonMarked("column[row[a, b], c*]"));
+    });
     it("does nothing, and reports the edge, with nothing tiled focused", () => {
         const s = scenario("row[a, b]", { floating: ["f"], history: ["f", "a"] });
         expect(s.engine.moveTarget(s.key, "left")).toEqual({ kind: "edge", dir: "left" });
@@ -176,16 +209,20 @@ describe("moving to another workspace (rules doc §3, Arriving on the other side
         s.engine.apply([{ kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
         expect([s.tree(), s.marked()]).toEqual(["x", canonMarked("row[stack[a, b*], z]")]);
     });
-    it("keeps the selection on another screen, so the next move takes the same node; another desktop ends it", () => {
+    it("keeps the selection on another screen, so the next move takes the same node", () => {
         const s = twoTrees("row[x, column[a*, b]]", "z");
         s.engine.apply([{ kind: "selectOut", ws: s.key }, { kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
         expect(s.marked()).toBe(canonMarked("row[column[a, b]*, z]"));
         s.engine.apply([{ kind: "move", ws: s.toKey, dir: "right" }]);
         expect(s.marked()).toBe(canonMarked("row[z, column[a, b]*]"));
-        const desk = twoTrees("row[x, column[a*, b]]", "z", (key) => ({ ...key, desktop: "2" }));
-        desk.engine.apply([{ kind: "selectOut", ws: desk.key }, { kind: "moveTo", from: desk.key, to: desk.toKey, side: "left" }]);
-        expect(desk.engine.state.selection).toBeNull();
-        expect(desk.marked()).toBe(canonMarked("row[column[a*, b], z]"));
+    });
+    it("D9: keeps the selection on another desktop too, so the next move takes the same node", () => {
+        const s = twoTrees("row[x, column[a*, b]]", "z", (key) => ({ ...key, desktop: "2" }));
+        s.engine.apply([{ kind: "selectOut", ws: s.key }, { kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
+        expect(checkInvariants(s.engine.state)).toEqual([]);
+        expect([s.marked(), s.toWs.focusHistory[0], s.engine.selection(s.toKey)?.windows]).toEqual([canonMarked("row[column[a, b]*, z]"), "a", ["a", "b"]]);
+        s.engine.apply([{ kind: "move", ws: s.toKey, dir: "right" }]);
+        expect(s.marked()).toBe(canonMarked("row[z, column[a, b]*]"));
     });
     it("does nothing with nothing tiled focused, onto its own workspace, or onto another activity", () => {
         const none = twoTrees("row[a, b]", "z");

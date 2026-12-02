@@ -61,9 +61,9 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await probe.invoke("activate", { caption });
         await active(caption);
     };
-    /** Every window Tessellate tiled fills its tile: KWin has applied the layout. */
+    /** Every window Tessellate tiled on the current desktop fills its tile: KWin has applied the layout. */
     const settled = (s: ProbeState) => s.windows.every((w) => {
-        if (!w.tile || !w.output) return true;
+        if (!w.tile || !w.output || (w.desktops.length > 0 && w.desktops.indexOf(s.currentDesktop ?? "") < 0)) return true;
         const tile = w.tile.reduce<ProbeTile | null>((t, i) => t?.children[i] ?? null, s.tiles[w.output] ?? null);
         return !tile || contains(tile.abs, w.frame, 0);
     });
@@ -95,7 +95,7 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         expect(await probe.invoke("evalQml", { qml })).toBe("false");
     });
 
-    it("moves a window within its tree and on to the other output, and focus follows the tree and crosses outputs", async () => {
+    it("moves a window within its tree but never past its edge (D8); Meta+Ctrl+Alt+Right takes it to the other output, and focus follows the tree and crosses outputs", async () => {
         await open("a");
         await open("b");
         await tree("row[a, b]");
@@ -103,7 +103,15 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await tree("row[b, a]");
         await session.invokeShortcut("Tessellate Move Right");
         await tree("row[a, b]");
+        // At the edge, nothing: shortcuts run in order, so had either moved b away, Left would not give row[b, a] here.
         await session.invokeShortcut("Tessellate Move Right");
+        await session.invokeShortcut("Tessellate Move Right");
+        await session.invokeShortcut("Tessellate Move Left");
+        await tree("row[b, a]");
+        expect(windowByCaption(probe.latest(), "b")?.output).toBe("Virtual-0");
+        await session.invokeShortcut("Tessellate Move Right");
+        await tree("row[a, b]");
+        await press("Right", ["Meta", "Ctrl", "Alt"]);
         await tree("a");
         await tree("b", "Virtual-1");
         const s = await probe.waitFor((x) => windowByCaption(x, "b")?.output === "Virtual-1" && settled(x), { description: "b fills Virtual-1" });
@@ -151,6 +159,43 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await probe.waitFor((x) => !windowByCaption(x, SELECTION) && !!windowByCaption(x, "Tessellate focus frame"), { description: "the highlight gone, the focus frame back" });
     });
 
+    it("D9: a selection moved to another desktop or screen stays selected and highlighted there, and focus goes with it", async () => {
+        const one = probe.latest().currentDesktop!;
+        /** The highlight around exactly b and c, on desktop, and no focus frame. */
+        const highlighted = (desktop: string) => (x: ProbeState) => {
+            const [h, b, c] = [SELECTION, "b", "c"].map((caption) => windowByCaption(x, caption));
+            return !!h && !!b && !!c && h.desktops.join() === desktop && contains(h.frame, union(b.frame, c.frame), 0)
+                && contains(union(b.frame, c.frame), h.frame, 8) && !windowByCaption(x, "Tessellate focus frame");
+        };
+        // From b, which is not last in tree order, so KWin's activation on the desktop switch can't pick it by chance.
+        await activate("b");
+        await press("U", ["Meta"]);
+        await probe.waitFor(highlighted(one), { description: "column[b, c] selected" });
+        await session.invokeShortcut("Tessellate Move to Desktop Right");
+        const two = (await probe.waitFor((x) => x.currentDesktop !== one && treeOf(x, "Virtual-0") === "column[b, c]", { description: "b and c on desktop Two" })).currentDesktop!;
+        await active("b");
+        await probe.waitFor((x) => settled(x) && highlighted(two)(x), { description: "the selection highlighted on desktop Two" });
+        await screenshot(session, "2b-selection-on-desktop-two");
+        await press("Right", ["Meta", "Ctrl", "Alt"]);
+        await tree("column[b, c]", "Virtual-1");
+        // Both there before moving back: an arrival KWin reports after the next move starts is taken for a new
+        // window (the controller expects one arrival per window), which multi-screen fixes handle separately.
+        const on = (output: string) => (x: ProbeState) => ["b", "c"].every((c) => windowByCaption(x, c)?.output === output);
+        await probe.waitFor((x) => on("Virtual-1")(x) && settled(x) && highlighted(two)(x), { description: "the selection highlighted on Virtual-1" });
+        await active("b");
+        // Back the same way: still the whole selection each time.
+        await press("Left", ["Meta", "Ctrl", "Alt"]);
+        await tree("column[b, c]");
+        await probe.waitFor((x) => on("Virtual-0")(x) && settled(x), { description: "b and c back on Virtual-0" });
+        await session.invokeShortcut("Tessellate Move to Desktop Left");
+        await probe.waitFor((x) => x.currentDesktop === one && treeOf(x, "Virtual-0") === "row[a, column[b, c]]", { description: "b and c back on desktop one" });
+        await probe.waitFor((x) => settled(x) && highlighted(one)(x), { description: "the selection highlighted on desktop one" });
+        await active("b");
+        await press("U", ["Meta", "Shift"]);
+        await probe.waitFor((x) => !windowByCaption(x, SELECTION), { description: "the selection ended" });
+        await activate("c");
+    });
+
     it("Meta+O flips the focused window's group; Meta+Alt+Shift+arrows resize its tile by 48 px", async () => {
         await press("O", ["Meta"]);
         await tree("row[a, row[b, c]]");
@@ -183,12 +228,93 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await tree("row[a, column[b, c]]");
     });
 
+    it("D11: from a selection at the edge of the layout Meta+arrows narrow it, never leaving the screen; D10: they leave a stack whole", async () => {
+        const highlight = (x: ProbeState) => !!windowByCaption(x, SELECTION);
+        const narrowed = (caption: string) => probe.waitFor((x) => windowByCaption(x, caption)?.id === x.activeWindow && !highlight(x) && !!windowByCaption(x, "Tessellate focus frame"), { description: `narrowed to ${caption}` });
+        // row[a, column[b, c]], c focused: column[b, c] is at the right edge, and Virtual-1 is that way.
+        await active("c");
+        await press("U", ["Meta"]);
+        await probe.waitFor(highlight, { description: "column[b, c] selected" });
+        // c already has focus, so KWin reports no activation (KWIN-NOTES.md 89): the selection still ends.
+        await session.invokeShortcut("Tessellate Focus Right");
+        await narrowed("c");
+        await activate("b");
+        await press("U", ["Meta"]);
+        await press("U", ["Meta"]);
+        await probe.waitFor(highlight, { description: "everything selected" });
+        await session.invokeShortcut("Tessellate Focus Left");
+        await narrowed("a");
+        // stack[b, c] with c the tab shown: Left leaves it for a (COSMIC would step to b), Right enters it at c.
+        await activate("c");
+        await press("U", ["Meta"]);
+        await press("S", ["Meta"]);
+        await tree("row[a, column[_, b+c]]");
+        await activate("b");
+        await press(SLASH, ["Meta"]);
+        await active("c");
+        await session.invokeShortcut("Tessellate Focus Left");
+        await active("a");
+        await session.invokeShortcut("Tessellate Focus Right");
+        await active("c");
+        await screenshot(session, "3b-stack-left-whole");
+        await press("S", ["Meta"]);
+        await tree("row[a, column[b, c]]");
+        await activate("a");
+        await activate("c");
+        await probe.waitFor((x) => !highlight(x) && settled(x), { description: "c focused, nothing selected" });
+    });
+
     it("floats the focused window at its own size, and tiles it again", async () => {
         await session.invokeShortcut("Tessellate Toggle Float");
         let s = await tree("row[a, b]");
         s = await probe.waitFor((x) => windowByCaption(x, "c")?.tile === null && windowByCaption(x, "c")?.frame.width === 400, { description: "c floating at 400 px" });
         expect(windowByCaption(s, "c")?.frame.height).toBeGreaterThanOrEqual(300);
         // Tiled again as a new window is placed: it wraps a, the last focused tiled window.
+        await session.invokeShortcut("Tessellate Toggle Float");
+        await tree("row[column[a, c], b]");
+        await probe.waitFor(settled, { description: "c tiled again" });
+    });
+
+    it("D12: Meta+Shift+arrows nudge a floating window 48 px within its screen; Meta+Alt+Shift+arrows resize it, held keys repeating", async () => {
+        await activate("c");
+        await session.invokeShortcut("Tessellate Toggle Float");
+        let s = await probe.waitFor((x) => windowByCaption(x, "c")?.tile === null && windowByCaption(x, "c")?.frame.width === 400, { description: "c floating" });
+        const start = windowByCaption(s, "c")!.frame;
+        const frame = (want: Partial<Rect>, description: string) =>
+            probe.waitFor((x) => {
+                const f = windowByCaption(x, "c")?.frame;
+                return !!f && Object.entries(want).every(([k, v]) => f[k as keyof Rect] === v);
+            }, { description });
+        await session.invokeShortcut("Tessellate Move Right");
+        await session.invokeShortcut("Tessellate Move Down");
+        await frame({ x: start.x + 48, y: start.y + 48 }, "c nudged right and down");
+        for (let i = 0; i < 40; i++) await session.invokeShortcut("Tessellate Move Left");
+        for (let i = 0; i < 40; i++) await session.invokeShortcut("Tessellate Move Up");
+        s = await frame({ x: 0, y: 0 }, "c stopped at the top left corner of Virtual-0");
+        expect([windowByCaption(s, "c")!.output, windowByCaption(s, "c")!.frame.width]).toEqual(["Virtual-0", 400]);
+        // Resize: 25 steps of 48 px fill the 1200 px to the right edge (steps sent before the client acks build on each other);
+        // with no room left, the left edge comes in instead; Left then grows back to the left.
+        for (let i = 0; i < 25; i++) await session.invokeShortcut("Tessellate Resize Right");
+        await frame({ x: 0, width: 1600 }, "c grown to the right edge");
+        await press("Right", ["Meta", "Alt", "Shift"]);
+        await frame({ x: 48, width: 1552 }, "c shrunk from the left");
+        await press("Left", ["Meta", "Alt", "Shift"]);
+        await frame({ x: 0, width: 1600 }, "c grown back to the left");
+        await screenshot(session, "4b-floating-resized");
+        // Held: KWin repeats the key and KGlobalAccel the shortcut (KWIN-NOTES.md 91). No room on the left, so
+        // the right edge comes in, step by step, and stops at COSMIC's 360 px however long the key is held.
+        await input.key("Meta", true);
+        await input.key("Alt", true);
+        await input.key("Shift", true);
+        await input.key("Left", true);
+        try {
+            await frame({ x: 0, width: 360 }, "c shrunk to 360 px by the held key");
+        } finally {
+            for (const k of ["Left", "Shift", "Alt", "Meta"]) await input.key(k, false);
+        }
+        // Tiled again, wrapping a, the last focused tiled window, as before.
+        await activate("a");
+        await activate("c");
         await session.invokeShortcut("Tessellate Toggle Float");
         await tree("row[column[a, c], b]");
         await probe.waitFor(settled, { description: "c tiled again" });

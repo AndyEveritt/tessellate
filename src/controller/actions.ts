@@ -16,7 +16,7 @@
 
 import type { Output, VirtualDesktop, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
-import { findWindow, treeWindows, wsKey, type Command, type Direction, type Engine, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
+import { findWindow, isForward, treeWindows, wsKey, type Command, type Direction, type Engine, type Rect, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
 import { desktopInDirection, outputInDirection } from "./directions.js";
 import type { Places } from "./places.js";
 import type { Action } from "./shortcuts.js";
@@ -44,8 +44,10 @@ const SWITCH_SCREEN: Record<Direction, PlasmaAction> = {
 };
 const OPPOSITE: Record<Direction, Direction> = { left: "right", right: "left", up: "down", down: "up" };
 
-/** Keyboard resize step in logical px (PLAN.md D6). */
+/** Keyboard resize step in logical px (PLAN.md D6), and a floating window's nudge (D12). */
 export const RESIZE_STEP = 48;
+/** ClientAreaOption.MaximizeArea (kwin-api enums.ts, a const enum the bundle can't import): the work area. */
+const MAXIMIZE_AREA = 2;
 
 /** What the actions need from the controller. */
 export interface ActionHost {
@@ -66,6 +68,8 @@ export interface ActionHost {
     setFloated(ref: WinRef, floated: boolean): void;
     /** Whether a move to the next desktop past the grid's edge wraps around (KWin's rollOverDesktops). */
     wrapDesktops(): boolean;
+    /** Whether Meta+Shift+arrow past the edge of the tree goes on to the screen that way (PLAN.md D8: no, until Phase 6's setting). */
+    moveCrossesScreens(): boolean;
 }
 
 /** Where the keys act: the workspace, its engine state, the active window, and whether it (or a selection) is tiled there. */
@@ -81,6 +85,15 @@ interface Context {
 }
 
 export class Actions {
+    /**
+     * The last frame each floating window was given (to), and the frames it
+     * may report meanwhile (trail: the one it had, then each asked for
+     * since). A resize reaches the frame only once the client acks it, one
+     * configure at a time (KWIN-NOTES.md 90), so a step that comes first
+     * (a held key) starts from what was last asked for, not from the frame.
+     */
+    private readonly asked = new Map<WinRef, { trail: Rect[]; to: Rect }>();
+
     constructor(private readonly host: ActionHost) {}
 
     run(action: Action): void {
@@ -101,6 +114,11 @@ export class Actions {
                 return;
             case "move":
                 return this.move(c, action.dir);
+            case "resize": {
+                const w = this.floating(c);
+                if (w) return this.resizeFrame(w, action.dir);
+                break;
+            }
             case "moveToScreen":
                 return this.moveToScreen(c, action.dir);
             case "moveToDesktop":
@@ -121,6 +139,11 @@ export class Actions {
             case "flip":
                 return this.host.run({ kind: "flip", ws: c.key });
         }
+    }
+
+    /** The window closed (or is no longer managed): forget the frame last asked for it. */
+    forget(ref: WinRef): void {
+        this.asked.delete(ref);
     }
 
     /**
@@ -148,12 +171,17 @@ export class Actions {
      * Meta+arrow: the window the engine's tree walk names; past the edge of
      * the tree, the window last focused on the screen that way (or that
      * screen itself, if it has none); no screen that way, nothing. Plasma's
-     * quick tile for a window Tessellate doesn't tile.
+     * quick tile for a window Tessellate doesn't tile. A selection ends
+     * here rather than on KWin's activation, which never comes when the
+     * engine narrows it to the window already focused (PLAN.md D11).
      */
     private focus(c: Context, dir: Direction): void {
         if (!c.ws?.tiling || (c.active && !c.acting)) return this.plasma(QUICK_TILE[dir]);
         const target = this.host.engine.focusTarget(c.key, dir);
-        if (target.kind === "window") return this.activate(target.win);
+        if (target.kind === "window") {
+            if (this.host.engine.selection(c.key)) this.host.run({ kind: "clearSelection" });
+            return this.activate(target.win);
+        }
         const output = this.outputFrom(c.key, dir);
         if (!output) return;
         const there = this.host.engine.state.workspaces.get(wsKey(this.host.places.keyOf(output)));
@@ -166,21 +194,23 @@ export class Actions {
     }
 
     /**
-     * Meta+Shift+arrow: within the tree, or past its edge to the screen that
-     * way. Past every screen, or for a window Tessellate doesn't tile,
-     * Plasma's Window to Previous/Next Screen (Left, Right); with a
-     * selection, nothing.
+     * Meta+Shift+arrow: within the tree; past its edge, nothing (PLAN.md
+     * D8: crossing screens is Meta+Ctrl+Alt+arrow's), unless the host's
+     * setting sends it on to the screen that way. For a window Tessellate
+     * doesn't tile, Plasma's Window to Previous/Next Screen (Left, Right),
+     * except the active floating window, which is nudged (D12).
      */
     private move(c: Context, dir: Direction): void {
-        const fallback = TO_SCREEN[dir];
+        const floating = this.floating(c);
+        if (floating) return this.nudge(floating, dir);
         if (!c.acting) {
+            const fallback = TO_SCREEN[dir];
             if (fallback) this.plasma(fallback);
             return;
         }
         if (this.host.engine.moveTarget(c.key, dir).kind === "tree") return this.host.run({ kind: "move", ws: c.key, dir });
-        const output = this.outputFrom(c.key, dir);
+        const output = this.host.moveCrossesScreens() ? this.outputFrom(c.key, dir) : null;
         if (output) this.moveTo(c.key, this.host.places.keyOf(output), dir, { output });
-        else if (fallback && !this.host.engine.selection(c.key)) this.plasma(fallback);
     }
 
     /** Meta+Ctrl+Alt+arrow: the selection or tiled window to the screen that way; any other window too, where KWin puts it. */
@@ -230,11 +260,18 @@ export class Actions {
     /**
      * moveTo: the engine moves the selected node whole, then each of its
      * windows goes there in KWin, as an expected arrival (no placement
-     * when KWin reports it there): to the output, or onto the desktop.
+     * when KWin reports it there): to the output, or onto the desktop. The
+     * active window goes last: each window sent to a desktop goes to the
+     * front of its focus chain, and showing that desktop activates the
+     * front one (KWIN-NOTES.md 88), so focus, and with it a selection
+     * (PLAN.md D9), stays where it was.
      */
     private moveTo(from: WorkspaceKey, to: WorkspaceKey, dir: Direction, where: { output?: Output; desktop?: VirtualDesktop }): void {
         const { engine, workspace } = this.host;
-        const before = treeWindows(engine.state.workspaces.get(wsKey(from))?.root ?? null);
+        const active = workspace.activeWindow;
+        const last = active ? this.host.ref(active) : null;
+        const all = treeWindows(engine.state.workspaces.get(wsKey(from))?.root ?? null);
+        const before = all.filter((ref) => ref !== last).concat(all.filter((ref) => ref === last));
         this.host.run({ kind: "moveTo", from, to, side: OPPOSITE[dir] });
         for (const ref of before) {
             const w = this.host.window(ref);
@@ -243,6 +280,82 @@ export class Actions {
             if (where.output) workspace.sendClientToScreen(w, where.output);
             if (where.desktop) w.desktops = [where.desktop];
         }
+    }
+
+    /**
+     * The active window if it floats in Tessellate's care: managed, in the
+     * floating set of its workspace, and tiling on there. Move and resize
+     * act on its frame (PLAN.md D12).
+     */
+    private floating(c: Context): Window | null {
+        return c.active && c.ref !== null && c.ws?.tiling && c.ws.floating.has(c.ref) ? c.active : null;
+    }
+
+    /** Meta+Shift+arrow on a floating window: RESIZE_STEP px that way, never past its work area's edge (nor back from beyond it). */
+    private nudge(w: Window, dir: Direction): void {
+        const r = this.frame(w);
+        const area = this.workArea(w);
+        const to = { ...r };
+        if (dir === "right") to.x = Math.max(r.x, Math.min(r.x + RESIZE_STEP, area.x + area.width - r.width));
+        else if (dir === "left") to.x = Math.min(r.x, Math.max(r.x - RESIZE_STEP, area.x));
+        else if (dir === "down") to.y = Math.max(r.y, Math.min(r.y + RESIZE_STEP, area.y + area.height - r.height));
+        else to.y = Math.min(r.y, Math.max(r.y - RESIZE_STEP, area.y));
+        this.setFrame(w, r, to);
+    }
+
+    /**
+     * Meta+Alt+Shift+arrow on a floating window: pushes its edge facing dir
+     * RESIZE_STEP px that way if there is room before the work area's
+     * edge (as much as there is), else pulls the opposite edge in, as a
+     * tile does (D6), never below its minimum size or the engine's (COSMIC's
+     * 360×240), whichever is larger.
+     */
+    private resizeFrame(w: Window, dir: Direction): void {
+        const r = this.frame(w);
+        const area = this.workArea(w);
+        const across = dir === "left" || dir === "right";
+        const least = this.host.engine.state.options.minWindowSize;
+        const min = across ? Math.max(w.minSize.width, least.width) : Math.max(w.minSize.height, least.height);
+        let [start, size] = across ? [r.x, r.width] : [r.y, r.height];
+        const [lo, hi] = across ? [area.x, area.x + area.width] : [area.y, area.y + area.height];
+        const forward = isForward(dir);
+        const room = forward ? hi - (start + size) : start - lo;
+        if (room > 0) {
+            const grow = Math.min(RESIZE_STEP, room);
+            size += grow;
+            if (!forward) start -= grow;
+        } else {
+            const cut = Math.min(RESIZE_STEP, size - min);
+            if (cut <= 0) return;
+            size -= cut;
+            if (forward) start += cut;
+        }
+        this.setFrame(w, r, across ? { ...r, x: start, width: size } : { ...r, y: start, height: size });
+    }
+
+    /** The frame w was last given, while KWin reports one on the way there; else its frame (the client chose another). */
+    private frame(w: Window): Rect {
+        const now = rect(w.frameGeometry);
+        const ref = this.host.ref(w);
+        const asked = ref === null ? undefined : this.asked.get(ref);
+        if (asked?.trail.some((r) => sameRect(r, now))) return asked.to;
+        if (ref !== null) this.asked.delete(ref);
+        return now;
+    }
+
+    private setFrame(w: Window, from: Rect, to: Rect): void {
+        if (sameRect(from, to)) return;
+        const ref = this.host.ref(w);
+        const now = rect(w.frameGeometry);
+        const asked = ref === null ? undefined : this.asked.get(ref);
+        // Still on the way: keep the frames it may yet report. Arrived (or never asked): start again from here.
+        const trail = asked && !sameRect(asked.to, now) && asked.trail.some((r) => sameRect(r, now)) ? asked.trail.concat([to]) : [now, to];
+        if (ref !== null) this.asked.set(ref, { trail, to });
+        w.frameGeometry = to;
+    }
+
+    private workArea(w: Window): Rect {
+        return rect(this.host.workspace.clientArea(MAXIMIZE_AREA, w.output, this.host.workspace.currentDesktop));
     }
 
     private activate(ref: WinRef): void {
@@ -259,4 +372,12 @@ export class Actions {
     private plasma(action: PlasmaAction): void {
         this.host.workspace[action]();
     }
+}
+
+function rect(r: Rect): Rect {
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+}
+
+function sameRect(a: Rect, b: Rect): boolean {
+    return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }

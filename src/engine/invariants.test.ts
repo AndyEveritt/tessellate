@@ -156,7 +156,7 @@ function placed(s: EngineState): string[] {
 }
 
 describe("property: commands keep the invariants", () => {
-    it("holds after every batch (resizes, read-backs and drops included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing, moves and drops lose and duplicate no window, moves do nothing exactly at the edge, and a dropped window lands in its preview", () => {
+    it("holds after every batch (resizes, read-backs and drops included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing, moves and drops lose and duplicate no window, a moved selection stays selected, moves do nothing exactly at the edge, and a dropped window lands in its preview", () => {
         const batches = fc.array(
             fc.array(fc.oneof({ weight: 12, arbitrary: commands }, { weight: 1, arbitrary: readBackArb }, { weight: 3, arbitrary: dropArb }), { minLength: 1, maxLength: 3 }),
             { maxLength: 100, size: "max" },
@@ -235,6 +235,18 @@ describe("property: commands keep the invariants", () => {
                         engine.apply([{ kind: "move", ws: ws.key, dir }]);
                         expect(checkInvariants(engine.state)).toEqual([]);
                         expect([placed(engine.state), tree() === was[1]]).toEqual([was[0], edge]);
+                    });
+                    // Select out from each workspace's focused window (random commands rarely leave a selection
+                    // to move) and move the selection to the other desktop or output: still selected there, whole (D9).
+                    engine.state.workspaces.forEach((ws, k) => {
+                        engine.apply([{ kind: "selectOut", ws: ws.key }]);
+                        const sel = engine.state.selection;
+                        if (sel?.ws !== k) return;
+                        const to = n % 2 === 0 ? { ...ws.key, desktop: ws.key.desktop === "1" ? "2" : "1" } : { ...ws.key, output: ws.key.output === "o1" ? "o2" : "o1" };
+                        const moved = engine.apply([{ kind: "moveTo", from: ws.key, to, side: dir }]);
+                        expect(checkInvariants(engine.state)).toEqual([]);
+                        expect(engine.state.selection).toEqual(moved.size > 0 ? { ...sel, ws: wsKey(to) } : sel);
+                        engine.apply([{ kind: "clearSelection" }]);
                     });
                     // Drag a tiled window of its activity over each workspace (random drops rarely find
                     // one): it lands in its preview, keeping every window.

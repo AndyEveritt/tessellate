@@ -46,6 +46,12 @@ export interface ControllerOptions {
      * reads (KWIN-NOTES.md 85). Default false, KWin's default.
      */
     wrapDesktops?(): boolean;
+    /**
+     * Whether Meta+Shift+arrow past the edge of the tree moves the window
+     * or selection on to the screen that way, as COSMIC does. Default
+     * false (PLAN.md D8); the seam for a Phase 6 setting.
+     */
+    moveCrossesScreens?(): boolean;
 }
 
 /** A window the controller manages (tiled or floating), and its signal connections. */
@@ -127,6 +133,7 @@ export class Controller {
                 this.place(t);
             },
             wrapDesktops: () => options.wrapDesktops?.() ?? false,
+            moveCrossesScreens: () => options.moveCrossesScreens?.() ?? false,
         });
         this.wire();
         this.guard.run("adopting windows", () => this.adopt());
@@ -305,6 +312,7 @@ export class Controller {
         t.connections.disconnectAll();
         this.tracked.delete(t.ref);
         this.expected.delete(t.ref);
+        this.actions.forget(t.ref);
         this.queue.push({ kind: "remove", win: t.ref });
     }
 

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Direction, FocusTarget, Rect } from "./index.js";
 import { focusFrom } from "./navigation.js";
 import { scenario } from "./notation.testing.js";
-import { findNode, findWindow, type Location } from "./tree.js";
+import { findNode, type Location } from "./tree.js";
 
 const D: Record<string, Direction> = { R: "right", L: "left", U: "up", D: "down" };
 const win = (win: string): FocusTarget => ({ kind: "window", win });
@@ -27,11 +27,7 @@ const cases: [string, string, string, FocusTarget][] = [
     ["F12", "row[a*, column[row[b, c], d]]", "R", win("b")],
     ["F13", "column[row[x, a*], y]", "R", edge("right")],
     ["F14", "column[row[a*, x], y]", "D", win("y")],
-    ["F16", "row[stack[a*, b], c]", "R", win("b")],
-    // F17: COSMIC also resets the tab to a (the tab when Super was pressed);
-    // the engine sees no key presses, so b stays active, as in F18.
-    ["F17/F18", "row[stack[a, b*], c]", "R", win("c")],
-    ["F16 to the left", "row[c, stack[a, b*]]", "L", win("a")],
+    // F16-F18 are D10, below.
     ["F19", "row[stack[a, b*], c]", "U", edge("up")],
     ["entering a stack focuses its active member", "row[a*, stack[b, +c]]", "R", win("c")],
     ["a lone window is at every edge", "a*", "D", edge("down")],
@@ -43,6 +39,20 @@ describe("directional focus (rules doc §4)", () => {
         const before = JSON.stringify(s.engine.layout(s.key));
         expect(s.engine.focusTarget(s.key, D[dir] as Direction)).toEqual(expected);
         expect(JSON.stringify(s.engine.layout(s.key))).toBe(before);
+    });
+    // COSMIC steps through the tabs first (F16), then leaves the stack from the
+    // tab active when Super was pressed (F17, F18). A stack is one node here:
+    // Meta+/ and Meta+? step through the tabs.
+    it.each<[string, string, string, FocusTarget]>([
+        ["D10, F16: from the first tab, Right leaves the stack", "row[stack[a*, b], c]", "R", win("c")],
+        ["D10, F17/F18: from the last tab", "row[stack[a, b*], c]", "R", win("c")],
+        ["D10: Left from the last tab, with nothing to the left", "row[stack[a, b*], c]", "L", edge("left")],
+        ["D10: Left from the middle tab", "row[x, stack[a, b*, c], y]", "L", win("x")],
+        ["D10: Right from the middle tab", "row[x, stack[a, b*, c], y]", "R", win("y")],
+        ["D10: entering a stack from the side still takes its active member", "row[c*, stack[a, +b]]", "R", win("b")],
+    ])("%s: %s Focus %s", (_id, tree, dir, expected) => {
+        const s = scenario(tree);
+        expect(s.engine.focusTarget(s.key, D[dir] as Direction)).toEqual(expected);
     });
     it("D1: Down measures to the candidate's top centre (F7)", () => {
         // COSMIC measures to the top-right corner: a(1439,540) vs b(960,540) = 479,
@@ -70,13 +80,13 @@ describe("directional focus (rules doc §4)", () => {
         expect(scenario("(empty)").engine.focusTarget(key, "left")).toEqual(edge("left"));
         expect(engine.focusTarget({ ...key, desktop: "none" }, "up")).toEqual(edge("up"));
     });
-    it("steps through a stack's tabs from the active one, as cycleTarget does", () => {
+    it("D10: leaves a stack whole even when the tab shown isn't the focused one; cycleTarget steps from the tab shown", () => {
         // n joined the stack and is the tab shown, but KWin hasn't focused it yet.
         const { engine, key, ws } = scenario("row[stack[b*, c], x]");
         engine.apply([{ kind: "add", ws: key, win: "n" }]);
         expect(ws.focusHistory[0]).toBe("b");
         expect(engine.layout(key)).toMatchObject({ children: [{ windows: ["b", "c", "n"], visible: "n" }, { visible: "x" }] });
-        expect(engine.focusTarget(key, "left")).toEqual(win("c"));
+        expect(engine.focusTarget(key, "left")).toEqual(edge("left"));
         expect(engine.cycleTarget(key, "previous")).toBe("c");
         expect(engine.focusTarget(key, "right")).toEqual(win("x"));
     });
@@ -126,7 +136,7 @@ function touches(area: Rect, f: Rect, dir: Direction): boolean {
 }
 
 describe("property: directional focus", () => {
-    it("goes to a window beyond the focused one, or reports the edge exactly when it touches it; deterministically", () => {
+    it("goes to a window beyond the focused one (never another tab of its stack), or reports the edge exactly when it touches it; deterministically", () => {
         const dirArb = fc.constantFrom<Direction>("left", "right", "up", "down");
         const size = fc.integer({ min: 600, max: 3000 });
         fc.assert(
@@ -142,17 +152,76 @@ describe("property: directional focus", () => {
                 expect(engine.focusTarget(key, dir)).toEqual(target);
                 expect(JSON.stringify([engine.layout(key), ws.focusHistory])).toBe(before);
                 const atEdge = touches({ x: 0, y: 0, width, height }, f, dir);
-                const tabs = findWindow(ws.root, from)?.node;
-                const tab = tabs?.kind === "stack" ? tabs.windows[tabs.active + (dir === "right" ? 1 : -1)] : undefined;
-                // Left and Right step through a stack's tabs (which share its rectangle) before leaving it.
-                if (tab !== undefined && (dir === "left" || dir === "right")) expect(target).toEqual(win(tab));
-                else if (target.kind === "edge") expect(atEdge).toBe(true);
+                // A stack is one node (D10): the target is never one of its tabs, which share its rectangle.
+                if (target.kind === "edge") expect(atEdge).toBe(true);
                 else {
                     expect(atEdge).toBe(false);
                     expect(beyond(rs.get(target.win) as Rect, f, dir)).toBe(true);
                 }
             }),
             { numRuns: 500 },
+        );
+    });
+});
+
+/** scenario(tree), then Meta+U ups times from its focused window. */
+function selecting(tree: string, ups: number) {
+    const s = scenario(tree);
+    s.engine.apply(Array.from({ length: ups }, () => ({ kind: "selectOut" as const, ws: s.key })));
+    return s;
+}
+
+describe("D11: directional focus from a selection at the edge of the tree narrows it", () => {
+    // [id, tree, Meta+U presses from its focused window, Focus direction, expected].
+    const narrows: [string, string, number, string, FocusTarget][] = [
+        ["D11-1: along the group, its last child", "row[a, b*]", 1, "R", win("b")],
+        ["D11-2: along the group, its first child", "row[a, b*]", 1, "L", win("a")],
+        ["D11-3: across the group, the child holding the focused window", "column[a*, b]", 1, "R", win("a")],
+        ["D11-4: the same from the other child", "column[a, b*]", 1, "L", win("b")],
+        ["D11-5: down several levels", "column[row[a*, b], c]", 2, "R", win("b")],
+        ["D11-6: down several levels, Up, nearest the focused window", "column[row[a, b*], c]", 2, "U", win("b")],
+        ["D11-7: a whole-selected stack gives its active member", "row[stack[a, b*], c]", 1, "L", win("b")],
+        ["D11-8: a stack inside the group gives its active member", "row[x, stack[a*, b]]", 2, "R", win("a")],
+        ["F15: with a window outside the selection that way, focus goes there", "row[column[a, b*], c]", 1, "R", win("c")],
+        ["F15 at the edge: narrows", "row[column[a, b*], c]", 1, "L", win("b")],
+    ];
+    it.each(narrows)("%s: %s, Meta+U ×%i, Focus %s", (_id, tree, ups, dir, expected) => {
+        const s = selecting(tree, ups);
+        expect(s.engine.state.selection).not.toBeNull();
+        const before = JSON.stringify([s.engine.layout(s.key), s.engine.state.selection]);
+        expect(s.engine.focusTarget(s.key, D[dir] as Direction)).toEqual(expected);
+        expect(JSON.stringify([s.engine.layout(s.key), s.engine.state.selection])).toBe(before);
+    });
+    it("D11: across the group with the focused window's centre on a boundary, or no rectangles yet, the first in tree order", () => {
+        // c spans the width, so from c both a and b are nearest Up: a, the first.
+        const wide = selecting("column[row[a, b], c*]", 1);
+        expect(wide.engine.focusTarget(wide.key, "up")).toEqual(win("a"));
+        const s = selecting("row[x, column[a, b*]]", 2);
+        s.ws.area = null;
+        s.ws.outputGeometry = null;
+        expect(s.engine.focusTarget(s.key, "right")).toEqual(win("a"));
+    });
+});
+
+describe("property: directional focus from a selection", () => {
+    it("goes to a window beyond the selection, or exactly at its edge to a window of the selection touching that side", () => {
+        const dirArb = fc.constantFrom<Direction>("left", "right", "up", "down");
+        fc.assert(
+            fc.property(named, fc.nat(), fc.integer({ min: 1, max: 4 }), dirArb, (tree, pick, ups, dir) => {
+                const { engine, key } = scenario(tree);
+                const wins = [...engine.rects(key).keys()];
+                engine.apply([{ kind: "focus", win: wins[pick % wins.length] as string }, ...Array.from({ length: ups }, () => ({ kind: "selectOut" as const, ws: key }))]);
+                const view = engine.selection(key);
+                if (!view?.rect) return;
+                const target = engine.focusTarget(key, dir);
+                expect(target.kind).toBe("window");
+                if (target.kind !== "window") return;
+                const r = engine.rects(key).get(target.win) as Rect;
+                const area = { x: 0, y: 0, width: 1920, height: 1080 };
+                if (view.windows.indexOf(target.win) < 0) expect(beyond(r, view.rect, dir)).toBe(true);
+                else expect([touches(area, view.rect, dir), touches(view.rect, r, dir)]).toEqual([true, true]);
+            }),
+            { numRuns: 300 },
         );
     });
 });

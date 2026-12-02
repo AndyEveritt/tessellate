@@ -30,7 +30,9 @@ function keys(opts: { desktops?: number } = {}) {
             return w;
         });
     const active = () => t.kwin.workspace.activeWindow?.caption;
-    return { ...t, press, openAll, active };
+    /** The captions the selection highlight goes around; undefined while hidden (Window objects make failing diffs hang). */
+    const selected = () => t.ui.selection.shown?.above.map((w) => w.caption);
+    return { ...t, press, openAll, active, selected };
 }
 
 describe("shortcuts: triggering", () => {
@@ -69,6 +71,36 @@ describe("shortcuts: focus", () => {
         expect([t.active(), t.kwin.plasma]).toEqual(["y", []]);
     });
 
+    it("from a selection, goes to the window beyond it, or at the edge of the tree narrows it to its edge window, never leaving the screen (D11)", () => {
+        const t = keys();
+        const [a, b, c] = t.openAll(["a", "b", "c"]);
+        t.openAll(["x"], 1);
+        // row[a, column[b, c]]: column[b, c] selected from c, Right is the edge: c, the one nearest c.
+        t.kwin.activate(c!);
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Right");
+        expect([t.active(), t.selected(), t.ui.focus.shown?.above.map((w) => w.caption)]).toEqual(["c", undefined, ["c"]]);
+        // From b, the same.
+        t.kwin.activate(b!);
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Right");
+        expect([t.active(), t.selected()]).toEqual(["b", undefined]);
+        // The whole tree selected from b: Left narrows to a, Right to b; x on the other screen never gets focus.
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Left");
+        expect([t.active(), t.selected()]).toEqual(["a", undefined]);
+        t.kwin.activate(b!);
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Right");
+        expect([t.active(), t.selected(), t.kwin.plasma]).toEqual(["b", undefined, []]);
+        // With a window beyond the selection, focus goes there and the selection ends, as before.
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Left");
+        expect([t.active(), t.selected(), a!.output.name]).toEqual(["a", undefined, "Virtual-0"]);
+    });
+
     it("onto a screen with no window, switches to that screen (KWin's Switch to Screen)", () => {
         const t = keys();
         t.openAll(["a"]);
@@ -105,26 +137,46 @@ describe("shortcuts: focus", () => {
 });
 
 describe("shortcuts: moving", () => {
-    it("moves within the tree, and past its edge to the screen that way, wrapping that screen's root on the near side, with no placement", () => {
+    it("moves within the tree; at the edge of the layout it regroups the rest, then does nothing, never leaving the screen (D8)", () => {
         const t = keys();
-        t.openAll(["a", "b"]);
+        const [a, b] = t.openAll(["a", "b"]);
         t.openAll(["x"], 1);
-        const b = t.kwin.windows[1]!;
-        t.kwin.activate(b);
+        t.kwin.activate(b!);
         t.press("Tessellate Move Left");
         expect(t.tree()).toBe("row[b, a]");
         t.press("Tessellate Move Right");
         expect(t.tree()).toBe("row[a, b]");
+        // Two children: the edge. Nothing moves, and no Plasma action runs.
         t.press("Tessellate Move Right");
-        expect([t.tree(), t.tree(1), b.output.name, t.active()]).toEqual(["a", "row[b, x]", "Virtual-1", "b"]);
+        expect([t.tree(), t.tree(1), b!.output.name, t.active(), t.kwin.plasma]).toEqual(["row[a, b]", "x", "Virtual-0", "b", []]);
+        // row[a, b, c] (c opens beside b, flips into a row, a enters it: M4a).
+        t.openAll(["c"]);
+        t.press("Tessellate Toggle Orientation");
+        t.kwin.activate(a!);
+        t.press("Tessellate Move Right");
+        expect(t.tree()).toBe("row[a, b, c]");
+        // Three children: b and c regroup, a staying at the left edge, and no window moves.
+        const frames = () => t.kwin.windows.slice(0, 3).map((w) => w.frameGeometry);
+        const before = frames();
+        t.press("Tessellate Move Left");
+        expect([t.tree(), frames()]).toEqual(["row[a, row[b, c]]", before]);
+        t.press("Tessellate Move Left");
+        expect([t.tree(), t.tree(1), a!.output.name, t.kwin.plasma]).toEqual(["row[a, row[b, c]]", "x", "Virtual-0", []]);
+    });
+
+    it("moves past the edge of the layout to the screen that way only with the setting on (D8's seam for Phase 6)", () => {
+        const t = setup({ outputs: TWO_OUTPUTS }, () => {}, { moveCrossesScreens: () => true });
+        t.open("a", { output: t.kwin.outputs[0] });
+        t.settle();
+        const b = t.open("b", { output: t.kwin.outputs[0] });
+        t.settle();
+        t.open("x", { output: t.kwin.outputs[1] });
+        t.settle();
+        t.kwin.activate(b);
+        t.controller.trigger("Tessellate Move Right");
+        t.settle();
+        expect([t.tree(), t.tree(1), b.output.name, t.kwin.workspace.activeWindow?.caption]).toEqual(["a", "row[b, x]", "Virtual-1", "b"]);
         expect(t.controller.engine.state.windows.get(String(b.internalId))).toEqual([{ ws: wsKey({ activity: "activity-1", output: "Virtual-1", desktop: "desktop-1" }), floating: false }]);
-        // Past every screen: Plasma's Window to Next Screen; Up has no Plasma action.
-        t.press("Tessellate Move Right");
-        t.press("Tessellate Move Right");
-        t.press("Tessellate Move Up");
-        expect(t.tree(1)).toBe("column[b, x]");
-        t.press("Tessellate Move Up");
-        expect([t.tree(1), t.kwin.plasma]).toEqual(["column[b, x]", ["slotWindowToNextScreen"]]);
     });
 
     it("moves the whole selection to another screen, keeping its shape, and keeps it selected there", () => {
@@ -139,6 +191,23 @@ describe("shortcuts: moving", () => {
         expect(t.tree(1)).toBe("column[b, c]");
     });
 
+    it("moves the whole selection to the desktop that way and keeps it selected there, highlighted on that desktop (D9)", () => {
+        const t = keys({ desktops: 2 });
+        const [one, two] = t.kwin.desktops;
+        const [, b, c] = t.openAll(["a", "b", "c"]);
+        t.kwin.activate(b!);
+        t.press("Tessellate Grow Selection");
+        // The active window's desktops go last, so KWin's focus chain activates it on the new desktop (KWIN-NOTES.md 88).
+        const order: string[] = [];
+        for (const w of [b!, c!]) w.desktopsChanged.connect(() => order.push(w.caption));
+        t.press("Tessellate Move to Desktop Right");
+        expect([t.kwin.currentDesktop, b!.desktops, c!.desktops, t.tree(0, two), t.active(), order]).toEqual([two, [two], [two], "column[b, c]", "b", ["c", "b"]]);
+        expect([t.ui.selection.shown?.desktops, t.ui.selection.shown?.above.map((w) => w.caption), t.ui.focus.shown?.rect]).toEqual([[two], ["b", "c"], undefined]);
+        // The next move takes the whole selection again.
+        t.press("Tessellate Move to Desktop Left");
+        expect([t.kwin.currentDesktop, t.tree(0, one), t.ui.selection.shown?.desktops]).toEqual([one, "row[a, column[b, c]]", [one]]);
+    });
+
     it("sends a floating window to the screen that way as KWin does, and falls back to Plasma's screen moves", () => {
         const t = keys();
         t.openAll(["a"]);
@@ -146,8 +215,78 @@ describe("shortcuts: moving", () => {
         t.settle();
         t.press("Tessellate Move to Screen Right");
         expect([dialog.output.name, t.tree(1)]).toEqual(["Virtual-1", "empty"]);
+        // Floating: Meta+Shift+arrows nudge it (D12). Tiling off there: Plasma's action.
+        t.press("Tessellate Move Left");
+        expect([dialog.frameGeometry.x, t.kwin.plasma]).toEqual([1652, []]);
+        t.press("Tessellate Toggle Tiling");
         t.press("Tessellate Move Left");
         expect(t.kwin.plasma).toEqual(["slotWindowToPrevScreen"]);
+    });
+
+    it("D12: nudges the active floating window 48 px, clamped to its screen's work area", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        const w = t.open("float", { type: { transient: true }, frame: { x: 100, y: 70, width: 500, height: 400 } });
+        t.settle();
+        const frame = () => w.frameGeometry;
+        t.press("Tessellate Move Right");
+        expect(frame()).toEqual({ x: 148, y: 70, width: 500, height: 400 });
+        for (let i = 0; i < 4; i++) t.press("Tessellate Move Left");
+        t.press("Tessellate Move Up");
+        t.press("Tessellate Move Up");
+        expect(frame()).toEqual({ x: 0, y: 0, width: 500, height: 400 });
+        for (let i = 0; i < 30; i++) t.press("Tessellate Move Right");
+        for (let i = 0; i < 30; i++) t.press("Tessellate Move Down");
+        expect([frame(), w.output.name, t.tree(), t.kwin.plasma]).toEqual([{ x: 1100, y: 500, width: 500, height: 400 }, "Virtual-0", "a", []]);
+        // Two steps in one tick, before the client acks the first, still make two.
+        t.controller.trigger("Tessellate Move Left");
+        t.controller.trigger("Tessellate Move Left");
+        t.settle();
+        expect(frame().x).toBe(1004);
+    });
+
+    it("D12: forgets the frame it last asked for a floating window once the window closes", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        const w = t.open("float", { type: { transient: true } });
+        t.settle();
+        const asked = (t.controller as unknown as { actions: { asked: Map<string, unknown> } }).actions.asked;
+        t.press("Tessellate Move Right");
+        expect([...asked.keys()]).toEqual([String(w.internalId)]);
+        t.kwin.closeWindow(w);
+        t.settle();
+        expect(asked.size).toBe(0);
+    });
+
+    it("D12: resizes the active floating window by pushing an edge 48 px: grows into free space, else shrinks from the other side, never below 360x240 or its minimum", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        const w = t.open("float", { type: { transient: true, minSize: { width: 150, height: 300 } }, frame: { x: 1000, y: 100, width: 500, height: 400 } });
+        t.settle();
+        const frame = () => w.frameGeometry;
+        t.press("Tessellate Resize Right");
+        expect(frame()).toEqual({ x: 1000, y: 100, width: 548, height: 400 });
+        // 52 px of room left: 48, then the last 4, then the left edge comes in.
+        t.press("Tessellate Resize Right");
+        t.press("Tessellate Resize Right");
+        expect(frame()).toEqual({ x: 1000, y: 100, width: 600, height: 400 });
+        t.press("Tessellate Resize Right");
+        expect(frame()).toEqual({ x: 1048, y: 100, width: 552, height: 400 });
+        t.press("Tessellate Resize Left");
+        expect(frame()).toEqual({ x: 1000, y: 100, width: 600, height: 400 });
+        // Up grows into the 100 px above; at the top, the bottom edge comes up, but not below its 300 px minimum.
+        for (let i = 0; i < 3; i++) t.press("Tessellate Resize Up");
+        expect(frame()).toEqual({ x: 1000, y: 0, width: 600, height: 500 });
+        for (let i = 0; i < 5; i++) t.press("Tessellate Resize Up");
+        expect(frame()).toEqual({ x: 1000, y: 0, width: 600, height: 300 });
+        // Width stops at COSMIC's 360, the larger.
+        for (let i = 0; i < 10; i++) t.press("Tessellate Resize Right");
+        expect(frame()).toEqual({ x: 1240, y: 0, width: 360, height: 300 });
+        // Held: steps before the client acks build on each other.
+        t.controller.trigger("Tessellate Resize Down");
+        t.controller.trigger("Tessellate Resize Down");
+        t.settle();
+        expect([frame(), t.tree(), t.kwin.plasma]).toEqual([{ x: 1240, y: 0, width: 360, height: 396 }, "a", []]);
     });
 
     it("moves to the desktop that way in Plasma's grid and shows it; Plasma's action for a floating window", () => {
