@@ -298,6 +298,42 @@ the page saves them (contents/ui/Config.qml).
         </item>
        </layout>
       </item>
+      <item row="4" column="0">
+       <widget class="QLabel" name="borderRadiusLabel">
+        <property name="text">
+         <string>Corner &amp;radius:</string>
+        </property>
+        <property name="buddy">
+         <cstring>kcfg_borderRadius</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="4" column="1">
+       <widget class="QSpinBox" name="kcfg_borderRadius">
+        <property name="specialValueText">
+         <string>Match the windows</string>
+        </property>
+        <property name="suffix">
+         <string> px</string>
+        </property>
+        <property name="minimum">
+         <number>-1</number>
+        </property>
+        <property name="maximum">
+         <number>32</number>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="1">
+       <widget class="QLabel" name="borderRadiusNote">
+        <property name="text">
+         <string>Matching the windows follows the Breeze window decoration's rounded corners. With another decoration, and round windows that draw their own title bar, the corners are square: set a radius instead.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
      </layout>
     </widget>
    </item>

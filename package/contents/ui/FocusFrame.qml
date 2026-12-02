@@ -3,7 +3,9 @@
 //
 // The active-window highlight and, with `selection`, the selection highlight
 // (PLAN.md, Visual integration). It owns one KWin internal window and draws
-// an accent border around a rectangle in global logical coordinates:
+// a border around a rectangle in global logical coordinates, in the accent
+// colour or the one set (borderColor), its corners round the windows' own
+// or as set (cornerStyle):
 //   - focus: a `borderWidth` band just outside the rectangle, so inside the
 //     gap and never over the window's content;
 //   - selection: a band twice as thick (the outer half in the gap, the inner
@@ -48,6 +50,18 @@ QtObject {
     property int borderWidth: 3
     /** The colour: the borderColor setting (main.qml), or "" for the accent colour (Kirigami's highlight, following the colour scheme). */
     property string borderColor: ""
+    /**
+     * The corners: `cornersFor(rect, windows, cornerStyle)` (main.qml gives
+     * src/controller/corners.ts's frameCorners and the setting) gives the
+     * radius of each corner of the rectangle: the windows' own, which the
+     * band goes round. Without them the corners are square.
+     */
+    property var cornerStyle: null
+    property var cornersFor: null
+    /** The rectangle shown last, and its corners (Corners, logical px). */
+    property var shownRect: null
+    property var corners: ({ topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 })
+
     /** Caption of the internal window. */
     property string title: selection ? "Tessellate selection" : "Tessellate focus frame"
 
@@ -99,6 +113,8 @@ QtObject {
         const same = next.length === above.length && next.every(w => above.indexOf(w) >= 0);
         desktops = stacking.toArray(onDesktops);
         above = next;
+        shownRect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        updateCorners();
         // Whole logical pixels, rounded outwards, so the band never covers the rectangle.
         const m = window.margin;
         const x = Math.floor(rect.x) - m;
@@ -132,6 +148,13 @@ QtObject {
         show(rect, onDesktops, aboveWindows);
         flashTimer.restart();
     }
+
+    function updateCorners() {
+        const square = { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 };
+        corners = cornersFor && cornerStyle && shownRect ? cornersFor(shownRect, above, cornerStyle) : square;
+    }
+
+    onCornerStyleChanged: updateCorners()
 
     /** Hides the highlight (fading out at the global animation speed). */
     function hide() {
@@ -267,11 +290,21 @@ QtObject {
             Rectangle {
                 readonly property color accent: frame.borderColor !== "" ? frame.borderColor : Kirigami.Theme.highlightColor
 
+                /** A corner's outer radius: concentric with the window's, the band round it; a square corner stays square. */
+                function outer(r) {
+                    return r > 0 ? r + surface.band : 0;
+                }
+
                 anchors.fill: parent
                 anchors.margins: surface.margin - surface.band
                 color: frame.selection ? Qt.rgba(accent.r, accent.g, accent.b, 0.2) : "transparent"
                 border.color: accent
                 border.width: frame.selection ? 2 * surface.band : surface.band
+                topLeftRadius: outer(frame.corners.topLeft)
+                topRightRadius: outer(frame.corners.topRight)
+                bottomRightRadius: outer(frame.corners.bottomRight)
+                bottomLeftRadius: outer(frame.corners.bottomLeft)
+                antialiasing: topLeftRadius + topRightRadius + bottomRightRadius + bottomLeftRadius > 0
                 opacity: surface.level
             }
         }

@@ -40,7 +40,7 @@ describe("settings", () => {
 
     it("default to main.xml's defaults", () => {
         expect(DEFAULT_SETTINGS).toEqual({
-            gap: 8, highlight: "Border", borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", animations: true,
+            gap: 8, highlight: "Border", borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1, animations: true,
             joinActiveStack: true, moveCrossesScreens: false, floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360,
             minimumWindowHeight: 240, debug: false,
         });
@@ -48,13 +48,13 @@ describe("settings", () => {
 
     it("read kwinrc's text (QSettings gives strings), and numbers and booleans", () => {
         const kwinrc: Record<string, unknown> = {
-            gap: "12", highlight: "diminactive", borderWidth: 4, useAccentColor: "false", borderColor: "#E91E63",
+            gap: "12", highlight: "diminactive", borderWidth: 4, useAccentColor: "false", borderColor: "#E91E63", borderRadius: "0",
             animations: "false", joinActiveStack: "False",
             moveCrossesScreens: "true", floatingClasses: "Steam\norg.kde.kcalc", keyboardResizeStep: "100",
             minimumWindowWidth: "400", minimumWindowHeight: 300, debug: true,
         };
         expect(readSettings((k) => kwinrc[k])).toEqual({
-            gap: 12, highlight: "DimInactive", borderWidth: 4, useAccentColor: false, borderColor: "#e91e63",
+            gap: 12, highlight: "DimInactive", borderWidth: 4, useAccentColor: false, borderColor: "#e91e63", borderRadius: 0,
             animations: false, joinActiveStack: false, moveCrossesScreens: true,
             floatingClasses: ["steam", "org.kde.kcalc"], keyboardResizeStep: 100, minimumWindowWidth: 400, minimumWindowHeight: 300, debug: true,
         });
@@ -62,8 +62,8 @@ describe("settings", () => {
 
     it("clamp numbers to main.xml's ranges, round them, and take the default for anything else", () => {
         const read = (value: unknown) => readSettings((k) => (k === "highlight" || k === "floatingClasses" ? undefined : value));
-        expect(read("5000")).toMatchObject({ gap: 64, borderWidth: 16, keyboardResizeStep: 400, minimumWindowWidth: 2000, minimumWindowHeight: 2000 });
-        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
+        expect(read("5000")).toMatchObject({ gap: 64, borderWidth: 16, borderRadius: 32, keyboardResizeStep: 400, minimumWindowWidth: 2000, minimumWindowHeight: 2000 });
+        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, borderRadius: -1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
         expect(read(" 50.6 ")).toMatchObject({ gap: 51, borderWidth: 16, keyboardResizeStep: 51 });
         for (const junk of ["", "wide", null, Infinity, {}, "maybe"]) expect(read(junk)).toEqual(DEFAULT_SETTINGS);
         expect(read("1")).toMatchObject({ animations: true, debug: true });

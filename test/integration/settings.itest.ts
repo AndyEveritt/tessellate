@@ -72,7 +72,7 @@ describeWithKWin("the settings page", () => {
         expect(Object.keys(loaded.widgets).sort()).toEqual(Object.keys(SETTINGS).sort());
         const values = Object.fromEntries(Object.entries(loaded.widgets).map(([k, w]) => [k, w.value]));
         expect(values).toEqual({
-            gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", animations: true,
+            gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1, animations: true,
             joinActiveStack: true, moveCrossesScreens: false, floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360,
             minimumWindowHeight: 240, debug: false,
         });
@@ -102,16 +102,21 @@ describeWithKWin("the settings page", () => {
         expect((await page()).loaded.widgets.borderWidth?.value).toBe(3);
     });
 
-    it("Apply changes the frame's colour at once, and back to the accent colour", async () => {
+    it("Apply changes the frame's colour and corners at once: a custom colour, a radius, then the accent colour matching the windows", async () => {
         const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
-        const { applied } = await page({ useAccentColor: "false", borderColor: "#e91e63" });
+        const { applied } = await page({ useAccentColor: "false", borderColor: "#e91e63", borderRadius: "12" });
         expect(applied?.widgets.borderColor).toMatchObject({ value: "#e91e63", enabled: true });
-        // st-b is active: its frame is 3 px round it.
+        // st-b is active: its frame is 3 px round it, 5 px from the screen's top and right edges.
         const b = windowByCaption(probe.latest(), "st-b")!.frame;
         const f = grow(b, 3);
-        await expectPixels("custom-color", [[f.x + 1, b.y + 200, "#e91e63"]]);
-        await page({ useAccentColor: "true" });
-        await expectPixels("accent-color", [[f.x + 1, b.y + 200, accent]]);
+        // The band in the new colour; its outer corner, 15 px round (12 + 3), shows the screen behind it.
+        await expectPixels("custom-12", [[f.x + 1, b.y + 200, "#e91e63"], [f.x + 5, f.y + 5, "#e91e63"], [f.x, f.y, "#000000"]]);
+        await page({ useAccentColor: "true", borderRadius: "0" });
+        await expectPixels("accent-square", [[f.x + 1, b.y + 200, accent], [f.x, f.y, accent]]);
+        // Matching the windows: Breeze rounds st-b's corners, and the band follows them round, filling the
+        // window's own transparent corner, the frame's outer corner the screen behind it.
+        await page({ borderRadius: "-1" });
+        await expectPixels("accent-match", [[f.x + 1, b.y + 200, accent], [b.x, b.y, accent], [f.x, f.y, "#000000"]]);
         expect((await page()).loaded.widgets.borderColor).toMatchObject({ value: "#e91e63", enabled: false });
         await page({ borderColor: "#3daee9" });
     });

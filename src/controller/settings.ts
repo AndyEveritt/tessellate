@@ -19,6 +19,8 @@ export interface Settings {
     useAccentColor: boolean;
     /** The frames' colour when useAccentColor is off: #rrggbb. */
     borderColor: string;
+    /** The frames' corner radius in logical px, or -1: as round as the windows' corners (corners.ts). */
+    borderRadius: number;
     /** Load the tessellate-anim effect, which animates layout changes. */
     animations: boolean;
     /** New windows join the active stack (PLAN.md D4). */
@@ -36,7 +38,7 @@ export interface Settings {
     debug: boolean;
 }
 
-type IntKey = "gap" | "borderWidth" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight";
+type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight";
 type BoolKey = "useAccentColor" | "animations" | "joinActiveStack" | "moveCrossesScreens" | "debug";
 
 /** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
@@ -47,6 +49,8 @@ export const SETTINGS = {
     useAccentColor: { type: "Bool", default: true },
     // A String, not a Color: KConfig writes a Color as r,g,b, and its page widget is KDE's KColorButton.
     borderColor: { type: "String", default: "#3daee9" },
+    // -1: match the windows.
+    borderRadius: { type: "Int", default: -1, min: -1, max: 32 },
     animations: { type: "Bool", default: true },
     joinActiveStack: { type: "Bool", default: true },
     moveCrossesScreens: { type: "Bool", default: false },
@@ -113,6 +117,7 @@ export function readSettings(read: (key: string) => unknown): Settings {
         borderWidth,
         useAccentColor: bool("useAccentColor", read("useAccentColor")),
         borderColor: colorFor(read("borderColor")),
+        borderRadius: int("borderRadius", read("borderRadius")),
         animations: bool("animations", read("animations")),
         joinActiveStack: bool("joinActiveStack", read("joinActiveStack")),
         moveCrossesScreens: bool("moveCrossesScreens", read("moveCrossesScreens")),

@@ -34,6 +34,8 @@ Item {
     readonly property int borderWidth: config.values.borderWidth
     /** The frames' colour: "" for the accent colour, or #rrggbb (the useAccentColor and borderColor settings). */
     readonly property string borderColor: config.values.useAccentColor ? "" : config.values.borderColor
+    /** How the frames' corners are rounded (src/controller/corners.ts): the borderRadius setting and the decoration it may match. */
+    readonly property var cornerStyle: ({ radius: config.values.borderRadius, decoration: config.decoration })
 
     Config {
         id: config
@@ -63,6 +65,8 @@ Item {
         id: focusFrame
         borderWidth: root.borderWidth
         borderColor: root.borderColor
+        cornerStyle: root.cornerStyle
+        cornersFor: Tessellate.frameCorners
     }
 
     FocusFrame {
@@ -70,6 +74,8 @@ Item {
         selection: true
         borderWidth: root.borderWidth
         borderColor: root.borderColor
+        cornerStyle: root.cornerStyle
+        cornersFor: Tessellate.frameCorners
     }
 
     // The move indicator (src/controller/indicator.ts): the selection's look, flashed.
@@ -78,6 +84,9 @@ Item {
         selection: true
         title: "Tessellate destination"
         borderWidth: root.borderWidth
+        borderColor: root.borderColor
+        cornerStyle: root.cornerStyle
+        cornersFor: Tessellate.frameCorners
     }
 
     Effects {
