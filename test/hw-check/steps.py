@@ -125,8 +125,8 @@ class Check:
             except ProbeError as error:
                 print(f"  (cleanup: {error})", flush=True)
 
-    def open(self, title: str, *flags: str) -> None:
-        self.windows.open(self.probe, title, *SMALL, *flags)
+    def open(self, title: str, *flags: str, csd: bool = False) -> None:
+        self.windows.open(self.probe, title, *SMALL, *flags, csd=csd)
 
     def frame(self, caption: str) -> tuple[int, int, int, int]:
         return rect(obj(self.invoke("window", caption=caption)).get("frame"))
@@ -841,7 +841,8 @@ def kwinrc(*args: str) -> str:
 
 
 def write_setting(key: str, value: str | None) -> None:
-    kwinrc("kwriteconfig6", "--key", key, *(["--delete"] if value is None else [value]))
+    # After --, so that a value such as -1 isn't taken for an option.
+    kwinrc("kwriteconfig6", "--key", key, *(["--delete"] if value is None else ["--", value]))
 
 
 def dim_inactive_loaded() -> bool:
@@ -908,6 +909,51 @@ def ui_highlight_modes(c: Check) -> None:
     c.ui.ask("ui-highlight-restored", "Dim Inactive is as it was before Tessellate ran")
 
 
+def set_settings(c: Check, **settings: str) -> None:
+    """Writes these [Script-tessellate] settings, which a running Tessellate takes within a
+    second (Config.qml); reset() puts them back."""
+    for key, value in settings.items():
+        if key not in c.settings:
+            c.settings[key] = kwinrc("kreadconfig6", "--key", key) or None
+        write_setting(key, value)
+
+
+def ui_border_style(c: Check) -> None:
+    """The frames' colour and corners (useAccentColor, borderColor, borderRadius; as
+    border-style.itest.ts and settings.itest.ts check them), and the focus frame never
+    travelling between windows (frame-motion.itest.ts): Tessellate from build/, in place of
+    any running copy, with a Breeze-decorated window and one drawing its own title bar."""
+    restart_tessellate(c, useAccentColor="true", borderRadius="-1")
+    breeze, own = f"{PREFIX}-border-1", f"{PREFIX}-border-2"
+    c.open(breeze, f"--tw-color={COLORS[0]}")
+    wait_for(f"Tessellate to tile {breeze}", partial(tiled, c, breeze))
+    c.open(own, f"--tw-color={COLORS[1]}", csd=True)
+    wait_for(f"Tessellate to tile {own}", partial(tiled, c, own))
+    c.ui.say(
+        f"Two tiled windows: {breeze} with Breeze's title bar, {own} drawing its own (as GTK apps",
+        "do). Click each in turn and zoom in on the focus frame's corners (KWin's Zoom, Meta+=):",
+        f"round {breeze}, the frame follows its rounded corners, with no gap and nothing of the",
+        f"window under the band; round {own}, it is square. With another window decoration than",
+        "Breeze, the frame is square for both. Open a real app that draws its own title bar (a",
+        "GNOME app, say) on this desktop too: its frame is square, whatever its corners.",
+    )
+    c.ui.ask("ui-border-match", "With Match the windows, the frame rounds its corners as Breeze rounds the window's, tiled too")
+    c.ui.say(
+        "Click from one window to the other, and move focus with Meta+arrows: the frame should",
+        "appear round the new window at once (fading in briefly), never travelling, growing or",
+        "zooming across the screen. Open a new window (any app): the frame appears round it only",
+        "once it is in its tile, not where it first showed.",
+    )
+    c.ui.ask("ui-frame-motion", "The frame never travels or zooms between windows; it appears in place")
+    set_settings(c, useAccentColor="false", borderColor="#e91e63", borderRadius="12")
+    c.ui.say(
+        "Now a custom colour, pink (#e91e63), and a 12 px radius: within a second the frame is",
+        "pink with round corners. Meta+U selects both windows: the selection highlight is pink and",
+        "round too (Meta+Shift+U twice ends it). Your settings are put back after this step.",
+    )
+    c.ui.ask("ui-border-custom", "A custom colour and radius apply at once, to the focus frame and the selection")
+
+
 def setting_keys(main_xml: Path = REPO / "package/contents/config/main.xml") -> list[str]:
     """Tessellate's settings, as the settings page declares them."""
     entries = ElementTree.parse(main_xml).getroot().iter("{http://www.kde.org/standards/kcfg/1.0}entry")
@@ -951,6 +997,8 @@ def ui_settings(c: Check) -> None:
         "Now change each setting and press Apply each time; within a second, with no restart:",
         "  Gap 24: wider gaps between the two windows and at the screen's edges.",
         "  Border width 8: a thicker focus frame (and the gap at least 10).",
+        "  Border colour: Accent colour off, #27ae60: a green frame; on again: the accent colour.",
+        "  Corner radius 16: round corners; Match the windows: as round as the windows' corners.",
         "  Highlight: Dim the other windows (no frame, the other window dimmed), then None.",
         "  Keyboard resize step 200: Meta+Alt+Shift+Right moves the edge between them further.",
         "  Smallest tiled window 800 px wide: Meta+Alt+Shift+arrows stop sooner.",
@@ -1067,6 +1115,7 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-animations", "UI: layout animations (tessellate-anim), with Tessellate running", ui_animations),
     ("ui-floating", "UI: floating windows above tiled ones, and the focus keys between them, with Tessellate running", ui_floating),
     ("ui-highlight-modes", "UI: the highlight setting's Dim Inactive, Both and Off modes, with Tessellate running", ui_highlight_modes),
+    ("ui-border-style", "UI: the frames' colour and corners, and the focus frame never travelling", ui_border_style),
     ("ui-settings", "UI: the settings page (KWin Scripts, Configure), each setting applied while Tessellate runs", ui_settings),
     ("ui-key-preset", "UI: the tiling keys: their dialog, the keys applied, and Plasma's shortcuts restored", ui_key_preset),
 ]

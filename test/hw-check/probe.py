@@ -225,6 +225,10 @@ def resolve_qml() -> str | None:
     return None
 
 
+# A Qt window that draws its own decorations: no server-side ones offered, Qt's Adwaita title bar.
+CSD_ENV = {"QT_WAYLAND_DISABLED_INTERFACES": "zxdg_decoration_manager_v1", "QT_WAYLAND_DECORATION": "adwaita"}
+
+
 class Windows:
     """Test windows (test/fixtures/test-window.qml), one qml process each."""
 
@@ -233,13 +237,16 @@ class Windows:
         self.log = log
         self.processes: list[subprocess.Popen[bytes]] = []
 
-    def open(self, probe: Probe, title: str, *flags: str) -> None:
-        """Opens a window and waits until KWin has mapped it (flags: --tw-...)."""
+    def open(self, probe: Probe, title: str, *flags: str, csd: bool = False) -> None:
+        """Opens a window and waits until KWin has mapped it (flags: --tw-...); with csd, it
+        draws its own title bar, as GTK apps do (test/harness/clients.ts)."""
+        env = {**os.environ, **(CSD_ENV if csd else {})}
         try:
             with self.log.open("ab") as log:
                 self.processes.append(
                     subprocess.Popen(
                         [self.qml, str(TEST_WINDOW_QML), "--", f"--tw-title={title}", *flags],
+                        env=env,
                         stdin=subprocess.DEVNULL,
                         stdout=log,
                         stderr=log,
