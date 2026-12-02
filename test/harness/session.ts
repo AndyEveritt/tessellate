@@ -275,9 +275,13 @@ export class KWinSession {
 
     /**
      * Start a client process against this session; it is killed on stop().
-     * Its output goes to kwin.log; `stdin: true` gives it a stdin pipe.
+     * Its output goes to kwin.log, the lines `log` keeps (default: all);
+     * `stdin: true` gives it a stdin pipe.
      */
-    spawnClient(command: string, args: string[], extraEnv: Record<string, string> = {}, opts: { stdin?: boolean } = {}): ChildProcess {
+    spawnClient(
+        command: string, args: string[], extraEnv: Record<string, string> = {},
+        opts: { stdin?: boolean; log?: (line: string) => boolean } = {},
+    ): ChildProcess {
         const child = spawn(command, args, {
             env: { ...this.clientEnv, ...extraEnv },
             stdio: [opts.stdin ? "pipe" : "ignore", "pipe", "pipe"],
@@ -290,7 +294,9 @@ export class KWinSession {
         });
         const prefix = `[${path.basename(command)} ${child.pid}] `;
         for (const stream of [child.stdout, child.stderr]) {
-            if (stream) createInterface({ input: stream }).on("line", (l) => this.writeLog(prefix + l + "\n"));
+            if (stream) createInterface({ input: stream }).on("line", (l) => {
+                if (!opts.log || opts.log(l)) this.writeLog(prefix + l + "\n");
+            });
         }
         return child;
     }
