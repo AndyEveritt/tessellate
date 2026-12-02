@@ -127,6 +127,10 @@ describeWithKWin("the focus frame round a floating window", () => {
         await screenshot(session, "2-tiled-framed-under-floating");
         await probe.invoke("activate", { caption: "ff-float" });
         await framed("ff-float");
+        // A tiled window raised: the floating window and its frame come back over it in the same restack (KWIN-NOTES.md 152).
+        await probe.invoke("raise", { caption: "ff-b" });
+        s = await framed("ff-float");
+        expect(above(s, ["ff-float", FOCUS], ["ff-a", "ff-b"])).toBe(true);
         await screenshot(session, "3-floating-framed-above-tiled");
     });
 
