@@ -18,7 +18,7 @@
 //     workspace.constrain directly above the member shown, so a window
 //     raised over the stack covers the bar too; the constraint moves when
 //     the tab shown changes, and the bar is moved down onto the member
-//     when KWin adds it on top;
+//     when KWin adds it on top (Stacking.qml);
 //   - on its stack's desktop only; KWin makes a new internal window, on all
 //     desktops and with no constraints, each time it is shown, so both are
 //     applied again whenever KWin adds it;
@@ -57,27 +57,16 @@ QtObject {
     property var above: null
     property var constrained: null
 
-    function toArray(list) {
-        const out = [];
-        for (let i = 0; list && i < list.length; i++) {
-            out.push(list[i]);
-        }
-        return out;
-    }
-
-    /** The scale internal windows render at: the largest output scale (KWIN-NOTES.md 46). */
-    function renderScale() {
-        return Math.max(1, ...toArray(KWin.Workspace.screens).map(s => s.devicePixelRatio));
-    }
+    readonly property Stacking stacking: Stacking {}
 
     /** Shows the bar as `view` (src/ui TabBarView) says; call it again on any change. */
     function show(view) {
-        if (!window || window.renderScale !== renderScale()) {
+        if (!window || window.renderScale !== stacking.renderScale()) {
             recreate();
         }
-        desktops = toArray(view.desktops);
+        desktops = stacking.toArray(view.desktops);
         above = view.above;
-        tabs = toArray(view.tabs);
+        tabs = stacking.toArray(view.tabs);
         active = view.active;
         // QWindow geometry is whole logical pixels.
         const r = view.rect;
@@ -115,7 +104,7 @@ QtObject {
         }
         kwinWindow = null;
         constrained = null;
-        window = windowComponent.createObject(null, { renderScale: renderScale() });
+        window = windowComponent.createObject(null, { renderScale: stacking.renderScale() });
     }
 
     /** Puts KWin's window on `desktops` and above `above`, once KWin has it. */
@@ -125,7 +114,7 @@ QtObject {
             return;
         }
         const ids = list => list.map(d => d.id).join();
-        if (ids(toArray(w.desktops)) !== ids(desktops)) {
+        if (ids(stacking.toArray(w.desktops)) !== ids(desktops)) {
             w.desktops = desktops;
         }
         if (constrained !== above) {
@@ -134,31 +123,9 @@ QtObject {
             }
             if (above) {
                 KWin.Workspace.constrain(above, w);
-                settle(w);
+                stacking.settle(w, [above]);
             }
             constrained = above;
-        }
-    }
-
-    /**
-     * Moves KWin's window `w` down to just over `above`. A window KWin adds
-     * goes on top of its layer and the constraint never lowers it, and
-     * scripts can't lower a window, so the windows stacked between the two
-     * (those above the member, which belong above the bar) are raised, in
-     * their order, over it (KWIN-NOTES.md 112). Minimised ones don't show
-     * and are left alone (108).
-     */
-    function settle(w) {
-        const order = toArray(KWin.Workspace.stackingOrder);
-        const from = order.indexOf(above);
-        const to = order.indexOf(w);
-        if (from < 0 || to <= from) {
-            return;
-        }
-        for (const x of order.slice(from + 1, to)) {
-            if (!x.minimized && !x.deleted) {
-                KWin.Workspace.raiseWindow(x);
-            }
         }
     }
 

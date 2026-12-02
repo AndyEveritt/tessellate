@@ -163,6 +163,32 @@ describeWithKWin("the focus frame and the selection highlight", () => {
         await probe.waitFor((s) => neighbours(s, FOCUS).below === "ff-b" && neighbours(s, FOCUS).above === "ff-a", { description: "ff-a over the frame" });
     });
 
+    it("shown again, goes back down onto its window, under a floating window raised over that window (KWIN-NOTES.md 112)", async () => {
+        const { probe, session } = ctx;
+        const a = await tiled("ff-a", 0);
+        await tiled("ff-b", 1);
+        await activate("ff-a");
+        const desktop = probe.latest().currentDesktop!;
+        await create("focus");
+        await probe.invoke("showFrame", { id: "focus", rect: a, desktops: [desktop], above: ["ff-a"] });
+        await shownAt("focus", grow(a, BORDER), [desktop], "ff-a");
+        ctx.windows.push(await openTestWindow(session, { title: "ff-floating", width: 400, height: 300, color: "#27ae60" }, probe));
+        const over = { x: a.x + a.width - 200, y: a.y + 100, width: 400, height: 300 };
+        await probe.invoke("setFrame", { caption: "ff-floating", rect: over });
+        // ff-a has focus again, and ff-floating is raised over it without being activated: the frame stays between them.
+        await activate("ff-a");
+        await probe.invoke("raise", { caption: "ff-floating" });
+        await probe.waitFor((s) => neighbours(s, FOCUS).below === "ff-a" && neighbours(s, FOCUS).above === "ff-floating", { description: "ff-a, frame, floating" });
+
+        // Hidden and shown again (as monocle, a selection or a focus change do): KWin adds it on top, and it goes back down.
+        await probe.invoke("hideFrame", { id: "focus" });
+        await probe.waitFor((s) => !windowByCaption(s, FOCUS), { description: "frame hidden" });
+        await probe.invoke("showFrame", { id: "focus", rect: a, desktops: [desktop], above: ["ff-a"] });
+        await shownAt("focus", grow(a, BORDER), [desktop], "ff-a");
+        await probe.waitFor((s) => neighbours(s, FOCUS).above === "ff-floating", { description: "the floating window over the frame again" });
+        await screenshot(session, "focus-shown-again-under-floating");
+    });
+
     it("lets clicks through to the window under it", async () => {
         const { probe, input } = ctx;
         const a = await tiled("ff-a", 0);
