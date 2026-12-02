@@ -4,6 +4,7 @@
 // Start a headless KWin session by hand, for spikes and debugging:
 //   npm run session -- --outputs 2 --scale 1.5 --probe
 //   npm run session -- --layout "0,0,3440x1440 1392,1440,2048x1280@1.25" --probe
+//   npm run session -- --probe --animations 1   (KWin's effects run, at normal speed)
 // Prints the environment to attach clients, gdbus and kpackagetool6 to it,
 // and writes it to session.json in the artifacts folder for `make dev`
 // (tools/kwinscript.py), then keeps running until Ctrl+C. Probe reports are
@@ -27,6 +28,8 @@ const { values } = parseArgs({
         probe: { type: "boolean", default: false },
         name: { type: "string", default: "manual" },
         compose: { type: "string" },
+        /** Animation speed factor (1 normal, larger slower); default none. */
+        animations: { type: "string" },
     },
 });
 
@@ -48,6 +51,7 @@ const session = await KWinSession.start({
     xwayland: values.xwayland,
     name: values.name,
     compose: values.compose,
+    animations: values.animations === undefined ? undefined : Number(values.animations),
 });
 
 if (values.probe) {

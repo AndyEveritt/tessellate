@@ -90,6 +90,12 @@ function tessellateOsd(s: ProbeState): boolean {
     return windows.every((w) => !!w?.tile && !w.minimized && w.desktops.join() === hwDesktop(s)) && new Set(windows.map((w) => w!.frame.x)).size > 1;
 }
 
+/** Tessellate (loaded by the step) has tiled the step's first n windows on the check's desktop. */
+function tessellateAnim(s: ProbeState, n: number): boolean {
+    const windows = s.windows.filter((w) => w.caption.startsWith("tessellate-hw-anim-"));
+    return windows.length === n && windows.every((w) => !!w.tile && w.desktops.join() === hwDesktop(s)) && new Set(windows.map((w) => JSON.stringify(w.frame))).size === n;
+}
+
 /** What each question's scenario looks like to the probe. */
 const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
@@ -128,6 +134,10 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-tab-bar-close": tessellateTabBar,
     "ui-osd-look": tessellateOsd,
     "ui-osd-when": tessellateOsd,
+    "ui-animations-smooth": (s) => tessellateAnim(s, 3),
+    "ui-animations-speed": (s) => tessellateAnim(s, 3),
+    "ui-animations-many": (s) => tessellateAnim(s, 6),
+    "ui-animations-drag": (s) => tessellateAnim(s, 6),
 };
 
 /** Answers; the others are "ok". */

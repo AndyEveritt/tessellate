@@ -57,6 +57,10 @@ Item {
         id: osd
     }
 
+    AnimEffect {
+        wanted: KWin.readConfig("animations", true)
+    }
+
     Component.onCompleted: controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, tabBars: tabBars, osd: osd }, {
         callLater: f => Qt.callLater(f),
         // kwinrc [Script-tessellate] (KWIN-NOTES.md 72); the settings page writes it in Phase 6.

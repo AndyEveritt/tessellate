@@ -24,13 +24,13 @@ Without it KWin finds no render device and quits at startup.
 | --- | --- | --- |
 | `make typecheck` | `tsc` for the Node side and, against the ES2016 library KWin supports, for `src/` | seconds |
 | `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), and mypy and ruff for Python | seconds |
-| `make build` | Bundles `src/main.ts` into `build/main.mjs` with esbuild | seconds |
-| `make package` | Builds the installable script, `build/tessellate.kwinscript` (below) | seconds |
+| `make build` | Bundles `src/main.ts` into `build/main.mjs`, and the effect `src/effect/main.ts` into `build/effect.js`, with esbuild | seconds |
+| `make package` | Builds the installable script, `build/tessellate.kwinscript`, and its effect, `build/tessellate-anim.kwinscript` (below) | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
 | `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
 | `make ci` | All of the above; what CI runs | |
-| `make session` | Manual headless KWin with 2 outputs and the probe, for spikes | until Ctrl+C |
-| `make dev` | Builds and (re)loads Tessellate into the running `make session` | seconds |
+| `make session` | Manual headless KWin with 2 outputs and the probe, for spikes (`ARGS='--animations 1'`: with KWin's effects) | until Ctrl+C |
+| `make dev` | Builds and (re)loads Tessellate and its effect into the running `make session` | seconds |
 | `make hw-check` | Guided checks on a real Plasma desktop, outside the container (below) | ~20 min |
 
 Run `make test` and `make lint` after every change and `make itest` before
@@ -51,6 +51,34 @@ otherwise keep running the first one it loaded, `KWIN-NOTES.md` 56) and
 waits until the controller has logged that it started. Its output is in
 `test-artifacts/manual/kwin.log`.
 
+### The animation effect
+
+`tessellate-anim` is a KWin JavaScript effect that animates windows from
+their old frame to the new one when a layout changes (`PLAN.md`, Visual
+integration). Its code is TypeScript in `src/effect/` (the logic in
+`anim.ts`, unit-tested; the KWin glue in `main.ts`), bundled by `make build`
+as a plain script (an IIFE: KWin evaluates effects as scripts, not modules)
+and checked by the same `make typecheck` and `make lint` as the script.
+`package-anim/` holds its package (id `tessellate-anim`), to which
+`make package` adds the bundle as `contents/code/main.js`.
+
+Tessellate asks KWin to load it when it starts (`contents/ui/AnimEffect.qml`,
+over D-Bus) and unloads it when it stops, if it was the one that loaded it;
+without the effect installed, or where KWin runs no effects, nothing
+animates and nothing else changes. `kwinrc [Script-tessellate]
+animations=false` stops Tessellate from loading it. KWin runs JavaScript
+effects only where it animates: in a headless session, start it with
+`ARGS='--animations 1'` (`make session`) or `animations: 1` (tests), which
+force them on (`KWIN-NOTES.md` 61). `kwinrc [Effect-tessellate-anim]
+Debug=true` makes it log every decision as `TESSELLATE_ANIM <json>`.
+
+`make dev`, `load` and `unload` (below) load and unload the build's effect
+with Tessellate: as `tessellate-anim-dev`, copied to
+`$XDG_DATA_HOME/kwin/effects/` (KWin finds effects by id on its data paths
+only, and an installed `tessellate-anim` must not be overwritten), with the
+installed one unloaded meanwhile. In a KWin started less than 20 s ago this
+waits until KWin's package list is read again (`KWIN-NOTES.md` 61).
+
 ### Trying it on your desktop
 
 To try a build on your own Plasma session, with no logout: run
@@ -58,8 +86,8 @@ To try a build on your own Plasma session, with no logout: run
 3.14 only, no Node), in the repository:
 
 ```sh
-python3 tools/kwinscript.py load     # load build/tessellate/, replacing any running Tessellate
-python3 tools/kwinscript.py unload   # stop it; nothing of it stays loaded
+python3 tools/kwinscript.py load     # load build/tessellate/ and its effect, replacing any running Tessellate
+python3 tools/kwinscript.py unload   # stop them; nothing of them stays loaded
 ```
 
 `load` refuses a package older than the sources. It loads a fresh copy from
@@ -72,12 +100,21 @@ layout each one had and leaves every window untiled on screen.
 
 ### Installing it
 
-For daily use, install it from a `make package` build:
+For daily use, install it from a `make package` build, with its animation
+effect if you want layout changes animated:
 
 ```sh
-kpackagetool6 --type=KWin/Script --install build/tessellate.kwinscript   # first time
-kpackagetool6 --type=KWin/Script --upgrade build/tessellate.kwinscript   # later builds
+kpackagetool6 --type=KWin/Script --install build/tessellate.kwinscript        # first time
+kpackagetool6 --type=KWin/Effect --install build/tessellate-anim.kwinscript   # first time
+kpackagetool6 --type=KWin/Script --upgrade build/tessellate.kwinscript        # later builds
+kpackagetool6 --type=KWin/Effect --upgrade build/tessellate-anim.kwinscript   # later builds
 ```
+
+The effect needs no enabling: Tessellate loads it while it runs. (Enabled
+under System Settings → Window Management → Desktop Effects, "Tessellate
+Animations", KWin loads it at login whether Tessellate runs or not.) An
+upgraded effect takes effect the next time it is loaded: disable and enable
+Tessellate, or log out and in.
 
 then enable it under System Settings → Window Management → KWin Scripts, or:
 
@@ -92,7 +129,8 @@ KWin keeps running the version it loaded first from that path
 script logs `Tessellate started` to KWin's output, which a Plasma session
 sends to the journal (`journalctl --user -b -g Tessellate`). To remove it,
 disable it the same way (`false`, then `start` again) and run
-`kpackagetool6 --type=KWin/Script --remove tessellate`.
+`kpackagetool6 --type=KWin/Script --remove tessellate` (and
+`kpackagetool6 --type=KWin/Effect --remove tessellate-anim`).
 
 ## How integration tests work
 
@@ -102,6 +140,9 @@ disable it the same way (`false`, then `start` again) and run
   gives each output its own position, logical size and scale instead, as a
   real multi-monitor desk has them (for a manual session:
   `npm run session -- --probe --layout "x,y,WxH@scale ..."`).
+  `animations: factor` sets the animation speed and makes KWin run its
+  effects (off by default, so geometry settles at once); `kwinrc: [lines]`
+  adds to the session's kwinrc, e.g. an effect's settings.
 - `Probe.load(session)` loads `test/fixtures/probe-script`, which reports
   KWin's state (outputs, desktops, windows, tile trees) as JSON lines on
   stderr. **Assert on what the probe reports, never on what our code thinks.**
@@ -151,8 +192,8 @@ something else removes it), opens its own test windows, sets up each
 scenario, asks OK / problem / skip, and writes the answers with the KWin,
 Plasma, GPU and output details to `test-artifacts/hw-check/<date>.md` to
 share. It cleans up on any exit, Ctrl+C included. Its `ui-drag`,
-`ui-stacks`, `ui-tab-bar` and `ui-osd` steps run Tessellate itself: each loads the `make package` build
-from `build/` (as `tools/kwinscript.py load` does) unless Tessellate already
+`ui-stacks`, `ui-tab-bar`, `ui-osd` and `ui-animations` steps run Tessellate itself: each loads the `make package` build
+from `build/`, with its effect (as `tools/kwinscript.py load` does), unless Tessellate already
 runs, and unloads it again after the step.
 
 `test/hw-check/probe.py` drives the probe from Python as `test/harness` does
