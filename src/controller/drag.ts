@@ -10,9 +10,9 @@
 //   drag, not the user floating it. The pointer is KWin's cursor.
 // - A tab dragged out of its bar (PLAN.md, Window stacks): from the first
 //   motion past the bar's threshold to the release or Escape, which the bar
-//   reports, with the pointer (the bar keeps it, 120). The window stays in
-//   its tile, shown or hidden, and leaves its stack only if dropped
-//   elsewhere (§10 Z19, Z20); KWin moves nothing.
+//   reports, with the pointer (the bar keeps it, KWIN-NOTES.md 115). The
+//   window stays in its tile, shown or hidden, and leaves its stack only if
+//   dropped elsewhere (§10 Z19, Z20); KWin moves nothing.
 // On each step (a KWin step, or the bar's report) the controller marks the
 // drag moved; its next tick asks the engine where the window would land
 // (dropTarget, once per tick however many steps came, and without a new

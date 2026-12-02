@@ -53,6 +53,7 @@ python3 tools/dist.py install --destdir %{buildroot} --datadir %{_datadir}
 
 %files
 %license LICENSES/GPL-2.0-or-later.txt
+%doc README.md
 %if 0%{?suse_version}
 # Owned by kwin6 too, which isn't in OBS's build root.
 %dir %{_datadir}/kwin

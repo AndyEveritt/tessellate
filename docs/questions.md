@@ -300,3 +300,19 @@ too, where tiling is on. Three cases needed a choice:
   (a frame behind the window as it grows).
 
 **Assumed for now:** A.
+
+## Q16. The COPR and OBS project names in the README
+
+**Context:** the README tells users how to install the distro packages, and
+COPR and OBS addresses carry the maintainer's account name
+(`dnf copr enable <user>/tessellate`, `home:<user>` on OBS;
+`docs/publishing.md` leaves `<user>` open). The README uses the GitHub
+account's name, lower-cased, as Fedora and openSUSE account names are.
+
+**Options:**
+- A. `andyeveritt/tessellate` on COPR and `home:andyeveritt` on OBS.
+- B. Other account names: say which, and the README changes.
+- C. Leave the distro commands out of the README until the first release
+  is built on each service.
+
+**Assumed for now:** A.

@@ -14,7 +14,7 @@
 // the bar keeps the pointer (KWIN-NOTES.md 115) and tells the controller
 // where it is, which drops it where window drags drop (drag.ts); released
 // back over the bar it cancels and reorders, and Escape cancels it (a
-// global shortcut only while the drag lasts, 122).
+// global shortcut only while the drag lasts, KWIN-NOTES.md 117).
 // The window is made as spikes S4 and S7 found works (KWIN-NOTES.md 38-42,
 // 46, 64, 65, 74), as FocusFrame.qml's is:
 //   - frameless and placed exactly (BypassWindowManagerHint), never
@@ -35,7 +35,7 @@
 //   - a page tab list on the accessibility bus, each tab a page tab named
 //     after its window, the one shown selected; the window's caption is
 //     "Tabs" once KWin has it, and a caption unique to the bar until then,
-//     which is how the bar finds its KWin window (123).
+//     which is how the bar finds its KWin window (118).
 
 import QtQuick
 import QtQml.Models

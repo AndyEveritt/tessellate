@@ -6,7 +6,13 @@ SPDX-License-Identifier: GPL-2.0-or-later
 # Working on Tessellate (for AI agents and humans)
 
 Tessellate is a COSMIC-style tiling KWin script for Plasma 6.8+. The design
-lives in the implementation plan; this file covers how to build and test.
+lives in the implementation plan (`PLAN.md`), the engine's behaviour spec
+in `docs/cosmic-tiling-rules.md`; this file covers how to build and test.
+Users start at `README.md`, human contributors at `CONTRIBUTING.md`. Open
+issues are in `docs/known-issues.md`, questions waiting for the maintainer
+in `docs/questions.md` (add one there, with the answer you assume, and carry
+on), each phase's checks on real hardware in `docs/manual-testing/`, and
+the release checklist in `docs/publishing.md`.
 
 ## Environment
 
@@ -22,17 +28,20 @@ Without it KWin finds no render device and quits at startup.
 
 | Command | What | Time |
 | --- | --- | --- |
+| `make install` | `npm ci`: the Node packages `package-lock.json` pins (`npm install` yourself to change them) | seconds |
 | `make typecheck` | `tsc` for the Node side and, against the ES2016 library KWin supports, for `src/` | seconds |
-| `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), and mypy and ruff for Python | seconds |
+| `make lint` | ESLint, including the layer-boundary rules, `reuse lint` (SPDX headers), and mypy, `ruff check` and `ruff format --check` for Python | seconds |
 | `make build` | Bundles `src/main.ts` into `build/main.mjs`, the effect `src/effect/main.ts` into `build/effect.js` and the panel applet's `src/applet/main.ts` into `build/applet.mjs`, with esbuild | seconds |
 | `make package` | Builds the installable script, `build/tessellate.kwinscript`, its effect, `build/tessellate-anim.kwinscript`, and its panel applet, `build/tessellate-toggle.plasmoid` (below) | seconds |
 | `make dist` | The release tarball distro packages build from, `build/tessellate-<version>.tar.gz`, and their recipes (below) | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
-| `make itest` | Integration tests; each file gets its own headless KWin | ~1 min |
-| `make ci` | All of the above; what CI runs | |
+| `make itest` | Integration tests (`test/integration`); each file gets its own headless KWin, files in parallel | a few min |
+| `make ci` | `typecheck`, `lint`, `package`, `test` and `itest`; what CI runs (`.github/workflows/ci.yml`, in the devcontainer's image) | |
 | `make session` | Manual headless KWin with 2 outputs and the probe, for spikes (`ARGS='--animations 1'`: with KWin's effects) | until Ctrl+C |
 | `make dev` | Builds and (re)loads Tessellate and its effect into the running `make session` | seconds |
+| `make shortcuts-doc` | Regenerates `docs/plasma-shortcuts.md`, Plasma's default shortcuts, from a headless Plasma session (spike S5) | ~1 min |
 | `make hw-check` | Guided checks on a real Plasma desktop, outside the container (below) | ~20 min |
+| `make clean` | Removes `build/`, `test-artifacts/` and `node_modules/` | seconds |
 
 Run `make test` and `make lint` after every change and `make itest` before
 opening a PR.
@@ -78,7 +87,7 @@ with Tessellate: as `tessellate-anim-dev`, copied to
 `$XDG_DATA_HOME/kwin/effects/` (KWin finds effects by id on its data paths
 only, and an installed `tessellate-anim` must not be overwritten), with the
 installed one unloaded meanwhile. In a KWin started less than 20 s ago this
-waits until KWin's package list is read again (`KWIN-NOTES.md` 61).
+waits until KWin's package list is read again (`KWIN-NOTES.md` 61, 127).
 
 ### The panel applet
 
@@ -138,11 +147,10 @@ reconfigures (any Apply in its settings) while an installed copy is
 disabled (`KWIN-NOTES.md` 158), so `load` enables a disabled installed copy
 (`[Plugins] tessellateEnabled`) while its copy runs, and `unload` puts the
 setting back: log out without `unload` and the installed copy starts at
-login. Once
-loaded, every desktop and screen tiles; `unload` puts back the custom-tile
-layout each one had and leaves every window untiled on screen, on every
-desktop and activity: shown, and snapped or maximised if it was before.
-`make dev` uses the same code against `make session`.
+login. Once loaded, every desktop and screen tiles; `unload` puts back the
+custom-tile layout each one had and leaves every window untiled on screen,
+on every desktop and activity: shown, and snapped or maximised if it was
+before. `make dev` uses the same code against `make session`.
 
 ### Installing it
 
@@ -163,27 +171,32 @@ kpackagetool6 --type=Plasma/Applet --install build/tessellate-toggle.plasmoid   
 kpackagetool6 --type=Plasma/Applet --upgrade build/tessellate-toggle.plasmoid   # later builds
 ```
 
-The effect needs no enabling: Tessellate loads it while it runs. (Enabled
-under System Settings → Window Management → Desktop Effects, "Tessellate
-Animations", KWin loads it at login whether Tessellate runs or not.) An
-upgraded effect takes effect the next time it is loaded: disable and enable
-Tessellate, or log out and in.
-
-then enable it under System Settings → Window Management → KWin Scripts, or:
+Then enable Tessellate under System Settings → Window Management → KWin
+Scripts, or:
 
 ```sh
 kwriteconfig6 --file kwinrc --group Plugins --key tessellateEnabled true
 qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start
 ```
 
+The effect needs no enabling: Tessellate loads it while it runs. (Enabled
+under System Settings → Window Management → Desktop Effects, "Tessellate
+Animations", KWin loads it at login whether Tessellate runs or not.) An
+upgraded effect takes effect the next time it is loaded: disable and enable
+Tessellate, or log out and in.
+
 An upgraded installed copy takes effect only after you log out and in:
 KWin keeps running the version it loaded first from that path
 (`KWIN-NOTES.md` 56). `load` and `unload` don't have this problem. The
 script logs `Tessellate started` to KWin's output, which a Plasma session
 sends to the journal (`journalctl --user -b -g Tessellate`). To remove it,
-disable it the same way (`false`, then `start` again) and run
-`kpackagetool6 --type=KWin/Script --remove tessellate` (and
-`kpackagetool6 --type=KWin/Effect --remove tessellate-anim`).
+run "Tessellate: Restore Plasma Shortcuts" first if the tiling keys are
+applied (the action goes with the script), disable it the same way
+(`false`, then `start` again) and run `kpackagetool6 --type=KWin/Script
+--remove tessellate` (and `kpackagetool6 --type=KWin/Effect --remove
+tessellate-anim`, `kpackagetool6 --type=Plasma/Applet --remove
+org.tessellate.toggle`). `README.md`, Uninstalling, says the same for
+users.
 
 ### Distro packages
 
@@ -204,7 +217,9 @@ install --destdir D` (all the recipes run) puts at
 `D/usr/share/kwin/scripts/tessellate`,
 `D/usr/share/kwin/effects/tessellate-anim` (`KWIN-NOTES.md` 147) and
 `D/usr/share/plasma/plasmoids/org.tessellate.toggle`, where Plasma finds
-system-wide applets; it runs on Python 3.11 or later. One package: the
+system-wide applets; it runs on Python 3.11 or later. The recipes also
+ship `README.md` as documentation (`%doc`; on Arch in
+`/usr/share/doc/kwin-tessellate/`). One package: the
 applet is released with the script and does nothing without it, and what
 it needs (Plasma's shell, `kwriteconfig6`, `kcmshell6`) every Plasma
 session has; a user who doesn't want it doesn't add it to a panel. A copy
@@ -314,13 +329,13 @@ will change, with its keys before and after, to Tessellate's own state
 file, `~/.config/tessellaterc` group `[KeyPreset]` key `record` (JSON,
 written atomically by QtCore's `Settings`, `StateFile.qml`, 136), and checks
 it is saved (while a lock file a crash left there can't be taken over yet,
-the write is refused and nothing changes, 148); it marks it complete at the end. Restore gives the keys back
-from the record, keeping changes the user made since, then removes it, so
-an interrupted apply is restored exactly. `answered=true` there records
-that the dialog was answered (a script can't write its kwinrc group, and
-QSettings mustn't write KConfig's files, so this isn't a setting). To see
-the dialog again, delete that key. The preset is never applied while a
-record exists that Tessellate can't read.
+the write is refused and nothing changes, 148); it marks it complete at the
+end. Restore gives the keys back from the record, keeping changes the user
+made since, then removes it, so an interrupted apply is restored exactly.
+`answered=true` there records that the dialog was answered (a script can't
+write its kwinrc group, and QSettings mustn't write KConfig's files, so this
+isn't a setting). To see the dialog again, delete that key. The preset is
+never applied while a record exists that Tessellate can't read.
 
 ### Saved state
 
@@ -362,7 +377,7 @@ A workspace with no entry has the defaults (tiling on, monocle off). The
 activity is KWin's `workspace.currentActivity` id (`""` in a session without
 kactivitymanagerd), the output the connector name (`Output.name`, as QML's
 `Screen.name`), the desktop KWin's virtual desktop id (`KWIN-NOTES.md`
-150); an app id is the window's `resourceClass` (133). A reader must
+151); an app id is the window's `resourceClass` (133). A reader must
 expect anything: a missing file or key, a value that isn't a string or
 isn't JSON, another `version` (read as nothing), and must never write the
 file: a write takes its lock, which blocks KWin while held (148). To follow
@@ -464,11 +479,13 @@ something else removes it), opens its own test windows, sets up each
 scenario, asks OK / problem / skip, and writes the answers with the KWin,
 Plasma, GPU and output details to `test-artifacts/hw-check/<date>.md` to
 share. It cleans up on any exit, Ctrl+C included. Its `ui-drag`,
-`ui-stacks`, `ui-tab-bar`, `ui-osd`, `ui-animations` and `ui-floating` steps run Tessellate itself: each loads the `make package` build
-from `build/`, with its effect (as `tools/kwinscript.py load` does), unless Tessellate already
-runs, and unloads it again after the step. `ui-highlight-modes` loads it in
-place of any running copy with each `highlight` setting in turn, and puts
-the setting (and an installed copy that was running) back afterwards.
+`ui-stacks`, `ui-tab-bar`, `ui-osd`, `ui-animations` and `ui-floating` steps
+run Tessellate itself: each loads the `make package` build from `build/`,
+with its effect (as `tools/kwinscript.py load` does), unless Tessellate
+already runs, and unloads it again after the step. `ui-highlight-modes`
+loads it in place of any running copy with each `highlight` setting in turn,
+and puts the setting (and an installed copy that was running) back
+afterwards.
 `ui-border-style` loads it the same way with a Breeze-decorated window and
 one drawing its own title bar, for the frames' colour and corners and the
 focus frame never travelling between windows. A step that loads Tessellate
@@ -500,10 +517,16 @@ script against a headless KWin, answering on stdin.
 - The engine (`src/engine`) imports nothing outside `src/engine`: no KWin, no
   packages. Only `src/driver`, `src/controller` and `src/ui` import `kwin-api`.
 - Only the driver writes to KWin tiles.
-- `make lint` enforces the import and tile-write rules above
-  (`eslint.config.js`). Engine invariants are listed in `INVARIANTS.md`.
+- Test helpers (`*.testing.ts`) are imported only by tests and other test
+  helpers, so they never reach the shipped bundle.
+- `make lint` enforces the import, tile-write and test-helper rules above
+  (`eslint.config.js`; `test/unit/lint-boundaries.test.ts` proves each
+  fires). Engine invariants are listed in `INVARIANTS.md`.
 - Shipped code never assigns in a `return` or an arrow's expression body:
-  KWin's QML engine can drop the store (`KWIN-NOTES.md` 77; lint).
+  KWin's QML engine can drop the store (`KWIN-NOTES.md` 77; lint). Nor
+  does it use a module-level `const`, `let` or class before its
+  declaration: KWin's QML compiler warns, and `package.itest.ts` rejects
+  any warning (lint).
 - Controller signal handlers run under its `Guard` and connect through
   `Connections`, so nothing throws into KWin and everything is disconnected
   when its window goes and on `dispose`.

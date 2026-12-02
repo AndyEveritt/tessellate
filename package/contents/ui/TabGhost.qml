@@ -5,7 +5,7 @@
 // (PLAN.md, "Window stacks": Tab bar). TabBar.qml makes one for the drag,
 // moves it with the pointer and destroys it on release. A KWin internal
 // window (KWIN-NOTES.md 9, 38, 39, 40): frameless and placed exactly,
-// input-transparent (the bar keeps the pointer, 120), never activated, and
+// input-transparent (the bar keeps the pointer, 115), never activated, and
 // in the overlay layer (no outline marker), so it is drawn over every
 // window and over KWin's outline of where the tab will land. Drawn as a
 // tab is, with the colour scheme's Header colours, an accent border and

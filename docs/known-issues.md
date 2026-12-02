@@ -1,0 +1,179 @@
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+-->
+
+# Known issues
+
+Open problems and limits documented across the repository, for users and
+for triage. Each says what you see, any workaround, and its status:
+
+- **open**: a bug or report not yet understood; a log helps (README,
+  Reporting bugs);
+- **KWin**: comes from KWin or what a KWin script may do; fixing it needs
+  a change in KWin (`KWIN-NOTES.md` has the evidence);
+- **accepted**: a known cost of a design choice, kept for v1;
+- **question**: waits on a decision in `docs/questions.md`;
+- **not built**: planned or possible, not in this version.
+
+When you fix one, or find a new one, update this file in the same change.
+
+## Bugs being looked into
+
+- **A window left behind by Move to Screen.** A selected column of two
+  Konsole windows moved to another screen with Meta+Ctrl+Alt+arrows: one
+  went, the other stayed. *Workaround:* move the one left behind on its
+  own. *Status:* open, not reproduced: real Konsole windows on the
+  reporter's screen layout move whole every time
+  (`test/integration/plasma-screens.itest.ts` keeps it as a test).
+- **A selection ending after a move to another desktop.** Seen once, under
+  heavy test load: after Meta+Ctrl+Shift+arrow moved a selection, focus
+  was right but the selection had ended. *Workaround:* Meta+U again.
+  *Status:* open, not reproduced (`docs/manual-testing/phase-4.md`).
+- **A window keeps its tile's size after it is untiled.** A window on a
+  desktop you aren't looking at when Tessellate stops (disabled or
+  unloaded) goes back to its old place but keeps its tile's size, also
+  once you look at that desktop. A window KWin sent to another screen
+  while it was tiled does the same. It stays on screen and usable.
+  *Workaround:* resize it. Meta+F on a window you floated puts back its own
+  size. *Status:* KWin, cause not isolated (`KWIN-NOTES.md` 81, 101).
+
+## Stacks and monocle
+
+- **Hidden tabs are minimised.** A stack's other tabs and monocle's other
+  windows are minimised windows: the task manager shows them as minimised,
+  and Plasma's minimise animation plays on every tab switch. Clicking the
+  shown tab's task-manager entry minimises it, and the stack shows its next
+  tab. Overview, Alt+Tab and the task manager do list every window with
+  its content. *Workaround:* turn off the minimise animation (System
+  Settings → Desktop Effects, Squash or Magic Lamp). *Status:* accepted
+  (`PLAN.md`, Window stacks; `KWIN-NOTES.md` 55).
+- **Orca doesn't read the tab bar.** Tab switches are spoken, as the window
+  that becomes active. *Status:* accepted for v1 (`PLAN.md`, Tab-bar
+  accessibility).
+- **Title bars stay in stacks.** Each tab's window keeps its own title bar
+  under the tab bar. *Status:* accepted: title bars are always kept
+  (`PLAN.md`, Decisions log).
+- **No floating stacks, no stacks across screens.** Only tiled windows
+  stack, and a stack is on one screen. *Status:* not built; floating
+  stacks are planned for v1.1.
+
+## Keyboard
+
+- **The arrow keys need the tiling keys.** Focus, move and move to desktop
+  have no keys until you apply the tiling keys: Plasma uses Meta+arrows,
+  Meta+Shift+arrows and Meta+Ctrl+Shift+arrows. *Workaround:* apply them
+  (README, The tiling keys), or give these actions keys of your own under
+  System Settings → Shortcuts → KWin. *Status:* accepted: Tessellate
+  never takes Plasma's keys unasked.
+- **The tiling keys' dialog works with the mouse only.** A KWin script's
+  windows never get keyboard focus, so Tab and Enter don't reach its
+  buttons. The settings page has no button for it either. *Workaround:*
+  the applet's Apply Tiling Keys… and Restore Plasma Shortcuts, or KRunner
+  ("Restore Plasma"). *Status:* KWin (`KWIN-NOTES.md` 131, 137), question
+  Q8.
+- **Uninstalling with the tiling keys applied.** Restore Plasma Shortcuts
+  is Tessellate's own action: once Tessellate is removed, Plasma's quick
+  tile and move actions are left without those keys. *Workaround:* restore
+  before uninstalling (README, Uninstalling); afterwards, install it
+  again and restore, or give the keys back in System Settings → Shortcuts.
+  *Status:* accepted.
+- **Escape doesn't end a selection.** A script can bind Escape only for
+  every application at once. *Workaround:* click a window, or press
+  Meta+arrow. *Status:* KWin (`KWIN-NOTES.md` 86).
+- **Escape is taken during a tab drag-out.** For the few seconds a tab is
+  dragged out of its bar, Escape cancels the drag and applications don't
+  get it. *Status:* accepted, question Q4.
+- **No hold-to-swap mode.** A script never sees a key being released, so
+  there is no "hold a key and pick a window" swap: Meta+Ctrl+Alt+Shift+arrow
+  swaps at once with the window that way, within one screen, and moves a
+  whole stack rather than one tab. *Status:* KWin (`KWIN-NOTES.md` 120),
+  question Q5.
+- **No Meta+H/J/K/L.** Focus uses the arrow keys only: Meta+L locks the
+  session. *Workaround:* bind them yourself in System Settings →
+  Shortcuts. *Status:* accepted.
+- **"The screen to the left" is KWin's.** With screens offset from each
+  other, Meta+Left can go to a screen you didn't expect: Tessellate picks
+  the screen in that direction as Plasma's own actions do (nearest by
+  centre among screens sharing a band). *Status:* question Q1.
+
+## Mouse
+
+- **KWin's outline can flash at a screen edge.** Dragging a window near a
+  screen edge or corner can show KWin's own quick-tile outline for a
+  moment before Tessellate's preview replaces it; the drop always goes
+  where Tessellate's outline showed. *Status:* KWin (`PLAN.md`, Optional
+  upstream contributions, 4).
+- **No delay between drop zones.** The preview follows the pointer from
+  one zone to the next at once, with no pause or margin at their borders.
+  *Status:* not built; `make hw-check` (`ui-drag`) asks whether it is
+  needed.
+- **No modifier to drop a window floating.** A script can't read the keys
+  held during a drag. *Workaround:* press Meta+F while dragging. *Status:*
+  KWin (`KWIN-NOTES.md` 36).
+
+## Windows and layouts
+
+- **A window bigger than its tile sticks out.** An app that won't shrink
+  below its own minimum size (some toolkits) is centred on its tile and
+  overlaps its neighbours. *Workaround:* float it (Meta+F, or list its
+  class under "Windows that always float"). *Status:* KWin and the app
+  (`KWIN-NOTES.md` 62).
+- **Saved layouts need the same windows.** An arrangement comes back only
+  once exactly the same apps' windows (as many of each) are on that
+  desktop and screen; any other mix is placed as usual, and a window with
+  no app id can't be matched. *Status:* accepted (`PLAN.md`, Saved state).
+- **Tiling is chosen per desktop at runtime only.** There is no setting
+  to tile only some desktops or screens, and the applet has no "tile all
+  desktops". *Workaround:* Meta+Y (or the applet) on each; it is
+  remembered across logins. *Status:* not built.
+
+## Highlight and animations
+
+- **Dim Inactive is global.** The highlight's "Dim the other windows" uses
+  KWin's Dim Inactive effect, which dims inactive windows on every desktop,
+  tiled or not. With its own "dim keep-above windows" option on, the active
+  stack's tab bar dims too. *Status:* KWin (`KWIN-NOTES.md` 130).
+- **The border doesn't glide.** While windows slide to their new places,
+  the focus border is already round where the window lands. *Status:*
+  accepted (`PLAN.md`, Animations).
+- **Animations aren't only Tessellate's.** The Tessellate Animations
+  effect animates any change of a normal window's frame that isn't a drag,
+  whoever made it. *Workaround:* turn off "Animate layout changes".
+  *Status:* KWin: an effect can't tell Tessellate's changes from others
+  (`PLAN.md`, Optional upstream contributions, 5).
+
+## Panel applet
+
+- **A click toggles the active window's screen.** With several screens, a
+  click on the applet toggles tiling where the active window is, which may
+  be another screen than the panel's; the icon, which shows the panel's
+  screen, flicks and comes back within a few seconds. *Workaround:* click
+  a window on the panel's screen first. *Status:* question Q12.
+- **The icon can lag.** It follows Meta+Y within about two seconds: the
+  applet reads Tessellate's state file once a second. *Status:* accepted,
+  question Q10.
+
+## Installing and upgrading
+
+- **An upgrade needs a new login.** KWin keeps running the copy of a
+  script it loaded first, so an upgraded Tessellate runs only after you log
+  out and in. An upgraded Tessellate Animations is loaded the next time
+  Tessellate starts, and an upgraded applet once Plasma's shell restarts
+  (`systemctl --user restart plasma-plasmashell`). *Status:* KWin
+  (`KWIN-NOTES.md` 56).
+- **A KDE Store copy hides a distro package.** A copy installed in your
+  home folder (KDE Store, `kpackagetool6`) is used instead of the
+  distribution's. *Workaround:* remove one of them. *Status:* accepted.
+- **Meta+F does nothing after a development build.** Builds from before
+  Meta+F was its default saved the float action with no key. *Workaround:*
+  set it under System Settings → Shortcuts → KWin → "Tessellate: Float or
+  Tile Window or Selection". *Status:* affects development builds only.
+- **No translations.** Texts use the `tessellate` translation domain, but
+  there are no translations yet. *Status:* not built.
+
+## Not yet checked
+
+- **Screens plugged in or out while running.** The automated tests run
+  KWin with a fixed set of virtual screens. *Status:* to be checked on real
+  hardware (Phase 7); please report anything odd, with a debug log.
