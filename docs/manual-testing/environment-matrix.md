@@ -81,7 +81,7 @@ This list is for what only real hardware shows: real connectors and docks, GPUs,
 
 ### Real GPUs
 
-- [ ] Intel, AMD and NVIDIA (proprietary driver) if you have them: tiling, the focus frame and the layout animations look right, with no flicker when windows re-fit.
+- [ ] Intel, AMD and NVIDIA (proprietary driver) if you have them: tiling, the focus frame and the layout animations (with Geometry Change) look right, with no flicker when windows re-fit.
 - [ ] A hybrid laptop (two GPUs), with the external monitor on the discrete one: hotplug and suspend as above.
 
 ## Not fixed, for you to decide

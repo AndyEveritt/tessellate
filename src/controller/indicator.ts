@@ -45,9 +45,9 @@ export class MoveIndicator {
      * its desktop, if its workspace is on screen and not in monocle, once
      * every one of them has its new frame (a client takes a new size only
      * with its ack, KWIN-NOTES.md 26), so never apart from them; till then
-     * it waits, a tick at a time. A second move retargets it. With
-     * tessellate-anim the windows glide in from there, and the effect shows
-     * it once they are in (src/effect/holds.ts).
+     * it waits, a tick at a time. A second move retargets it. With an
+     * animation effect (Geometry Change, PLAN.md, Animations) the windows
+     * are then still gliding there, painted where they were.
      */
     show(): void {
         const moved = this.pending;

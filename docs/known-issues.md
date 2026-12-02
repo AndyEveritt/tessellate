@@ -136,14 +136,12 @@ When you fix one, or find a new one, update this file in the same change.
   KWin's Dim Inactive effect, which dims inactive windows on every desktop,
   tiled or not. With its own "dim keep-above windows" option on, the active
   stack's tab bar dims too. *Status:* KWin (`KWIN-NOTES.md` 130).
-- **The border doesn't glide.** While windows slide to their new places,
-  the focus border is already round where the window lands. *Status:*
-  accepted (`PLAN.md`, Animations).
-- **Animations aren't only Tessellate's.** The Tessellate Animations
-  effect animates any change of a normal window's frame that isn't a drag,
-  whoever made it. *Workaround:* turn off "Animate layout changes".
-  *Status:* KWin: an effect can't tell Tessellate's changes from others
-  (`PLAN.md`, Optional upstream contributions, 5).
+- **No animations without Geometry Change.** Tessellate doesn't animate layout changes itself: windows jump to their new places unless the Geometry Change effect is installed and enabled (`README.md`, Animations). *Status:* accepted (`PLAN.md`, Animations).
+- **The border thins or thickens while it glides.** Geometry Change glides the focus frame with its window, scaling it as it scales the window, so while a window grows or shrinks the border's width changes for a moment. *Status:* accepted (`PLAN.md`, Animations).
+- **The border can drift from its window on a stack swap.** Swapping a stack with its neighbour (Meta+Ctrl+Alt+Shift+arrow), Geometry Change glides the focus frame from a place KWin gave it on the way, apart from the window, until both land. *Status:* accepted (`PLAN.md`, Animations).
+- **The move indicator doesn't glide.** It appears where the moved windows land while Geometry Change still glides them there: it is a new window each time, which the effect doesn't animate. *Status:* accepted (`PLAN.md`, Animations).
+- **The tab bar glides on its own.** Geometry Change glides a stack's tab bar as a window of its own, beside the stack's window rather than with it. *Status:* accepted (`PLAN.md`, Animations).
+- **Animations aren't only Tessellate's.** Geometry Change animates any change of a normal window's frame that isn't a drag, whoever made it: also a new window's first placement, maximising (over KWin's own maximise animation, in version 1.5), fullscreen changes and a stack member shown again; and a second change mid-glide starts a new glide instead of carrying on. *Workaround:* exclude a window class in Geometry Change's settings, or turn it off. *Status:* KWin: an effect can't tell Tessellate's changes from others (`PLAN.md`, Optional upstream contributions, 5).
 
 ## Panel applet
 
@@ -158,12 +156,8 @@ When you fix one, or find a new one, update this file in the same change.
 
 ## Installing and upgrading
 
-- **An upgrade needs a new login.** KWin keeps running the copy of a
-  script it loaded first, so an upgraded Tessellate runs only after you log
-  out and in. An upgraded Tessellate Animations is loaded the next time
-  Tessellate starts, and an upgraded applet once Plasma's shell restarts
-  (`systemctl --user restart plasma-plasmashell`). *Status:* KWin
-  (`KWIN-NOTES.md` 56).
+- **An upgrade needs a new login.** KWin keeps running the copy of a script it loaded first, so an upgraded Tessellate runs only after you log out and in. An upgraded applet runs once Plasma's shell restarts (`systemctl --user restart plasma-plasmashell`). *Status:* KWin (`KWIN-NOTES.md` 56).
+- **An old Tessellate Animations stays installed.** Earlier versions of Tessellate came with an animation effect of their own; an upgrade doesn't remove it, and Tessellate no longer loads it. Enabled under Desktop Effects, it would move windows alongside Geometry Change. *Workaround:* `kpackagetool6 --type=KWin/Effect --remove tessellate-anim`. *Status:* accepted.
 - **A KDE Store copy hides a distro package.** A copy installed in your
   home folder (KDE Store, `kpackagetool6`) is used instead of the
   distribution's. *Workaround:* remove one of them. *Status:* accepted.

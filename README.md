@@ -49,8 +49,7 @@ all keep working on its layout.
   window, with corners matching Breeze's (or Plasma's Dim Inactive effect,
   or both, or neither); messages on Plasma's on-screen display ("Tiling
   off", "Monocle 2 of 5", "3 windows selected").
-- **Animations.** The Tessellate Animations effect slides windows to their
-  new places when the layout changes, at Plasma's animation speed.
+- **Animations.** With the [Geometry Change](#animations) effect installed, windows slide to their new places when the layout changes, at Plasma's animation speed.
 - **Panel applet.** "Tessellate Tiling" shows whether the desktop tiles;
   click it to toggle tiling. Its popup has quick settings, the tiling keys
   and a list of every shortcut with its current key.
@@ -104,14 +103,11 @@ other tiling script (such as Krohnkite) first.
 
 1. Window Management → KWin Scripts → Get New… → "Tessellate"; install it,
    then tick it in the list and Apply.
-2. For animations: Window Management → Desktop Effects → Get New… →
-   "Tessellate Animations". It needs no enabling: Tessellate loads it while
-   it runs.
+2. For animations: Geometry Change, [below](#animations).
 3. For the panel applet: right-click the panel → Add or Manage Widgets… →
    Get New Widgets… → "Tessellate Tiling", then drag it onto the panel.
 
-**From your distribution's package**, `kwin-tessellate`, which contains all
-three:
+**From your distribution's package**, `kwin-tessellate`, which contains the script and the applet:
 
 | Distribution | Command |
 | --- | --- |
@@ -123,6 +119,10 @@ Then tick Tessellate under System Settings → Window Management → KWin
 Scripts and Apply, and add the applet to a panel as above.
 
 **From a build:** see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Animations
+
+Tessellate doesn't animate layout changes itself. For windows that slide smoothly to their new places, install [Geometry Change](https://github.com/peterfajdiga/kwin4_effect_geometry_change), a KWin effect by Peter Fajdiga (GPL-3.0) on the KDE Store: System Settings → Window Management → Desktop Effects → Get New… → "Geometry Change", then tick it in the list and Apply. It follows Plasma's animation speed. Don't run another effect that animates window geometry with it: both would move the same windows at once.
 
 To check it is running: `journalctl --user -b -g Tessellate` shows
 `Tessellate started`.
@@ -202,7 +202,6 @@ animations are also in the applet's popup.
 | Smallest tiled window | 360 × 240 px |
 | New windows join the active stack | on |
 | Moving a window past the layout's edge moves it to the next screen | off |
-| Animate layout changes | on |
 | Highlight: border round the active window, dim the other windows (KWin's Dim Inactive effect, which dims every desktop), both, or none | border |
 | Border width (the selection's is twice it) | 3 px |
 | Border colour: the accent colour, or your own | accent |
@@ -240,10 +239,7 @@ list, with workarounds.
    Scripts and Apply. Every window is untiled and stays on screen, and each
    desktop gets back the custom-tile layout it had.
 3. Remove the applet from your panel.
-4. Remove the packages: the distribution's `kwin-tessellate`, or, if you
-   installed from the KDE Store, the trash icon next to Tessellate under
-   KWin Scripts, Tessellate Animations under Desktop Effects and Tessellate
-   Tiling in Add Widgets.
+4. Remove the packages: the distribution's `kwin-tessellate`, or, if you installed from the KDE Store, the trash icon next to Tessellate under KWin Scripts and Tessellate Tiling in Add Widgets. Earlier versions of Tessellate came with an animation effect of their own, Tessellate Animations; if it is still installed, remove it under Desktop Effects, or with `kpackagetool6 --type=KWin/Effect --remove tessellate-anim`.
 
 What Tessellate remembers stays behind; to remove it too, delete
 `~/.local/state/tessellate/`, `~/.config/tessellaterc` and the
