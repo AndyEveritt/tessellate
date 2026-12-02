@@ -279,7 +279,7 @@ describeWithKWin("the focus frame and the selection highlight", () => {
         const a = await tiled("ff-a", 0);
         const b = await tiled("ff-b", 1);
         await create("dest", true);
-        // Animations off here: Kirigami's durations are the least it gives (KWIN-NOTES.md 160), so it shows for 400 ms and goes at once.
+        // Animations off here: Kirigami's durations are the least it gives (KWIN-NOTES.md 134), so it shows for 400 ms and goes at once.
         const units = "import QtQuick\nimport org.kde.kirigami as K\nQtObject { property var value: [K.Units.shortDuration, K.Units.longDuration, K.Units.veryLongDuration].join() }";
         expect(await probe.invoke("evalQml", { qml: units })).toBe("0,1,2");
         const mark = probe.mark();

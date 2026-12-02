@@ -49,7 +49,7 @@ QtObject {
 
     /**
      * Whether animations are off (Instant): Kirigami's shortDuration is then
-     * 0 (its longDuration 1 and veryLongDuration 2; KWIN-NOTES.md 160).
+     * 0 (its longDuration 1 and veryLongDuration 2; KWIN-NOTES.md 134).
      */
     readonly property bool instant: Kirigami.Units.shortDuration <= 0
     /**
