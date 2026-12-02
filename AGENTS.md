@@ -523,6 +523,7 @@ script against a headless KWin, answering on stdin.
 
 ## Rules
 
+- A branch's merge commit carries a full pull-request description (CONTRIBUTING.md, Merging): why the change was needed, what changed, why this implementation was chosen, how it was tested, and what is left open.
 - Markdown is never hard-wrapped: each paragraph, list item and table cell is one line, and editors and viewers wrap it. Only real structure (blank lines, list items, headings, code blocks) gets line breaks. Code comments keep their normal wrapping.
 - Every KWin behaviour the code relies on needs an entry in `KWIN-NOTES.md`
   with evidence: a KWin source link or a passing spike test.
