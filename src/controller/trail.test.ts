@@ -1,0 +1,121 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// PLAN.md D17 against the fake KWin: Meta+arrow right after the opposite
+// one goes back to the window it came from, and what ends that.
+
+import type { Window } from "kwin-api";
+import { describe, expect, it } from "vitest";
+import { setup } from "./setup.testing.js";
+
+const TWO_OUTPUTS = [
+    { name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } },
+    { name: "Virtual-1", geometry: { x: 1600, y: 0, width: 1600, height: 900 } },
+];
+
+/** A controller on two outputs, captions opened in turn on output o, and press(dir) for Tessellate Focus dir. */
+function keys() {
+    const t = setup({ outputs: TWO_OUTPUTS });
+    const openAll = (captions: string[], o = 0): Window[] =>
+        captions.map((c) => {
+            const w = t.open(c, { output: t.kwin.outputs[o] });
+            t.settle();
+            return w;
+        });
+    const press = (...dirs: string[]): (string | undefined)[] =>
+        dirs.map((d) => {
+            t.controller.trigger(d.startsWith("Tessellate") ? d : `Tessellate Focus ${d}`);
+            t.settle();
+            return t.kwin.workspace.activeWindow?.caption;
+        });
+    /** row[a, column[b, c]] with c focused: the user's example. */
+    const example = () => {
+        const [a, b, c] = openAll(["a", "b", "c"]);
+        expect(t.tree()).toBe("row[a, column[b, c]]");
+        return { a: a!, b: b!, c: c! };
+    };
+    return { ...t, openAll, press, example };
+}
+
+describe("D17: Meta+arrow back the way it came", () => {
+    it("the user's example: row[a, column[b, c*]], Left gives a, Right gives c again, where the walk alone gives b", () => {
+        const t = keys();
+        t.example();
+        expect(t.press("Left", "Right")).toEqual(["a", "c"]);
+        // Retraced, the next Right is the walk's again (none: c is at the edge, and no window on the other screen).
+        expect(t.press("Left", "Right", "Right")).toEqual(["a", "c", "c"]);
+    });
+
+    it("retraces a chain of jumps newest first, then walks on", () => {
+        const t = keys();
+        t.example();
+        // c Up b, b Left a; then Right goes back to b, Down to c.
+        expect(t.press("Up", "Left", "Right", "Down")).toEqual(["b", "a", "b", "c"]);
+        // Not the opposite: a new chain from where focus is.
+        expect(t.press("Left", "Up", "Down", "Right")).toEqual(["a", "a", "a", "c"]);
+    });
+
+    it("across screens: back to the window it left, where the walk on the other screen goes to its neighbour", () => {
+        const t = keys();
+        const [, b] = t.openAll(["a", "b"]);
+        const [, y] = t.openAll(["x", "y"], 1);
+        t.kwin.activate(y!);
+        t.kwin.activate(b!);
+        t.settle();
+        // b Right: y, the other screen's last focused; Left goes back to b, not to x beside y.
+        expect(t.press("Right", "Left")).toEqual(["y", "b"]);
+        // The walk from y without the jump: x.
+        t.kwin.activate(y!);
+        t.settle();
+        expect(t.press("Left")).toEqual(["x"]);
+    });
+
+    const events: [string, (t: ReturnType<typeof keys>, w: { a: Window; b: Window; c: Window }) => void][] = [
+        ["a click on another window and back", (t, w) => {
+            t.kwin.activate(w.b);
+            t.kwin.activate(w.a);
+        }],
+        ["the origin minimised and back", (t, w) => {
+            w.c.minimized = true;
+            t.settle();
+            w.c.minimized = false;
+            t.kwin.activate(w.a);
+        }],
+        ["a selection grown and shrunk", (t) => void t.press("Tessellate Grow Selection", "Tessellate Shrink Selection")],
+        ["monocle on and off", (t) => void t.press("Tessellate Toggle Monocle", "Tessellate Toggle Monocle")],
+        ["a move and its undo", (t) => void t.press("Tessellate Move Right", "Tessellate Move Left")],
+    ];
+    it.each(events)("after %s, Right is the walk's: b", (_name, event) => {
+        const t = keys();
+        const w = t.example();
+        expect(t.press("Left")).toEqual(["a"]);
+        event(t, w);
+        t.settle();
+        expect(t.press("Right")).toEqual(["b"]);
+    });
+
+    it("keeps the chain through a press that goes nowhere (Up from a: no window, no screen)", () => {
+        const t = keys();
+        t.example();
+        expect(t.press("Left", "Up", "Right")).toEqual(["a", "a", "c"]);
+    });
+
+    it("not from a selection (D11's narrowing included) nor in monocle", () => {
+        const t = keys();
+        t.example();
+        // column[b, c] selected from c: Left walks to a; Right walks back in, to b.
+        expect(t.press("Tessellate Grow Selection", "Left", "Right")).toEqual(["c", "a", "b"]);
+        const m = keys();
+        m.example();
+        expect(m.press("Tessellate Toggle Monocle", "Left", "Right")).toEqual(["c", "b", "c"]);
+    });
+
+    it("not to a window that has closed: the walk instead", () => {
+        const t = keys();
+        const { c } = t.example();
+        t.press("Up");
+        c.closeWindow();
+        t.settle();
+        expect(t.press("Down")).toEqual(["b"]);
+    });
+});

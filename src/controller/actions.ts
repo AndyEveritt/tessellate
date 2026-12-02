@@ -22,6 +22,7 @@ import type { OsdMessage } from "../ui/index.js";
 import { desktopInDirection, outputInDirection } from "./directions.js";
 import type { Places } from "./places.js";
 import type { Action } from "./shortcuts.js";
+import { FocusTrail } from "./trail.js";
 
 /** KWin's own actions a script can call (workspace_wrapper.h slots; src/driver/kwin.ts). */
 export type PlasmaAction =
@@ -108,12 +109,15 @@ export class Actions {
      * (a held key) starts from what was last asked for, not from the frame.
      */
     private readonly asked = new Map<WinRef, { trail: Rect[]; to: Rect }>();
+    /** Meta+arrow's last jumps, which the opposite arrow retraces (PLAN.md D17); every other action ends them. */
+    readonly trail = new FocusTrail();
 
     constructor(private readonly host: ActionHost) {}
 
     run(action: Action): void {
         const c = this.context();
         const { engine } = this.host;
+        if (action.kind !== "focus") this.trail.clear();
         switch (action.kind) {
             case "toggleTiling":
                 this.host.run({ kind: "toggleTiling", ws: c.key });
@@ -217,13 +221,21 @@ export class Actions {
      * screen itself, if it has none); no screen that way, nothing. Plasma's
      * quick tile for a window Tessellate doesn't tile or float. A selection ends
      * here rather than on KWin's activation, which never comes when the
-     * engine narrows it to the window already focused (PLAN.md D11).
+     * engine narrows it to the window already focused (PLAN.md D11). Right
+     * after a press the opposite way, the window that press came from
+     * instead (D17, retrace).
      */
     private focus(c: Context, dir: Direction): void {
-        if (!c.ws?.tiling || (c.active && !c.acting && !this.floating(c))) return this.plasma(QUICK_TILE[dir]);
+        if (!c.ws?.tiling || (c.active && !c.acting && !this.floating(c))) {
+            this.trail.clear();
+            return this.plasma(QUICK_TILE[dir]);
+        }
+        if (this.retrace(c, dir)) return;
         const target = this.host.engine.focusTarget(c.key, dir, this.host.floatingFrames(c.key));
         if (target.kind === "window") {
-            if (this.host.engine.selection(c.key)) this.host.run({ kind: "clearSelection" });
+            const selected = this.host.engine.selection(c.key) !== null;
+            if (selected) this.host.run({ kind: "clearSelection" });
+            this.jumped(c, target.win, dir, c.key, selected);
             return this.activate(target.win, c.key);
         }
         const output = this.outputFrom(c.key, dir);
@@ -233,8 +245,43 @@ export class Actions {
             const w = this.host.window(ref);
             return !!w && !w.minimized;
         });
-        if (win !== undefined) this.activate(win);
-        else this.switchTo(output, dir);
+        if (win !== undefined) {
+            this.jumped(c, win, dir, this.host.places.keyOf(output), false);
+            this.activate(win);
+        } else {
+            this.trail.clear();
+            this.switchTo(output, dir);
+        }
+    }
+
+    /**
+     * D17: right after a Meta+arrow the opposite way, with focus where it
+     * landed, activates the window it came from, if that is still shown
+     * where it was (tiled, or floating, on a workspace on screen, not in
+     * monocle, and not minimised); whether it did. Not from a selection,
+     * nor in monocle, where the arrows cycle (and cycle back) instead.
+     */
+    private retrace(c: Context, dir: Direction): boolean {
+        const from = this.trail.back(dir, c.ref);
+        if (from === null) return false;
+        const { engine, places } = this.host;
+        const w = this.host.window(from);
+        const activity = places.currentActivity();
+        const ws = (engine.state.windows.get(from) ?? []).map((m) => engine.state.workspaces.get(m.ws)).find((s) => s?.key.activity === activity);
+        const shown = !!w && !w.minimized && !!ws && ws.tiling && !ws.monocle && places.visible(ws.key) && (findWindow(ws.root, from) !== null || ws.floating.has(from));
+        if (!shown || c.ws?.monocle || engine.selection(c.key)) {
+            this.trail.clear();
+            return false;
+        }
+        this.trail.retraced();
+        this.activate(from);
+        return true;
+    }
+
+    /** D17: a press moved focus from c's window to `to`, on workspace key; recorded unless it started from a selection or in monocle. */
+    private jumped(c: Context, to: WinRef, dir: Direction, key: WorkspaceKey, selected: boolean): void {
+        if (selected || c.ref === null || c.ws?.monocle) this.trail.clear();
+        else this.trail.went({ from: c.ref, to, dir, keys: [wsKey(c.key), wsKey(key)] });
     }
 
     /**
