@@ -24,7 +24,7 @@ The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`; to l
 | `make package` | Builds the installable script, `build/tessellate.kwinscript`, and its panel applet, `build/tessellate-toggle.plasmoid` (below) | seconds |
 | `make dist` | The release tarball distro packages build from, `build/tessellate-<version>.tar.gz`, and their recipes (below) | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
-| `make itest` | Integration tests (`test/integration`); each file gets its own headless KWin, files in parallel | a few min |
+| `make itest` | Integration tests (`test/integration`); each file gets its own headless KWin, files in parallel, at most a third of the cores' worth at once (`TESSELLATE_ITEST_WORKERS` overrides it; `vitest.integration.config.ts` says why) | a few min |
 | `make ci` | `typecheck`, `lint`, `package`, `test` and `itest`; what CI runs (`.github/workflows/ci.yml`, in the devcontainer's image) | |
 | `make session` | Manual headless KWin with 2 outputs and the probe, for spikes (`ARGS='--animations 1'`: with KWin's effects) | until Ctrl+C |
 | `make dev` | Builds and (re)loads Tessellate into the running `make session` | seconds |
