@@ -12,7 +12,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, windowByCaption,
+    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
     type InputClient, type Modifier, type ProbeState, type ProbeTile, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -61,12 +61,8 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await probe.invoke("activate", { caption });
         await active(caption);
     };
-    /** Every window Tessellate tiled and shows on the current desktop fills its tile: KWin has applied the layout. */
-    const settled = (s: ProbeState) => s.windows.every((w) => {
-        if (!w.tile || !w.output || w.minimized || (w.desktops.length > 0 && w.desktops.indexOf(s.currentDesktop ?? "") < 0)) return true;
-        const tile = w.tile.reduce<ProbeTile | null>((t, i) => t?.children[i] ?? null, s.tiles[w.output] ?? null);
-        return !tile || contains(tile.abs, w.frame, 0);
-    });
+    /** Every window Tessellate tiled and shows on the current desktop fills its tile (less the padding): KWin has applied the layout. */
+    const settled = (s: ProbeState) => tilesFilled(s);
     const press = (key: string | number, modifiers: Modifier[]) => input.keyPress(key, modifiers);
 
     beforeAll(async () => {
