@@ -167,7 +167,7 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-settings-apply": tessellateSettings,
     "ui-key-preset-dialog": tessellateKeys,
     "ui-key-preset-keys": tessellateKeys,
-    "ui-key-preset-restored": (s) => tessellateKeys(s) && !windowByCaption(s, "Tessellate: COSMIC Keys"),
+    "ui-key-preset-restored": (s) => tessellateKeys(s) && !windowByCaption(s, "Tessellate: Tiling Keys"),
 };
 
 /** Answers; the others are "ok". */
@@ -242,7 +242,7 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
                 await session.invokeShortcut(KEY_PRESET_ACTIONS.restore.name);
             } else if (marker === "HW_CHECK_PAUSE" && id === "ui-key-preset") {
                 const a11y = await a11yBus(session);
-                const dialog = (await waitForKWinWindow(a11y, "Tessellate: COSMIC Keys"))!;
+                const dialog = (await waitForKWinWindow(a11y, "Tessellate: Tiling Keys"))!;
                 const apply = descendants(dialog).find((n) => n.role === "push button" && n.name === "Apply" && showing(n))!;
                 await (await inputFor(session)).click(await centreOf(a11y, apply));
             }

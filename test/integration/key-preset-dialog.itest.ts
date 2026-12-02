@@ -21,7 +21,7 @@ import { installPackage, messagesFromPackage, STARTED, STOPPED, until } from "..
 import { describeWithKWin } from "../harness/require-kwin.js";
 import { KEY_PRESET_ACTIONS } from "../../src/controller/keypreset-dbus.js";
 
-const TITLE = "Tessellate: COSMIC Keys";
+const TITLE = "Tessellate: Tiling Keys";
 
 describeWithKWin("the key preset's consent dialog", () => {
     let session: KWinSession;
@@ -70,7 +70,7 @@ describeWithKWin("the key preset's consent dialog", () => {
         const dialog = (await waitForKWinWindow(a11y, TITLE))!;
         await screenshot(session, "1-first-run");
         const text = labels(dialog);
-        for (const t of ["Meta+Left", "Quick Tile Window to the Left", "Focus the Window to the Left", "Meta+G", "Toggle Grid View", "Float or Tile Window or Selection", "Meta+Shift+Up"]) {
+        for (const t of ["Meta+Left", "Quick Tile Window to the Left", "Focus the Window to the Left", "Meta+Shift+Left", "Move Window to Previous Screen", "Move Window or Selection Left", "Meta+Shift+Up"]) {
             expect(text, t).toContain(t);
         }
         expect(button(dialog, "Don't Ask Again")).toBeDefined();
@@ -101,8 +101,9 @@ describeWithKWin("the key preset's consent dialog", () => {
         await click(dialog, "Apply");
         // The record is marked complete last.
         await eventually("the preset applied", async () => (await stateValue("record")).includes('"complete":true'));
-        expect(await keysOf("Tessellate Toggle Float")).toEqual(["Meta+G"]);
-        expect(await keysOf("Grid View")).toEqual([]);
+        expect(await keysOf("Tessellate Focus Left")).toEqual(["Meta+Left"]);
+        expect(await keysOf("Window Quick Tile Left")).toEqual([]);
+        expect(await keysOf("Grid View")).toEqual(["Meta+G"]);
         expect(messagesFromPackage(session)).toEqual([]);
     });
 });

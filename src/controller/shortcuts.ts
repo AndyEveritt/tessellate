@@ -24,15 +24,15 @@ export interface Shortcut {
     /**
      * The key it is bound to the first time it is registered (Qt's portable
      * text), or "" for none. Only keys no Plasma 6.8 default uses
-     * (docs/plasma-shortcuts.md); the keys that would take one of Plasma's
-     * (focus, move, move to desktop, float) are left for the opt-in preset
+     * (docs/plasma-shortcuts.md); the arrow keys that would take one of
+     * Plasma's (focus, move, move to desktop) are left for the opt-in preset
      * (keypreset.ts), and users can bind them meanwhile.
      */
     readonly key: string;
     /**
-     * The key the opt-in COSMIC key preset gives it, taking it from whatever
-     * Plasma action has it (keypreset.ts), or absent: those with a key of
-     * their own, and those COSMIC has no key for.
+     * The key the opt-in key preset gives it (COSMIC's), taking it from
+     * whatever Plasma action has it (keypreset.ts), or absent: those with a
+     * key of their own.
      */
     readonly preset?: string;
     readonly action: Action;
@@ -80,7 +80,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     { name: "Tessellate Next", text: "Tessellate: Next Tab or Monocle Window", key: "Meta+/", action: { kind: "cycle", dir: "next" } },
     // Meta+Shift+/ arrives as Meta+? (KWIN-NOTES.md 37).
     { name: "Tessellate Previous", text: "Tessellate: Previous Tab or Monocle Window", key: "Meta+?", action: { kind: "cycle", dir: "previous" } },
-    { name: "Tessellate Toggle Float", text: "Tessellate: Float or Tile Window or Selection", key: "", preset: "Meta+G", action: { kind: "float" } },
+    { name: "Tessellate Toggle Float", text: "Tessellate: Float or Tile Window or Selection", key: "Meta+F", action: { kind: "float" } },
     { name: "Tessellate Toggle Stack", text: "Tessellate: Stack or Unstack Window or Selection", key: "Meta+S", action: { kind: "stack" } },
     { name: "Tessellate Toggle Orientation", text: "Tessellate: Toggle Orientation", key: "Meta+O", action: { kind: "flip" } },
 ];

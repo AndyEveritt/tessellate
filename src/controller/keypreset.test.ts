@@ -15,7 +15,7 @@ const id = (component: string, action: string): ActionId => ({ component, action
 const bind = (component: string, action: string, ...keys: (string | Sequence)[]): Binding =>
     ({ id: id(component, action), keys: keys.map((x) => (typeof x === "string" ? k(x) : x)), context: "default" });
 
-/** Plasma 6.8's actions on the preset's keys, and Tessellate's preset actions unbound. */
+/** Plasma 6.8's actions on the preset's keys, Grid View on Meta+G (which the preset leaves alone), and Tessellate's preset actions unbound. */
 function plasma(): Binding[] {
     return [
         bind("kwin", "Window Quick Tile Left", "Meta+Left"), bind("kwin", "Window Quick Tile Right", "Meta+Right"),
@@ -56,16 +56,18 @@ describe("sequencesFrom", () => {
 });
 
 describe("planApply", () => {
-    it("takes exactly the preset's keys from Plasma's actions and gives them to Tessellate's, nothing else", () => {
+    it("takes exactly the preset's arrow keys from Plasma's actions and gives them to Tessellate's, nothing else", () => {
         const map = [...plasma(), bind("kwin", "Overview", "Meta+W"), bind("kwin", "Switch One Desktop to the Left", "Meta+Ctrl+Left")];
         const plan = planApply(map);
-        expect(plan.changes).toHaveLength(11 + 13);
+        expect(plan.changes).toHaveLength(10 + 12);
         expect(plan.takings.every((t) => t.blocked === null)).toBe(true);
         const next = after(map, plan.changes);
         for (const p of PRESET) expect(keysOf(next, p.action)).toEqual([[p.key]]);
-        for (const a of ["Window Quick Tile Left", "Window to Next Screen", "Window One Desktop Up", "Grid View"]) expect(keysOf(next, a)).toEqual([]);
+        for (const a of ["Window Quick Tile Left", "Window to Next Screen", "Window One Desktop Up"]) expect(keysOf(next, a)).toEqual([]);
         expect(keysOf(next, "Overview")).toEqual([k("Meta+W")]);
-        expect(plan.takings.find((t) => t.key.keyText === "Meta+G")!.from.map((f) => f.action)).toEqual(["Grid View"]);
+        expect(keysOf(next, "Grid View")).toEqual([k("Meta+G")]);
+        expect(plan.changes.map((c) => c.id.action)).not.toContain("Grid View");
+        expect(plan.takings.find((t) => t.key.keyText === "Meta+Shift+Left")!.from.map((f) => f.action)).toEqual(["Window to Previous Screen"]);
         expect(plan.takings.find((t) => t.key.keyText === "Meta+Shift+Up")!.from).toEqual([]);
     });
 
@@ -74,11 +76,12 @@ describe("planApply", () => {
             b.id.action === "Window Quick Tile Left" ? bind("kwin", b.id.action, "Meta+Left", "Ctrl+Alt+Left")
             : b.id.action === "Tessellate Focus Left" ? bind("kwin", b.id.action, "Meta+H")
             : b);
-        map.push(bind("org.kde.app", "launch", "Meta+G"));
+        map.push(bind("org.kde.app", "launch", "Meta+Down", "Meta+Alt+J"));
         const next = after(map, planApply(map).changes);
         expect(keysOf(next, "Window Quick Tile Left")).toEqual([k("Ctrl+Alt+Left")]);
+        expect(keysOf(next, "Window Quick Tile Bottom")).toEqual([]);
         expect(keysOf(next, "Tessellate Focus Left")).toEqual([k("Meta+H"), k("Meta+Left")]);
-        expect(keysOf(next, "launch")).toEqual([]);
+        expect(keysOf(next, "launch")).toEqual([k("Meta+Alt+J")]);
     });
 
     it("is idempotent: applied again, it changes nothing", () => {
@@ -90,14 +93,14 @@ describe("planApply", () => {
 
     it("leaves a key alone where a multi-key sequence or another context would be lost, or Tessellate isn't registered", () => {
         const map = plasma().map((b) =>
-            b.id.action === "Grid View" ? bind("kwin", b.id.action, "Meta+G", [keyCode("Meta+K"), keyCode("G")])
+            b.id.action === "Window to Next Screen" ? bind("kwin", b.id.action, "Meta+Shift+Right", [keyCode("Meta+K"), keyCode("G")])
             : b.id.action === "Window Quick Tile Top" ? { ...b, context: "other" }
             : b).filter((b) => b.id.action !== "Tessellate Move Down");
         const plan = planApply(map);
         const blocked = Object.fromEntries(plan.takings.filter((t) => t.blocked).map((t) => [t.key.keyText, t.blocked]));
-        expect(blocked).toEqual({ "Meta+G": "sequence", "Meta+Up": "context", "Meta+Shift+Down": "unregistered" });
+        expect(blocked).toEqual({ "Meta+Shift+Right": "sequence", "Meta+Up": "context", "Meta+Shift+Down": "unregistered" });
         const touched = plan.changes.map((c) => c.id.action);
-        for (const a of ["Grid View", "Tessellate Toggle Float", "Window Quick Tile Top", "Tessellate Focus Up"]) expect(touched).not.toContain(a);
+        for (const a of ["Window to Next Screen", "Tessellate Move Right", "Window Quick Tile Top", "Tessellate Focus Up"]) expect(touched).not.toContain(a);
     });
 });
 
@@ -125,11 +128,11 @@ describe("the record", () => {
     });
 
     it("keeps each action's first original when merged again", () => {
-        const first = mergeRecord(null, [{ id: id("kwin", "Grid View"), before: [k("Meta+G")], after: [] }], true);
-        const merged = mergeRecord(first, [{ id: id("kwin", "Grid View"), before: [k("Meta+F")], after: [] }, { id: id("kwin", "x"), before: [], after: [k("Meta+X")] }], false);
+        const first = mergeRecord(null, [{ id: id("kwin", "Window Quick Tile Left"), before: [k("Meta+Left")], after: [] }], true);
+        const merged = mergeRecord(first, [{ id: id("kwin", "Window Quick Tile Left"), before: [k("Meta+J")], after: [] }, { id: id("kwin", "x"), before: [], after: [k("Meta+X")] }], false);
         expect(merged.complete).toBe(false);
-        expect(merged.changes.map((c) => [c.id.action, c.before])).toEqual([["Grid View", [k("Meta+G")]], ["x", []]]);
-        expect(recordKeys(merged)).toEqual([k("Meta+G"), k("Meta+X")]);
+        expect(merged.changes.map((c) => [c.id.action, c.before])).toEqual([["Window Quick Tile Left", [k("Meta+Left")]], ["x", []]]);
+        expect(recordKeys(merged)).toEqual([k("Meta+Left"), k("Meta+X")]);
     });
 });
 
@@ -156,22 +159,24 @@ describe("planRestore", () => {
             b.id.action === "Window Quick Tile Left" ? bind("kwin", b.id.action, "Ctrl+Alt+Left")
             : b.id.action === "Tessellate Focus Right" ? bind("kwin", b.id.action, "Meta+Right", "Meta+L")
             : b);
-        since.push(bind("org.kde.app", "launch", "Meta+G"));
-        since[since.findIndex((b) => b.id.action === "Tessellate Toggle Float")] = bind("kwin", "Tessellate Toggle Float");
+        // The user gave Meta+Down to an app of theirs, taking it from Tessellate.
+        since.push(bind("org.kde.app", "launch", "Meta+Down"));
+        since[since.findIndex((b) => b.id.action === "Tessellate Focus Down")] = bind("kwin", "Tessellate Focus Down");
         const restore = planRestore(record, since);
         const next = after(since, restore.changes);
         expect(keysOf(next, "Window Quick Tile Left")).toEqual([k("Ctrl+Alt+Left"), k("Meta+Left")]);
         expect(keysOf(next, "Tessellate Focus Right")).toEqual([k("Meta+L")]);
-        expect(keysOf(next, "Grid View")).toEqual([]);
-        expect(restore.skipped).toEqual([{ id: record.changes.find((c) => c.id.action === "Grid View")!.id, key: k("Meta+G"), reason: "taken" }]);
+        expect(keysOf(next, "Window Quick Tile Bottom")).toEqual([]);
+        expect(keysOf(next, "launch")).toEqual([k("Meta+Down")]);
+        expect(restore.skipped).toEqual([{ id: record.changes.find((c) => c.id.action === "Window Quick Tile Bottom")!.id, key: k("Meta+Down"), reason: "taken" }]);
     });
 
     it("skips an action that is gone or now has a multi-key sequence", () => {
         const since = applied
-            .filter((b) => b.id.action !== "Grid View")
+            .filter((b) => b.id.action !== "Window to Next Screen")
             .map((b) => (b.id.action === "Window Quick Tile Top" ? bind("kwin", b.id.action, [keyCode("Meta+K"), keyCode("U")]) : b));
         const restore = planRestore(record, since);
-        expect(restore.skipped.map((s) => [s.id.action, s.reason])).toEqual([["Window Quick Tile Top", "sequence"], ["Grid View", "unregistered"]]);
+        expect(restore.skipped.map((s) => [s.id.action, s.reason])).toEqual([["Window Quick Tile Top", "sequence"], ["Window to Next Screen", "unregistered"]]);
         expect(restore.changes.map((c) => c.id.action)).not.toContain("Window Quick Tile Top");
     });
 });

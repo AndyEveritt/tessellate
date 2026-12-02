@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The COSMIC key preset with the real KGlobalAccel of a session where
+// The key preset with the real KGlobalAccel of a session where
 // Plasma's shortcut clients run (spike S5's plasmaSession: plasmashell,
 // kded, PowerDevil, the screen locker), so every Plasma binding is the real
 // one. The user has customised two of the actions the preset takes keys
@@ -25,19 +25,18 @@ import { KEY_PRESET_ACTIONS } from "../../src/controller/keypreset-dbus.js";
 import { recordFromText } from "../../src/controller/keypreset.js";
 import { SHORTCUTS } from "../../src/controller/shortcuts.js";
 
-const TITLE = "Tessellate: COSMIC Keys";
+const TITLE = "Tessellate: Tiling Keys";
 /** "component/action" of every Plasma action the preset takes a key from, in a fresh Plasma 6.8 (docs/plasma-shortcuts.md). */
 const TAKEN_FROM = [
     "Window Quick Tile Left", "Window Quick Tile Right", "Window Quick Tile Top", "Window Quick Tile Bottom",
     "Window to Previous Screen", "Window to Next Screen",
     "Window One Desktop to the Left", "Window One Desktop to the Right", "Window One Desktop Up", "Window One Desktop Down",
-    "Grid View",
 ].map((a) => `kwin/${a}`);
 const PRESET = SHORTCUTS.filter((s) => s.preset);
 
 type Bindings = Map<string, string[]>;
 
-describeWithKWin("the COSMIC key preset with Plasma's real shortcuts", () => {
+describeWithKWin("the key preset with Plasma's real shortcuts", () => {
     let session: KWinSession;
     let probe: Probe;
     let input: InputClient;
@@ -75,8 +74,8 @@ describeWithKWin("the COSMIC key preset with Plasma's real shortcuts", () => {
         rmSync(data, { recursive: true, force: true });
         const mainQml = await installPackage(data);
         session = await plasmaSession("key-preset", { width: 1600, height: 900, extraEnv: A11Y_ENV });
-        // The user's own changes: Grid View on a second key too, Window to Next Screen moved to another key.
-        await setShortcutKeys(session.bus, "kwin", "Grid View", ["Meta+G", "Meta+Ctrl+G"]);
+        // The user's own changes: Quick Tile Left on a second key too, Window to Next Screen on another key.
+        await setShortcutKeys(session.bus, "kwin", "Window Quick Tile Left", ["Meta+Left", "Meta+Alt+J"]);
         await setShortcutKeys(session.bus, "kwin", "Window to Next Screen", ["Meta+Shift+Right", "Meta+Alt+N"]);
         probe = await Probe.load(session);
         await session.loadScript(mainQml, "tessellate");
@@ -101,15 +100,18 @@ describeWithKWin("the COSMIC key preset with Plasma's real shortcuts", () => {
         const now = await bindings();
         expect(changedSince(now)).toEqual([...TAKEN_FROM, ...PRESET.map((s) => `kwin/${s.name}`)].sort());
         for (const s of PRESET) expect(now.get(`kwin/${s.name}`), s.name).toEqual([s.preset]);
-        expect(now.get("kwin/Grid View")).toEqual(["Meta+Ctrl+G"]);
+        expect(now.get("kwin/Window Quick Tile Left")).toEqual(["Meta+Alt+J"]);
         expect(now.get("kwin/Window to Next Screen")).toEqual(["Meta+Alt+N"]);
-        expect(now.get("kwin/Window Quick Tile Left")).toEqual([]);
+        expect(now.get("kwin/Window Quick Tile Right")).toEqual([]);
+        // Meta+G stays Overview's grid, Meta+F Tessellate's float (its own key, not the preset's).
+        expect(now.get("kwin/Grid View")).toEqual(["Meta+G"]);
+        expect(now.get("kwin/Tessellate Toggle Float")).toEqual(["Meta+F"]);
         expect(now.get("kwin/Overview")).toEqual(["Meta+W"]);
         // The record holds every original, the customised ones included.
         const r = recordFromText(await record())!;
         expect(r.changes).toHaveLength(TAKEN_FROM.length + PRESET.length);
         // Saved as System Settings saves a shortcut (KGlobalAccel writes kglobalshortcutsrc within 500 ms).
-        await eventually("kglobalshortcutsrc saved", async () => shortcutsrc().includes("\nGrid View=Meta+Ctrl+G,Meta+G,"));
+        await eventually("kglobalshortcutsrc saved", async () => shortcutsrc().includes("\nWindow Quick Tile Left=Meta+Alt+J,Meta+Left,"));
         expect(shortcutsrc()).toMatch(/\nTessellate Focus Right=Meta\+Right,none,/);
         expect(shortcutsrc()).toMatch(/\nWindow Quick Tile Right=none,Meta\+Right,/);
     });
@@ -125,9 +127,9 @@ describeWithKWin("the COSMIC key preset with Plasma's real shortcuts", () => {
         const x = (caption: string) => windowByCaption(probe.latest(), caption)!.frame.x;
         await press("Left", ["Meta", "Shift"]);
         await probe.waitFor(() => x("b") < x("a"), { description: "b moved left of a" });
-        await press("G", ["Meta"]);
+        await press("F", ["Meta"]);
         await probe.waitFor((s) => windowByCaption(s, "b")?.tile === null, { description: "b floating" });
-        await press("G", ["Meta"]);
+        await press("F", ["Meta"]);
         await probe.waitFor((s) => !!windowByCaption(s, "b")?.tile, { description: "b tiled again" });
         expect(messagesFromPackage(session)).toEqual([]);
     });
@@ -137,7 +139,7 @@ describeWithKWin("the COSMIC key preset with Plasma's real shortcuts", () => {
         const osd = await session.bus.monitor("org.kde.plasmashell", "/org/kde/osdService");
         try {
             await session.invokeShortcut(KEY_PRESET_ACTIONS.apply.name);
-            await osd.waitFor((s) => s.member === "org.kde.osdService.osdText" && s.args[1] === "COSMIC keys already applied", { timeoutMs: 45_000, description: "the OSD" });
+            await osd.waitFor((s) => s.member === "org.kde.osdService.osdText" && s.args[1] === "Tiling keys already applied", { timeoutMs: 45_000, description: "the OSD" });
         } finally {
             osd.stop();
         }

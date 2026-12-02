@@ -102,12 +102,13 @@ function setup() {
 describe("KeyPreset", () => {
     it("applies: records first, then takes each preset key from Plasma for Tessellate, and marks the record complete", () => {
         const { accel, store, preset, apply } = setup();
-        expect(apply()).toMatchObject({ kind: "applied", changed: 24 });
+        expect(apply()).toMatchObject({ kind: "applied", changed: 22 });
         expect(accel.events[0]).toBe(`write ${RECORD_KEY}`);
         expect(accel.events.at(-1)).toBe(`write ${RECORD_KEY}`);
         expect(accel.keysOf("Tessellate Focus Left")).toEqual(["Meta+Left"]);
-        expect(accel.keysOf("Tessellate Toggle Float")).toEqual(["Meta+G"]);
-        expect(accel.keysOf("Grid View")).toEqual([]);
+        expect(accel.keysOf("Tessellate Move to Desktop Down")).toEqual(["Meta+Ctrl+Shift+Down"]);
+        expect(accel.keysOf("Window One Desktop Down")).toEqual([]);
+        expect(accel.keysOf("Grid View")).toEqual(["Meta+G"]);
         expect(accel.keysOf("Overview")).toEqual(["Meta+W"]);
         expect(JSON.parse(store.read(RECORD_KEY)).complete).toBe(true);
         expect(preset.applied).toBe(true);
@@ -138,7 +139,7 @@ describe("KeyPreset", () => {
         const before = accel.snapshot();
         apply();
         expect(accel.keysOf("Window Quick Tile Left")).toEqual(["Ctrl+Alt+Left"]);
-        expect(restore()).toMatchObject({ kind: "restored", changed: 24 });
+        expect(restore()).toMatchObject({ kind: "restored", changed: 22 });
         expect(accel.snapshot()).toBe(before);
         expect(store.read(RECORD_KEY)).toBe("");
         expect(preset.applied).toBe(false);
@@ -189,7 +190,8 @@ describe("KeyPreset", () => {
             takings = plan!.takings.map((t) => `${t.key.keyText}: ${t.from.map((f) => f.actionName).join()}`);
         });
         accel.flush();
-        expect(takings).toContain("Meta+G: Grid View!");
+        expect(takings).toContain("Meta+Shift+Left: Window to Previous Screen!");
+        expect(takings.some((t) => t.startsWith("Meta+G"))).toBe(false);
         expect(takings).toContain("Meta+Shift+Up: ");
         expect(accel.snapshot()).toBe(before);
         expect(preset.answered).toBe(false);

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The COSMIC key preset's consent dialog (KeyPreset.qml): an internal
+// The key preset's consent dialog (KeyPreset.qml): an internal
 // window, centred on the active screen, that says in plain words which
 // keys applying the preset changes, what each does now and what it will
 // do, and asks: Apply, Not Now, or (the first time) Don't Ask Again.
@@ -18,9 +18,9 @@
 // height is known, and its text is laid out without Qt Quick Layouts,
 // which settle only once a window is shown: each text has an explicit
 // width, so its height is known at once.
-// An internal window never takes keyboard focus (152): the buttons are
+// An internal window never takes keyboard focus (137): the buttons are
 // for the pointer only. From the keyboard, KRunner runs the Apply and
-// Restore actions by name (153).
+// Restore actions by name (138).
 
 import QtQuick
 import QtQuick.Window
@@ -62,7 +62,7 @@ Window {
     /** The other two columns share the rest, less room for the table's scroll bar. */
     readonly property int columnWidth: Math.floor((textWidth - keyWidth - 2 * gap - Kirigami.Units.gridUnit) / 2)
 
-    title: i18nd("tessellate", "Tessellate: COSMIC Keys")
+    title: i18nd("tessellate", "Tessellate: Tiling Keys")
     flags: Qt.Dialog
     color: Kirigami.Theme.backgroundColor
     width: Kirigami.Units.gridUnit * 38
@@ -113,7 +113,7 @@ Window {
             width: parent.width
             level: 2
             wrapMode: Text.WordWrap
-            text: i18nd("tessellate", "Use COSMIC's keys for tiling?")
+            text: i18nd("tessellate", "Use the arrow keys for tiling?")
         }
 
         QQC2.Label {
@@ -121,7 +121,7 @@ Window {
             color: Kirigami.Theme.textColor
             width: parent.width
             wrapMode: Text.WordWrap
-            text: i18nd("tessellate", "Tessellate can focus, move and float windows with the same keys as COSMIC. Plasma uses these keys now, so they stay Plasma's unless you apply them. Applying changes these shortcuts:")
+            text: i18nd("tessellate", "Tessellate can move the focus and the windows with Meta and the arrow keys. Plasma uses these keys now, so they stay Plasma's unless you apply them. Applying changes these shortcuts:")
         }
 
         Flickable {
@@ -195,7 +195,7 @@ Window {
             color: Kirigami.Theme.textColor
             width: parent.width
             wrapMode: Text.WordWrap
-            text: i18nd("tessellate", "Where Tessellate has nothing to do (tiling off, or a window it doesn't tile), the arrow keys still quick-tile windows and move them to other screens and desktops, as now. Meta+G no longer shows the Overview grid; Meta+W still opens Overview.")
+            text: i18nd("tessellate", "Where Tessellate has nothing to do (tiling off, or a window it doesn't tile), these keys still quick-tile windows and move them to other screens and desktops, as now.")
         }
 
         QQC2.Label {

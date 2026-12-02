@@ -40,13 +40,13 @@ QtObject {
         case "keyPreset":
             switch (message.result) {
             case "applied":
-                return ["input-keyboard", i18nd("tessellate", "COSMIC keys applied")];
+                return ["input-keyboard", i18nd("tessellate", "Tiling keys applied")];
             case "already":
-                return ["input-keyboard", i18nd("tessellate", "COSMIC keys already applied")];
+                return ["input-keyboard", i18nd("tessellate", "Tiling keys already applied")];
             case "restored":
                 return ["input-keyboard", i18nd("tessellate", "Plasma shortcuts restored")];
             case "nothing":
-                return ["input-keyboard", i18nd("tessellate", "No COSMIC keys to restore")];
+                return ["input-keyboard", i18nd("tessellate", "No tiling keys to restore")];
             case "failed":
                 return ["dialog-warning", i18nd("tessellate", "Shortcuts not changed: see the log")];
             }

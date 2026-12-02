@@ -2,7 +2,7 @@
     "KPlugin": {
         "Id": "tessellate",
         "Name": "Tessellate",
-        "Description": "COSMIC-style auto-tiling for KDE Plasma, on KWin's own tile layout",
+        "Description": "Auto-tiling for KDE Plasma, on KWin's own tile layout",
         "Authors": [
             {
                 "Name": "Tessellate contributors"

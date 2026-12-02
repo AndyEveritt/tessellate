@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The opt-in COSMIC key preset (PLAN.md, Keyboard shortcuts: Applying the
+// The opt-in key preset (COSMIC's arrow keys) (PLAN.md, Keyboard shortcuts: Applying the
 // preset; src/controller keypreset.ts and keypreset-dbus.ts). Nothing
 // changes until the user presses Apply in the consent dialog
 // (KeyPresetDialog.qml), which shows which keys change and what they did
@@ -9,7 +9,7 @@
 //   - once, when Tessellate starts and the dialog was never answered (Apply
 //     or Don't Ask Again; Not Now asks again at the next start) and the
 //     preset isn't applied;
-//   - on the "Tessellate: Apply COSMIC Keys…" shortcut action (no key: the
+//   - on the "Tessellate: Apply Tiling Keys…" shortcut action (no key: the
 //     settings page and the applet trigger it with invokeShortcut).
 // "Tessellate: Restore Plasma Shortcuts" (KEY_PRESET_ACTIONS) puts back what the preset changed,
 // at once. Both say how it went on Plasma's OSD.

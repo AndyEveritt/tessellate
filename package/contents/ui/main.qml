@@ -19,7 +19,7 @@
 // reads them, at start and whenever they change, and the controller and the
 // QML below take each change at once (src/controller/settings.ts; PLAN.md,
 // Settings).
-// KeyPreset.qml offers the opt-in COSMIC key preset, once, and on request.
+// KeyPreset.qml offers the opt-in key preset, once, and on request.
 
 import QtQuick
 import QtQml.Models

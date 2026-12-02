@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Applying the COSMIC key preset and restoring Plasma's shortcuts
+// Applying the key preset and restoring Plasma's shortcuts
 // (keypreset.ts) through KGlobalAccel's D-Bus interface, as System Settings
 // saves a shortcut (KWIN-NOTES.md 135), with the record of the originals
 // kept in Tessellate's own state file (KWIN-NOTES.md 136). KeyPreset.qml
@@ -48,7 +48,7 @@ export interface StateStore {
  */
 export const KEY_PRESET_ACTIONS = {
     /** Opens the consent dialog; nothing changes until its Apply. */
-    apply: { name: "Tessellate Apply Key Preset", text: "Tessellate: Apply COSMIC Keys…" },
+    apply: { name: "Tessellate Apply Key Preset", text: "Tessellate: Apply Tiling Keys…" },
     /** Puts back what the preset changed, at once. */
     restore: { name: "Tessellate Restore Plasma Shortcuts", text: "Tessellate: Restore Plasma Shortcuts" },
 } as const;

@@ -13,7 +13,7 @@
 // them from Tessellate's actions again, keeping any change the user made
 // since, unless another action has a key now, which it then leaves alone.
 // KGlobalAccel calls a script can make set single keys only (KWIN-NOTES.md
-// 150), so an action with a multi-key sequence (Meta+K, Meta+L, say) is
+// 135), so an action with a multi-key sequence (Meta+K, Meta+L, say) is
 // never changed: the preset key it has is left with it.
 
 import { SHORTCUTS } from "./shortcuts.js";

@@ -2,7 +2,7 @@
   "name": "tessellate",
   "version": "0.0.0",
   "private": true,
-  "description": "COSMIC-style n-ary tiling for KDE Plasma (KWin script)",
+  "description": "Auto-tiling for KDE Plasma, on KWin's own tile layout (KWin script)",
   "license": "GPL-2.0-or-later",
   "type": "module",
   "engines": {
