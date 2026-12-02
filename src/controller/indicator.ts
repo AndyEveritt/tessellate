@@ -40,22 +40,31 @@ export class MoveIndicator {
     }
 
     /**
-     * At the end of a tick: flashes the destination of the last move since
-     * the last tick, around its windows' frames as the driver places them
-     * (they may not be there yet), above them, on its desktop, if its
-     * workspace is on screen and not in monocle. A second move retargets it.
+     * At the end of a tick: flashes the destination of the last move,
+     * around its windows' frames as the driver places them, above them, on
+     * its desktop, if its workspace is on screen and not in monocle, once
+     * every one of them has its new frame (a client takes a new size only
+     * with its ack, KWIN-NOTES.md 26), so never apart from them; till then
+     * it waits, a tick at a time. A second move retargets it. With
+     * tessellate-anim the windows glide in from there, and the effect shows
+     * it once they are in (src/effect/holds.ts).
      */
     show(): void {
         const moved = this.pending;
-        this.pending = null;
         if (!moved) return;
         const { engine, workspace, places } = this.host;
         const ws = engine.state.workspaces.get(wsKey(moved.key));
         const view = ws && ws.area && !ws.monocle && places.visible(ws.key) ? engine.destination(moved.key, moved.windows) : null;
         const desktop = workspace.desktops.find((d) => d.id === moved.key.desktop);
         const above = (view?.windows ?? []).map((ref) => this.host.window(ref)).filter((w): w is Window => !!w && !w.minimized);
-        if (!view?.rect || !ws?.area || !desktop || above.length === 0) return;
-        this.host.flash.flash(framesIn(view.rect, ws.area, this.host.gap()), [desktop], above);
+        if (!view?.rect || !ws?.area || !desktop || above.length === 0) {
+            this.pending = null;
+            return;
+        }
+        const rect = framesIn(view.rect, ws.area, this.host.gap());
+        if (!above.every((w) => within(w.frameGeometry, rect))) return;
+        this.pending = null;
+        this.host.flash.flash(rect, [desktop], above);
     }
 
     /** Hides it at once (Tessellate stops). */
@@ -78,4 +87,10 @@ export function framesIn(r: Rect, area: Rect, gap: number): Rect {
     const x1 = r.x + r.width - inset(r.x + r.width, area.x + area.width);
     const y1 = r.y + r.height - inset(r.y + r.height, area.y + area.height);
     return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** Whether inner lies in outer, give or take 2 px of rounding (KWIN-NOTES.md 43). */
+function within(inner: Rect, outer: Rect): boolean {
+    const d = 2;
+    return inner.x >= outer.x - d && inner.y >= outer.y - d && inner.x + inner.width <= outer.x + outer.width + d && inner.y + inner.height <= outer.y + outer.height + d;
 }

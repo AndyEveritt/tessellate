@@ -80,6 +80,21 @@ describe("the move indicator", () => {
         expect([t.tree(), t.count(), t.flashed()]).toEqual(["row[a, column[b, c]]", 3, { rect: WHOLE, above: ["a", "b", "c"] }]);
     });
 
+    it("waits until the windows have their new frames: never apart from them", () => {
+        const t = keys();
+        const [a] = t.openAll(["a", "b", "c"]);
+        t.kwin.activate(a!);
+        t.controller.trigger("Tessellate Swap Right");
+        // The ticks run, but a's client hasn't acked its new size: a is still on the left.
+        for (let i = 0; i < 3; i++) t.ticks.splice(0).forEach((f) => f());
+        expect([t.count(), a!.frameGeometry.x]).toEqual([0, 8]);
+        t.settle();
+        expect([t.tree(), t.flashed()]).toEqual(["row[b, column[a, c]]", { rect: RIGHT, above: ["a", "c"] }]);
+        // Flashed once.
+        t.settle();
+        expect(t.count()).toBe(1);
+    });
+
     it("flashes where a selection went, beside its own highlight, whatever the highlight setting", () => {
         const t = keys({ highlight: "Off" });
         const [, b] = t.openAll(["a", "b", "c"]);
