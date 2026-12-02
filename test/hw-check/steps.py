@@ -1131,6 +1131,73 @@ def ui_key_preset(c: Check) -> None:
     c.ui.ask("ui-key-preset-restored", "Every shortcut is back as it was before the check applied the preset")
 
 
+def installed_applet() -> Path | None:
+    """The installed panel applet, the one a panel's Add Widgets lists; None if none is."""
+    dirs = [kwinscript.data_home(), *map(Path, (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"))]
+    found = (d / "plasma/plasmoids" / kwinscript.APPLET_ID for d in dirs)
+    return next((a for a in found if (a / "metadata.json").is_file()), None)
+
+
+def ui_applet(c: Check) -> None:
+    """The panel applet (applet/, as applet.itest.ts drives it): the person adds it to a panel
+    and checks its icon follows Meta+Y, a click toggles tiling, its popup works with the mouse
+    and the keyboard, and it looks right; Tessellate is the build in build/ unless it already
+    runs. Add Widgets lists installed applets only, so this needs the applet installed from
+    this build (skipped otherwise). The popup's settings are put back afterwards."""
+    installed = installed_applet()
+    built = kwinscript.APPLET_STAGE / "contents/code/applet.mjs"
+    if not installed or not built.is_file() or (installed / "contents/code/applet.mjs").read_bytes() != built.read_bytes():
+        c.ui.say(
+            "The panel applet from this build isn't installed. Install it (AGENTS.md, Installing it):",
+            "  kpackagetool6 --type=Plasma/Applet --install build/tessellate-toggle.plasmoid   (or --upgrade)",
+            "after an upgrade restart Plasma's shell (systemctl --user restart plasma-plasmashell), then",
+            "run this step again with --only ui-applet.",
+        )
+        c.ui.record("ui-applet", "The panel applet", "skip", "the applet from this build isn't installed")
+        return
+    for key in ("gap", "highlight", "animations"):
+        c.settings[key] = kwinrc("kreadconfig6", "--key", key) or None
+    run_tessellate(c)
+    open_tiled(c, [f"{PREFIX}-applet-{i}" for i in (1, 2)])
+    c.ui.say(
+        "Add the Tessellate Tiling widget to a panel on this screen: right-click the panel, Add or",
+        "Manage Widgets…, search for Tessellate, and drag it onto the panel (or enable it in the",
+        "system tray's settings, Entries). Its icon shows three tiles while this desktop tiles.",
+    )
+    c.ui.pause("Added it?")
+    c.ui.say(
+        "Press Meta+Y: within about two seconds the icon shows two overlapping windows (tiling off),",
+        "and Meta+Y again the tiles. Hover it: the tooltip says which, and that a click toggles. With",
+        "several screens, a panel on each shows its own screen's state.",
+    )
+    c.ui.ask("ui-applet-icon", "The icon follows Meta+Y, and its tooltip says the state")
+    c.ui.say(
+        "Click a window, then click the icon: tiling turns off at once (the icon changes at once, the",
+        "windows float), and a click again tiles them. With the panel focused (Meta+Alt+P), Space does",
+        "the same.",
+    )
+    c.ui.ask("ui-applet-click", "A click on the icon toggles tiling on this desktop, at once")
+    c.ui.say(
+        "Right-click the icon, Tiling Options…: the popup. With the keyboard only: Tab goes through",
+        "Tile this desktop, Gap, Highlight, Animate layout changes, Apply Tiling Keys…, Restore Plasma",
+        "Shortcuts and the shortcut list (arrows walk it), Shift+Tab back. Space on Tile this desktop",
+        "toggles tiling; Up on Gap widens the gaps at once; Highlight and Animate take effect too.",
+        "The shortcut list shows Meta+Y and Tessellate's other keys as System Settings, Shortcuts,",
+        "KWin has them (rebind one there: the list follows). Configure… (top right) opens",
+        "Tessellate's settings page. Apply Tiling Keys… opens the tiling keys' dialog (press Not Now).",
+        "The settings you change here are put back after this step.",
+    )
+    c.ui.ask("ui-applet-popup", "The popup works with the mouse and the keyboard, and each control does what it says")
+    c.ui.say(
+        "Look at the icon and popup in your colour scheme, then in another (System Settings, Colours",
+        "& Themes: Breeze Dark, or a high-contrast one) and, if you have Orca, let it read the icon",
+        "(its state) and the popup's controls.",
+    )
+    c.ui.ask("ui-applet-look", "They look like Plasma's own, in each scheme; Orca reads the state and every control")
+    c.ui.say("Now remove the widget from the panel (right-click it, Remove Tessellate Tiling).")
+    c.ui.pause("Removed it?")
+
+
 def same_tile(c: Check, caption: str, other: str) -> bool:
     """Both windows in one tile: a stack's body."""
     tile = obj(c.invoke("window", caption=caption)).get("tile")
@@ -1164,4 +1231,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-border-style", "UI: the frames' colour and corners, and the focus frame never travelling", ui_border_style),
     ("ui-settings", "UI: the settings page (KWin Scripts, Configure), each setting applied while Tessellate runs", ui_settings),
     ("ui-key-preset", "UI: the tiling keys: their dialog, the keys applied, and Plasma's shortcuts restored", ui_key_preset),
+    ("ui-applet", "UI: the panel applet: its icon, a click, its popup with the keyboard, and its look", ui_applet),
 ]

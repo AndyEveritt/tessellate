@@ -16,7 +16,7 @@ import {
     A11Y_ENV, a11yBus, centreOf, descendants, inputFor, KWinSession, openTestWindow, OVERLAY_PREFIX, Probe, REPO_ROOT, showing,
     waitForKWinWindow, windowByCaption, type ProbeState, type TestWindow,
 } from "../harness/index.js";
-import { installPackage, LOCKING_ENV } from "../harness/package.js";
+import { installApplet, installPackage, LOCKING_ENV } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 import { KEY_PRESET_ACTIONS } from "../../src/controller/keypreset-dbus.js";
 
@@ -130,6 +130,11 @@ function tessellateKeys(s: ProbeState): boolean {
     return [1, 2].every((i) => !!windowByCaption(s, `tessellate-hw-keys-${i}`)?.tile);
 }
 
+/** Tessellate (loaded by the applet step) has tiled the step's two windows. */
+function tessellateApplet(s: ProbeState): boolean {
+    return [1, 2].every((i) => !!windowByCaption(s, `tessellate-hw-applet-${i}`)?.tile);
+}
+
 /** What each question's scenario looks like to the probe. */
 const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
@@ -196,6 +201,10 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-key-preset-dialog": tessellateKeys,
     "ui-key-preset-keys": tessellateKeys,
     "ui-key-preset-restored": (s) => tessellateKeys(s) && !windowByCaption(s, "Tessellate: Tiling Keys"),
+    "ui-applet-icon": tessellateApplet,
+    "ui-applet-click": tessellateApplet,
+    "ui-applet-popup": tessellateApplet,
+    "ui-applet-look": tessellateApplet,
 };
 
 /** Answers; the others are "ok". */
@@ -216,8 +225,10 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         await installPackage(data);
         // On the accessibility bus, so the key preset step's dialog can be clicked as the person would.
         session = await KWinSession.start({ name: "hw-check-itest", outputs: 2, width: 1280, height: 800, extraEnv: A11Y_ENV });
-        // Installed too, in the session's own data folder, for the settings step's page (disabled, so KWin doesn't load it).
+        // Installed too, in the session's own data folder, for the settings step's page (disabled, so KWin doesn't load it),
+        // and the panel applet, which the applet step needs installed from this build.
         await installPackage(session.dirs.data);
+        await installApplet(session);
     });
 
     afterAll(async () => {
