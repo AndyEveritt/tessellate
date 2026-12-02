@@ -798,7 +798,7 @@ class FakeWorkspace extends WorkspaceSignals {
     get activities(): string[] { return this.kwin.activities.slice(); }
     get currentActivity(): string { return this.kwin.activity; }
     get activeWindow(): Window | null { return this.kwin.active; }
-    /** Activating the active window again changes nothing and emits nothing (KWIN-NOTES.md 106). */
+    /** Activating the active window again changes nothing and emits nothing (KWIN-NOTES.md 89). */
     set activeWindow(w: Window | null) { if (w !== this.kwin.active) this.kwin.activate(w); }
     /** The active window's output, else the first. */
     get activeScreen(): Output { return this.kwin.active?.output ?? this.kwin.outputs[0]!; }

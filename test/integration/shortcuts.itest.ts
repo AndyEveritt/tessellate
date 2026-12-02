@@ -235,7 +235,7 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await active("c");
         await press("U", ["Meta"]);
         await probe.waitFor(highlight, { description: "column[b, c] selected" });
-        // c already has focus, so KWin reports no activation (KWIN-NOTES.md 106): the selection still ends.
+        // c already has focus, so KWin reports no activation (KWIN-NOTES.md 89): the selection still ends.
         await session.invokeShortcut("Tessellate Focus Right");
         await narrowed("c");
         await activate("b");
@@ -301,7 +301,7 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await press("Left", ["Meta", "Alt", "Shift"]);
         await frame({ x: 0, width: 1600 }, "c grown back to the left");
         await screenshot(session, "4b-floating-resized");
-        // Held: KWin repeats the key and KGlobalAccel the shortcut (KWIN-NOTES.md 108). No room on the left, so
+        // Held: KWin repeats the key and KGlobalAccel the shortcut (KWIN-NOTES.md 91). No room on the left, so
         // the right edge comes in, step by step, and stops at COSMIC's 360 px however long the key is held.
         await input.key("Meta", true);
         await input.key("Alt", true);

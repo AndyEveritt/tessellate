@@ -89,7 +89,7 @@ export class Actions {
      * The last frame each floating window was given (to), and the frames it
      * may report meanwhile (trail: the one it had, then each asked for
      * since). A resize reaches the frame only once the client acks it, one
-     * configure at a time (KWIN-NOTES.md 107), so a step that comes first
+     * configure at a time (KWIN-NOTES.md 90), so a step that comes first
      * (a held key) starts from what was last asked for, not from the frame.
      */
     private readonly asked = new Map<WinRef, { trail: Rect[]; to: Rect }>();
@@ -263,7 +263,7 @@ export class Actions {
      * when KWin reports it there): to the output, or onto the desktop. The
      * active window goes last: each window sent to a desktop goes to the
      * front of its focus chain, and showing that desktop activates the
-     * front one (KWIN-NOTES.md 105), so focus, and with it a selection
+     * front one (KWIN-NOTES.md 88), so focus, and with it a selection
      * (PLAN.md D9), stays where it was.
      */
     private moveTo(from: WorkspaceKey, to: WorkspaceKey, dir: Direction, where: { output?: Output; desktop?: VirtualDesktop }): void {

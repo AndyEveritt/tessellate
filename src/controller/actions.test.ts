@@ -197,7 +197,7 @@ describe("shortcuts: moving", () => {
         const [, b, c] = t.openAll(["a", "b", "c"]);
         t.kwin.activate(b!);
         t.press("Tessellate Grow Selection");
-        // The active window's desktops go last, so KWin's focus chain activates it on the new desktop (KWIN-NOTES.md 105).
+        // The active window's desktops go last, so KWin's focus chain activates it on the new desktop (KWIN-NOTES.md 88).
         const order: string[] = [];
         for (const w of [b!, c!]) w.desktopsChanged.connect(() => order.push(w.caption));
         t.press("Tessellate Move to Desktop Right");
