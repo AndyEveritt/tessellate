@@ -16,8 +16,8 @@
 import { renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
-    GEOMETRY_CHANGE, globalShortcuts, gvString, installGeometryChange, inputFor, KWinSession, Probe, recorderFor, REPO_ROOT, setShortcutKeys, sleep, tilesFilled, windowByCaption,
-    type InputClient, type Modifier, type Point, type ProbeState, type Rect, type RecordedFrame, type ScreenRecorder,
+    GEOMETRY_CHANGE, globalShortcuts, gvString, installGeometryChange, inputFor, KWinSession, Probe, recorderFor, REPO_ROOT, setShortcutKeys, sleep, tilesFilled, untilStill, windowByCaption,
+    type InputClient, type Modifier, type Point, type ProbeState, type Rect, type ScreenRecorder,
 } from "../harness/index.js";
 import { installPackage, run, STARTED, until } from "../harness/package.js";
 import { SHORTCUTS } from "../../src/controller/shortcuts.js";
@@ -229,14 +229,7 @@ export class Stage {
 
     /** Waits until the screen (the area) shows the same frame for QUIET_MS (at normal speed: times the slowdown). */
     async settle(area: Rect = this.screen, quietMs = QUIET_MS * this.slowdown): Promise<void> {
-        const dir = path.join(WORK_DIR, ".settle");
-        const recording = this.recorder.record(area, dir);
-        try {
-            await quiet(recording.frames, quietMs);
-        } finally {
-            await recording.stop();
-            rmSync(dir, { recursive: true, force: true });
-        }
+        await this.recorder.settle(area, path.join(WORK_DIR, ".settle"), quietMs);
     }
 
     /** Saves one frame of the area, once the screen has settled. */
@@ -315,7 +308,7 @@ export class Clip {
         const recording = this.stage.recorder.record(this.area, this.dir, { cursor: this.cursor });
         try {
             await action();
-            await quiet(recording.frames, QUIET_MS * this.stage.slowdown);
+            await untilStill(recording.frames, QUIET_MS * this.stage.slowdown);
         } finally {
             await recording.stop();
         }
@@ -326,21 +319,6 @@ export class Clip {
         }
         this.segments.push({ kind: "motion", frames: [...recording.frames] });
         if (holdMs > 0) await this.hold(holdMs);
-    }
-}
-
-/** Resolves once the last frame has stayed the same for `quietMs` (at most 30 s). */
-async function quiet(frames: RecordedFrame[], quietMs: number, timeoutMs = 30_000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-        const last = frames.at(-1);
-        if (last) {
-            let i = frames.length - 1;
-            while (i > 0 && frames[i - 1]!.hash === last.hash) i--;
-            if (last.ms - frames[i]!.ms >= quietMs) return;
-        }
-        if (Date.now() > deadline) throw new Error(`the screen didn't settle in ${timeoutMs} ms`);
-        await sleep(50);
     }
 }
 

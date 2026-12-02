@@ -12,7 +12,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
+    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, readPng, recorderFor, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
     type InputClient, type Modifier, type ProbeState, type ProbeTile, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -380,6 +380,9 @@ describeWithKWin("the move indicator in a real KWin", () => {
         await tree("row[a, column[b, c]]");
         await probe.invoke("activate", { caption: "a" });
         await probe.waitFor((s) => windowByCaption(s, "a")?.id === s.activeWindow, { description: "a active" });
+        // KWin's opening animations over (about 5 s at SLOW): while they run, KWin draws the windows smaller and fainter,
+        // their edges a pixel or two inside their frames and their outlines in the gap.
+        await (await recorderFor(session)).settle({ x: 0, y: 0, width: 1600, height: 900 }, path.join(session.artifactsDir, "settle"), 2000);
         const units = "import QtQuick\nimport org.kde.kirigami as K\nQtObject { property var value: K.Units.veryLongDuration }";
         expect(await probe.invoke("evalQml", { qml: units })).toBe(String(400 * SLOW));
 
@@ -398,12 +401,12 @@ describeWithKWin("the move indicator in a real KWin", () => {
         // On screen once faded in (shortDuration): Breeze's accent at 20% over c, right to its edge, and no band: the gap stays dark.
         const y = Math.round(column.y + column.height * 0.75);
         const tinted = (p: string) => [1, 3, 5].every((i) => Math.abs(parseInt(p.slice(i, i + 2), 16) - parseInt(TINT.slice(i, i + 2), 16)) <= 2);
-        // Again after a shot that caught the fade-in, until it may be fading out (veryLongDuration after the swap).
+        // Again after a shot that caught the fade-in (the edge and inside not yet tinted), until it may be fading out (veryLongDuration after the swap).
         let look = { gap: "", edge: "", inside: "" };
         do {
             const png = readPng(await screenshot(session, "1-indicator-after-swap"));
             look = { gap: png.pixel(column.x - 2, y), edge: png.pixel(column.x + 1, y), inside: png.pixel(column.x + 100, y) };
-        } while (!tinted(look.inside) && Date.now() < start + 400 * SLOW);
+        } while (!(tinted(look.edge) && tinted(look.inside)) && Date.now() < start + 400 * SLOW);
         expect([look.gap, tinted(look.edge), tinted(look.inside)]).toEqual(["#000000", true, true]);
         await probe.waitFor((x) => !windowByCaption(x, DESTINATION), { since: probe.mark(), timeoutMs: 30_000, description: "the indicator gone" });
         // veryLongDuration, then a fade over longDuration (at normal speed 400 and 200 ms).
