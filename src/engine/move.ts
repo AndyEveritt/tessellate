@@ -133,20 +133,19 @@ function moveNode(state: EngineState, ws: Workspace, loc: Location, dir: Directi
 }
 
 /**
- * D8: the root's children other than the one at index (at the root's edge)
- * go into a new group along the root's axis, in their order: `row[a, b, c*]`
- * becomes `row[row[a, b], c*]`. Nothing moves on screen: the new group has
- * the sum of their weights and they keep their proportions inside it; the
- * root keeps its id and the child at index its weight.
+ * D8: at the edge of the layout, the root's other children regroup into a
+ * new same-direction group, with the node at its edge: `row[a, b, c*]` +
+ * Right becomes `row[row[a, b], c*]`. Like any new group COSMIC makes, the
+ * pair shares the space 0.5/0.5, so the node visibly takes half the screen
+ * and the regroup shows (the regrouped children keep their proportions
+ * inside their half). The root keeps its id.
  */
 function regroup(state: EngineState, root: Group, index: number): void {
     const n = root.children[index] as Node;
-    const w = root.weights[index] as number;
     const others = root.children.filter((_, i) => i !== index);
     const weights = root.weights.filter((_, i) => i !== index);
-    const share = weights.reduce((a, x) => a + x, 0);
     const g = group(state, root.axis, others, renormalise(weights));
-    [root.children, root.weights] = index === 0 ? [[n, g], [w, share]] : [[g, n], [share, w]];
+    [root.children, root.weights] = index === 0 ? [[n, g], [0.5, 0.5]] : [[g, n], [0.5, 0.5]];
 }
 
 /** M3 (a window joins stack d) and M4a-M4d (n enters group d), as the second of two children. */

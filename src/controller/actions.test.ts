@@ -162,11 +162,11 @@ describe("shortcuts: moving", () => {
         t.kwin.activate(a!);
         t.press("Tessellate Move Right");
         expect(t.tree()).toBe("row[a, b, c]");
-        // Three children: b and c regroup, a staying at the left edge, and no window moves.
-        const frames = () => t.kwin.windows.slice(0, 3).map((w) => w.frameGeometry);
-        const before = frames();
+        // Three children: b and c regroup, a staying at the left edge and growing to half the screen.
         t.press("Tessellate Move Left");
-        expect([t.tree(), frames()]).toEqual(["row[a, row[b, c]]", before]);
+        expect(t.tree()).toBe("row[a, row[b, c]]");
+        // Half of the 1600 px output, less the 8 px gap: full at the screen's edge, half between tiles.
+        expect(a!.frameGeometry.width).toBe(800 - 8 - 4);
         t.press("Tessellate Move Left");
         expect([t.tree(), t.tree(1), a!.output.name, t.kwin.plasma]).toEqual(["row[a, row[b, c]]", "x", "Virtual-0", []]);
     });

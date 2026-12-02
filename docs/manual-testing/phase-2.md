@@ -69,8 +69,9 @@ Tick each, or note what happened.
 - [ ] Meta+Shift+arrows move a window within the layout and never to another
       monitor. (D8)
 - [ ] At the edge of a row of three or more, Meta+Shift+arrow groups the
-      others: `row[a, b, c*]` + Right gives `row[row[a, b], c*]` (nothing
-      moves on screen); pressing it again does nothing. Same for columns and
+      others: `row[a, b, c*]` + Right gives `row[row[a, b], c*]`, and c grows
+      to half the screen (changed after your Phase 2 feedback); pressing it
+      again does nothing. Same for columns and
       the other directions. (D8)
 - [ ] Meta+Ctrl+Alt+arrows send a window to the monitor in that direction,
       including from the offset parts of your laptop and portrait screens.

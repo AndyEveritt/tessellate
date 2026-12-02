@@ -111,29 +111,27 @@ describe("directional move (rules doc §3)", () => {
     });
     // D8: COSMIC's MoveFurther leaves the tree here; Tessellate regroups the others and stays on the screen.
     const regroups: [string, string, string, string][] = [
-        ["D8-1", "row[a, b, c*]", "R", "row[row[a, b]:2/3, c*:1/3]"],
-        ["D8-2", "row[a*, b, c]", "L", "row[a*:1/3, row[b, c]:2/3]"],
-        ["D8-3", "column[a, b, c*]", "D", "column[column[a, b]:2/3, c*:1/3]"],
-        ["D8-4", "column[a*, b, c]", "U", "column[a*:1/3, column[b, c]:2/3]"],
-        ["D8-5: four children", "row[a, b, c, d*]", "R", "row[row[a, b, c]:0.75, d*:0.25]"],
-        ["D8-6: a selected group", "row[a, b, column[c, d]*]", "R", "row[row[a, b]:2/3, column[c, d]*:1/3]"],
-        ["D8-7: a focused stack", "row[stack[a*, b]*, c, d]", "L", "row[stack[a*, b]*:1/3, row[c, d]:2/3]"],
-        ["D8-8: nested groups go along whole", "row[a, column[b, c], d*]", "R", "row[row[a, column[b, c]]:2/3, d*:1/3]"],
+        ["D8-1", "row[a, b, c*]", "R", "row[row[a, b]:0.5, c*:0.5]"],
+        ["D8-2", "row[a*, b, c]", "L", "row[a*:0.5, row[b, c]:0.5]"],
+        ["D8-3", "column[a, b, c*]", "D", "column[column[a, b]:0.5, c*:0.5]"],
+        ["D8-4", "column[a*, b, c]", "U", "column[a*:0.5, column[b, c]:0.5]"],
+        ["D8-5: four children", "row[a, b, c, d*]", "R", "row[row[a, b, c]:0.5, d*:0.5]"],
+        ["D8-6: a selected group", "row[a, b, column[c, d]*]", "R", "row[row[a, b]:0.5, column[c, d]*:0.5]"],
+        ["D8-7: a focused stack", "row[stack[a*, b]*, c, d]", "L", "row[stack[a*, b]*:0.5, row[c, d]:0.5]"],
+        ["D8-8: nested groups go along whole", "row[a, column[b, c], d*]", "R", "row[row[a, column[b, c]]:0.5, d*:0.5]"],
     ];
     it.each(regroups)("%s: %s Move %s regroups the rest", (_id, before, dirs, after) => {
         const s = run(before, dirs);
         expect([s.targets, s.marked()]).toEqual([["tree"], canonMarked(after)]);
     });
-    it("D8: keeps every rectangle where it was; then the move is at the edge, and does nothing", () => {
-        const s = scenario("row[a:0.2, b:0.3, c*:0.5]");
-        const before = s.engine.rects(s.key);
+    it("D8: the node takes half the screen and the others share the rest in their old proportions; then the move is at the edge, and does nothing", () => {
+        const s = scenario("row[a:0.32, b:0.48, c*:0.2]");
         s.engine.apply([{ kind: "move", ws: s.key, dir: "right" }]);
         expect(s.marked()).toBe(canonMarked("row[row[a:0.4, b:0.6]:0.5, c*:0.5]"));
-        const after = s.engine.rects(s.key);
-        for (const [win, r] of before) {
-            const got = after.get(win);
-            for (const k of ["x", "y", "width", "height"] as const) expect(got?.[k]).toBeCloseTo(r[k], 9);
-        }
+        const area = s.ws.area!;
+        const r = s.engine.rects(s.key);
+        expect(r.get("c")?.width).toBeCloseTo(area.width / 2, 0);
+        expect((r.get("a")?.width ?? 0) / (r.get("b")?.width ?? 1)).toBeCloseTo(0.4 / 0.6, 1);
         // Two children left: the edge, as M7-1 (and a lone window, M0-1).
         expect(s.engine.moveTarget(s.key, "right")).toEqual({ kind: "edge", dir: "right" });
         expect(run("row[a, b, c*]", "RR").targets).toEqual(["tree", "edge"]);
