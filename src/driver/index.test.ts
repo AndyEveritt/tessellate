@@ -201,14 +201,27 @@ describe("echoes and read-back", () => {
     it.each<[string, (root: Tile) => void, string]>([
         ["dragging an edge", (root) => root.tiles[0]!.resizeByPixels(160, Edge.RightEdge), "row[a:0.6, column[b, c]:0.4]"],
         ["the editor setting a tile's geometry", (root) => (root.tiles[1]!.tiles[0]!.relativeGeometry = { x: 0.5, y: 0, width: 0.5, height: 0.75 }), "row[a, column[b:0.75, c:0.25]]"],
-        ["dragging the a|b edge of a mirrored group, which b absorbs (KWIN-NOTES 67)", (root) => root.tiles[0]!.resizeByPixels(-400, Edge.RightEdge), "row[a:0.25, row[b:0.667, c:0.333]:0.75]"],
     ])("%s reads back into weights the engine takes; applying them writes nothing", (_what, edit, tree) => {
-        const t = setup(tree.includes("row[b") ? "row[a, row[b, c]]" : "row[a, column[b, c]]");
+        const t = setup("row[a, column[b, c]]");
         t.apply();
         edit(t.root);
         expect(t.engine.apply([t.driver.readBack(KEY)!])).toEqual(new Set([wsKey(KEY)]));
         expect(t.tree()).toBe(tree);
         expect(t.apply()).toEqual([]);
         expect(t.check()).toEqual([]);
+    });
+
+    it("dragging the a|b edge of a mirrored group, which b absorbs (KWIN-NOTES 67), reads back as COSMIC's rescale; the next apply moves c into place", () => {
+        const t = setup("row[a, row[b, c]]");
+        t.apply();
+        t.root.tiles[0]!.resizeByPixels(-400, Edge.RightEdge);
+        expect(t.root.tiles[1]!.tiles.map((x) => x.relativeGeometry.width)).toEqual([0.5, 0.25]);
+        expect(t.engine.apply([t.driver.readBack(KEY)!])).toEqual(new Set([wsKey(KEY)]));
+        expect(t.tree()).toBe("row[a:0.25, row[b, c]:0.75]");
+        // Writing b moves the b|c edge, so c needs no write of its own (KWIN-NOTES.md 24).
+        expect(t.apply()).toEqual(["[1,0] relativeGeometry"]);
+        expect(t.root.tiles[1]!.tiles.map((x) => x.relativeGeometry.width)).toEqual([0.375, 0.375]);
+        expect(t.check()).toEqual([]);
+        expect(t.engine.apply([t.driver.readBack(KEY)!])).toEqual(new Set());
     });
 });
