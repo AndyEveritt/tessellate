@@ -176,6 +176,7 @@ export class Controller {
             wrapDesktops: () => options.wrapDesktops?.() ?? false,
             moveCrossesScreens: () => options.moveCrossesScreens?.() ?? false,
             keepingFocus: (f) => this.keepingFocus(f),
+            osd: (message) => this.guard.run("osd", () => ui.osd.show(message)),
         });
         this.tabBars = new TabBarSync({
             engine: this.engine,
