@@ -4,8 +4,9 @@
 """The release tarball that distro packages build from, and their install step.
 
   tarball  build/tessellate-<version>.tar.gz (`make dist`): the tracked sources
-           (dot-files aside) and the built packages, build/tessellate/ and
-           build/tessellate-anim/ (`make package`), under tessellate-<version>/.
+           (dot-files aside) and the built packages, build/tessellate/,
+           build/tessellate-anim/ and build/tessellate-toggle/ (`make package`),
+           under tessellate-<version>/.
            The same commit and build give the same bytes: sorted entries, every
            mtime the commit's (or SOURCE_DATE_EPOCH), owner root, no gzip name
            or time. Next to it, the recipes in packaging/ with the version and
@@ -13,7 +14,9 @@
            build/kwin-tessellate.spec.
   install  copies the built packages to <destdir><datadir>/kwin/scripts/tessellate
            and .../kwin/effects/tessellate-anim, where KWin finds system-wide
-           packages (KWIN-NOTES.md 147). What the recipes run, from the unpacked
+           packages (KWIN-NOTES.md 147), and the panel applet to
+           .../plasma/plasmoids/org.tessellate.toggle, where Plasma finds
+           system-wide applets. What the recipes run, from the unpacked
            tarball: distro builders have no network, so they can't run npm, and
            don't need to.
 
@@ -38,8 +41,12 @@ from pathlib import Path
 
 REPO = Path(__file__).absolute().parents[1]
 BUILD = REPO / "build"
-# Package folder in build/ and where it goes under <datadir>/kwin.
-PACKAGES = (("tessellate", "scripts"), ("tessellate-anim", "effects"))
+# Package folder in build/ and where it goes under <datadir>: KWin's script and effect, and Plasma's applet.
+PACKAGES = (
+    ("tessellate", "kwin/scripts/tessellate"),
+    ("tessellate-anim", "kwin/effects/tessellate-anim"),
+    ("tessellate-toggle", "plasma/plasmoids/org.tessellate.toggle"),
+)
 PKGBUILD = REPO / "packaging/arch/PKGBUILD"
 SPEC = REPO / "packaging/rpm/kwin-tessellate.spec"
 
@@ -143,11 +150,11 @@ def tarball(out: Path, allow_dirty: bool) -> None:
 
 
 def install(destdir: Path, datadir: str) -> None:
-    for name, kind in PACKAGES:
+    for name, where in PACKAGES:
         source = BUILD / name
         if not (source / "metadata.json").is_file():
             sys.exit(f"{source} is missing: build from the release tarball (`make dist`), which has it built, or run `make package`.")
-        target = destdir / datadir.lstrip("/") / "kwin" / kind / name
+        target = destdir / datadir.lstrip("/") / where
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(source, target)

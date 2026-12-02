@@ -3,11 +3,11 @@
 //
 // The release tarball (`make dist`, tools/dist.py) and the install step the
 // distro recipes in packaging/ run from it: the tarball is the same bytes
-// each time, unpacked it installs the script and its effect under a fake
-// /usr/share with no Node, and a KWin with that folder on
-// XDG_DATA_DIRS runs them as system-wide packages: the script starts at
+// each time, unpacked it installs the script, its effect and the panel
+// applet under a fake /usr/share with no Node, and a KWin with that folder
+// on XDG_DATA_DIRS runs them as system-wide packages: the script starts at
 // login when enabled in kwinrc, and finds and loads its effect
-// (KWIN-NOTES.md 147).
+// (KWIN-NOTES.md 147); Plasma's package loader finds the applet there.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -58,17 +58,18 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
             .toBe(createHash("sha256").update(readFileSync(tarball("b"))).digest("hex"));
     });
 
-    it("holds the sources and both built packages, owned by root, under one folder", async () => {
+    it("holds the sources and the built packages, owned by root, under one folder", async () => {
         const listing = (await run("tar", ["--numeric-owner", "-tvzf", tarball("a")])).trim().split("\n");
         const names = listing.map((l) => l.split(/\s+/).at(-1)!);
         expect(names.every((n) => n === `${top}/` || n.startsWith(`${top}/`))).toBe(true);
         expect(listing.every((l) => l.split(/\s+/)[1] === "0/0")).toBe(true);
         for (const file of ["src/main.ts", "package/metadata.json", "LICENSES/GPL-2.0-or-later.txt", "packaging/arch/PKGBUILD",
             "packaging/rpm/kwin-tessellate.spec", "tools/dist.py", "build/tessellate/contents/code/main.mjs",
-            "build/tessellate/metadata.json", "build/tessellate-anim/contents/code/main.js"]) {
+            "build/tessellate/metadata.json", "build/tessellate-anim/contents/code/main.js",
+            "build/tessellate-toggle/contents/code/applet.mjs", "build/tessellate-toggle/contents/ui/main.qml"]) {
             expect(names).toContain(`${top}/${file}`);
         }
-        expect(names.filter((n) => n.includes("/.") || n.includes("node_modules") || n.endsWith(".kwinscript"))).toEqual([]);
+        expect(names.filter((n) => n.includes("/.") || n.includes("node_modules") || n.endsWith(".kwinscript") || n.endsWith(".plasmoid"))).toEqual([]);
     });
 
     it("writes the recipes with the version and the tarball's checksum", () => {
@@ -82,14 +83,18 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
         expect(spec).toContain(`\n%global upstream_version ${version}\n`);
     });
 
-    it("installs both packages where KWin finds system-wide ones", () => {
+    it("installs the packages where KWin and Plasma find system-wide ones", async () => {
         for (const file of ["kwin/scripts/tessellate/metadata.json", "kwin/scripts/tessellate/contents/ui/main.qml",
             "kwin/scripts/tessellate/contents/code/main.mjs", "kwin/effects/tessellate-anim/metadata.json",
-            "kwin/effects/tessellate-anim/contents/code/main.js"]) {
+            "kwin/effects/tessellate-anim/contents/code/main.js", "plasma/plasmoids/org.tessellate.toggle/metadata.json",
+            "plasma/plasmoids/org.tessellate.toggle/contents/code/applet.mjs"]) {
             expect(existsSync(path.join(datadir, file)), file).toBe(true);
         }
         // Nothing in the session's own data folder: KWin can only run the system-wide copy.
         expect(existsSync(path.join(session.dirs.data, "kwin"))).toBe(false);
+        // KPackage, which plasmashell finds applets with, lists it among the system-wide ones.
+        const applets = await run("kpackagetool6", ["--type=Plasma/Applet", "--list", "--global"], { XDG_DATA_DIRS: datadir, XDG_DATA_HOME: session.dirs.data });
+        expect(applets).toContain("org.tessellate.toggle");
     });
 
     it("starts with KWin when enabled, and loads its effect from the system-wide package", async () => {
