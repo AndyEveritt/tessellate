@@ -34,7 +34,9 @@
         "dbaeumer.vscode-eslint",
         "esbenp.prettier-vscode",
         "TheQtCompany.qt-qml",
-        "ms-python.python"
+        "ms-python.python",
+        "github.vscode-github-actions",
+        "GitHub.vscode-pull-request-github"
       ]
     }
   }
