@@ -19,18 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # KWin's software render device needs /dev/udmabuf (see devcontainer.json).
-      # The runners' Azure kernel ships udmabuf in linux-modules-extra, which
-      # the image leaves out: install it for the running kernel when needed.
-      - name: Load the udmabuf kernel module
-        run: |
-          if ! sudo modprobe udmabuf; then
-            sudo apt-get update -q
-            sudo apt-get install -y -q "linux-modules-extra-$(uname -r)"
-            sudo modprobe udmabuf || { uname -r; grep UDMABUF "/boot/config-$(uname -r)"; exit 1; }
-          fi
-          ls -l /dev/udmabuf
-
       - name: Build devcontainer image and run tests
         uses: devcontainers/ci@v0.3
         with:
