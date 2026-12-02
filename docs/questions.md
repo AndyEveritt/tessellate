@@ -361,3 +361,13 @@ account's name, lower-cased, as Fedora and openSUSE account names are.
 - C. As A, but without the layout: the windows go back and are placed afresh.
 
 **Assumed for now:** A. Tessellate notes the windows of each output that goes and keeps its saved trees (`Memory.outputsGone`); when it comes back it sends back those KWin hasn't, and the trees come back once their apps' windows are all there (`src/controller/index.ts`, `outputsChanged`; `hotplug.itest.ts`).
+
+## Q21. A tile's direction changed by another script
+
+**Context:** PLAN.md asks for tests of anything that changes a tile's `layoutDirection` while it has children. Tessellate's own flips (Meta+O) set the direction and rewrite every child's geometry, and lay out soundly after any resize (`layout-direction.itest.ts`). Another script (or a future KWin editor) setting the direction of a tile Tessellate built is a different case: KWin tells nobody but that tile (`layoutDirectionChanged`, not the root's `layoutModified`, `KWIN-NOTES.md` 166), and moves no child, so the tiles overlap until Tessellate next writes that root (a window opening, a resize, a move), which turns it back and rewrites the children. KWin's own Meta+T editor can't change a direction, only split and remove, which Tessellate hears of.
+
+**Options:**
+- A. As built: put right on Tessellate's next write there.
+- B. Watch every group tile's `layoutDirectionChanged` too, and lay the root out again at once (one connection per group tile, made and undone as the driver builds and removes them).
+
+**Assumed for now:** A: only another script can do it, and Tessellate owns the tiles it built.
