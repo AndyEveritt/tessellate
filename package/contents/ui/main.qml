@@ -20,6 +20,8 @@
 // QML below take each change at once (src/controller/settings.ts; PLAN.md,
 // Settings).
 // KeyPreset.qml offers the opt-in key preset, once, and on request.
+// What Tessellate remembers across logouts (tiling off, monocle, trees by
+// app id) is in StateStore.qml's file.
 
 import QtQuick
 import QtQml.Models
@@ -101,6 +103,10 @@ Item {
         id: osd
     }
 
+    StateStore {
+        id: stateStore
+    }
+
     AnimEffect {
         wanted: config.values.animations
     }
@@ -115,6 +121,7 @@ Item {
             callLater: f => Qt.callLater(f),
             settings: config.values,
             effects: effects,
+            store: stateStore,
             wrapDesktops: () => KWinComponents.Options.rollOverDesktops
         });
     }
