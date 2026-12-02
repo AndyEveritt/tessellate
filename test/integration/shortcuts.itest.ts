@@ -346,8 +346,13 @@ describeWithKWin("the move indicator in a real KWin", () => {
     const DESTINATION = "Tessellate destination";
     /** Breeze's highlight colour (KWIN-NOTES.md 75). */
     const ACCENT = "#3daee9";
-    /** The global animation speed: 5 times slower than normal, so the indicator lasts long enough to photograph. */
-    const SLOW = 5;
+    /**
+     * The global animation speed: 20 times slower than normal, so the indicator lasts long enough to photograph
+     * (8 s, then a 4 s fade). Under load spectacle takes seconds to capture the screen and more to exit, so a shot can
+     * catch the fade-in and the next one land after the flash: at 5 times slower (2 s), beside 16 busy processes, 7
+     * runs in 20 read the empty gap (#000000), as did every run whose shots were delayed 2.5 s (spectacle --delay).
+     */
+    const SLOW = 20;
     let session: KWinSession;
     let probe: Probe;
 
@@ -392,14 +397,15 @@ describeWithKWin("the move indicator in a real KWin", () => {
         expect(order.indexOf(DESTINATION)).toBeGreaterThan(Math.max(order.indexOf("a"), order.indexOf("c")));
         // On screen once faded in (shortDuration): a 6 px band in Breeze's accent, half of it in the gap, and an accent tint over c.
         const y = Math.round(column.y + column.height * 0.75);
+        // Again after a shot that caught the fade-in, until it may be fading out (veryLongDuration after the swap).
         let look = { band: "", inside: "" };
-        for (let i = 0; i < 5 && look.band !== ACCENT; i++) {
+        do {
             const png = readPng(await screenshot(session, "1-indicator-after-swap"));
             look = { band: png.pixel(column.x - 2, y), inside: png.pixel(column.x + 100, y) };
-        }
+        } while (look.band !== ACCENT && Date.now() < start + 400 * SLOW);
         expect(look.band).toBe(ACCENT);
         expect(["#4d4d4d", ACCENT]).not.toContain(look.inside);
-        await probe.waitFor((x) => !windowByCaption(x, DESTINATION), { since: probe.mark(), timeoutMs: 15_000, description: "the indicator gone" });
+        await probe.waitFor((x) => !windowByCaption(x, DESTINATION), { since: probe.mark(), timeoutMs: 30_000, description: "the indicator gone" });
         // veryLongDuration, then a fade over longDuration (at normal speed 400 and 200 ms).
         expect(Date.now() - start).toBeGreaterThanOrEqual(400 * SLOW);
 
@@ -411,5 +417,5 @@ describeWithKWin("the move indicator in a real KWin", () => {
         await probe.waitFor((x) => JSON.stringify(windowByCaption(x, DESTINATION)?.frame) === JSON.stringify(grow({ x: 8, y: 8, width: 1584, height: 884 }, 3)),
             { since: mark, description: "the indicator around the whole tiled area" });
         expect(messagesFromPackage(session)).toEqual([]);
-    });
+    }, 60_000); // veryLongDuration and longDuration at SLOW: 12 s.
 });

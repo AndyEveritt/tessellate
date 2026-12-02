@@ -64,27 +64,66 @@ from probe import ProbeError, bus_call, gv_string, wait_for  # noqa: E402
 @contextlib.contextmanager
 def package_lock() -> Iterator[None]:
     """Holds the lock on build/'s package that the integration tests share
-    (test/harness/package.ts), when they run this script: its path is in
-    TESSELLATE_PACKAGE_LOCK, empty or unset when the caller holds it already
-    or no test runs. A directory, made atomically."""
-    lock = os.environ.get("TESSELLATE_PACKAGE_LOCK", "")
-    if not lock:
+    (test/harness/package.ts withLock, which says how), when they run this
+    script: its path is in TESSELLATE_PACKAGE_LOCK, empty or unset when the
+    caller holds it already or no test runs."""
+    lock = Path(os.environ.get("TESSELLATE_PACKAGE_LOCK", ""))
+    if not lock.name:
         yield
         return
-    Path(lock).parent.mkdir(parents=True, exist_ok=True)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    me = holder_entry(os.getpid()) or f"{os.getpid()}-0"
     deadline = time.monotonic() + 120
-    while True:
-        try:
-            Path(lock).mkdir()
-            break
-        except FileExistsError:
-            if time.monotonic() > deadline:
-                raise ProbeError(f"{lock} is still held; remove it if no test is running") from None
-            time.sleep(0.2)
+    while not try_lock(lock, me):
+        if time.monotonic() > deadline:
+            raise ProbeError(f"{lock} is still held, by {', '.join(holders(lock)) or 'nobody named'}")
+        time.sleep(0.2)
     try:
         yield
     finally:
-        Path(lock).rmdir()
+        (lock / me).unlink()
+        with contextlib.suppress(OSError):
+            lock.rmdir()
+
+
+def holder_entry(pid: int) -> str | None:
+    """A process's entry in a lock, `<pid>-<start>`: its start time (field 22
+    of /proc/<pid>/stat, after the command name in parentheses) tells it from
+    a later process given the same pid. None if it is gone."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
+    fields = stat[stat.rindex(")") + 2 :].split(" ")
+    return f"{pid}-{fields[19]}" if len(fields) > 19 else None
+
+
+def holders(lock: Path) -> list[str]:
+    try:
+        return [p.name for p in lock.iterdir()]
+    except OSError:
+        return []
+
+
+def try_lock(lock: Path, me: str) -> bool:
+    """Takes the lock as withLock does; else lets go of it for a holder that
+    is gone."""
+    made = Path(tempfile.mkdtemp(prefix=f"{lock.name}.", dir=lock.parent))
+    (made / me).touch()
+    try:
+        made.rename(lock)
+        return True
+    except OSError:
+        shutil.rmtree(made, ignore_errors=True)
+    if not Path("/proc/self/stat").exists():
+        return False
+    for entry in holders(lock):
+        pid, _, start = entry.partition("-")
+        if pid.isdigit() and start.isdigit() and holder_entry(int(pid)) != entry:
+            with contextlib.suppress(OSError):
+                (lock / entry).unlink()
+                lock.rmdir()
+    return False
 
 
 def package() -> None:
