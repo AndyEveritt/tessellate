@@ -1,0 +1,166 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// What the controller remembers across logouts (memory.ts) on the fake KWin:
+// each "login" is a new controller on a new fake KWin with the store the
+// last one wrote, and windows that come back with new ids, in any order.
+
+import { describe, expect, it } from "vitest";
+import { wsKey } from "../engine/index.js";
+import type { StateStore } from "./memory.js";
+import { setup } from "./setup.testing.js";
+
+const DESKTOP = { activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" };
+
+/** A store in memory: what was saved last, and every write. */
+function memoryStore(text: unknown = null) {
+    const writes: string[] = [];
+    const store: StateStore & { writes: string[]; last(): unknown } = {
+        writes,
+        load: () => text,
+        save: (t) => {
+            writes.push(t);
+        },
+        last: () => (writes.length > 0 ? JSON.parse(writes[writes.length - 1] as string) : null),
+    };
+    return store;
+}
+
+/** A controller with that store; open(caption, app) opens a window of app (its resourceClass). */
+function login(store: StateStore) {
+    const t = setup({}, () => {}, { store });
+    const open = (caption: string, app: string) => {
+        const w = t.open(caption, { type: { resourceClass: app } });
+        t.settle();
+        return w;
+    };
+    const tiling = () => t.controller.engine.state.workspaces.get(wsKey(DESKTOP))?.tiling;
+    return { ...t, open, tiling };
+}
+
+/** row[a, stack[b, c]] with a at 0.7: a of app A, b and c of app B. */
+function arrange(t: ReturnType<typeof login>) {
+    const a = t.open("a", "A");
+    t.open("b", "B");
+    t.open("c", "B");
+    t.controller.trigger("Tessellate Grow Selection");
+    t.controller.trigger("Tessellate Toggle Stack");
+    t.settle();
+    t.kwin.activate(a);
+    t.settle();
+    t.controller.trigger("Tessellate Resize Right");
+    t.settle();
+    return a;
+}
+
+describe("Memory: what is saved", () => {
+    it("saves each workspace's tree by app id, on the tick it changes, and its tiling flag when toggled", () => {
+        const store = memoryStore();
+        const t = login(store);
+        expect(store.writes).toEqual([]);
+        t.open("a", "A");
+        // A lone window: nothing to restore, nothing written.
+        expect(store.writes).toEqual([]);
+        t.open("b", "B");
+        expect(store.last()).toEqual({ version: 1, workspaces: [{ ...DESKTOP, layout: { axis: "row", weights: [0.5, 0.5], children: [{ app: "A" }, { app: "B" }] } }] });
+        const writes = store.writes.length;
+        t.settle();
+        expect(store.writes.length).toBe(writes);
+        t.controller.trigger("Tessellate Toggle Tiling");
+        t.settle();
+        expect(store.last()).toMatchObject({ workspaces: [{ ...DESKTOP, tiling: false }] });
+        t.controller.trigger("Tessellate Toggle Tiling");
+        t.settle();
+        expect(store.last()).toEqual({ version: 1, workspaces: [{ ...DESKTOP, layout: { axis: "row", weights: [0.5, 0.5], children: [{ app: "A" }, { app: "B" }] } }] });
+    });
+
+    it("keeps the tree saved before windows closed, as they do one by one at a logout", () => {
+        const store = memoryStore();
+        const t = login(store);
+        arrange(t);
+        const saved = store.last();
+        expect(saved).toMatchObject({ workspaces: [{ layout: { axis: "row", children: [{ app: "A" }, { stack: ["B", "B"], active: 0 }] } }] });
+        for (const w of t.kwin.workspace.windows.slice()) t.kwin.closeWindow(w);
+        t.settle();
+        expect(store.last()).toEqual(saved);
+    });
+});
+
+describe("Memory: what comes back", () => {
+    it("rebuilds a saved tree (weights, stacks) once the same apps' windows are back, in any order", () => {
+        const first = memoryStore();
+        const before = login(first);
+        arrange(before);
+        const weights = (first.last() as { workspaces: { layout: { weights: number[] } }[] }).workspaces[0]?.layout.weights;
+        expect(weights?.[0]).toBeGreaterThan(0.5);
+
+        const t = login(memoryStore(first.writes[first.writes.length - 1]));
+        t.open("c2", "B");
+        t.open("a2", "A");
+        expect(t.tree()).toBe("row[c2, a2]");
+        t.open("b2", "B");
+        // A stack's first tile is its tab bar's header (_).
+        expect(t.tree()).toBe("row[a2, column[_, c2+b2]]");
+        const root = t.kwin.rootTile(t.kwin.outputs[0]!, t.kwin.currentDesktop);
+        expect(root.tiles[0]!.relativeGeometry.width).toBeCloseTo(weights?.[0] ?? 0, 2);
+    });
+
+    it("puts tiling off back on its workspace", () => {
+        const store = memoryStore(JSON.stringify({ version: 1, workspaces: [{ ...DESKTOP, tiling: false }] }));
+        const t = login(store);
+        expect(t.tiling()).toBe(false);
+        t.open("a", "A");
+        t.open("b", "B");
+        expect(t.tree()).toBe("empty");
+        // The tree is kept while tiling is off, and saved with the flag.
+        expect(store.last()).toMatchObject({ workspaces: [{ ...DESKTOP, tiling: false, layout: { axis: "row" } }] });
+    });
+
+    it("gives up on a saved tree once a window it has no place for is there, or the user arranges the windows, and saves what is there", () => {
+        const saved = JSON.stringify({ version: 1, workspaces: [{ ...DESKTOP, layout: { axis: "column", weights: [0.2, 0.8], children: [{ app: "A" }, { app: "B" }] } }] });
+        const other = login(memoryStore(saved));
+        other.open("a", "A");
+        other.open("x", "X");
+        other.open("b", "B");
+        expect(other.tree()).toBe("row[a, column[x, b]]");
+
+        const store = memoryStore(saved);
+        const arranged = login(store);
+        arranged.open("a", "A");
+        arranged.controller.trigger("Tessellate Toggle Stack");
+        arranged.settle();
+        arranged.open("b", "B");
+        expect(arranged.tree()).toBe("column[_, a+b]");
+        expect(store.last()).toMatchObject({ workspaces: [{ layout: { stack: ["A", "B"] } }] });
+    });
+
+    it("starts afresh from a damaged or unknown file, saying so, and replaces it on the next change", () => {
+        for (const text of ['{"version":1,"worksp', '{"version":9}', ["a", "b"]]) {
+            const store = memoryStore(text);
+            const t = login(store);
+            expect(t.log.some((l) => l.startsWith("Tessellate: saved state: "))).toBe(true);
+            t.open("a", "A");
+            t.open("b", "B");
+            expect(t.tree()).toBe("row[a, b]");
+            expect(store.last()).toMatchObject({ version: 1 });
+        }
+    });
+
+    it("carries on when the store fails, logging once", () => {
+        const store: StateStore = {
+            load: () => {
+                throw new Error("no store");
+            },
+            save: () => {
+                throw new Error("disk full");
+            },
+        };
+        const t = login(store);
+        expect(t.log.filter((l) => l.startsWith("Tessellate: saved state: "))).toHaveLength(1);
+        t.open("a", "A");
+        t.open("b", "B");
+        t.open("c", "C");
+        expect(t.tree()).toBe("row[a, column[b, c]]");
+        expect(t.log.filter((l) => l.includes("saving state"))).toHaveLength(1);
+    });
+});

@@ -18,6 +18,7 @@ import { DimInactive, dimsInactive, showsBorder, type Effects } from "./highligh
 import { MoveIndicator } from "./indicator.js";
 import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
+import { Memory, type StateStore } from "./memory.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
 import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
@@ -57,6 +58,11 @@ export interface ControllerOptions {
      * reads (KWIN-NOTES.md 85). Default false, KWin's default.
      */
     wrapDesktops?(): boolean;
+    /**
+     * Where what Tessellate remembers across logouts is kept (main.qml's
+     * StateStore.qml; memory.ts). Without it nothing is remembered.
+     */
+    store?: StateStore;
 }
 
 /** A window the controller manages (tiled or floating), and its signal connections. */
@@ -144,6 +150,8 @@ export class Controller {
     /** The window the focus frame is shown around (null: hidden), and whether the selection highlight is shown. */
     private framed: Window | null = null;
     private highlighted = false;
+    /** Saved tiling and monocle flags and trees (memory.ts). */
+    private readonly memory: Memory;
 
     /** `ui`: what main.qml draws for the controller (src/ui). */
     constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI, private readonly options: ControllerOptions) {
@@ -154,6 +162,7 @@ export class Controller {
         this.engine.setOptions(engineOptions(this.settings));
         this.dim = this.dimFor(this.settings);
         this.places = new Places(workspace);
+        this.memory = new Memory(options.store ?? null, log);
         this.driver = new Driver(workspace, {
             // A window being moved is where the pointer is, not in its slot: the driver leaves it out until it lands.
             window: (ref) => {
@@ -746,15 +755,18 @@ export class Controller {
         this.scheduled = false;
         if (this.disposed) return;
         const areas = this.areasDirty;
-        const batch: Command[] = areas ? this.places.areas() : [];
+        const batch = areas ? this.places.areas() : [];
         this.areasDirty = false;
         batch.forEach((cmd) => this.run(cmd));
+        // Saved flags go back on each workspace once it exists (its first setArea).
+        if (areas) this.memory.restoreFlags(this.engine, batch.map((cmd) => cmd.ws)).forEach((cmd) => this.run(cmd));
         // Actions can queue commands (a window floated): those run in this tick too.
         for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift()) {
             if (typeof next === "function") next();
             else this.run(next);
         }
         this.readBack();
+        this.memory.restoreTrees(this.engine, this.appOf).forEach((cmd) => this.run(cmd));
         this.unmaximise();
         this.checkSuspects();
         if (this.screensDirty) {
@@ -791,7 +803,15 @@ export class Controller {
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
         const active = this.workspace.activeWindow;
         this.activeAtTick = active ? refOf(active) : null;
+        this.guard.run("saving state", () => this.memory.save(this.engine, this.appOf));
     }
+
+    /** A window's app id (KWin's resourceClass: the Wayland app id, or X11's WM_CLASS class), or null. */
+    private readonly appOf = (ref: WinRef): string | null => {
+        const w = this.tracked.get(ref)?.window;
+        const app = w ? String(w.resourceClass || "") : "";
+        return app || null;
+    };
 
     /**
      * Windows whose frame changed, tiled on a workspace on screen that is
@@ -856,6 +876,7 @@ export class Controller {
         this.guard.run(`engine ${cmd.kind}`, () => {
             if (this.settings.debug) console.info(`Tessellate debug: ${JSON.stringify(cmd)}`);
             const changed = this.engine.apply([cmd]);
+            this.memory.noted(cmd, changed);
             changed.forEach((k) => this.stale.add(k));
             any = changed.size > 0;
             if (any) this.drag?.changed();
