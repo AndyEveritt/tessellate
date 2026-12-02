@@ -84,9 +84,16 @@ describeWithKWin("tessellate-anim, the animation effect", () => {
     }, 15_000);
     const effects = async (method: string, name: string) =>
         (await session.bus.call("org.kde.KWin", "/Effects", `org.kde.kwin.Effects.${method}`, [gvString(name)]))[0];
-    /** Sets the global animation speed as System Settings does (KWin watches kdeglobals). */
-    const speed = (factor: number) => run("kwriteconfig6", ["--notify", "--file", "kdeglobals", "--group", "KDE", "--key", "AnimationDurationFactor", String(factor)],
-        { XDG_CONFIG_HOME: session.dirs.config, DBUS_SESSION_BUS_ADDRESS: session.clientEnv.DBUS_SESSION_BUS_ADDRESS! });
+    /** Sets the global animation speed as System Settings does (KWin watches kdeglobals), and waits until the effect has it. */
+    async function speed(factor: number): Promise<void> {
+        const mark = events.length;
+        const env = { XDG_CONFIG_HOME: session.dirs.config, DBUS_SESSION_BUS_ADDRESS: session.clientEnv.DBUS_SESSION_BUS_ADDRESS! };
+        await run("kwriteconfig6", ["--file", "kdeglobals", "--group", "KDE", "--key", "AnimationDurationFactor", String(factor)], env);
+        // The change notification `kwriteconfig6 --notify` would send, which it can exit before sending: gdbus flushes it.
+        const key = [...Buffer.from("AnimationDurationFactor")].join(", ");
+        await run("gdbus", ["emit", "--session", "--object-path", "/kdeglobals", "--signal", "org.kde.kconfig.notify.ConfigChanged", `{'KDE': [[byte ${key}]]}`], env);
+        await event((e) => e.ev === "config" && e.duration === 250 * factor, `animation speed ${factor} applied`, mark);
+    }
 
     beforeAll(async () => {
         const data = path.join(REPO_ROOT, "test-artifacts/.build/anim-effect-data");

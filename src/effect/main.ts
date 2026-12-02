@@ -109,7 +109,7 @@ function manage(window: EffectWindow): void {
     window.windowFrameGeometryChanged.connect((w, old) => animator.geometryChanged(w, old));
     window.windowStartUserMovedResized.connect((w) => animator.interactiveStarted(w));
     window.windowFinishUserMovedResized.connect((w) => animator.interactiveFinished(w));
-    // Before KWin changes the frame (KWIN-NOTES.md 120).
+    // Before KWin changes the frame (KWIN-NOTES.md 123).
     window.windowMaximizedStateAboutToChange.connect((w) => animator.mark(w, "maximize"));
     window.windowFullScreenChanged.connect((w) => animator.mark(w, "fullScreenChange"));
     window.minimizedChanged.connect((w) => {
@@ -119,7 +119,11 @@ function manage(window: EffectWindow): void {
 }
 
 loadConfig();
-effect.configChanged.connect(loadConfig);
+// Also when the animation speed changes (KWIN-NOTES.md 124).
+effect.configChanged.connect(() => {
+    loadConfig();
+    debugLog({ ev: "config", duration: host.duration() });
+});
 effect.animationEnded.connect((w) => animator.ended(w));
 effects.windowAdded.connect((w) => {
     manage(w);
