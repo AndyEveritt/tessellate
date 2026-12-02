@@ -20,6 +20,9 @@ export type MemoryFile = Pick<StateFile, "read" | "save">;
 /** The key the document is saved under, in the file's [General] group. */
 export const STATE_KEY = "state";
 
+/** The key the roots the driver has taken over are saved under, by the controller (driver/held.ts), in the same file. */
+export const HELD_KEY = "layouts";
+
 /**
  * Commands by which the user arranges a tree: after one, a saved tree that
  * hasn't come back on that workspace yet never will (the user has made a

@@ -150,6 +150,7 @@ This needs the installed copy.
 - [ ] Monocle and stacks on a desktop that isn't shown, then `unload`: every
       window, on every desktop, is untiled and shown.
 - [ ] A maximised window is still maximised after Meta+Y off or `unload`.
+- [ ] Make a layout of your own with Meta+T (Tessellate unloaded, or tiling off there with Meta+Y), different on two desktops. `load` (or Meta+Y on), open windows on both desktops, wait a few seconds, then log out and in (and, another time, `kwin_wayland --replace`). `load` again if it isn't installed, then `unload`: each desktop has its own layout back in Meta+T, and again after a further logout and login.
 
 ### Panel applet
 

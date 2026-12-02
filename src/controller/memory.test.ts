@@ -7,21 +7,27 @@
 
 import { describe, expect, it } from "vitest";
 import { wsKey } from "../engine/index.js";
-import type { MemoryFile } from "./memory.js";
+import { HELD_KEY, type MemoryFile } from "./memory.js";
 import { setup } from "./setup.testing.js";
 
 const DESKTOP = { activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" };
 
-/** A store in memory: what was saved last, and every write. */
-function memoryStore(text = "") {
+/** A store in memory: what was saved last under "state", and every write of it; the driver's roots under HELD_KEY. */
+function memoryStore(text = "", held = "") {
     const writes: string[] = [];
-    const store: MemoryFile & { writes: string[]; last(): unknown } = {
+    const store: MemoryFile & { writes: string[]; held: string; last(): unknown } = {
         writes,
+        held,
         read: (key) => {
+            if (key === HELD_KEY) return store.held;
             expect(key).toBe("state");
             return text;
         },
         save: (key, t) => {
+            if (key === HELD_KEY) {
+                store.held = t;
+                return;
+            }
             expect(key).toBe("state");
             writes.push(t);
         },
@@ -166,5 +172,23 @@ describe("Memory: what comes back", () => {
         t.open("c", "C");
         expect(t.tree()).toBe("row[a, column[b, c]]");
         expect(t.log.filter((l) => l.includes("saving state"))).toHaveLength(1);
+    });
+});
+
+describe("the user's custom-tile layouts (driver/held.ts)", () => {
+    it("are kept under their own key once a root is taken over, with each tree built there", () => {
+        const store = memoryStore();
+        const t = login(store);
+        t.open("a", "A");
+        t.open("b", "B");
+        const doc = JSON.parse(store.held) as { version: number; roots: { output: string; desktop: string; built: unknown[] }[] };
+        expect(doc.version).toBe(1);
+        expect(doc.roots.map((r) => [r.output, r.desktop, r.built.length])).toEqual([["Virtual-0", "desktop-1", 2]]);
+        expect(t.log).toEqual([]);
+    });
+
+    it("are read at the next login, and a document that can't be read is forgotten, saying so", () => {
+        const t = login(memoryStore("", "{"));
+        expect(t.log).toEqual(["Tessellate: saved layouts: not JSON; what can't be read is forgotten"]);
     });
 });
