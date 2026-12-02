@@ -143,6 +143,7 @@ class FakeWindow {
     readonly captionChanged = new FakeSignal<() => void>();
     readonly keepAboveChanged = new FakeSignal<(keepAbove: boolean) => void>();
     readonly keepBelowChanged = new FakeSignal<(keepBelow: boolean) => void>();
+    readonly transientChanged = new FakeSignal<() => void>();
     /** The window it is a transient of (FakeWindowOptions.transientFor). */
     transientFor: Window | null = null;
     private keepAboveValue = false;

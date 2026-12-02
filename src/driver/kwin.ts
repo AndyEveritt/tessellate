@@ -7,7 +7,7 @@
 // surface, and so is the controller, which imports the driver; the lint rule for tile writes (eslint.config.js) still sees these
 // members as kwin-api's.
 
-import type { LayoutDirection, MaximizeMode } from "kwin-api";
+import type { LayoutDirection, MaximizeMode, Window } from "kwin-api";
 import type { QSize, Signal } from "kwin-api/qt";
 
 declare module "kwin-api" {
@@ -55,5 +55,9 @@ declare module "kwin-api/qml" {
         slotSwitchToRightScreen(): void;
         slotSwitchToAboveScreen(): void;
         slotSwitchToBelowScreen(): void;
+        /** Keeps `above` directly over `below` in every restack, until either goes (KWIN-NOTES.md 41, 190). */
+        constrain(below: Window, above: Window): void;
+        /** Removes that pair's constraint, whoever made it (191). */
+        unconstrain(below: Window, above: Window): void;
     }
 }

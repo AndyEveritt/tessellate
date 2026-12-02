@@ -16,6 +16,7 @@ import { Actions } from "./actions.js";
 import { Drag, outputAt, type DragHost } from "./drag.js";
 import { DimInactive, dimsInactive, showsBorder, type Effects } from "./highlight.js";
 import { MoveIndicator } from "./indicator.js";
+import { FloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
@@ -92,6 +93,7 @@ export class Controller {
     private readonly actions: Actions;
     private readonly tabBars: TabBarSync;
     private readonly indicator: MoveIndicator;
+    private readonly layer: FloatingLayer;
     private readonly connections = new Connections();
     private readonly tracked = new Map<WinRef, Tracked>();
     /** Commands and keyboard actions since the last tick, in order. */
@@ -186,6 +188,12 @@ export class Controller {
             keepingFocus: (f) => this.keepingFocus(f),
             osd: (message) => this.guard.run("osd", () => ui.osd.show(message)),
             moved: (key, windows) => this.indicator.moved(key, windows),
+        });
+        this.layer = new FloatingLayer({
+            engine: this.engine,
+            workspace,
+            window: (ref) => this.tracked.get(ref)?.window ?? null,
+            moving: (ref) => this.tracked.get(ref)?.moving === "move",
         });
         this.indicator = new MoveIndicator({
             engine: this.engine,
@@ -322,6 +330,7 @@ export class Controller {
         this.tracked.forEach((t) => t.connections.disconnectAll());
         this.roots.forEach((r) => r.connections.disconnectAll());
         this.roots.clear();
+        this.guard.run("letting go of the floating windows", () => this.layer.dispose());
         this.guard.run("restoring the user's layouts", () => this.driver.restore());
         this.tracked.clear();
         this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
@@ -401,6 +410,11 @@ export class Controller {
         on(w.activitiesChanged, "activitiesChanged", () => this.place(t));
         // A tab shows its member's caption (the tick sends it to the bar).
         on(w.captionChanged, "captionChanged", () => {});
+        // What keeps floating windows above tiled ones depends on these (layers.ts).
+        on(w.keepAboveChanged, "keepAboveChanged", () => {});
+        on(w.keepBelowChanged, "keepBelowChanged", () => {});
+        on(w.transientChanged, "transientChanged", () => {});
+        on(w.maximizedChanged, "maximizedChanged", () => {});
         // Echoes of the driver's own writes come later than its writes
         // (KWIN-NOTES.md 26); the tick compares them with what it assigned.
         on(w.tileChanged, "tileChanged", () => this.suspects.add(ref));
@@ -641,6 +655,7 @@ export class Controller {
         this.tracked.delete(t.ref);
         this.expected.delete(t.ref);
         this.actions.forget(t.ref);
+        this.layer.forget(t.ref);
         this.queue.push({ kind: "remove", win: t.ref });
     }
 
@@ -770,6 +785,7 @@ export class Controller {
         this.guard.run("a tab dropped", () => this.tabLanded());
         this.focusShown();
         this.guard.run("tab bars", () => this.tabBars.update());
+        this.guard.run("floating windows above tiled ones", () => this.layer.update());
         this.showHighlights();
         this.guard.run("move indicator", () => this.indicator.show());
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
