@@ -353,28 +353,11 @@ account's name, lower-cased, as Fedora and openSUSE account names are.
 
 ## Q20. A monitor unplugged and plugged in again
 
-**Context:** the plan doesn't say what happens to a screen's windows and
-layout when its monitor goes and comes back (a laptop leaving its dock, a
-monitor switched off, a resume that wakes it late). KWin moves the windows
-of an output that goes to another output, and back when it returns, but
-only windows whose state it finds as it left it (its placement tracker,
-`KWIN-NOTES.md` 163): tiled windows Tessellate laid out on the other screen
-meanwhile often stay there. While the output is gone its windows are tiled
-on the screens left, each next to the window focused there, like any
-window moved to a screen.
+**Context:** the plan doesn't say what happens to a screen's windows and layout when its monitor goes and comes back (a laptop leaving its dock, a monitor switched off, a resume that wakes it late). KWin moves the windows of an output that goes to another output, and back when it returns, but only windows whose state it finds as it left it (its placement tracker, `KWIN-NOTES.md` 163): tiled windows Tessellate laid out on the other screen meanwhile often stay there. While the output is gone its windows are tiled on the screens left, each next to the window focused there, like any window moved to a screen.
 
 **Options:**
-- A. As COSMIC and KWin's own tracker intend: when the output comes back,
-  its windows go back to it, and its layout comes back as it was (the same
-  tree and sizes, matched by app as at a login), unless the user arranged
-  that screen's windows meanwhile or opened another window there.
-- B. Windows stay where they are when the output comes back; the user
-  moves them back.
-- C. As A, but without the layout: the windows go back and are placed
-  afresh.
+- A. As COSMIC and KWin's own tracker intend: when the output comes back, its windows go back to it, and its layout comes back as it was (the same tree and sizes, matched by app as at a login), unless the user arranged that screen's windows meanwhile or opened another window there.
+- B. Windows stay where they are when the output comes back; the user moves them back.
+- C. As A, but without the layout: the windows go back and are placed afresh.
 
-**Assumed for now:** A. Tessellate notes the windows of each output that
-goes and keeps its saved trees (`Memory.outputsGone`); when it comes back
-it sends back those KWin hasn't, and the trees come back once their apps'
-windows are all there (`src/controller/index.ts`, `outputsChanged`;
-`hotplug.itest.ts`).
+**Assumed for now:** A. Tessellate notes the windows of each output that goes and keeps its saved trees (`Memory.outputsGone`); when it comes back it sends back those KWin hasn't, and the trees come back once their apps' windows are all there (`src/controller/index.ts`, `outputsChanged`; `hotplug.itest.ts`).
