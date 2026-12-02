@@ -118,6 +118,7 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-tab-bar-look": tessellateTabBar,
     "ui-tab-bar-scale": tessellateTabBar,
     "ui-tab-bar-drag": tessellateTabBar,
+    "ui-tab-bar-drag-out": tessellateTabBar,
     "ui-tab-bar-close": tessellateTabBar,
 };
 

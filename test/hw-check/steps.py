@@ -606,6 +606,15 @@ def ui_tab_bar(c: Check) -> None:
     )
     c.ui.ask("ui-tab-bar-drag", "Dragging tabs to reorder them, and scrolling, feel right")
     c.ui.say(
+        "Drag a tab down out of the bar: a small copy of the tab follows the pointer, and KWin's",
+        "outline shows where it will land, as when dragging a window by its title bar (middle of",
+        "a window: stack; near an edge: split; the other screen too). Release: the window leaves",
+        "the stack and lands there, with focus. Drag one out and back over the bar: no outline,",
+        "and releasing reorders it. Drag one out and press Escape: the drag ends. If Float is",
+        "bound, press it mid-drag: the window drops floating under the pointer.",
+    )
+    c.ui.ask("ui-tab-bar-drag-out", "Dragging a tab out of the bar previews and drops like a window drag")
+    c.ui.say(
         "Hover a tab: a close button shows at its end, and the tab is tinted. Click it: that",
         "window closes. Middle-click another tab: it closes too. The pointer stays an arrow.",
     )
