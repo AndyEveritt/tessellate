@@ -316,3 +316,15 @@ account's name, lower-cased, as Fedora and openSUSE account names are.
   is built on each service.
 
 **Assumed for now:** A.
+
+## Q17. The user's tile layout when Tessellate never runs again
+
+**Context:** KWin saves every custom-tile root to kwinrc 2 s after it changes, Tessellate's tiles too, and nothing else saves them (`KWIN-NOTES.md` 160). So after a logout, a KWin restart or a crash while Tessellate tiles, KWin starts with Tessellate's tiles, and the user's layout is only in Tessellate's state file (`layouts`, `src/driver/held.ts`), which Tessellate puts back the next time it stops tiling that desktop, or as it starts with tiling off there. If Tessellate never runs again (disabled or removed while KWin isn't running, or a logout within 2 s of `unload`), Meta+T shows Tessellate's tiles (often none, as the windows close first at a logout). A script can't write kwinrc, and KWin has no call to save tiles at once.
+
+**Options:**
+- A. As built: put back when Tessellate next runs; nothing more.
+- B. As A, plus a `tools/kwinscript.py` command (host, no KWin needed) that writes the kept layouts to kwinrc with `kwriteconfig6` while KWin isn't running, or loads a tiny script that writes them back.
+- C. Tell the user in the docs to `unload` (or disable) and wait a few seconds before logging out when they want KWin's own layouts back for good.
+
+**Assumed for now:** A, with C's advice in `AGENTS.md`.
+
