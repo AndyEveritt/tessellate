@@ -5,6 +5,7 @@
 // and the Plasma processes that register them at runtime. Used by spike S5
 // (docs/plasma-shortcuts.md) to check Tessellate's bindings against Plasma's.
 
+import type { ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { gvString, type GValue, type SessionBus } from "./dbus.js";
 import type { KWinSession } from "./session.js";
@@ -133,24 +134,54 @@ export function componentPath(component: string): string {
     return `/component/${component.replace(/[^A-Za-z0-9_]/g, "_")}`;
 }
 
-/** Start kactivitymanagerd, then PLASMA_SHORTCUT_CLIENTS in order, each once the previous has registered its shortcuts. */
-export async function startPlasmaShortcutClients(session: KWinSession, timeoutMs = 30_000): Promise<void> {
+/**
+ * Start kactivitymanagerd, then PLASMA_SHORTCUT_CLIENTS in order, each once
+ * the previous has registered its shortcuts. plasmashell registers the
+ * activity switcher's from its desktop view's QML (Desktop.qml): within
+ * 2 s on a quiet machine, 8-26 s while a full suite starts its sessions
+ * alongside on a loaded host. Started in that burst it sometimes never
+ * does, though its desktop and panel are loaded and every other shortcut
+ * of it is registered; started again, it does. So a client that hasn't
+ * registered all its shortcuts within `timeoutMs` is started again, up to
+ * `starts` times in all.
+ */
+export async function startPlasmaShortcutClients(session: KWinSession, timeoutMs = 45_000, starts = 3): Promise<void> {
     await session.startActivityManager();
     for (const c of PLASMA_SHORTCUT_CLIENTS) {
-        session.spawnClient(c.command, []);
-        await waitForShortcuts(session, c.registers, timeoutMs);
+        for (let start = 1; ; start++) {
+            const child = session.spawnClient(c.command, []);
+            const missing = await waitForShortcuts(session, c.registers, timeoutMs);
+            if (missing.length === 0) break;
+            const what = `${c.command} registered no ${missing.join(", ")} in ${timeoutMs} ms`;
+            if (start === starts) throw new Error(`${what}, ${starts} times\n${session.tail()}`);
+            console.warn(`${what}; starting it again`);
+            await stopped(child);
+        }
     }
 }
 
-async function waitForShortcuts(session: KWinSession, wanted: string[], timeoutMs: number): Promise<void> {
+/** The shortcuts of `wanted` still missing once all are registered (none) or `timeoutMs` has passed. */
+async function waitForShortcuts(session: KWinSession, wanted: string[], timeoutMs: number): Promise<string[]> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
         const have = (await globalShortcuts(session.bus)).map((s) => `${s.component}/${s.action}`);
         const missing = wanted.filter((w) => !have.some((h) => (w.endsWith("/") ? h.startsWith(w) : h === w)));
-        if (missing.length === 0) return;
-        if (Date.now() > deadline) throw new Error(`Never registered: ${missing.join(", ")}\n${session.tail()}`);
+        if (missing.length === 0 || Date.now() > deadline) return missing;
         await new Promise((r) => setTimeout(r, 250));
     }
+}
+
+/** Terminates a client and resolves once it has exited (killed after 5 s). */
+function stopped(child: ChildProcess): Promise<void> {
+    if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+        child.once("exit", () => {
+            clearTimeout(timer);
+            resolve();
+        });
+        child.kill("SIGTERM");
+    });
 }
 
 /** Rebind an action of any component, as System Settings does. */

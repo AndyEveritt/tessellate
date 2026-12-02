@@ -24,7 +24,7 @@ describeWithKWin("spike S5: Plasma's default shortcuts vs PLAN.md", () => {
     beforeAll(async () => {
         session = await plasmaSession("spike-s5-shortcuts");
         shortcuts = await globalShortcuts(session.bus);
-    }, 120_000);
+    }, 240_000);
 
     afterAll(async () => {
         await session?.stop();
