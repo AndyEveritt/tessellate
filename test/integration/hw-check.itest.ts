@@ -13,7 +13,8 @@ import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    KWinSession, openTestWindow, OVERLAY_PREFIX, Probe, REPO_ROOT, windowByCaption, type ProbeState, type TestWindow,
+    A11Y_ENV, a11yBus, centreOf, descendants, inputFor, KWinSession, openTestWindow, OVERLAY_PREFIX, Probe, REPO_ROOT, showing,
+    waitForKWinWindow, windowByCaption, type ProbeState, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, LOCKING_ENV } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
@@ -107,6 +108,11 @@ function tessellateSettings(s: ProbeState): boolean {
     return [1, 2].every((i) => !!windowByCaption(s, `tessellate-hw-settings-${i}`)?.tile);
 }
 
+/** Tessellate (loaded by the key preset step) has tiled the step's two windows. */
+function tessellateKeys(s: ProbeState): boolean {
+    return [1, 2].every((i) => !!windowByCaption(s, `tessellate-hw-keys-${i}`)?.tile);
+}
+
 /** What each question's scenario looks like to the probe. */
 const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "s3-anim-half": (s) => stack(s, "half", 3) && frameOf(s, "tessellate-hw-half-1")!.width < 700,
@@ -158,6 +164,9 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
         && !windowByCaption(s, "Tessellate focus frame"),
     "ui-settings-page": tessellateSettings,
     "ui-settings-apply": tessellateSettings,
+    "ui-key-preset-dialog": tessellateKeys,
+    "ui-key-preset-keys": tessellateKeys,
+    "ui-key-preset-restored": (s) => tessellateKeys(s) && !windowByCaption(s, "Tessellate: COSMIC Keys"),
 };
 
 /** Answers; the others are "ok". */
@@ -176,7 +185,8 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         const data = path.join(REPO_ROOT, "test-artifacts/.build/hw-check-data");
         rmSync(data, { recursive: true, force: true });
         await installPackage(data);
-        session = await KWinSession.start({ name: "hw-check-itest", outputs: 2, width: 1280, height: 800 });
+        // On the accessibility bus, so the key preset step's dialog can be clicked as the person would.
+        session = await KWinSession.start({ name: "hw-check-itest", outputs: 2, width: 1280, height: 800, extraEnv: A11Y_ENV });
         // Installed too, in the session's own data folder, for the settings step's page (disabled, so KWin doesn't load it).
         await installPackage(session.dirs.data);
     });
@@ -224,6 +234,13 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         const confirmed: string[] = [];
         for await (const line of createInterface({ input: child.stdout })) {
             const [marker, id = ""] = line.split(" ");
+            // The key preset step asks the person to press Apply in its dialog.
+            if (marker === "HW_CHECK_PAUSE" && id === "ui-key-preset") {
+                const a11y = await a11yBus(session);
+                const dialog = (await waitForKWinWindow(a11y, "Tessellate: COSMIC Keys"))!;
+                const apply = descendants(dialog).find((n) => n.role === "push button" && n.name === "Apply" && showing(n))!;
+                await (await inputFor(session)).click(await centreOf(a11y, apply));
+            }
             if (marker === "HW_CHECK_PAUSE" && id === "s3-real-apps" && !foreign) {
                 foreign = await openTestWindow(session, { title: FOREIGN, width: 300, height: 200 });
                 await script.waitFor((s) => !!windowByCaption(s, FOREIGN), { description: "the foreign window" });
