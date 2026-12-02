@@ -125,6 +125,7 @@ Item {
             events: root.events,
             moves: root.moves,
             hiding: root.hidingLog,
+            frames: root.frameLog,
             outline: outlineRect(),
             overlays: overlaysToJson(),
             overlayInput: root.overlayInput,
@@ -146,7 +147,7 @@ Item {
     }
 
     function watch(w) {
-        w.frameGeometryChanged.connect(() => { count("window.frameGeometryChanged"); schedule("geometry"); });
+        w.frameGeometryChanged.connect(() => { count("window.frameGeometryChanged"); logFrame("geometry", w); schedule("geometry"); });
         w.tileChanged.connect(() => { count("window.tileChanged"); schedule("tile"); });
         w.outputChanged.connect(() => schedule("output"));
         w.desktopsChanged.connect(() => schedule("desktops"));
@@ -299,6 +300,8 @@ Item {
         setWindowDesktops: a => { windowByCaption(a.caption).desktops = a.desktops.map(desktopById); },
         setActivity: a => { KWin.Workspace.currentActivity = a.activity; },
         clearEvents: () => { root.events = {}; root.moves = []; root.hidingLog = []; },
+        // Logs every frame a window whose caption starts with `prefix` gets ("" stops), from now on.
+        watchFrames: a => { root.frameWatch = a.prefix; root.frameLog = []; },
         hideOutline: () => KWin.Workspace.hideOutline(),
         setMoveHooks: a => { root.moveHooks = a; },
         // Hiding stack members (spike S3)
@@ -362,6 +365,21 @@ Item {
     // tile under the cursor ("pick") or the one it started in ("origin").
     // when = "now" (in the handler) or "later" (Qt.callLater). A "drop"
     // entry is logged after the manage.
+
+    // ---- Frames, change by change -------------------------------------------
+    // watchFrames logs, in `frames` (last 200), each window whose caption
+    // starts with its prefix as KWin adds it, each frame KWin gives it (every
+    // frameGeometryChanged, which the reports above coalesce) and its removal.
+
+    property string frameWatch: ""
+    property var frameLog: []
+
+    function logFrame(sig, w) {
+        if (root.frameWatch !== "" && w && w.caption.startsWith(root.frameWatch)) {
+            root.frameLog = root.frameLog.concat([{ sig: sig, caption: w.caption, frame: rect(w.frameGeometry) }]).slice(-200);
+            schedule("frames");
+        }
+    }
 
     property var moves: []
     property int moveCount: 0
@@ -787,8 +805,8 @@ Item {
 
     Connections {
         target: KWin.Workspace
-        function onWindowAdded(window) { root.watch(window); root.logHiding("windowAdded", window); }
-        function onWindowRemoved(window) { root.logHiding("windowRemoved", window); }
+        function onWindowAdded(window) { root.watch(window); root.logHiding("windowAdded", window); root.logFrame("added", window); }
+        function onWindowRemoved(window) { root.logHiding("windowRemoved", window); root.logFrame("removed", window); }
         function onWindowActivated(window) { root.schedule("windowActivated"); }
         function onCurrentDesktopChanged() { root.schedule("currentDesktopChanged"); }
         function onDesktopsChanged() { root.schedule("desktopsChanged"); }

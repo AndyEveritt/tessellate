@@ -141,8 +141,8 @@ export class Controller {
      * a minimised member (KWIN-NOTES.md 50).
      */
     private refocus: { ws: string; slot: NodeId }[] = [];
-    /** Whether the focus frame and the selection highlight are shown. */
-    private framed = false;
+    /** The window the focus frame is shown around (null: hidden), and whether the selection highlight is shown. */
+    private framed: Window | null = null;
     private highlighted = false;
 
     /** `ui`: what main.qml draws for the controller (src/ui). */
@@ -1024,12 +1024,14 @@ export class Controller {
             const w = this.workspace.activeWindow;
             const t = w ? this.tracked.get(refOf(w)) : undefined;
             const ws = t ? this.tiledOn(t.ref) : null;
-            if (showsBorder(this.settings.highlight) && w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted) {
+            // It starts on a window only once the window is in its tile, not where it opened or was dropped (KWIN-NOTES.md 69, 180).
+            const placed = !!w && (this.framed === w || (!!w.tile && within(w.frameGeometry, w.tile.absoluteGeometry)));
+            if (showsBorder(this.settings.highlight) && w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted && placed) {
                 this.ui.focus.show(this.withBar(w), w.desktops, [w]);
-                this.framed = true;
+                this.framed = w;
             } else if (this.framed) {
                 this.ui.focus.hide();
-                this.framed = false;
+                this.framed = null;
             }
         });
     }

@@ -90,6 +90,8 @@ export interface ProbeState {
     moves: ProbeMove[];
     /** Hiding-related signals since the last clearEvents (at most 40), oldest first (spike S3). */
     hiding: ProbeHidingEvent[];
+    /** Each frame of the windows watchFrames watches, as KWin added, moved and removed them (at most 200), oldest first. */
+    frames: { sig: "added" | "geometry" | "removed"; caption: string; frame: Rect }[];
     /** Frame of KWin's outline (an internal window) while it is shown. */
     outline: Rect | null;
     /** Overlays the probe created (createOverlay), by id. */
@@ -259,6 +261,8 @@ export interface ProbeActions extends OverlayActions {
     setWindowDesktops: { caption: string; desktops: string[] };
     setActivity: { activity: string };
     clearEvents: Record<never, never>;
+    /** Log each frame of the windows whose caption starts with prefix ("": stop) in `frames`, from now on. */
+    watchFrames: { prefix: string };
     hideOutline: Record<never, never>;
     /** What the interactiveMoveResize* handlers do: replaces the previous hooks; {} for none. */
     setMoveHooks: {

@@ -197,6 +197,19 @@ describe("Controller: the focus frame", () => {
         expect(t.ui.focus.shown).toBe(null);
     });
 
+    it("starts on a window only once it is in its tile, not where it opened, and then follows it (KWIN-NOTES.md 180)", () => {
+        const t = two();
+        const c = t.open("c", { frame: { x: 500, y: 300, width: 400, height: 300 } });
+        // The controller tiles c, whose client hasn't acked yet: c is still where it opened.
+        t.ticks.splice(0).forEach((f) => f());
+        t.kwin.send();
+        expect(c.tile).not.toBe(null);
+        expect(c.frameGeometry).toMatchObject({ x: 500, y: 300 });
+        expect(t.ui.focus.shown).toBe(null);
+        t.settle();
+        expect(t.ui.focus.shown).toEqual({ rect: c.frameGeometry, desktops: c.desktops, above: [c] });
+    });
+
     it("is hidden in monocle", () => {
         const t = two();
         t.controller.engine.apply([{ kind: "toggleMonocle", ws: KEY }]);
