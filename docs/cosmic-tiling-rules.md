@@ -978,7 +978,7 @@ FL5  f* floating, only tiled windows to its right  —Focus R→  ⇒ None ⇒ S
 ```
 
 **Tessellate** keeps the first point (floating windows are kept above
-their desktop's tiled ones, `KWIN-NOTES.md` 190) but, as asked after
+their desktop's tiled ones, `KWIN-NOTES.md` 140) but, as asked after
 dogfooding, lets the arrows cross the layers: PLAN.md D15, and
 docs/questions.md Q9 for the alternatives.
 

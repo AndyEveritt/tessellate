@@ -5,7 +5,7 @@
 // D15, "Floating above tiled"). Plain test windows stand in for tiled and
 // floating ones (KWin stacks them the same way, tiled or not); the probe
 // constrains them as Tessellate would and reports KWin's stacking order.
-// Findings: KWIN-NOTES.md 190-193.
+// Findings: KWIN-NOTES.md 140-143.
 
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { inputFor, KWinSession, openTestWindow, Probe, windowByCaption, type InputClient, type ProbeState, type Rect, type TestWindow } from "../harness/index.js";

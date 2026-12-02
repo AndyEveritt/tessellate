@@ -3,7 +3,7 @@
 //
 // Floating windows in a real KWin with Tessellate loaded: they stay above
 // the tiled windows of their desktop (src/controller/layers.ts;
-// KWIN-NOTES.md 190-193), and Meta+arrows go between them and the tiled
+// KWIN-NOTES.md 140-143), and Meta+arrows go between them and the tiled
 // ones (PLAN.md D15). Two outputs side by side; the tests share the session
 // and run in order. Every assertion is on what the probe reports.
 
@@ -85,7 +85,7 @@ describeWithKWin("floating windows with Tessellate in a real KWin", () => {
         // Over the boundary of a and b: centre (800, 450).
         await place("c", { x: 600, y: 300, width: 400, height: 300 });
         await stays(["c"], ["a", "b"]);
-        // A click on a activates and raises it; c stays above, in the same restack (KWIN-NOTES.md 190).
+        // A click on a activates and raises it; c stays above, in the same restack (KWIN-NOTES.md 140).
         await input.click({ x: 100, y: 100 });
         await active("a");
         await stays(["c"], ["a", "b"]);

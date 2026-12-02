@@ -55,9 +55,9 @@ declare module "kwin-api/qml" {
         slotSwitchToRightScreen(): void;
         slotSwitchToAboveScreen(): void;
         slotSwitchToBelowScreen(): void;
-        /** Keeps `above` directly over `below` in every restack, until either goes (KWIN-NOTES.md 41, 190). */
+        /** Keeps `above` directly over `below` in every restack, until either goes (KWIN-NOTES.md 41, 140). */
         constrain(below: Window, above: Window): void;
-        /** Removes that pair's constraint, whoever made it (191). */
+        /** Removes that pair's constraint, whoever made it (141). */
         unconstrain(below: Window, above: Window): void;
     }
 }

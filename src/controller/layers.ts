@@ -7,21 +7,21 @@
 // constrained (workspace.constrain) above each tiled window of that
 // desktop, so raising a tiled window, by a click, an activation or
 // anything else, never covers a floating one, in the same restack
-// (KWIN-NOTES.md 190). Nothing the user sees or owns changes, unlike Keep
-// Above (193). Left out:
+// (KWIN-NOTES.md 140). Nothing the user sees or owns changes, unlike Keep
+// Above (143). Left out:
 //   - a tiled window the user keeps above, and a floating one kept below:
-//     a constraint would cross layers and undo their choice (192);
+//     a constraint would cross layers and undo their choice (142);
 //   - a floating window maximised or fullscreen, which would otherwise hide
 //     every tiled window for good: it stacks as KWin stacks it;
 //   - a tiled window being dragged, which goes over everything as it moves;
 //   - a floating window over the window it is transient for (and an X11
 //     group transient over windows of its process): KWin's own constraint
 //     of that pair keeps it above, and unconstraining the pair would
-//     remove KWin's (191).
+//     remove KWin's (141).
 // Constraints go with either window (41). Those of a desktop whose tiling
 // goes off, and all of them when Tessellate stops, are removed, and their
 // floating windows raised, bottom to top, so they stay on screen where
-// they were: KWin's own order would drop them under windows raised since (190).
+// they were: KWin's own order would drop them under windows raised since (140).
 
 import type { Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
@@ -124,7 +124,7 @@ function keyOf(tiled: WinRef, floating: WinRef): string {
 /**
  * Whether KWin keeps above over below itself: above is a transient of
  * below, or an X11 group transient (transient, with no transientFor) of
- * the same process (KWIN-NOTES.md 191).
+ * the same process (KWIN-NOTES.md 141).
  */
 function keptByKWin(below: Window, above: Window): boolean {
     return above.transientFor === below || (above.transient && !above.transientFor && above.pid === below.pid);
