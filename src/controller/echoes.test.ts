@@ -197,7 +197,7 @@ describe("Controller: the focus frame", () => {
         expect(t.ui.focus.shown).toBe(null);
     });
 
-    it("starts on a window only once it is in its tile, not where it opened, and then follows it (KWIN-NOTES.md 180)", () => {
+    it("starts on a window only once it is in its tile, not where it opened, and then follows it (KWIN-NOTES.md 144)", () => {
         const t = two();
         const c = t.open("c", { frame: { x: 500, y: 300, width: 400, height: 300 } });
         // The controller tiles c, whose client hasn't acked yet: c is still where it opened.

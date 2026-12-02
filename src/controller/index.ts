@@ -1024,7 +1024,7 @@ export class Controller {
             const w = this.workspace.activeWindow;
             const t = w ? this.tracked.get(refOf(w)) : undefined;
             const ws = t ? this.tiledOn(t.ref) : null;
-            // It starts on a window only once the window is in its tile, not where it opened or was dropped (KWIN-NOTES.md 69, 180).
+            // It starts on a window only once the window is in its tile, not where it opened or was dropped (KWIN-NOTES.md 69, 144).
             const placed = !!w && (this.framed === w || (!!w.tile && within(w.frameGeometry, w.tile.absoluteGeometry)));
             if (showsBorder(this.settings.highlight) && w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted && placed) {
                 this.ui.focus.show(this.withBar(w), w.desktops, [w]);

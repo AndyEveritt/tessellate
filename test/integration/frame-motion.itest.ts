@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The focus frame and the selection highlight never travel (FocusFrame.qml,
-// KWIN-NOTES.md 180): with KWin's effects on (animations: 1, as on a real
+// KWIN-NOTES.md 144): with KWin's effects on (animations: 1, as on a real
 // desktop) and Tessellate running with its effect, the probe logs every
 // frame KWin gives their internal windows, change by change (watchFrames),
 // and each focus change, by a click or a key, and each change of the

@@ -15,7 +15,7 @@
 // frames match by default (src/controller/corners.ts): read the same way
 // from kwinrc [org.kde.kdecoration2], breezerc [Common] and the title
 // font (kdeglobals [WM] activeFont, else the general font), as KWin and
-// Breeze read them (KWIN-NOTES.md 181, 182).
+// Breeze read them (KWIN-NOTES.md 145, 146).
 
 import QtQuick
 import QtCore

@@ -5,9 +5,9 @@
 // PLAN.md, Visual integration): the borderRadius setting, or with "match
 // windows" (-1) the corners of the windows they go round. A script can't
 // read a window's corner radius (KWin keeps it in C++ only, KWIN-NOTES.md
-// 181), so this works it out as the window decoration draws it: Breeze's
+// 145), so this works it out as the window decoration draws it: Breeze's
 // rounds the corners of every window it decorates, tiled ones included, as
-// Tessellate's tiles have padding (182), by 2.5 × its small spacing; any
+// Tessellate's tiles have padding (146), by 2.5 × its small spacing; any
 // other decoration, and windows without one (drawing their own, or set to
 // have none), get square corners, which never cover the window.
 

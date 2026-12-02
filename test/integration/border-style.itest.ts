@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The frames' corners with the default borderRadius, "match the windows"
-// (src/controller/corners.ts, KWIN-NOTES.md 181, 182), in Tessellate as
+// (src/controller/corners.ts, KWIN-NOTES.md 145, 146), in Tessellate as
 // installed: Breeze rounds the corners of the windows it decorates, tiled
 // ones too, and the focus frame goes round them; a window that draws its
 // own title bar gets square corners; a selection's corners are each its
@@ -70,7 +70,7 @@ describeWithKWin("the frames' corners matching the windows", () => {
         const own = await focus("bs-own");
         const breeze = frameOf(probe.latest(), "bs-breeze");
         const f = grow(own, BORDER);
-        // The tiled Breeze window's top left corner is round (the screen shows there, KWIN-NOTES.md 182);
+        // The tiled Breeze window's top left corner is round (the screen shows there, KWIN-NOTES.md 146);
         // the frame round bs-own is square: its outer corner is the band's.
         expect(await pixels("1-square-own", [[breeze.x, breeze.y], [f.x, f.y], [f.x + f.width - 1, f.y + f.height - 1]])).toEqual([BLACK, accent, accent]);
 

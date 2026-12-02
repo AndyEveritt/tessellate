@@ -30,7 +30,7 @@
 //   - recreated when the largest output scale changes: an internal window
 //     renders at the scale it was created with;
 //   - never travelling: it follows the same windows in one geometry change,
-//     and is shown afresh around others elsewhere, fading in there (180).
+//     and is shown afresh around others elsewhere, fading in there (144).
 
 import QtQuick
 import QtQuick.Window
@@ -101,7 +101,7 @@ QtObject {
      * each of `aboveWindows` (KWin Windows). Call it again whenever any of
      * them changes: around the same windows it follows them at once; around
      * others somewhere else it never travels there, it fades in in place
-     * (KWIN-NOTES.md 180).
+     * (KWIN-NOTES.md 144).
      */
     function show(rect, onDesktops, aboveWindows) {
         flashTimer.stop();
@@ -193,7 +193,7 @@ QtObject {
         if (!w) {
             return;
         }
-        // Closed at once, with no fading out by KWin's effects (KWIN-NOTES.md 180).
+        // Closed at once, with no fading out by KWin's effects (KWIN-NOTES.md 144).
         w.skipsCloseAnimation = true;
         const ids = list => list.map(d => d.id).join();
         if (ids(stacking.toArray(w.desktops)) !== ids(desktops)) {

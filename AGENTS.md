@@ -149,7 +149,7 @@ tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's
 | `borderWidth` | the focus frame's width, 1 to 16 logical px (the selection's band is twice it) | 3 |
 | `useAccentColor` | the focus frame and the selection highlight are in the colour scheme's accent colour (following it), else in `borderColor` | `true` |
 | `borderColor` | their colour otherwise, `#rrggbb` (a String, not a KConfigXT Color: KConfig writes a Color as `r,g,b`, and its page widget would be KDE's KColorButton) | `#3daee9` |
-| `borderRadius` | their corner radius, 0 to 32 logical px, or -1, "Match the windows": as round as the windows' own corners as Breeze draws them, square for another decoration and for windows that draw their own title bar (`src/controller/corners.ts`, `KWIN-NOTES.md` 181, 182) | -1 |
+| `borderRadius` | their corner radius, 0 to 32 logical px, or -1, "Match the windows": as round as the windows' own corners as Breeze draws them, square for another decoration and for windows that draw their own title bar (`src/controller/corners.ts`, `KWIN-NOTES.md` 145, 146) | -1 |
 | `animations` | load the tessellate-anim effect (below) | `true` |
 | `joinActiveStack` | new windows join the active stack (`PLAN.md` D4) | `true` |
 | `moveCrossesScreens` | Meta+Shift+arrow at the edge of the layout moves on to the next screen (D8) | `false` |
