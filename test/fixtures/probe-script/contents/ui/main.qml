@@ -277,6 +277,14 @@ Item {
         setMinimumSize: a => { tileAt(a).minimumSize = Qt.size(a.width, a.height); },
         manage: a => tileAt(a).manage(windowByCaption(a.caption)),
         unmanage: a => tileAt(a).unmanage(windowByCaption(a.caption)),
+        // Unmanages every window of the tile as the driver's loops do: forEach over `windows`, or over a copy of it
+        // (`copy`). Returns the captions the loop visited (KWIN-NOTES.md 153).
+        unmanageEach: a => {
+            const t = tileAt(a);
+            const seen = [];
+            (a.copy ? t.windows.slice() : t.windows).forEach(w => { seen.push(w.caption); t.unmanage(w); });
+            return seen;
+        },
         activate: a => { KWin.Workspace.activeWindow = windowByCaption(a.caption); },
         raise: a => KWin.Workspace.raiseWindow(windowByCaption(a.caption)),
         // Window to Screen, as Plasma's own action or a drag would put it there.

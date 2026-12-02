@@ -12,7 +12,7 @@ import type { Workspace } from "kwin-api/qml";
 import type { LayoutNode, NodeId, Rect, ResizedCommand, WinRef, WorkspaceKey } from "../engine/index.js";
 import type {} from "./kwin.js";
 import { lower, tighten } from "./minimums.js";
-import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, type Mirror } from "./reconcile.js";
+import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, unmanageWindows, type Mirror } from "./reconcile.js";
 import { rootShape, type Slot } from "./shape.js";
 import { minimumsOf, takeSnapshot, type Snapshot } from "./snapshot.js";
 
@@ -321,7 +321,7 @@ export class Driver {
         this.applyingNow = true;
         try {
             if (snapshot.layout === undefined) {
-                forEachTile(root, (t) => t.windows.forEach((w) => t.unmanage(w)));
+                forEachTile(root, (t) => unmanageWindows(t));
             } else {
                 for (const { tile, size, direction } of minimumsOf(root, snapshot.minimums)) {
                     const min = tile.minimumSize;
@@ -477,9 +477,7 @@ export class Driver {
                 this.assigned.set(ref, { tile: m.tile, root: key });
             }
         });
-        forEachTile(built.root, (t) => t.windows.forEach((w) => {
-            if (wanted.get(w) !== t) t.unmanage(w);
-        }));
+        forEachTile(built.root, (t) => unmanageWindows(t, (w) => wanted.get(w) === t));
         slots.forEach((s) => this.showMembers(key, s.slot, s.tile, output));
         // A member hidden here that left the root's layout is shown again when the batch ends (finish).
         const kept = new Set<WinRef>();

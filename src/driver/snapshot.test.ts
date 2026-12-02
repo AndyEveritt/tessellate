@@ -111,6 +111,26 @@ describe("Driver.restore", () => {
         t.kwin.flush();
         expect([b.tile, b.maximizeMode]).toEqual([null, 3]);
     });
+    it("leaves none of monocle's windows in a tile or minimised, on the desktop shown or not: every window of its one tile comes out (KWIN-NOTES.md 153)", () => {
+        const monocle: LayoutNode = { kind: "slot", id: "monocle", windows: ["a", "b", "c"], visible: "a", header: false };
+        for (const shown of [true, false]) {
+            const t = setup(columns);
+            t.driver.apply(KEY, monocle);
+            t.kwin.flush();
+            expect(["a", "b", "c"].map((c) => t.windows.get(c)!.minimized)).toEqual([false, true, true]);
+            if (!shown) t.kwin.setCurrentDesktop(t.kwin.desktops[1]!);
+            t.driver.restore();
+            t.kwin.flush();
+            // b is the user's, back in its tile (on a desktop not shown, only in the tile's list: KWIN-NOTES.md 1).
+            const holders = (c: string, tile: Tile = t.root): string[] => [
+                ...(tile.windows.indexOf(t.windows.get(c)!) >= 0 ? [tile === t.root.tiles[1] ? "the user's" : "another"] : []),
+                ...tile.tiles.flatMap((child) => holders(c, child)),
+            ];
+            expect(["a", "b", "c"].map((c) => holders(c)), `shown: ${shown}`).toEqual([[], ["the user's"], []]);
+            expect(["a", "c"].map((c) => t.windows.get(c)!.tile), `shown: ${shown}`).toEqual([null, null]);
+            expect(["a", "b", "c"].map((c) => t.windows.get(c)!.minimized), `shown: ${shown}`).toEqual([false, false, false]);
+        }
+    });
 });
 
 describe("Driver.release", () => {

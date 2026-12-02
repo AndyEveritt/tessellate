@@ -26,6 +26,8 @@ export type Step =
     | { op: "setPadding"; at: Path; padding: number }
     | { op: "resizeByPixels"; at: Path; delta: number; edge: Edge }
     | { op: "manage" | "unmanage"; at: Path; window: string; returns?: boolean }
+    /** Unmanages each window of the tile in a forEach over its `windows` (or over a copy of it); returns the windows the loop visited. */
+    | { op: "unmanageEach"; at: Path; copy?: boolean; returns: string[] }
     | { op: "setMinimized"; window: string; minimized: boolean }
     | { op: "setMaximized"; window: string; maximized: boolean }
     | { op: "setFullScreen"; window: string; fullScreen: boolean }
@@ -298,6 +300,22 @@ export const SCENARIOS: Scenario[] = [
                 "    v 0.5,0.5 0.5x0.5",
                 "a [1,0] 802,4 794x444",
             ] },
+        ],
+    },
+    {
+        name: "Tile.windows is live: a forEach over it that unmanages each window skips every other one; over a copy it reaches them all",
+        notes: [153],
+        windows: ["a", "b", "c", "d"],
+        steps: [
+            { op: "split", at: [], dir: "h" },
+            { op: "manage", at: [0], window: "a" },
+            { op: "manage", at: [0], window: "b" },
+            { op: "manage", at: [0], window: "c" },
+            { op: "manage", at: [0], window: "d" },
+            { op: "unmanageEach", at: [0], returns: ["a", "c"] },
+            { op: "expect", state: [ROOT, "  h 0,0 0.5x1 [b, d]", "  h 0.5,0 0.5x1", "a -", "b [0] 4,4 794x892", "c -", "d [0] 4,4 794x892"] },
+            { op: "unmanageEach", at: [0], copy: true, returns: ["b", "d"] },
+            { op: "expect", state: [ROOT, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1", "a -", "b -", "c -", "d -"] },
         ],
     },
     {

@@ -96,6 +96,21 @@ function guarded<T>(impl: object, what: string): T {
     }) as T;
 }
 
+/**
+ * A QList property as a script reads it: a view that reads the list again
+ * on every access, so a loop over it that changes the list skips items,
+ * as Array.prototype.forEach over Tile.windows does when it unmanages
+ * (KWIN-NOTES.md 153). slice() gives a plain copy.
+ */
+function liveList<T>(read: () => T[]): T[] {
+    return new Proxy<T[]>([], {
+        get: (_target, key) => Reflect.get(read(), key) as unknown,
+        has: (_target, key) => Reflect.has(read(), key),
+        ownKeys: () => Reflect.ownKeys(read()),
+        getOwnPropertyDescriptor: (_target, key) => Reflect.getOwnPropertyDescriptor(read(), key),
+    });
+}
+
 const notModelled = (what: string): Error => new Error(`FakeKWin: ${what} is not modelled`);
 
 /** What KWin reports about a window's type and size hints: a normal, resizable Wayland toplevel unless overridden. */
@@ -380,7 +395,7 @@ class FakeTile implements Tile {
 
     get parent(): Tile | null { return this.parentTile; }
     get tiles(): Tile[] { return this.children.slice(); }
-    get windows(): Window[] { return this.managed.map((w) => w.api); }
+    get windows(): Window[] { return liveList(() => this.managed.map((w) => w.api)); }
     get positionInLayout(): number { return this.parentTile ? this.parentTile.children.indexOf(this) : -1; }
     get isLayout(): boolean { return this.children.length > 0 || !this.parentTile; }
     get canBeRemoved(): boolean { return !!this.parentTile; }
