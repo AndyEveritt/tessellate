@@ -188,16 +188,11 @@ export class Driver {
             if (m.shape?.kind === "group" && m.shape.sizes.kind === "header" && m.shape.id === id) stacks.push(m);
         });
         const [header, body] = stacks[0]?.children ?? [];
-        if (!header || !body) return null;
-        const pad = header.tile.padding;
-        const rel = header.tile.relativeGeometry;
-        const h = header.tile.absoluteGeometry;
-        const left = rel.x > 0 ? pad / 2 : pad;
-        const right = rel.x + rel.width < 1 ? pad / 2 : pad;
-        const top = h.y + (rel.y > 0 ? pad / 2 : pad);
-        // The body is never at the output's top edge: its header is above it.
-        const bottom = body.tile.absoluteGeometry.y + body.tile.padding / 2;
-        return { x: h.x + left, y: top, width: h.width - left - right, height: bottom - top };
+        if (!root || !header || !body) return null;
+        const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? root.absoluteGeometry;
+        const top = windowGeometry(header.tile, output);
+        const below = windowGeometry(body.tile, output);
+        return { x: top.x, y: top.y, width: top.width, height: below.y - top.y };
     }
 
     /**
