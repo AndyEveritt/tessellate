@@ -811,8 +811,8 @@ class FakeWorkspace extends WorkspaceSignals {
     get activeWindow(): Window | null { return this.kwin.active; }
     /** Activating the active window again changes nothing and emits nothing (KWIN-NOTES.md 89). */
     set activeWindow(w: Window | null) { if (w !== this.kwin.active) this.kwin.activate(w); }
-    /** The active window's output, else the first. */
-    get activeScreen(): Output { return this.kwin.active?.output ?? this.kwin.outputs[0]!; }
+    /** KWin's active output: the pointer's once it has moved, else the last activated window's (KWIN-NOTES.md 94). */
+    get activeScreen(): Output { return this.kwin.activeOutput ?? this.kwin.active?.output ?? this.kwin.outputs[0]!; }
     get desktopGridSize(): QSize {
         const width = this.kwin.desktopColumns;
         return { width, height: Math.ceil(this.kwin.desktops.length / width) };
@@ -880,6 +880,8 @@ export class FakeKWin {
     activity: string;
     /** @internal */
     active: Window | null = null;
+    /** @internal Workspace::m_activeOutput, once something has set it. */
+    activeOutput: Output | null = null;
     private readonly workspaceImpl: FakeWorkspace;
 
     constructor(opts: FakeKWinOptions = {}) {
@@ -919,7 +921,10 @@ export class FakeKWin {
 
     /** KWin activates the window: unminimised first, then windowActivated (KWIN-NOTES.md 49). */
     activate(window: Window | null): void {
-        if (window) this.impl(window).minimized = false;
+        if (window) {
+            this.impl(window).minimized = false;
+            this.activeOutput = window.output;
+        }
         this.active = window;
         this.signals.windowActivated.emit(window);
     }
@@ -931,17 +936,24 @@ export class FakeKWin {
         w.outputChanged.emit();
     }
 
+    /** The pointer moves onto output: it becomes KWin's active output (KWIN-NOTES.md 94). */
+    movePointer(output: Output): void {
+        this.activeOutput = output;
+    }
+
     /**
      * workspace.sendClientToScreen (Window::sendToOutput): a custom-tiled
      * window is forgotten by its tiles (untiled where it is), then moved to
      * the same place in the other output's work area, made smaller if it
-     * doesn't fit there (keepInArea). A plain move is applied at once, output included;
+     * doesn't fit there (keepInArea), and an active window's output becomes
+     * the active output. A plain move is applied at once, output included;
      * a resize waits for the client's ack (KWIN-NOTES.md 93). Positions are
      * kept relative to the area's corner, not scaled from its centre.
      */
     sendToOutput(window: Window, output: Output): void {
         const w = this.impl(window);
         if (this.outputAt(w.pending) === output) return;
+        if (this.active === window) this.activeOutput = output;
         if (w.requested) this.forgetWindow(w);
         const [from, to] = [RectF.of(this.clientArea(MAXIMIZE_AREA, this.outputAt(w.pending))), RectF.of(this.clientArea(MAXIMIZE_AREA, output))];
         const moved = w.pending.copy();

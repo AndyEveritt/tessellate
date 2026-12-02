@@ -43,6 +43,7 @@ const SWITCH_SCREEN: Record<Direction, PlasmaAction> = {
     left: "slotSwitchToLeftScreen", right: "slotSwitchToRightScreen", up: "slotSwitchToAboveScreen", down: "slotSwitchToBelowScreen",
 };
 const OPPOSITE: Record<Direction, Direction> = { left: "right", right: "left", up: "down", down: "up" };
+const DIRECTIONS: readonly Direction[] = ["left", "right", "up", "down"];
 
 /** Keyboard resize step in logical px (PLAN.md D6), and a floating window's nudge (D12). */
 export const RESIZE_STEP = 48;
@@ -198,7 +199,22 @@ export class Actions {
             return !!w && !w.minimized;
         });
         if (win !== undefined) this.activate(win);
-        else this.plasma(SWITCH_SCREEN[dir]);
+        else this.switchTo(output, dir);
+    }
+
+    /**
+     * Focuses a screen with no window of ours: KWin's Switch to Screen,
+     * which activates its window there (one Tessellate doesn't manage) or
+     * its desktop, and makes it the active screen. Those actions start from
+     * KWin's active screen, the one under the pointer once it has moved
+     * (KWIN-NOTES.md 94), not the active window's, so this calls whichever
+     * of them goes from there to `output`, `dir`'s first; none does, nothing.
+     */
+    private switchTo(output: Output, dir: Direction): void {
+        const { workspace } = this.host;
+        const from = workspace.activeScreen;
+        const way = [dir, ...DIRECTIONS].find((d) => from && outputInDirection(workspace.screens, from, d, true) === output);
+        if (way) this.plasma(SWITCH_SCREEN[way]);
     }
 
     /**

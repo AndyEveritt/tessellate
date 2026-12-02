@@ -457,4 +457,15 @@ describe("shortcuts: before KWin has caught up with a move to another screen", (
         t.settle();
         expect(t.tree(0)).toBe("a");
     });
+
+    it("focus onto a screen with no window starts KWin's Switch to Screen from KWin's active screen, the pointer's", () => {
+        const t = keys({ outputs: THREE_OUTPUTS });
+        t.openAll(["a"], 1);
+        t.openAll(["c"], 2);
+        t.kwin.activate(t.kwin.windows[0]!);
+        t.kwin.movePointer(t.kwin.outputs[2]!);
+        // Up from the laptop is the wide screen; from the portrait one, Switch to Screen Above wraps round to itself.
+        t.press("Tessellate Focus Up");
+        expect(t.kwin.plasma).toEqual(["slotSwitchToRightScreen"]);
+    });
 });

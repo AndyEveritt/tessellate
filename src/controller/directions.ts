@@ -19,11 +19,12 @@ import type { Direction, Rect } from "../engine/index.js";
 /**
  * The output after (right, down) or before (left, up) `from` among the
  * outputs that share a horizontal (left, right) or vertical (up, down) band
- * with it, ordered by their centres; null if `from` is the last one that way.
- * KWin's findOutput without wrapping around (KWin's geometry is exclusive of
- * right and bottom, as x + width and y + height here).
+ * with it, ordered by their centres; null if `from` is the last one that way,
+ * or with `wrap` the first one at the other end (which can be `from`
+ * itself), as KWin's Switch to Screen actions wrap. KWin's findOutput (its
+ * geometry is exclusive of right and bottom, as x + width and y + height here).
  */
-export function outputInDirection<T extends { geometry: Rect }>(outputs: readonly T[], from: T, dir: Direction): T | null {
+export function outputInDirection<T extends { geometry: Rect }>(outputs: readonly T[], from: T, dir: Direction, wrap = false): T | null {
     const g = from.geometry;
     const across = dir === "left" || dir === "right";
     const relevant = outputs.filter((o) => {
@@ -36,7 +37,8 @@ export function outputInDirection<T extends { geometry: Rect }>(outputs: readonl
     const sorted = relevant.map((o, i) => ({ o, i })).sort((a, b) => centre(a.o.geometry) - centre(b.o.geometry) || a.i - b.i).map((x) => x.o);
     const index = sorted.indexOf(from);
     if (index < 0) return null;
-    const next = sorted[index + (dir === "right" || dir === "down" ? 1 : -1)];
+    const step = dir === "right" || dir === "down" ? 1 : -1;
+    const next = sorted[wrap ? (index + step + sorted.length) % sorted.length : index + step];
     return next ?? null;
 }
 
