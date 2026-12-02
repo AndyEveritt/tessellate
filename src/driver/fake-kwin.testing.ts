@@ -114,12 +114,13 @@ export interface FakeWindowType {
     maxSize: QSize;
     pid: number;
     resourceClass: string;
+    resourceName: string;
 }
 
 const NORMAL_WINDOW: FakeWindowType = {
     managed: true, deleted: false, outline: false, desktopWindow: false, dock: false, normalWindow: true, dialog: false,
     transient: false, specialWindow: false, popupWindow: false, minSize: { width: 150, height: 150 },
-    maxSize: { width: 2147483647, height: 2147483647 }, pid: 1000, resourceClass: "fake",
+    maxSize: { width: 2147483647, height: 2147483647 }, pid: 1000, resourceClass: "fake", resourceName: "fake",
 };
 
 /** A window: KWin's side (the requested tile and geometry) and the client's (the frame it has acked). */

@@ -11,7 +11,7 @@ const normal: WindowFacts = {
     managed: true, deleted: false, outline: false, desktopWindow: false, dock: false,
     normalWindow: true, dialog: false, transient: false, specialWindow: false, popupWindow: false,
     minSize: { width: 150, height: 150 }, maxSize: { width: INT_MAX, height: INT_MAX },
-    pid: 4242, resourceClass: "org.example.app", desktops: 1,
+    pid: 4242, resourceClass: "org.example.app", resourceName: "app", desktops: 1,
 };
 const kind = (facts: Partial<WindowFacts>) => classify({ ...normal, ...facts }).kind;
 
@@ -45,6 +45,17 @@ describe("classify", () => {
         ["a window on two desktops", { desktops: 2 }],
     ])("floats %s", (_, facts) => {
         expect(kind(facts)).toBe("float");
+    });
+
+    it("floats a window whose class or resource name is a floating class, in any case; nothing else", () => {
+        const classes = ["org.example.app", "steam"];
+        expect(classify(normal, classes)).toEqual({ kind: "float", why: "a floating class (settings)" });
+        expect(classify({ ...normal, resourceClass: "Org.Example.App" }, classes).kind).toBe("float");
+        expect(classify({ ...normal, resourceClass: "steam_app", resourceName: "STEAM" }, classes).kind).toBe("float");
+        expect(classify({ ...normal, resourceClass: "org.example" }, classes).kind).toBe("tile");
+        expect(classify(normal, []).kind).toBe("tile");
+        // Windows Tessellate ignores stay ignored.
+        expect(classify({ ...normal, dock: true }, classes).kind).toBe("ignore");
     });
 
     it("says why", () => {

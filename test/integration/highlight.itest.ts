@@ -69,9 +69,8 @@ describeWithKWin("the highlight setting", () => {
     async function start(settings: Record<string, string | null>): Promise<void> {
         // A failed test leaves it loaded.
         if ((await scripting(session, "isScriptLoaded", "tessellate")) === true) await stop();
+        // Tessellate reads kwinrc itself (Config.qml; KWIN-NOTES.md 132).
         for (const [key, value] of Object.entries(settings)) await kwriteconfig("Script-tessellate", key, value);
-        // readConfig reads KWin's in-memory kwinrc (KWIN-NOTES.md 56), which start() rereads (71).
-        await scripting(session, "start");
         const started = count(STARTED);
         await session.loadScript(mainQml, "tessellate");
         await until(session, STARTED, () => count(STARTED) > started);

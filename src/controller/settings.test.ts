@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { classesFor, DEFAULT_SETTINGS, readSettings, SETTINGS } from "./settings.js";
+
+const MAIN_XML = readFileSync(new URL("../../package/contents/config/main.xml", import.meta.url), "utf8");
+
+/** main.xml's entries: name, type, default, min, max and choices, in order. */
+function entries(xml: string) {
+    const text = (body: string, tag: string) => new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(body)?.[1];
+    return [...xml.matchAll(/<entry name="([^"]+)" type="([^"]+)">([\s\S]*?)<\/entry>/g)].map(([, name, type, body]) => {
+        const choices = [...body!.matchAll(/<choice name="([^"]+)"\/>/g)].map((m) => m[1]);
+        const min = text(body!, "min");
+        const max = text(body!, "max");
+        return {
+            name,
+            type,
+            default: text(body!, "default") ?? "",
+            ...(min === undefined ? {} : { min: Number(min) }),
+            ...(max === undefined ? {} : { max: Number(max) }),
+            ...(choices.length > 0 ? { choices } : {}),
+            label: text(body!, "label") ?? "",
+        };
+    });
+}
+
+describe("settings", () => {
+    it("are the ones main.xml declares, with the same types, defaults and ranges, each with a label", () => {
+        const declared = entries(MAIN_XML);
+        expect(declared.map((e) => e.name)).toEqual(Object.keys(SETTINGS));
+        for (const e of declared) {
+            const s = SETTINGS[e.name as keyof typeof SETTINGS];
+            const { name, label, ...rest } = e;
+            expect({ name, ...rest }).toEqual({ name, ...s, default: String(s.default) });
+            expect(label).not.toBe("");
+        }
+    });
+
+    it("default to main.xml's defaults", () => {
+        expect(DEFAULT_SETTINGS).toEqual({
+            gap: 8, highlight: "Border", borderWidth: 3, animations: true, joinActiveStack: true, moveCrossesScreens: false,
+            floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360, minimumWindowHeight: 240, debug: false,
+        });
+    });
+
+    it("read kwinrc's text (QSettings gives strings), and numbers and booleans", () => {
+        const kwinrc: Record<string, unknown> = {
+            gap: "12", highlight: "diminactive", borderWidth: 4, animations: "false", joinActiveStack: "False",
+            moveCrossesScreens: "true", floatingClasses: "Steam\norg.kde.kcalc", keyboardResizeStep: "100",
+            minimumWindowWidth: "400", minimumWindowHeight: 300, debug: true,
+        };
+        expect(readSettings((k) => kwinrc[k])).toEqual({
+            gap: 12, highlight: "DimInactive", borderWidth: 4, animations: false, joinActiveStack: false, moveCrossesScreens: true,
+            floatingClasses: ["steam", "org.kde.kcalc"], keyboardResizeStep: 100, minimumWindowWidth: 400, minimumWindowHeight: 300, debug: true,
+        });
+    });
+
+    it("clamp numbers to main.xml's ranges, round them, and take the default for anything else", () => {
+        const read = (value: unknown) => readSettings((k) => (k === "highlight" || k === "floatingClasses" ? undefined : value));
+        expect(read("5000")).toMatchObject({ gap: 64, borderWidth: 16, keyboardResizeStep: 400, minimumWindowWidth: 2000, minimumWindowHeight: 2000 });
+        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
+        expect(read(" 50.6 ")).toMatchObject({ gap: 51, borderWidth: 16, keyboardResizeStep: 51 });
+        for (const junk of ["", "wide", null, Infinity, {}, "maybe"]) expect(read(junk)).toEqual(DEFAULT_SETTINGS);
+        expect(read("1")).toMatchObject({ animations: true, debug: true });
+        expect(read("off")).toMatchObject({ animations: false, joinActiveStack: false });
+    });
+
+    it("keep the gap at least the border width plus 2 px, as the border is drawn in the gap", () => {
+        const gap = (gap: unknown, borderWidth: unknown) => readSettings((k) => ({ gap, borderWidth })[k]).gap;
+        expect([gap(4, 3), gap(0, 3), gap(-3, 3), gap(5, 3), gap(8, 10), gap(8, 4), gap(0, 1)]).toEqual([5, 5, 5, 5, 12, 8, 3]);
+    });
+
+    it("take floating classes one per line or separated by commas, in lower case, without blanks or repeats", () => {
+        expect(classesFor("Steam, org.kde.kcalc\n\n  firefox \nsteam")).toEqual(["steam", "org.kde.kcalc", "firefox"]);
+        // QSettings reads an unquoted value with commas as a list.
+        expect(classesFor(["steam", " gimp"])).toEqual(["steam", "gimp"]);
+        expect([classesFor(undefined), classesFor(""), classesFor(3)]).toEqual([[], [], []]);
+    });
+});

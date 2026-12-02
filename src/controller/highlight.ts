@@ -3,8 +3,8 @@
 //
 // The active-window highlight setting (PLAN.md, Visual integration and
 // Settings): Border (the focus frame, FocusFrame.qml), DimInactive (KWin's
-// own Dim Inactive effect, loaded while Tessellate runs), Both, or Off; and
-// the border's width. main.qml reads both from kwinrc [Script-tessellate].
+// own Dim Inactive effect, loaded while Tessellate runs), Both, or Off
+// (settings.ts reads it, with the border's width).
 
 import type { Guard } from "./guard.js";
 
@@ -12,10 +12,6 @@ export type HighlightMode = "Border" | "DimInactive" | "Both" | "Off";
 
 const MODES: readonly HighlightMode[] = ["Border", "DimInactive", "Both", "Off"];
 
-/** The focus frame's width in logical px when the setting doesn't say (PLAN.md). */
-export const DEFAULT_BORDER_WIDTH = 3;
-/** The widest border: the gap is at least this plus 2 px (gapFor), and wider frames only hide the screen. */
-export const MAX_BORDER_WIDTH = 16;
 /** KWin's Dim Inactive effect (its plugin id). */
 export const DIM_INACTIVE = "diminactive";
 
@@ -33,18 +29,6 @@ export function showsBorder(mode: HighlightMode): boolean {
 /** Whether the mode loads KWin's Dim Inactive effect. */
 export function dimsInactive(mode: HighlightMode): boolean {
     return mode === "DimInactive" || mode === "Both";
-}
-
-/**
- * The border width for a setting, in whole logical px from 1 to
- * MAX_BORDER_WIDTH: the setting (a number, or text that is one), rounded
- * and clamped; anything else gives DEFAULT_BORDER_WIDTH. The selection
- * highlight's band is twice this.
- */
-export function borderWidthFor(setting: unknown): number {
-    const value = typeof setting === "number" || typeof setting === "string" ? Number(setting) : NaN;
-    if (!Number.isFinite(value) || String(setting).trim() === "") return DEFAULT_BORDER_WIDTH;
-    return Math.min(MAX_BORDER_WIDTH, Math.max(1, Math.round(value)));
 }
 
 /**

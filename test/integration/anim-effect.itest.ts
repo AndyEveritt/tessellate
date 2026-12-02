@@ -244,6 +244,22 @@ describeWithKWin("tessellate-anim, the animation effect", () => {
         expect(decisions("a", mark).filter((d) => d === "start" || d === "retarget")).toEqual([]);
     });
 
+    it("is unloaded and loaded again as the animations setting turns off and on, while Tessellate runs", async () => {
+        const env = { XDG_CONFIG_HOME: session.dirs.config };
+        /** Sets [Script-tessellate] animations as the settings page does (Config.qml rereads kwinrc), and waits until KWin has the effect loaded or not. */
+        async function animations(on: boolean): Promise<void> {
+            await run("kwriteconfig6", ["--file", "kwinrc", "--group", "Script-tessellate", "--key", "animations", String(on)], env);
+            for (let i = 0; (await effects("isEffectLoaded", "tessellate-anim")) !== on; i++) {
+                if (i > 100) throw new Error(`the effect still ${on ? "not " : ""}loaded\n${session.tail()}`);
+                await sleep(100);
+            }
+        }
+        await animations(false);
+        await animations(true);
+        await run("kwriteconfig6", ["--file", "kwinrc", "--group", "Script-tessellate", "--key", "animations", "--delete"], env);
+        expect(session.lines.filter((l) => l.endsWith(STARTED))).toHaveLength(1);
+    });
+
     it("goes when Tessellate goes, if Tessellate loaded it; `make dev` loads a development copy instead", async () => {
         await close("a");
         await close("d");

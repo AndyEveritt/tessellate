@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 from typing import cast
+from xml.etree import ElementTree
 
 from probe import REPO, Json, Probe, ProbeError, Windows, bus_call, gv_string, items, kwin_shortcut, obj, rect, wait_for
 from ui import Ui
@@ -827,6 +828,64 @@ def ui_highlight_modes(c: Check) -> None:
     c.ui.ask("ui-highlight-restored", "Dim Inactive is as it was before Tessellate ran")
 
 
+def setting_keys(main_xml: Path = REPO / "package/contents/config/main.xml") -> list[str]:
+    """Tessellate's settings, as the settings page declares them."""
+    entries = ElementTree.parse(main_xml).getroot().iter("{http://www.kde.org/standards/kcfg/1.0}entry")
+    return [e.get("name", "") for e in entries]
+
+
+def installed_package() -> Path | None:
+    """The installed Tessellate, whose settings page KWin Scripts' Configure button opens; None if none is."""
+    dirs = [kwinscript.data_home(), *map(Path, (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"))]
+    return next((d / "kwin/scripts/tessellate" for d in dirs if (d / "kwin/scripts/tessellate/metadata.json").is_file()), None)
+
+
+def ui_settings(c: Check) -> None:
+    """The settings page (package/contents/config/main.xml and contents/ui/config.ui, as
+    settings.itest.ts opens it): each setting, applied, takes effect at once in a running
+    Tessellate (the build in build/ unless Tessellate already runs). The page is the
+    installed copy's, so this needs Tessellate installed, from this build. Afterwards
+    every setting is put back as it was."""
+    installed = installed_package()
+    page = installed and installed / "contents/config/main.xml"
+    if not page or not page.is_file() or setting_keys(page) != setting_keys():
+        c.ui.say(
+            "The settings page is the installed Tessellate's, and none from this build is installed.",
+            "Install it (AGENTS.md, Installing it: kpackagetool6 --install, or --upgrade), then run",
+            "this step again with --only ui-settings.",
+        )
+        c.ui.record("ui-settings", "The settings page", "skip", "no Tessellate from this build installed")
+        return
+    for key in setting_keys():
+        c.settings[key] = kwinrc("kreadconfig6", "--key", key) or None
+    run_tessellate(c)
+    captions = [f"{PREFIX}-settings-{i}" for i in (1, 2)]
+    open_tiled(c, captions)
+    c.ui.say(
+        "Open System Settings, Window Management, KWin Scripts, and press Tessellate's Configure",
+        "button. Read the page: every setting should say clearly what it does, the gap its",
+        "minimum, the highlight that dimming is global, and the list what to put in it.",
+    )
+    c.ui.ask("ui-settings-page", "The settings page opens, its labels and notes are clear, and Defaults resets it")
+    c.ui.say(
+        "Now change each setting and press Apply each time; within a second, with no restart:",
+        "  Gap 24: wider gaps between the two windows and at the screen's edges.",
+        "  Border width 8: a thicker focus frame (and the gap at least 10).",
+        "  Highlight: Dim the other windows (no frame, the other window dimmed), then None.",
+        "  Keyboard resize step 200: Meta+Alt+Shift+Right moves the edge between them further.",
+        "  Smallest tiled window 800 px wide: Meta+Alt+Shift+arrows stop sooner.",
+        "  Moving past the layout's edge: on, Meta+Shift+Right on the right window moves it to",
+        "    the next screen (with two screens); off, it stays.",
+        "  Animate layout changes: off, Meta+O flips at once; on, it glides again.",
+        "  New windows join the active stack: off, a window opened beside a stack (Meta+S) isn't",
+        "    added to it.",
+        "  Windows that always float: org.qt-project.qml (these test windows' class): both float.",
+        "  Log every layout change: journalctl --user -f -g 'Tessellate debug' shows each change.",
+        "Everything is put back as it was after this step.",
+    )
+    c.ui.ask("ui-settings-apply", "Each setting takes effect as described as soon as Apply is pressed")
+
+
 def same_tile(c: Check, caption: str, other: str) -> bool:
     """Both windows in one tile: a stack's body."""
     tile = obj(c.invoke("window", caption=caption)).get("tile")
@@ -856,4 +915,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-osd", "UI: Tessellate's messages on Plasma's OSD (tiling, monocle, selection)", ui_osd),
     ("ui-animations", "UI: layout animations (tessellate-anim), with Tessellate running", ui_animations),
     ("ui-highlight-modes", "UI: the highlight setting's Dim Inactive, Both and Off modes, with Tessellate running", ui_highlight_modes),
+    ("ui-settings", "UI: the settings page (KWin Scripts, Configure), each setting applied while Tessellate runs", ui_settings),
 ]

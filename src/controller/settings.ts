@@ -1,0 +1,104 @@
+// SPDX-FileCopyrightText: 2026 Tessellate contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Tessellate's settings (PLAN.md, Settings): kwinrc [Script-tessellate],
+// which the settings page writes (package/contents/config/main.xml declares
+// them, contents/ui/config.ui shows them). Config.qml reads the raw values
+// and readSettings checks and clamps them, so the rest of the code sees only
+// valid settings. SETTINGS and main.xml must agree (settings.test.ts).
+
+import { highlightFor, type HighlightMode } from "./highlight.js";
+
+export interface Settings {
+    /** Logical px between windows and at the screen's edges; at least borderWidth + 2, as the border is drawn in the gap. */
+    gap: number;
+    highlight: HighlightMode;
+    /** The focus frame's width in logical px (the selection's band is twice it). */
+    borderWidth: number;
+    /** Load the tessellate-anim effect, which animates layout changes. */
+    animations: boolean;
+    /** New windows join the active stack (PLAN.md D4). */
+    joinActiveStack: boolean;
+    /** Meta+Shift+arrow at the edge of the layout goes on to the screen that way (PLAN.md D8). */
+    moveCrossesScreens: boolean;
+    /** Window classes (Wayland app ids) or resource names that always float, in lower case. */
+    floatingClasses: string[];
+    /** Meta+Alt+arrow (and Meta+Shift+arrow on a floating window) step, in logical px. */
+    keyboardResizeStep: number;
+    /** The least size a tiled window is resized to, in logical px. */
+    minimumWindowWidth: number;
+    minimumWindowHeight: number;
+    /** Log every engine command (`Tessellate debug: <json>`). */
+    debug: boolean;
+}
+
+type IntKey = "gap" | "borderWidth" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight";
+type BoolKey = "animations" | "joinActiveStack" | "moveCrossesScreens" | "debug";
+
+/** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
+export const SETTINGS = {
+    gap: { type: "Int", default: 8, min: 0, max: 64 },
+    highlight: { type: "Enum", default: "Border", choices: ["Border", "DimInactive", "Both", "Off"] },
+    borderWidth: { type: "Int", default: 3, min: 1, max: 16 },
+    animations: { type: "Bool", default: true },
+    joinActiveStack: { type: "Bool", default: true },
+    moveCrossesScreens: { type: "Bool", default: false },
+    floatingClasses: { type: "String", default: "" },
+    keyboardResizeStep: { type: "Int", default: 48, min: 8, max: 400 },
+    minimumWindowWidth: { type: "Int", default: 360, min: 100, max: 2000 },
+    minimumWindowHeight: { type: "Int", default: 240, min: 100, max: 2000 },
+    debug: { type: "Bool", default: false },
+} as const;
+
+/** A whole number in the setting's range: a number, or text that is one, rounded and clamped; anything else is the default. */
+function int(key: IntKey, raw: unknown): number {
+    const s = SETTINGS[key];
+    const value = typeof raw === "number" || typeof raw === "string" ? Number(raw) : NaN;
+    if (!Number.isFinite(value) || String(raw).trim() === "") return s.default;
+    return Math.min(s.max, Math.max(s.min, Math.round(value)));
+}
+
+/** true or false, as KConfig writes them (or 1/0, yes/no, on/off), in any case; anything else is the default. */
+function bool(key: BoolKey, raw: unknown): boolean {
+    if (typeof raw === "boolean") return raw;
+    const text = typeof raw === "string" || typeof raw === "number" ? String(raw).trim().toLowerCase() : "";
+    if (["true", "1", "yes", "on"].indexOf(text) >= 0) return true;
+    if (["false", "0", "no", "off"].indexOf(text) >= 0) return false;
+    return SETTINGS[key].default;
+}
+
+/**
+ * The floating classes: one per line or separated by commas (QSettings
+ * reads an unquoted list with commas as an array), in lower case, without
+ * blanks or repeats.
+ */
+export function classesFor(raw: unknown): string[] {
+    const text = Array.isArray(raw) ? raw.join(",") : typeof raw === "string" ? raw : "";
+    const out: string[] = [];
+    for (const part of text.split(/[,\n]/)) {
+        const c = part.trim().toLowerCase();
+        if (c !== "" && out.indexOf(c) < 0) out.push(c);
+    }
+    return out;
+}
+
+/** Every setting from read(key) (a raw kwinrc value, or undefined when unset), checked and clamped. */
+export function readSettings(read: (key: string) => unknown): Settings {
+    const borderWidth = int("borderWidth", read("borderWidth"));
+    return {
+        gap: Math.max(int("gap", read("gap")), borderWidth + 2),
+        highlight: highlightFor(read("highlight")),
+        borderWidth,
+        animations: bool("animations", read("animations")),
+        joinActiveStack: bool("joinActiveStack", read("joinActiveStack")),
+        moveCrossesScreens: bool("moveCrossesScreens", read("moveCrossesScreens")),
+        floatingClasses: classesFor(read("floatingClasses")),
+        keyboardResizeStep: int("keyboardResizeStep", read("keyboardResizeStep")),
+        minimumWindowWidth: int("minimumWindowWidth", read("minimumWindowWidth")),
+        minimumWindowHeight: int("minimumWindowHeight", read("minimumWindowHeight")),
+        debug: bool("debug", read("debug")),
+    };
+}
+
+/** The settings when kwinrc has none. */
+export const DEFAULT_SETTINGS: Settings = readSettings(() => undefined);

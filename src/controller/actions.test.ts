@@ -171,8 +171,8 @@ describe("shortcuts: moving", () => {
         expect([t.tree(), t.tree(1), a!.output.name, t.kwin.plasma]).toEqual(["row[a, row[b, c]]", "x", "Virtual-0", []]);
     });
 
-    it("moves past the edge of the layout to the screen that way only with the setting on (D8's seam for Phase 6)", () => {
-        const t = setup({ outputs: TWO_OUTPUTS }, () => {}, { moveCrossesScreens: () => true });
+    it("moves past the edge of the layout to the screen that way only with the setting on (the moveCrossesScreens setting, D8)", () => {
+        const t = setup({ outputs: TWO_OUTPUTS }, () => {}, { settings: { moveCrossesScreens: true } });
         t.open("a", { output: t.kwin.outputs[0] });
         t.settle();
         const b = t.open("b", { output: t.kwin.outputs[0] });

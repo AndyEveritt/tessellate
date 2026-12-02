@@ -13,6 +13,8 @@
         "Website": "https://github.com/AndyEveritt/tessellate",
         "EnabledByDefault": false
     },
+    "X-KDE-ConfigModule": "kwin/effects/configs/kcm_kwin4_genericscripted",
+    "X-KWin-Config-TranslationDomain": "tessellate",
     "X-Plasma-API": "declarativescript",
     "X-Plasma-MainScript": "ui/main.qml",
     "KPackageStructure": "KWin/Script"

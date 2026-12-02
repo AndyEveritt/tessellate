@@ -34,6 +34,11 @@ export class Engine {
         this.state = createState(options);
     }
 
+    /** New options (Tessellate's settings): they apply to the commands that follow; no layout changes. */
+    setOptions(options: Partial<EngineOptions>): void {
+        this.state.options = { ...this.state.options, ...options };
+    }
+
     /** Applies the commands in order; returns the wsKeys of workspaces whose layout changed. */
     apply(batch: Command[]): Set<string> {
         const changed = new Set<string>();

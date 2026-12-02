@@ -27,6 +27,8 @@ export interface WindowFacts {
     /** -1 for KWin's own internal windows (Window::pid, not overridden by InternalWindow). */
     pid: number;
     resourceClass: string;
+    /** On Wayland the executable's name; on X11 WM_CLASS's instance name. */
+    resourceName: string;
     /** How many virtual desktops it is on; 0 for all of them. */
     desktops: number;
 }
@@ -37,13 +39,17 @@ export type Verdict = { kind: "ignore" | "float" | "tile"; why: string };
 /**
  * The rules, first match wins. Ignored windows get no commands at all: they
  * are not windows a user arranges. Floating ones are managed (focus history,
- * moves) but never tiled.
+ * moves) but never tiled. `floatingClasses` (the setting, in lower case)
+ * floats a window whose class or resource name is one of them, in any case.
  */
-export function classify(f: WindowFacts): Verdict {
+export function classify(f: WindowFacts, floatingClasses: readonly string[] = []): Verdict {
     if (!f.managed || f.deleted) return { kind: "ignore", why: "not a managed client" };
     if (f.outline) return { kind: "ignore", why: "an outline" };
     if (f.desktopWindow || f.dock) return { kind: "ignore", why: "the desktop or a panel" };
     if (f.pid < 0 && f.resourceClass === "") return { kind: "float", why: "a KWin internal window" };
+    if (floatingClasses.length > 0 && (floatingClasses.indexOf(f.resourceClass.toLowerCase()) >= 0 || floatingClasses.indexOf(f.resourceName.toLowerCase()) >= 0)) {
+        return { kind: "float", why: "a floating class (settings)" };
+    }
     if (f.specialWindow) return { kind: "float", why: "a special window (splash, toolbar, notification, OSD, ...)" };
     if (f.popupWindow) return { kind: "float", why: "a popup" };
     if (f.dialog) return { kind: "float", why: "a dialog" };
@@ -80,6 +86,7 @@ export function factsOf(w: Window): WindowFacts {
         maxSize: size(w.maxSize),
         pid: w.pid,
         resourceClass: w.resourceClass,
+        resourceName: w.resourceName,
         desktops: w.onAllDesktops ? 0 : w.desktops.length,
     };
 }
