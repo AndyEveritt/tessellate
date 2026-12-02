@@ -13,6 +13,9 @@ import { treeWindows, type Node, type Shape, type WinRef, type WorkspaceKey } fr
 /** The format's version; a file of another version is read as empty and replaced on the next write. */
 export const STATE_VERSION = 1;
 
+/** parseState's problem when a document of this version has entries it drops: the rest is still read. */
+export const SOME_DROPPED = "some entries dropped";
+
 /** A tree with each window as its app id: a group, a window, or a stack (its tabs in order, and the one shown). */
 export type SavedNode =
     | { axis: "row" | "column"; weights: number[]; children: SavedNode[] }
@@ -63,7 +66,7 @@ export function parseState(raw: unknown): { state: SavedState; problem: string |
         if (layout) ws.layout = layout;
         if (ws.tiling === false || ws.monocle || ws.layout) workspaces.push(ws);
     }
-    return { state: { version: STATE_VERSION, workspaces }, problem: list.length === workspaces.length ? null : "some entries dropped" };
+    return { state: { version: STATE_VERSION, workspaces }, problem: list.length === workspaces.length ? null : SOME_DROPPED };
 }
 
 /** The document Memory saves: entries in a stable order, so an unchanged state gives the same text. */
