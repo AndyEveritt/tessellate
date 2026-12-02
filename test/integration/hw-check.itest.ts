@@ -176,6 +176,12 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-animations-drag": (s) => tessellateAnim(s, 6),
     "ui-floating-above": tessellateFloating,
     "ui-floating-focus": tessellateFloating,
+    // The focus frame right above the floating window, which has focus.
+    "ui-floating-frame": (s) => {
+        const order = s.stackingOrder.map((id) => s.windows.find((w) => w.id === id)?.caption);
+        return tessellateFloating(s) && s.activeWindow === windowByCaption(s, "tessellate-hw-floating-float")?.id
+            && order[order.indexOf("Tessellate focus frame") - 1] === "tessellate-hw-floating-float";
+    },
     "ui-floating-tiling-off": tessellateFloating,
     "ui-highlight-diminactive": (s) => tessellateHighlight(s, false),
     "ui-highlight-both": (s) => tessellateHighlight(s, true),

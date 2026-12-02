@@ -813,7 +813,8 @@ def ui_animations(c: Check) -> None:
 def ui_floating(c: Check) -> None:
     """Floating windows with Tessellate running (the build in build/ unless it already
     runs): they stay above their desktop's tiled windows, and the focus keys go between
-    them and the tiled ones (PLAN.md D15; src/controller/layers.ts)."""
+    them and the tiled ones (PLAN.md D15; src/controller/layers.ts), and the focus frame goes
+    round the active one."""
     run_tessellate(c)
     left, right, floating = (f"{PREFIX}-floating-{name}" for name in ("left", "right", "float"))
     c.open(left, f"--tw-color={COLORS[0]}", "--tw-dialog")
@@ -845,9 +846,20 @@ def ui_floating(c: Check) -> None:
         "floating window, Right again to the right window; Left comes back the same way. From",
         "the left window, Down goes to its dialog (it floats, low in that window), and Up from",
         "the dialog back to the window. Where nothing is that way, focus goes on to the screen",
-        "that way, if there is one. The focus frame shows round tiled windows only.",
+        "that way, if there is one.",
     )
     c.ui.ask("ui-floating-focus", "The focus keys reach the floating window and the dialog, and come back")
+    c.invoke("activate", caption=floating)
+    c.ui.say(
+        "The floating window has focus: the focus frame goes round it, its corners round the",
+        "window's, right above it and over the tiled windows. Press Meta+Shift+arrows to nudge it",
+        "and Meta+Alt+Shift+arrows to resize it: the frame follows at once, with no jump. Drag it",
+        "by its title bar: the frame goes while you drag and comes back round it where you drop",
+        "it, and never shows where it was. Click a tiled window: the frame goes round that one,",
+        "under the floating window and the dialog. Give the dialog focus: the frame goes round it.",
+        "Maximise the floating window (double-click its title bar): no frame; restore it: back.",
+    )
+    c.ui.ask("ui-floating-frame", "The focus frame goes round the floating window and the dialog, follows them and hides while dragged")
     c.ui.say(
         "Press Meta+Y: tiling goes off on this desktop, the windows are untiled and the floating",
         "window stays on top. Click another window: it can now cover the floating one, as without",
@@ -1147,7 +1159,7 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-tab-bar", "UI: a stack's tab bar, with Tessellate running", ui_tab_bar),
     ("ui-osd", "UI: Tessellate's messages on Plasma's OSD (tiling, monocle, selection)", ui_osd),
     ("ui-animations", "UI: layout animations (tessellate-anim), with Tessellate running", ui_animations),
-    ("ui-floating", "UI: floating windows above tiled ones, and the focus keys between them, with Tessellate running", ui_floating),
+    ("ui-floating", "UI: floating windows above tiled ones, the focus keys and the frame, with Tessellate running", ui_floating),
     ("ui-highlight-modes", "UI: the highlight setting's Dim Inactive, Both and Off modes, with Tessellate running", ui_highlight_modes),
     ("ui-border-style", "UI: the frames' colour and corners, and the focus frame never travelling", ui_border_style),
     ("ui-settings", "UI: the settings page (KWin Scripts, Configure), each setting applied while Tessellate runs", ui_settings),
