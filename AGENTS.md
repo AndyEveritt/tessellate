@@ -366,7 +366,9 @@ place of any running copy with each `highlight` setting in turn, and puts
 the setting (and an installed copy that was running) back afterwards.
 `ui-border-style` loads it the same way with a Breeze-decorated window and
 one drawing its own title bar, for the frames' colour and corners and the
-focus frame never travelling between windows.
+focus frame never travelling between windows. A step that loads Tessellate
+puts its saved state (Saved state, above) back as it was before, so nothing
+one step's Tessellate remembers reaches the next step or stays.
 `ui-settings` needs Tessellate installed from the same build (the page is
 the installed copy's; it is skipped otherwise): the person applies each
 setting on the page and watches it take effect, and every setting is put

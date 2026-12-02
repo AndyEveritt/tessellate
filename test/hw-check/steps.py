@@ -58,6 +58,8 @@ class Check:
     settings: dict[str, str | None] = field(default_factory=dict)
     #: A step applied the key preset: reset() restores Plasma's shortcuts before it unloads Tessellate.
     key_preset: bool = False
+    #: Tessellate's saved state (state_file()) before the check loaded it, (None: no file), if it did; reset() puts it back.
+    saved_state: tuple[bytes | None] | None = None
 
     def on_desktop(self, **args: Json) -> dict[str, Json]:
         """Arguments addressing the check's desktop, so no other desktop's tiles are touched."""
@@ -102,6 +104,10 @@ class Check:
             except ProbeError as error:
                 print(f"  (cleanup: {error})", flush=True)
             self.tessellate = False
+        if self.saved_state is not None:
+            # What a step's Tessellate remembered (monocle on, a tree) mustn't reach the next step, or stay.
+            put_back_state(self.saved_state[0])
+            self.saved_state = None
         if self.settings:
             try:
                 for key, value in self.settings.items():
@@ -535,8 +541,35 @@ def run_tessellate(c: Check) -> None:
     if not kwinscript.script_loaded():
         if not (kwinscript.STAGE / "contents/code/main.mjs").is_file():
             raise ProbeError("no Tessellate package in build/: run `make package` in the devcontainer first")
+        keep_state(c)
         kwinscript.load_copy(runtime())
         c.tessellate = True
+
+
+def state_file() -> Path:
+    """Where Tessellate keeps what it remembers across logouts (StateStore.qml)."""
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "tessellate/state.ini"
+
+
+def keep_state(c: Check) -> None:
+    """Records Tessellate's saved state before the check first loads it in a step."""
+    if c.saved_state is None:
+        file = state_file()
+        c.saved_state = (file.read_bytes() if file.is_file() else None,)
+
+
+def put_back_state(content: bytes | None) -> None:
+    """Puts Tessellate's saved state back as keep_state found it (none: removed), whole. Never raises."""
+    file = state_file()
+    try:
+        if content is None:
+            file.unlink(missing_ok=True)
+        else:
+            temporary = file.with_name(file.name + ".hw-check")
+            temporary.write_bytes(content)
+            temporary.replace(file)
+    except OSError as error:
+        print(f"  (cleanup: {error})", flush=True)
 
 
 def ui_drag(c: Check) -> None:
@@ -854,6 +887,7 @@ def restart_tessellate(c: Check, **settings: str) -> None:
     [Script-tessellate] settings; reset() unloads it and puts the settings back."""
     if not (kwinscript.STAGE / "contents/code/main.mjs").is_file():
         raise ProbeError("no Tessellate package in build/: run `make package` in the devcontainer first")
+    keep_state(c)
     for key, value in settings.items():
         if key not in c.settings:
             c.settings[key] = kwinrc("kreadconfig6", "--key", key) or None
