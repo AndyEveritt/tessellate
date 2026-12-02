@@ -36,6 +36,11 @@ export interface TestWindowOptions {
     /** Also open a dialog transient to the main window, titled "<title> (dialog)". */
     dialog?: boolean;
     color?: string;
+    /**
+     * Makes its app id (KWin's resourceClass) "<reversed app>.<runtime>", e.g.
+     * app "a.test" gives "test.a.qml": windows of different apps.
+     */
+    app?: string;
 }
 
 export function testWindowArgs(o: TestWindowOptions): string[] {
@@ -49,6 +54,7 @@ export function testWindowArgs(o: TestWindowOptions): string[] {
     if (o.slow) args.push(`--tw-slow=${o.slow}`);
     if (o.dialog) args.push("--tw-dialog");
     if (o.color) args.push(`--tw-color=${o.color}`);
+    if (o.app) args.push(`--tw-app=${o.app}`);
     return args;
 }
 

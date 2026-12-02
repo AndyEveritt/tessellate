@@ -7,6 +7,7 @@
 
 import fc from "fast-check";
 import type { Command } from "./commands.js";
+import type { Shape } from "./restore.js";
 import type { Direction, WinRef, WorkspaceKey } from "./types.js";
 
 /** 2 activities x 2 outputs x 2 desktops. */
@@ -78,6 +79,21 @@ export function commandArb({ ws = wsArb, win = winArb, garbageResized = true }: 
         { weight: 2, arbitrary: fc.record({ kind: fc.constant("moveTo" as const), from: ws, to: ws, side: dirArb }) },
         { weight: 1, arbitrary: fc.record({ kind: fc.constant("reorderTab" as const), win, index: fc.oneof(fc.integer({ min: -2, max: 9 }), fc.double()) }) },
         { weight: 2, arbitrary: fc.record({ kind: fc.constant("swap" as const), ws, dir: dirArb }) },
+        // Mostly windows the tree doesn't hold (then nothing changes), with garbage weights and indices.
+        { weight: 1, arbitrary: fc.record({ kind: fc.constant("restoreLayout" as const), ws, layout: shapeArb(win) }) },
     );
     return fc.oneof(...weighted);
+}
+
+/** A random saved shape over win, up to 3 levels deep. */
+function shapeArb(win: fc.Arbitrary<WinRef>): fc.Arbitrary<Shape> {
+    const { shape } = fc.letrec<{ shape: Shape }>((tie) => ({
+        shape: fc.oneof(
+            { depthSize: "small", withCrossShrink: true },
+            fc.record({ kind: fc.constant("leaf" as const), window: win }),
+            fc.record({ kind: fc.constant("stack" as const), windows: fc.array(win, { maxLength: 3 }), active: fc.oneof(fc.integer({ min: -1, max: 3 }), fc.double()) }),
+            fc.record({ kind: fc.constant("group" as const), axis: fc.constantFrom("row" as const, "column" as const), weights: fc.array(valueArb, { maxLength: 4 }), children: fc.array(tie("shape"), { maxLength: 3 }) }),
+        ),
+    }));
+    return shape;
 }

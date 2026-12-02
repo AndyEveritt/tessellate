@@ -13,6 +13,7 @@ import { park, unpark } from "./parking.js";
 import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
 import { resize, resized } from "./resize.js";
+import { restoreLayout, type Shape } from "./restore.js";
 import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
 import { reorderTab, toggleStack } from "./stacks.js";
 import { swap } from "./swap.js";
@@ -247,6 +248,17 @@ export interface DropCommand {
     zone: DropZone;
 }
 
+/**
+ * The tree ws had before a logout, now that the same windows are back
+ * (restore.ts): rebuilds it as layout, which must hold exactly the windows
+ * the tree holds; otherwise nothing changes.
+ */
+export interface RestoreLayoutCommand {
+    kind: "restoreLayout";
+    ws: WorkspaceKey;
+    layout: Shape;
+}
+
 export type Command =
     | SetAreaCommand
     | AddCommand
@@ -267,7 +279,8 @@ export type Command =
     | MoveCommand
     | MoveToCommand
     | SwapCommand
-    | DropCommand;
+    | DropCommand
+    | RestoreLayoutCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -309,6 +322,7 @@ const handlers: Handlers = {
     moveTo,
     swap,
     drop,
+    restoreLayout,
 };
 
 /**

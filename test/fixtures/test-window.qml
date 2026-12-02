@@ -8,7 +8,10 @@
 //        --tw-color, --tw-stubborn (never smaller than the minimum size, even
 //        when KWin asks: Qt accepts any size, some toolkits don't),
 //        --tw-slow=MS (takes MS ms over each new size before drawing it, as a
-//        busy app does: it logs "tw-slow <title> <w>x<h>" first).
+//        busy app does: it logs "tw-slow <title> <w>x<h>" first),
+//        --tw-app=DOMAIN (its Wayland app id, KWin's resourceClass, becomes the
+//        reversed domain plus the runtime's name, e.g. "com.example.qml",
+//        instead of the runtime's name alone: as different apps).
 //        Harness side: test/harness/clients.ts.
 
 import QtQuick
@@ -23,6 +26,7 @@ Window {
     readonly property bool fixed: opts["fixed"] !== undefined
     readonly property bool stubborn: opts["stubborn"] !== undefined
     readonly property int slow: Number(opts["slow"] || 0)
+    readonly property string app: opts["app"] || ""
 
     function parseArgs(args) {
         const o = {};
@@ -43,7 +47,14 @@ Window {
     maximumWidth: fixed ? initialWidth : 16777215
     maximumHeight: fixed ? initialHeight : 16777215
     color: opts["color"] || "#3daee9"
-    visible: true
+    // Qt picks the app id when the window is first shown: from the organisation domain, set first.
+    visible: app === ""
+    Component.onCompleted: {
+        if (app !== "") {
+            Qt.application.domain = app;
+            visible = true;
+        }
+    }
     onWidthChanged: {
         if (stubborn && width < minimumWidth) Qt.callLater(() => { width = minimumWidth; });
         busy();
