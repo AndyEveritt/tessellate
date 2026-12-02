@@ -32,3 +32,28 @@ with Plasma's own actions.
 the same style: `Phase2`, `Phase3`, ….
 
 **Assumed for now:** `PhaseN`. Say if you'd prefer another name or format.
+
+## Q3. Activate a tab when it is dropped?
+
+**Context:** a window you drag by its title bar keeps whatever focus it had.
+A tab dragged out of a stack's bar never got focus when pressed (clicking a
+tab only switches it once released), so after a drop-out nothing would have
+focus on it.
+
+**Options:**
+- A. The dropped tab gets focus (it's the window you went for).
+- B. Leave focus where it was, like window drags.
+
+**Assumed for now:** A.
+
+## Q4. Escape during a tab drag-out
+
+**Context:** to cancel a tab drag-out with Escape, Tessellate binds Escape
+globally only while the drag lasts (a few seconds), so apps don't see Escape
+during that time. Window drags don't need this (KWin handles Escape itself).
+
+**Options:**
+- A. Keep it (Escape cancels, as for window drags).
+- B. No Escape: cancel only by dropping back over the bar.
+
+**Assumed for now:** A.
