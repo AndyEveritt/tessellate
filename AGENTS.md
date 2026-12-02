@@ -147,6 +147,9 @@ tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's
 | `gap` | logical px between windows and at the screen's edges, 0 to 64; at least `borderWidth` + 2 | 8 |
 | `highlight` | `Border` (the focus frame), `DimInactive` (KWin's Dim Inactive effect), `Both`, `Off`; the selection highlight and the move indicator (the flash around where a keyboard move put a window) show in every mode | `Border` |
 | `borderWidth` | the focus frame's width, 1 to 16 logical px (the selection's band is twice it) | 3 |
+| `useAccentColor` | the focus frame and the selection highlight are in the colour scheme's accent colour (following it), else in `borderColor` | `true` |
+| `borderColor` | their colour otherwise, `#rrggbb` (a String, not a KConfigXT Color: KConfig writes a Color as `r,g,b`, and its page widget would be KDE's KColorButton) | `#3daee9` |
+| `borderRadius` | their corner radius, 0 to 32 logical px, or -1, "Match the windows": as round as the windows' own corners as Breeze draws them, square for another decoration and for windows that draw their own title bar (`src/controller/corners.ts`, `KWIN-NOTES.md` 181, 182) | -1 |
 | `animations` | load the tessellate-anim effect (below) | `true` |
 | `joinActiveStack` | new windows join the active stack (`PLAN.md` D4) | `true` |
 | `moveCrossesScreens` | Meta+Shift+arrow at the edge of the layout moves on to the next screen (D8) | `false` |
@@ -296,6 +299,9 @@ from `build/`, with its effect (as `tools/kwinscript.py load` does), unless Tess
 runs, and unloads it again after the step. `ui-highlight-modes` loads it in
 place of any running copy with each `highlight` setting in turn, and puts
 the setting (and an installed copy that was running) back afterwards.
+`ui-border-style` loads it the same way with a Breeze-decorated window and
+one drawing its own title bar, for the frames' colour and corners and the
+focus frame never travelling between windows.
 `ui-settings` needs Tessellate installed from the same build (the page is
 the installed copy's; it is skipped otherwise): the person applies each
 setting on the page and watches it take effect, and every setting is put
