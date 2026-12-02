@@ -111,10 +111,6 @@ Item {
         fileName: "tessellate/state.ini"
     }
 
-    AnimEffect {
-        wanted: config.values.animations
-    }
-
     KeyPreset {
         osd: osd
     }

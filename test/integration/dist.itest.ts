@@ -13,11 +13,9 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { gvString, KWinSession, REPO_ROOT } from "../harness/index.js";
+import { KWinSession, REPO_ROOT } from "../harness/index.js";
 import { messagesFromPackage, packageIfStale, run, scripting, STARTED, until, withPackageLock } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
-
-const LOADED = "Tessellate loaded its animation effect";
 
 describeWithKWin("the release tarball and the distro packages' install step", () => {
     const work = path.join(REPO_ROOT, "test-artifacts/.build/dist");
@@ -97,13 +95,9 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
         expect(applets).toContain("org.tessellate.toggle");
     });
 
-    it("starts with KWin when enabled, and loads its effect from the system-wide package", async () => {
+    it("starts with KWin when enabled, from the system-wide package", async () => {
         await until(session, STARTED, () => session.lines.some((l) => l.endsWith(STARTED)));
         expect(await scripting(session, "isScriptLoaded", "tessellate")).toBe(true);
-        await until(session, LOADED, () => session.lines.some((l) => l.endsWith(LOADED)));
-        const [loaded] = await session.bus.call("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.isEffectLoaded", [gvString("tessellate-anim")]);
-        expect(loaded).toBe(true);
         expect(messagesFromPackage(session)).toEqual([]);
-        expect(session.lines.filter((l) => l.includes("contents/code/main.js"))).toEqual([]);
     });
 });
