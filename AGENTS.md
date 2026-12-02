@@ -291,7 +291,7 @@ something else removes it), opens its own test windows, sets up each
 scenario, asks OK / problem / skip, and writes the answers with the KWin,
 Plasma, GPU and output details to `test-artifacts/hw-check/<date>.md` to
 share. It cleans up on any exit, Ctrl+C included. Its `ui-drag`,
-`ui-stacks`, `ui-tab-bar`, `ui-osd` and `ui-animations` steps run Tessellate itself: each loads the `make package` build
+`ui-stacks`, `ui-tab-bar`, `ui-osd`, `ui-animations` and `ui-floating` steps run Tessellate itself: each loads the `make package` build
 from `build/`, with its effect (as `tools/kwinscript.py load` does), unless Tessellate already
 runs, and unloads it again after the step. `ui-highlight-modes` loads it in
 place of any running copy with each `highlight` setting in turn, and puts

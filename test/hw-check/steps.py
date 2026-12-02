@@ -777,6 +777,52 @@ def ui_animations(c: Check) -> None:
     c.ui.ask("ui-animations-drag", "Nothing animates during drags and edge resizes; maximise and minimise look as without Tessellate")
 
 
+def ui_floating(c: Check) -> None:
+    """Floating windows with Tessellate running (the build in build/ unless it already
+    runs): they stay above their desktop's tiled windows, and the focus keys go between
+    them and the tiled ones (PLAN.md D15; src/controller/layers.ts)."""
+    run_tessellate(c)
+    left, right, floating = (f"{PREFIX}-floating-{name}" for name in ("left", "right", "float"))
+    c.open(left, f"--tw-color={COLORS[0]}", "--tw-dialog")
+    wait_for(f"Tessellate to tile {left}", partial(tiled, c, left))
+    open_tiled(c, [right])
+    c.open(floating, f"--tw-color={COLORS[2]}")
+    wait_for(f"Tessellate to tile {floating}", partial(tiled, c, floating))
+    c.invoke("activate", caption=floating)
+    kwin_shortcut("Tessellate Toggle Float")
+    wait_for(f"{floating} floating", lambda: not tiled(c, floating))
+    # Over the boundary between the two tiled windows, half on each; the dialog low in the
+    # left window, right below its centre (KWin put it where the window was before it tiled).
+    lx, ly, lw, lh = c.frame(left)
+    box: dict[str, Json] = {"x": lx + lw - 200, "y": ly + lh // 2 - 150, "width": 400, "height": 300}
+    c.invoke("setFrame", caption=floating, rect=box)
+    low: dict[str, Json] = {"x": lx + lw // 2 - 160, "y": ly + lh - 250, "width": 320, "height": 200}
+    c.invoke("setFrame", caption=f"{left} (dialog)", rect=low)
+    c.ui.say(
+        "Tessellate runs with two tiled windows: the left one has a dialog, and the window over",
+        "the boundary between them was floated (Meta+F floats or tiles the active window).",
+        "Click the left and the right window, choose them in the task manager and with Alt+Tab:",
+        "the floating window and the dialog stay above both, with no flash of a tiled window",
+        "over them. Drag a tiled window by its title bar: it goes over the floating window while",
+        "it moves, and under it again once dropped.",
+    )
+    c.ui.ask("ui-floating-above", "Floating windows and dialogs stay above the tiled ones, whatever is clicked")
+    c.ui.say(
+        "Now use Tessellate's focus keys (Meta+arrows). From the left window, Right goes to the",
+        "floating window, Right again to the right window; Left comes back the same way. From",
+        "the left window, Down goes to its dialog (it floats, low in that window), and Up from",
+        "the dialog back to the window. Where nothing is that way, focus goes on to the screen",
+        "that way, if there is one. The focus frame shows round tiled windows only.",
+    )
+    c.ui.ask("ui-floating-focus", "The focus keys reach the floating window and the dialog, and come back")
+    c.ui.say(
+        "Press Meta+Y: tiling goes off on this desktop, the windows are untiled and the floating",
+        "window stays on top. Click another window: it can now cover the floating one, as without",
+        "Tessellate. Press Meta+Y again: they tile again, and the floating window is kept above.",
+    )
+    c.ui.ask("ui-floating-tiling-off", "With tiling off windows stack as usual; on again, floating ones stay above")
+
+
 def kwinrc(*args: str) -> str:
     """Runs kreadconfig6 or kwriteconfig6 (args[0]) on kwinrc [Script-tessellate]; returns its output."""
     try:
@@ -1019,6 +1065,7 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-tab-bar", "UI: a stack's tab bar, with Tessellate running", ui_tab_bar),
     ("ui-osd", "UI: Tessellate's messages on Plasma's OSD (tiling, monocle, selection)", ui_osd),
     ("ui-animations", "UI: layout animations (tessellate-anim), with Tessellate running", ui_animations),
+    ("ui-floating", "UI: floating windows above tiled ones, and the focus keys between them, with Tessellate running", ui_floating),
     ("ui-highlight-modes", "UI: the highlight setting's Dim Inactive, Both and Off modes, with Tessellate running", ui_highlight_modes),
     ("ui-settings", "UI: the settings page (KWin Scripts, Configure), each setting applied while Tessellate runs", ui_settings),
     ("ui-key-preset", "UI: the tiling keys: their dialog, the keys applied, and Plasma's shortcuts restored", ui_key_preset),

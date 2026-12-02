@@ -925,6 +925,63 @@ W3-1  row[stack[a*, b], c]               —Swap R→  row[stack[c, b], a*]     
 W-edge row[a*, b]                        —Swap L→  Focus L leaves the output: W2 with that output's focused window
 ```
 
+## 12. The floating layer: stacking and Super+arrow
+
+Sources: the stages drawn, front to back, sticky windows over the
+workspace's [focus/order.rs L418–L429](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/focus/order.rs#L418-L429),
+and in a workspace the floating layer pushed before the tiling layer
+[workspace.rs L1773–L1827](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/workspace.rs#L1773-L1827),
+the pointer looking in the floating layer first
+[workspace.rs L965–L979](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/workspace.rs#L965-L979),
+maximising into the floating layer `Shell::maximize_request`
+[shell/mod.rs L4638–L4681](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4638-L4681),
+focus `Shell::next_focus`
+[shell/mod.rs L4247–L4377](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4247-L4377).
+
+1. **Two layers per workspace.** Floating windows are drawn over the
+   tiling layer, always: the workspace pushes its floating elements first,
+   and elements go front to back, so no tiled window is ever drawn over a
+   floating one, whichever was focused last; the pointer finds a floating
+   window first too. Sticky windows (on every workspace) have a layer of
+   their own over both. A maximised window, tiled or not, is mapped into
+   the floating layer while it is maximised, so it covers the tiles.
+   Within the floating layer, focusing a window raises it with its
+   transients, and a modal dialog with its parents
+   ([focus/mod.rs L519–L571](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/focus/mod.rs#L519-L571));
+   dialogs float, so a tiled window's dialog is above every tile too.
+2. **From a tiled window, Super+arrow walks the tree only** (§4): a
+   floating window is never a target, however near. Past the edge of the
+   tree, focus goes on as in §4 rule 5. From a maximised window: the edge.
+3. **From a floating (or sticky) window, only the other floating and
+   sticky windows of the output's active workspace are candidates**, never
+   a tiled one. Only the top-left corners count, along the direction's
+   axis, and nothing across it:
+   - Left: candidates whose `x` is at most the focused window's, the
+     nearest `x` first; one at the same `x` only if no other is left of it
+     (its distance counts as `i32::MAX`). Up: the same with `y`.
+   - Right: candidates whose `x` is greater, the nearest first. Down: the
+     same with `y`.
+   - Ties: `min_by_key` keeps the first (Left, Up) and `max_by_key` the
+     last (Right, Down) in the floating space's element order.
+   - None: the edge (§4 rule 5): another output or workspace, even with a
+     tiled window that way on this one.
+4. So **Super+arrows never cross between the layers**: a floating window
+   is reached with the pointer, the window switcher or another shortcut,
+   and from it the arrows reach only floating windows.
+
+```
+FL1  row[a*, b], f floating over a|b       —Focus R→  b               the tree walk; f is never a target
+FL2  f*(x 100), g(x 500), h(x 300) floating —Focus R→  h               the nearest left edge to the right
+FL3  f*(x 100, y 0), g(x 120, y 800)       —Focus R→  g               nothing across the axis counts
+FL4  f*(x 100), g(x 100) floating          —Focus L→  g               the same x: only as a last resort
+FL5  f* floating, only tiled windows to its right  —Focus R→  ⇒ None ⇒ SwitchOutput(R)
+```
+
+**Tessellate** keeps the first point (floating windows are kept above
+their desktop's tiled ones, `KWIN-NOTES.md` 140) but, as asked after
+dogfooding, lets the arrows cross the layers: PLAN.md D15, and
+docs/questions.md Q9 for the alternatives.
+
 ## Not covered
 
 Move to another workspace with Super+Ctrl+Shift+arrows was not read in
@@ -1143,5 +1200,11 @@ selection).
 24. **A drop on a workspace with tiling off floats** (Z-7). The engine
     doesn't read the tiling flag, so this is the controller's check before it
     asks for a zone.
+
+25. **Floating windows and Super+arrows** (§12). COSMIC draws the floating
+    layer over the tiling layer and never lets the arrows cross between
+    them. *Recommendation (after dogfooding):* keep floating windows above
+    their desktop's tiled ones with KWin stacking constraints, and let the
+    arrows cross by geometry (PLAN.md D15).
 
 Monocle has no COSMIC counterpart, so nothing here constrains it.

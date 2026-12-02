@@ -141,6 +141,13 @@ class FakeWindow {
     readonly maximizedChanged = new FakeSignal<() => void>();
     readonly fullScreenChanged = new FakeSignal<() => void>();
     readonly captionChanged = new FakeSignal<() => void>();
+    readonly keepAboveChanged = new FakeSignal<(keepAbove: boolean) => void>();
+    readonly keepBelowChanged = new FakeSignal<(keepBelow: boolean) => void>();
+    readonly transientChanged = new FakeSignal<() => void>();
+    /** The window it is a transient of (FakeWindowOptions.transientFor). */
+    transientFor: Window | null = null;
+    private keepAboveValue = false;
+    private keepBelowValue = false;
     /** During an interactive move or resize (KWIN-NOTES.md 30). */
     move = false;
     resize = false;
@@ -191,6 +198,22 @@ class FakeWindow {
     /** Window.tile is the requested tile; tileChanged comes with the client's ack (KWIN-NOTES.md 26, 33). */
     get tile(): Tile | null { return this.requested; }
     set tile(_: Tile | null) { throw notModelled("writing Window.tile (deprecated: use Tile.manage)"); }
+
+    /** The window menu's Keep Above and Keep Below: each turns the other off (Window::setKeepAbove). */
+    get keepAbove(): boolean { return this.keepAboveValue; }
+    set keepAbove(b: boolean) {
+        if (b === this.keepAboveValue) return;
+        if (b) this.keepBelow = false;
+        this.keepAboveValue = b;
+        this.keepAboveChanged.emit(b);
+    }
+    get keepBelow(): boolean { return this.keepBelowValue; }
+    set keepBelow(b: boolean) {
+        if (b === this.keepBelowValue) return;
+        if (b) this.keepAbove = false;
+        this.keepBelowValue = b;
+        this.keepBelowChanged.emit(b);
+    }
 
     get frameGeometry(): QRect { return this.frame.toQRect(); }
     /** Applied once acked, until the tile's next layout (KWIN-NOTES.md 44). */
@@ -807,6 +830,8 @@ export interface FakeWindowOptions {
     activities?: string[];
     /** Overrides of a normal, resizable toplevel's type and size hints. */
     type?: Partial<FakeWindowType>;
+    /** The window it is a transient of (a dialog's parent); sets type.transient too. */
+    transientFor?: Window;
     /**
      * KWin activates it as it maps it, as it does every new window with focus
      * stealing prevention at Low or below: windowActivated comes before
@@ -856,7 +881,20 @@ class FakeWorkspace extends WorkspaceSignals {
     /** KWin's outline: one at a time (outline.cpp). */
     showOutline(rect: QRect): void { this.kwin.outline = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; }
     hideOutline(): void { this.kwin.outline = null; }
-    raiseWindow(window: Window): void { this.kwin.raised.push(window.caption); }
+    raiseWindow(window: Window): void {
+        this.kwin.raised.push(window.caption);
+        this.kwin.toTop(window);
+    }
+    /** Bottom to top, as the script's raises and KWin's activations left it; the fake applies no layers or constraints. */
+    get stackingOrder(): Window[] { return this.kwin.stack.slice(); }
+    constrain(below: Window, above: Window): void {
+        const c = `${below.caption} < ${above.caption}`;
+        if (this.kwin.constraints.indexOf(c) < 0) this.kwin.constraints.push(c);
+    }
+    unconstrain(below: Window, above: Window): void {
+        const i = this.kwin.constraints.indexOf(`${below.caption} < ${above.caption}`);
+        if (i >= 0) this.kwin.constraints.splice(i, 1);
+    }
     clientArea(option: number, output: Output, _desktop?: VirtualDesktop): QRect { return this.kwin.clientArea(option, output); }
     rootTile(output: Output, desktop: VirtualDesktop): RootTile { return this.kwin.rootTile(output, desktop); }
     get windows(): Window[] { return this.kwin.windows; }
@@ -901,6 +939,10 @@ export class FakeKWin {
     readonly plasma: string[] = [];
     /** Captions of the windows the script raised (workspace.raiseWindow), oldest first. */
     readonly raised: string[] = [];
+    /** The stacking order, bottom to top: a new window, an activated or raised one goes on top. */
+    readonly stack: Window[] = [];
+    /** The script's stacking constraints (workspace.constrain) as "below < above" captions, in the order made; KWin drops a window's when it goes (KWIN-NOTES.md 41). */
+    readonly constraints: string[] = [];
     /** workspace.cursorPos: global logical px. */
     cursor: QPoint = { x: 0, y: 0 };
     /** KWin's outline (workspace.showOutline) while it is shown, else null. */
@@ -963,9 +1005,17 @@ export class FakeKWin {
         if (window) {
             this.impl(window).minimized = false;
             this.activeOutput = window.output;
+            this.toTop(window);
         }
         this.active = window;
         this.signals.windowActivated.emit(window);
+    }
+
+    /** @internal Puts window on top of the stacking order (Workspace::raiseWindow). */
+    toTop(window: Window): void {
+        const i = this.stack.indexOf(window);
+        if (i >= 0) this.stack.splice(i, 1);
+        this.stack.push(window);
     }
 
     /** The window moves to another output (as sendClientToScreen does), keeping its tile. */
@@ -1065,6 +1115,11 @@ export class FakeKWin {
         const w = new FakeWindow(this, opts.caption, frame, opts.desktops ?? [], this.nextId++, output, opts.activities ?? [], { ...NORMAL_WINDOW, ...opts.type });
         this.fakeWindows.push(w);
         this.impls.set(w.api, w);
+        this.stack.push(w.api);
+        if (opts.transientFor) {
+            w.transientFor = opts.transientFor;
+            (w as unknown as { transient: boolean }).transient = true;
+        }
         if (opts.active) this.activate(w.api);
         this.signals.windowAdded.emit(w.api);
         return w.api;
@@ -1084,6 +1139,10 @@ export class FakeKWin {
     closeWindow(window: Window): void {
         const w = this.impl(window);
         this.fakeWindows.splice(this.fakeWindows.indexOf(w), 1);
+        this.stack.splice(this.stack.indexOf(window), 1);
+        for (let i = this.constraints.length - 1; i >= 0; i--) {
+            if (this.constraints[i]!.split(" < ").indexOf(w.caption) >= 0) this.constraints.splice(i, 1);
+        }
         const trees: FakeTile[] = this.removedTiles.slice();
         this.roots.forEach((root) => trees.push(root));
         trees.forEach((tree) => tree.visit((t) => { t.drop(w); }));

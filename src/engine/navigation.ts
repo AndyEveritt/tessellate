@@ -5,10 +5,12 @@
 // tree walk, with PLAN.md's deviations D1 (Down measures to the top centre),
 // D3 (past the edge of the tree, the screen in that direction), D10 (a
 // stack is one node: the arrows never step between its tabs) and D11 (from
-// a selection at the edge of the tree, the window at its edge). It is a
-// query, not a command: the controller activates the window it names, and
-// KWin's activation comes back as a plain focus command.
+// a selection at the edge of the tree, the window at its edge), and D15
+// (between floating and tiled windows, floating.ts). It is a query, not a
+// command: the controller activates the window it names, and KWin's
+// activation comes back as a plain focus command.
 
+import { fromFloating, nearerFloating, type FloatingFrames } from "./floating.js";
 import { rects } from "./geometry.js";
 import { monocleVisible } from "./layout.js";
 import { selectedNode } from "./selection.js";
@@ -26,9 +28,9 @@ export type FocusTarget = { kind: "window"; win: WinRef } | { kind: "edge"; dir:
  * From the workspace's most recently focused window, or its stack: a stack
  * is one node, left as a whole (PLAN.md D10; COSMIC first steps through
  * its tabs, §4 rule 1, F16-F18), and Meta+/ and Meta+? step through the
- * tabs instead. With no focused tiled
- * window here (an empty tree, or a floating window has focus) there is
- * nothing to walk from, so it reports the edge. With a selection on this
+ * tabs instead. With no focused window here that it can walk from (an
+ * empty tree, a parked window, or a floating one without a frame in
+ * `floating`) it reports the edge. With a selection on this
  * workspace, the walk starts from the selected node instead (F15); at the
  * edge of the tree it names the selected window at the selection's edge
  * instead (narrow, PLAN.md D11). Either way the controller ends the
@@ -36,11 +38,23 @@ export type FocusTarget = { kind: "window"; win: WinRef } | { kind: "edge"; dir:
  * In monocle, Right and Down step to the next window as cycleTarget does,
  * Left and Up to the previous one; with fewer than two tiled windows there
  * is nothing to cycle, so it reports the edge.
+ * `floating` has the frames of the workspace's floating windows that show
+ * (FloatingFrames): from a floating window focus goes to the nearest
+ * window that way, and from a tiled one to a floating window that way
+ * nearer than where it would go otherwise (D15, floating.ts); a selection
+ * ignores them. Without it, floating windows are left out.
  */
-export function focusTarget(state: EngineState, ws: Workspace, dir: Direction): FocusTarget {
+export function focusTarget(state: EngineState, ws: Workspace, dir: Direction, floating: FloatingFrames = new Map()): FocusTarget {
+    const head = ws.focusHistory[0];
+    if (head !== undefined && ws.floating.has(head)) {
+        const frame = floating.get(head);
+        return frame ? fromFloating(ws, head, frame, dir, floating) : { kind: "edge", dir };
+    }
     if (ws.monocle) {
         const win = cycleTarget(ws, dir === "right" || dir === "down" ? "next" : "previous");
-        return win === null ? { kind: "edge", dir } : { kind: "window", win };
+        const shown = monocleVisible(ws);
+        const target: FocusTarget = win === null ? { kind: "edge", dir } : { kind: "window", win };
+        return shown === null ? target : nearerFloating(ws, shown, target, dir, floating);
     }
     const sel = state.selection;
     if (sel?.ws === wsKey(ws.key)) {
@@ -49,9 +63,8 @@ export function focusTarget(state: EngineState, ws: Workspace, dir: Direction): 
         if (target?.kind === "window") return target;
         if (selected) return { kind: "window", win: narrow(ws, selected.node, sel.focus, dir) };
     }
-    const head = ws.focusHistory[0];
     const from = head === undefined ? null : findWindow(ws.root, head);
-    return from ? focusFrom(ws, from, dir) : { kind: "edge", dir };
+    return from && head !== undefined ? nearerFloating(ws, head, focusFrom(ws, from, dir), dir, floating) : { kind: "edge", dir };
 }
 
 /**

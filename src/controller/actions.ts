@@ -59,6 +59,12 @@ export interface ActionHost {
     run(cmd: Command): boolean;
     /** The engine has put win on ws already: KWin's report of it there needs no placement. */
     expectArrival(win: WinRef, ws: WorkspaceKey): void;
+    /**
+     * The frames of the floating windows on key's workspace that show (not
+     * minimised), topmost first: where Meta+arrows go from and to between
+     * floating and tiled windows (PLAN.md D15, Engine.focusTarget).
+     */
+    floatingFrames(key: WorkspaceKey): Map<WinRef, Rect>;
     /** The KWin window of a window the controller manages; null if gone. */
     window(ref: WinRef): Window | null;
     /** The WinRef of a window the controller manages; null for any other. */
@@ -204,16 +210,18 @@ export class Actions {
     }
 
     /**
-     * Meta+arrow: the window the engine's tree walk names; past the edge of
+     * Meta+arrow: the window the engine's tree walk names, or a floating
+     * window nearer that way, and from a floating window the nearest window
+     * that way (D15); past the edge of
      * the tree, the window last focused on the screen that way (or that
      * screen itself, if it has none); no screen that way, nothing. Plasma's
-     * quick tile for a window Tessellate doesn't tile. A selection ends
+     * quick tile for a window Tessellate doesn't tile or float. A selection ends
      * here rather than on KWin's activation, which never comes when the
      * engine narrows it to the window already focused (PLAN.md D11).
      */
     private focus(c: Context, dir: Direction): void {
-        if (!c.ws?.tiling || (c.active && !c.acting)) return this.plasma(QUICK_TILE[dir]);
-        const target = this.host.engine.focusTarget(c.key, dir);
+        if (!c.ws?.tiling || (c.active && !c.acting && !this.floating(c))) return this.plasma(QUICK_TILE[dir]);
+        const target = this.host.engine.focusTarget(c.key, dir, this.host.floatingFrames(c.key));
         if (target.kind === "window") {
             if (this.host.engine.selection(c.key)) this.host.run({ kind: "clearSelection" });
             return this.activate(target.win, c.key);

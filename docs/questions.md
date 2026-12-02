@@ -135,3 +135,35 @@ no dialog: KRunner runs "Tessellate: Restore Plasma Shortcuts" by name
   the dialog: running it by name from KRunner is itself the consent.
 
 **Assumed for now:** A.
+
+## Q9. Meta+arrows between floating and tiled windows
+
+**Context:** COSMIC's Super+arrows never cross between its floating and
+tiled windows: from a tiled window they walk the layout, from a floating
+one they look only at other floating windows (and only at their top-left
+corners). You asked for the arrows to reach floating windows and come
+back, so Tessellate decides by position, with Plasma's own measure (its
+"Switch to Window to the Right": the distance that way plus the offset
+across, plus offset² / distance, between window centres):
+from a floating window, the nearest window that way, tiled or floating;
+from a tiled window, the layout's next window as before, unless a floating
+window that way is at least as near, or the layout has nothing that way.
+Past all of them, the screen that way, as before. A selection (Meta+U)
+ignores floating windows. In monocle, a floating window that way comes
+before the next monocle window. A window whose centre is the focused
+window's (a dialog centred on its parent) is in no direction: reach it
+from a window beside it, or with Alt+Tab.
+
+**Options:**
+- A. As built: by position both ways, a floating window winning over the
+  layout's next window when at least as near.
+- B. From a tiled window, floating windows only once the layout has
+  nothing that way (the layout always first; floating windows over the
+  middle of the screen are then reached only from its edges).
+- C. COSMIC's rule: the arrows never cross; a separate key toggles focus
+  between the floating and the tiled windows.
+- D. As A, but a floating window over the focused window (its centre
+  inside it) comes first whatever the direction, so a dialog centred on
+  its parent is reachable.
+
+**Assumed for now:** A.
