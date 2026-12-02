@@ -74,6 +74,8 @@ export class Drag {
     private overBar = false;
     /** Cancelled for good: a tab's Escape, or its release over its bar. */
     private cancelled = false;
+    /** The pointer when the landing was last worked out. */
+    private landedAt: Point | null = null;
 
     /** ref (window), tiled on origin, starts being dragged from source. */
     constructor(private readonly host: DragHost, readonly ref: WinRef, readonly window: Window, readonly origin: WorkspaceKey, readonly source: DragSource) {}
@@ -148,6 +150,9 @@ export class Drag {
         const { source } = this;
         if (this.cancelled || this.overBar || (source.kind === "move" && source.startTile && this.window.tile === source.startTile)) return { kind: "cancel" };
         if (this.floating) return { kind: "float" };
+        // Where the pointer is now: KWin can have held a move with no step since (a client that hasn't redrawn, KWIN-NOTES.md 165).
+        const p = this.pointer;
+        if (!this.landedAt || this.landedAt.x !== p.x || this.landedAt.y !== p.y) this.moves = true;
         if (this.moves) this.update();
         const landing = this.landing;
         return landing.kind === "zone" ? { kind: "drop", key: landing.key, zone: landing.target.zone } : landing;
@@ -158,6 +163,7 @@ export class Drag {
         this.moves = false;
         const { engine, workspace, places } = this.host;
         const p = this.pointer;
+        this.landedAt = p;
         const output = outputAt(workspace.screens, p);
         if (!output || this.overBar) {
             this.landing = { kind: "cancel" };
