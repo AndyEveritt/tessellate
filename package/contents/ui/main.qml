@@ -129,5 +129,6 @@ Item {
         if (controller) {
             controller.dispose();
         }
+        stateStore.flush();
     }
 }

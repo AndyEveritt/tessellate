@@ -180,7 +180,8 @@ new file), it survives script reloads and KWin restarts, and the applet can
 read the same file. Tessellate now does this (`PLAN.md`, Saved state). What
 the service would still add: a change signal for the applet, which instead
 re-reads the file about once a second while shown (a `stat` when nothing
-changed), so its icon can lag Meta+Y by up to that; and a place for the key
+changed), so its icon can lag Meta+Y by up to about two seconds (Tessellate
+writes within a second of a change); and a place for the key
 preset's undo record, which can be a file of its own beside the state file.
 
 **Options:**

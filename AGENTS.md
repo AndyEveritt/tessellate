@@ -268,8 +268,8 @@ state) is in `$XDG_STATE_HOME/tessellate/state.ini` (usually
 `~/.local/state/tessellate/state.ini`): per desktop and screen (and
 activity), tiling off (Meta+Y), monocle on (Meta+M), and the tree's shape
 (weights, stacks) with each window as its app id, one JSON document under
-the key `state`, written by `package/contents/ui/StateStore.qml` whenever
-one of them changes. A tree comes back when the same apps' windows are back
+the key `state`, written by `package/contents/ui/StateStore.qml` within a
+second of one of them changing. A tree comes back when the same apps' windows are back
 on its desktop and screen, in any order; with any other mix, windows are
 placed as usual. To forget it all, stop Tessellate, delete
 `~/.local/state/tessellate/`, and start it again (a running Tessellate

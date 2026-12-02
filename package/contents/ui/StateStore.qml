@@ -6,7 +6,9 @@
 // ~/.local/state), key "state" in [General], one JSON document. QtCore's
 // Settings writes it whole, through a temporary file renamed over it, so a
 // crash leaves the old file or the new one (KWIN-NOTES.md 140, 141); it
-// makes the folder. Deleting the folder resets what Tessellate remembers.
+// makes the folder. The controller hands it the document on the tick it
+// changes; it writes at most once a second, the latest. Deleting the folder
+// resets what Tessellate remembers.
 // A write takes Settings' lock file, state.ini.lock. One left empty by a
 // crash or power cut while it was being made would make a write wait, KWin
 // frozen, until it is 30 s old (143): so if a lock is there when Tessellate
@@ -32,9 +34,12 @@ QtObject {
         return file.value("state", null);
     }
 
+    /** Writes text within a second: changes in the meantime are written once, the last. */
     function save(text) {
         pending = text;
-        flush();
+        if (!writer.running) {
+            writer.start();
+        }
     }
 
     function flush() {
@@ -48,6 +53,12 @@ QtObject {
 
     readonly property Settings file: Settings {
         location: store.folder + "/state.ini"
+    }
+
+    // A write takes a few ms on KWin's thread, but tens with the disk busy (KWIN-NOTES.md 140).
+    readonly property Timer writer: Timer {
+        interval: 1000
+        onTriggered: store.flush()
     }
 
     readonly property Timer opener: Timer {
