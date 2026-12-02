@@ -47,7 +47,8 @@ describe("keyCode", () => {
 
 describe("sequencesFrom", () => {
     it("drops the padding and empty sequences, and refuses anything else", () => {
-        expect(sequencesFrom([[0x10000047, 0, 0, 0], [0x10000041, 0x4b, 0, 0], [0, 0, 0, 0]])).toEqual([[0x10000047], [0x10000041, 0x4b]]);
+        expect(sequencesFrom([[[0x10000047, 0, 0, 0]], [[0x10000041, 0x4b, 0, 0]], [[0, 0, 0, 0]]])).toEqual([[0x10000047], [0x10000041, 0x4b]]);
+        expect(sequencesFrom([[0x10000047], [0x10000041, 0x4b]])).toEqual([[0x10000047], [0x10000041, 0x4b]]);
         expect(sequencesFrom([])).toEqual([]);
         expect(sequencesFrom([["Meta+G"]])).toBeNull();
         expect(sequencesFrom("x")).toBeNull();

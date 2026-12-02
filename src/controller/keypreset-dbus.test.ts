@@ -10,7 +10,7 @@ import { ANSWERED_KEY, KeyPreset, RECORD_KEY, sequenceText, type GlobalAccel, ty
 
 interface Action { id: ActionId; keys: Sequence[]; context: string }
 
-/** KGlobalAccel's registry, answering each call once flush() runs, padding sequences to four codes as it does. */
+/** KGlobalAccel's registry, answering each call once flush() runs, each sequence a struct of four codes as DBusCall gives it. */
 class FakeAccel implements GlobalAccel {
     readonly actions: Action[] = [];
     readonly events: string[] = [];
@@ -37,7 +37,7 @@ class FakeAccel implements GlobalAccel {
     }
 
     keys(component: string, action: string, reply: (sequences: unknown[] | null) => void): void {
-        this.queue.push(() => reply((this.actions.find((a) => a.id.component === component && a.id.action === action)?.keys ?? []).map((s) => [...s, 0, 0, 0].slice(0, 4))));
+        this.queue.push(() => reply((this.actions.find((a) => a.id.component === component && a.id.action === action)?.keys ?? []).map((s) => [[...s, 0, 0, 0].slice(0, 4)])));
     }
 
     setKeys(id: ActionId, keys: number[], reply: (ok: boolean) => void): void {

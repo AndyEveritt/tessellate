@@ -41,6 +41,18 @@ export interface StateStore {
     remove(key: string): boolean;
 }
 
+/**
+ * The preset's own shortcut actions (KeyPreset.qml), with no key: the
+ * settings page and the applet trigger them with invokeShortcut. Names are
+ * KGlobalAccel action ids, so they never change.
+ */
+export const KEY_PRESET_ACTIONS = {
+    /** Opens the consent dialog; nothing changes until its Apply. */
+    apply: { name: "Tessellate Apply Key Preset", text: "Tessellate: Apply COSMIC Keys…" },
+    /** Puts back what the preset changed, at once. */
+    restore: { name: "Tessellate Restore Plasma Shortcuts", text: "Tessellate: Restore Plasma Shortcuts" },
+} as const;
+
 /** The state file's key for the record, and for the consent dialog's answer. */
 export const RECORD_KEY = "record";
 export const ANSWERED_KEY = "answered";

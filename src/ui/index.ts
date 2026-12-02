@@ -121,7 +121,9 @@ export type OsdMessage =
     | { readonly kind: "monocle"; readonly on: true; readonly index: number; readonly count: number }
     | { readonly kind: "monocle"; readonly on: false }
     /** The selection holds count windows (1: back to the focused window alone). */
-    | { readonly kind: "selected"; readonly count: number };
+    | { readonly kind: "selected"; readonly count: number }
+    /** How applying or restoring the key preset went (KeyPreset.qml shows these itself; "busy" shows nothing). */
+    | { readonly kind: "keyPreset"; readonly result: "applied" | "already" | "restored" | "nothing" | "failed" | "busy" };
 
 /** Plasma's OSD (Osd.qml). Without plasmashell (a headless session) nothing shows and nothing fails. */
 export interface Osd {

@@ -109,11 +109,16 @@ export const sameKeys = (a: readonly Sequence[], b: readonly Sequence[]): boolea
 /** Whether every key is a single key, so the D-Bus calls a script can make can write them back. */
 const singleKeys = (b: Binding) => b.keys.every((s) => s.length === 1);
 
-/** KGlobalAccel's sequences as DBusCall gives them (each four codes, 0 for none) as Sequences; null if not that shape. */
+/**
+ * Key sequences as Sequences: as DBusCall gives KGlobalAccel's QKeySequences
+ * (each a struct of four codes, [[k0, k1, k2, k3]], 0 for none), or as the
+ * record has them ([k0, ...]); null if not that shape.
+ */
 export function sequencesFrom(value: unknown): Sequence[] | null {
     if (!Array.isArray(value)) return null;
     const out: Sequence[] = [];
-    for (const s of value) {
+    for (const item of value) {
+        const s: unknown = Array.isArray(item) && item.length === 1 && Array.isArray(item[0]) ? item[0] : item;
         if (!Array.isArray(s) || !s.every((k) => typeof k === "number" && Number.isInteger(k))) return null;
         const codes = (s as number[]).filter((k) => k !== 0);
         if (codes.length > 0 && !hasSequence(out, codes)) out.push(codes);
