@@ -14,8 +14,8 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    KWinSession, openTestWindow, Probe, REPO_ROOT, windowByCaption,
-    type OutputLayout, type ProbeState, type TestWindow,
+    contains, KWinSession, openTestWindow, Probe, REPO_ROOT, windowByCaption,
+    type OutputLayout, type ProbeState, type ProbeTile, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
@@ -30,6 +30,31 @@ const OUTPUTS = [WIDE, LAPTOP, PORTRAIT];
 
 /** The outputs of plasmashell's windows (a desktop on each screen, and its panel), sorted. */
 const shell = (s: ProbeState): string[] => s.windows.filter((w) => w.resourceClass === "plasmashell").map((w) => w.output ?? "-").sort();
+
+/** Output o's tile tree, each window by its caption's first word (a Konsole's "k1 — Konsole" is k1); "empty" with no window. */
+function treeOf(s: ProbeState, o: string): string {
+    const name = new Map(s.windows.map((w) => [w.id, w.caption.split(" ")[0] ?? w.id]));
+    const show = (t: ProbeTile): string => {
+        if (t.children.length === 0) return t.windows.map((id) => name.get(id) ?? id).join("+") || "_";
+        return `${t.dir === "v" ? "column" : "row"}[${t.children.map(show).join(", ")}]`;
+    };
+    const root = s.tiles[o];
+    const leaves = (t: ProbeTile): number => t.windows.length + t.children.reduce((n, c) => n + leaves(c), 0);
+    if (!root || leaves(root) === 0) return "empty";
+    return root.children.length === 1 ? show(root.children[0]!) : show(root);
+}
+
+/** The three trees, and every tiled window on its tree's output in KWin, filling its tile. */
+function where(s: ProbeState): string {
+    const ok = OUTPUTS.every((o) => {
+        const walk = (t: ProbeTile): boolean => t.children.every(walk) && t.windows.every((id) => {
+            const w = s.windows.find((x) => x.id === id);
+            return !!w && w.output === o && contains(t.abs, w.frame, 1);
+        });
+        return !s.tiles[o] || walk(s.tiles[o]);
+    });
+    return OUTPUTS.map((o) => treeOf(s, o)).join(" | ") + (ok ? "" : " (windows elsewhere in KWin)");
+}
 
 describeWithKWin("the keys across three screens with plasmashell's desktops", () => {
     let session: KWinSession;
@@ -106,5 +131,35 @@ describeWithKWin("the keys across three screens with plasmashell's desktops", ()
         await key("Focus Up");
         await active("a");
         expect(messagesFromPackage(session)).toEqual([]);
+    });
+
+    it("a column of two Konsole windows (one client), selected, moves whole to each neighbouring screen and stays selected", async () => {
+        // One konsole process: the second call opens its window in the first one's (KDBusService::Unique).
+        for (const name of ["k1", "k2"]) {
+            session.spawnClient("konsole", ["-p", `LocalTabTitleFormat=${name}`, "-p", `RemoteTabTitleFormat=${name}`]);
+            await probe.waitFor((x) => x.windows.some((w) => w.caption.startsWith(`${name} `) && w.tile !== null), { timeoutMs: 30_000, description: `${name} tiled` });
+        }
+        const layout = (want: string) => probe.waitFor((x) => where(x) === want, { description: want }).catch((err: Error) => {
+            throw new Error(`${want}: have ${where(probe.latest())}\n${err.message.slice(0, 300)}`);
+        });
+        await layout("row[a, row[k1, k2]] | empty | empty");
+        const k2 = probe.latest().windows.find((w) => w.caption.startsWith("k2 "))!;
+        await probe.invoke("activate", { caption: k2.caption });
+        await active(k2.caption);
+        await key("Toggle Orientation");
+        await key("Grow Selection");
+        await layout("row[a, column[k1, k2]] | empty | empty");
+        for (const [dir, want] of [
+            ["Down", "a | column[k1, k2] | empty"],
+            ["Right", "a | empty | column[k1, k2]"],
+            ["Left", "a | column[k1, k2] | empty"],
+            ["Up", "column[a, column[k1, k2]] | empty | empty"],
+            ["Right", "a | empty | column[k1, k2]"],
+        ] as const) {
+            await key(`Move to Screen ${dir}`);
+            await layout(want);
+        }
+        await probe.waitFor((x) => windowByCaption(x, "Tessellate selection")?.output === PORTRAIT, { description: "still selected, on the portrait screen" });
+        await active(k2.caption);
     });
 });
