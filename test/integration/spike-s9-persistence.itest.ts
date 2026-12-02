@@ -4,7 +4,7 @@
 // Spike S9: can a declarative KWin script keep state across logouts by
 // itself, with QtCore's Settings writing an INI file, instead of a companion
 // D-Bus service (PLAN.md, Settings, panel toggle and saved state)?
-// Each test records one behaviour (KWIN-NOTES.md 140-145). QML runs in
+// Each test records one behaviour (KWIN-NOTES.md 136, 147-150). QML runs in
 // KWin's own engine through the probe's evalQml; a writer KWin is killed in
 // the middle of is one evalQml that loops, never answered. Other processes
 // are the Qt `qml` runtime with `-a core`, as an applet's QML would read the
@@ -140,7 +140,7 @@ describeWithKWin("spike S9: a script's state in an INI file (QtCore Settings)", 
             expect(typeof n).toBe("number");
             seen.push(n as number);
             // Killed while it made its lock, KWin leaves it empty, which would block the next write
-            // for 30 s (KWIN-NOTES.md 143; seen under load): recorded, and removed here.
+            // for 30 s (KWIN-NOTES.md 147; seen under load): recorded, and removed here.
             if (existsSync(lock)) {
                 const empty = statSync(lock).size === 0;
                 locks.push(empty ? "empty" : "whole");

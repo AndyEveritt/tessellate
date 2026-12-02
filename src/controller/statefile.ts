@@ -12,7 +12,7 @@ export interface StateFile {
     /**
      * Writes the value now and syncs it to disk; true once it reads back the
      * same. False, writing nothing, while a lock a crash left can't be taken
-     * over yet (KWIN-NOTES.md 140).
+     * over yet (KWIN-NOTES.md 147).
      */
     write(key: string, value: string): boolean;
     /** write(key, ""): Settings has no remove, and an empty value reads as none. */

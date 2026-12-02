@@ -17,7 +17,7 @@
 // A write takes Settings' lock file, <file>.lock, and waits, KWin's thread
 // with it, while the lock is held: by another process (so no other process
 // may write these files; the applet only reads), or by none, when a crash
-// left it empty, until it is 30 s old (140). No other process writes them,
+// left it empty, until it is 30 s old (147). No other process writes them,
 // so a lock there when Tessellate starts is one a crash left: until it is
 // old enough for Settings to take over at once, write() refuses (false)
 // and save() waits. A write takes a few ms, tens with the disk busy (136),

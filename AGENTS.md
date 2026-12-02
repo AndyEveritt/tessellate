@@ -253,7 +253,8 @@ KGlobalAccel's D-Bus interface as System Settings saves a shortcut
 will change, with its keys before and after, to Tessellate's own state
 file, `~/.config/tessellaterc` group `[KeyPreset]` key `record` (JSON,
 written atomically by QtCore's `Settings`, `StateFile.qml`, 136), and checks
-it is saved; it marks it complete at the end. Restore gives the keys back
+it is saved (while a lock file a crash left there can't be taken over yet,
+the write is refused and nothing changes, 147); it marks it complete at the end. Restore gives the keys back
 from the record, keeping changes the user made since, then removes it, so
 an interrupted apply is restored exactly. `answered=true` there records
 that the dialog was answered (a script can't write its kwinrc group, and
@@ -268,8 +269,8 @@ state) is in `$XDG_STATE_HOME/tessellate/state.ini` (usually
 `~/.local/state/tessellate/state.ini`): per desktop and screen (and
 activity), tiling off (Meta+Y), monocle on (Meta+M), and the tree's shape
 (weights, stacks) with each window as its app id, one JSON document under
-the key `state`, written by `package/contents/ui/StateStore.qml` within a
-second of one of them changing. A tree comes back when the same apps' windows are back
+the key `state`, written by `package/contents/ui/StateFile.qml` (as the key
+preset's file is) within a second of one of them changing. A tree comes back when the same apps' windows are back
 on its desktop and screen, in any order; with any other mix, windows are
 placed as usual. To forget it all, stop Tessellate, delete
 `~/.local/state/tessellate/`, and start it again (a running Tessellate
