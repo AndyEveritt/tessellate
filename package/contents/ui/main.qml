@@ -8,16 +8,17 @@
 // focus frame, the selection highlight and the stacks' tab bars; and the
 // OSD, which asks plasmashell to show its messages). QML can
 // import an ECMAScript module directly (KWIN-NOTES.md 71). org.kde.kwin is
-// not imported as KWin, which would hide KWin's `KWin` object (readConfig;
-// KWIN-NOTES.md 82).
+// imported as KWinComponents, not KWin, which would hide KWin's `KWin`
+// context object (KWIN-NOTES.md 82).
 // The controller applies its commands once per event-loop tick, through
 // Qt.callLater (KWIN-NOTES.md 76). Each keyboard action (Tessellate.SHORTCUTS)
 // is a global shortcut, registered by a ShortcutHandler (KWIN-NOTES.md 83);
 // triggering it calls the controller.
-// Settings come from kwinrc [Script-tessellate] (KWIN-NOTES.md 72), read
-// once at start: gap, highlight (Border, DimInactive, Both or Off) and
-// borderWidth (src/controller: gap.ts, highlight.ts; PLAN.md, Settings).
-// The settings page writes them in Phase 6.
+// Settings come from kwinrc [Script-tessellate] (KWIN-NOTES.md 72), which
+// the settings page writes (contents/config/main.xml, config.ui): Config.qml
+// reads them, at start and whenever they change, and the controller and the
+// QML below take each change at once (src/controller/settings.ts; PLAN.md,
+// Settings).
 
 import QtQuick
 import QtQml.Models
@@ -28,8 +29,17 @@ Item {
     id: root
 
     property var controller: null
-    /** The focus border's width (the selection's band is twice it), clamped. */
-    readonly property int borderWidth: Tessellate.borderWidthFor(KWin.readConfig("borderWidth", 3))
+    /** The focus border's width (the selection's band is twice it). */
+    readonly property int borderWidth: config.values.borderWidth
+
+    Config {
+        id: config
+        onValuesChanged: {
+            if (root.controller) {
+                root.controller.configure(values);
+            }
+        }
+    }
 
     Instantiator {
         model: Tessellate.SHORTCUTS
@@ -70,16 +80,18 @@ Item {
     }
 
     AnimEffect {
-        wanted: KWin.readConfig("animations", true)
+        wanted: config.values.animations
     }
 
-    Component.onCompleted: controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, tabBars: tabBars, osd: osd }, {
-        callLater: f => Qt.callLater(f),
-        gap: KWin.readConfig("gap", 8),
-        highlight: KWin.readConfig("highlight", "Border"),
-        effects: effects,
-        wrapDesktops: () => KWinComponents.Options.rollOverDesktops
-    })
+    Component.onCompleted: {
+        config.reread();
+        controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, tabBars: tabBars, osd: osd }, {
+            callLater: f => Qt.callLater(f),
+            settings: config.values,
+            effects: effects,
+            wrapDesktops: () => KWinComponents.Options.rollOverDesktops
+        });
+    }
     Component.onDestruction: {
         if (controller) {
             controller.dispose();

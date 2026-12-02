@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { FakeUi } from "../ui/fake.testing.js";
-import { gapFor } from "./gap.js";
 import { Guard } from "./guard.js";
-import { borderWidthFor, DimInactive, dimsInactive, highlightFor, showsBorder, type Effects } from "./highlight.js";
+import { DimInactive, dimsInactive, highlightFor, showsBorder, type Effects, type HighlightMode } from "./highlight.js";
+import { DEFAULT_SETTINGS } from "./settings.js";
 import { setup } from "./setup.testing.js";
 
 /** KWin's effects as Effects.qml reaches them: replies wait until reply() is called, as D-Bus replies come later. */
@@ -72,13 +71,6 @@ describe("the highlight setting", () => {
         const modes = ["Border", "DimInactive", "Both", "Off"] as const;
         expect(modes.map(showsBorder)).toEqual([true, false, true, false]);
         expect(modes.map(dimsInactive)).toEqual([false, true, true, false]);
-    });
-
-    it("has a border width of whole px from 1 to 16, 3 by default, and the gap leaves room for it", () => {
-        expect([borderWidthFor(3), borderWidthFor("5"), borderWidthFor(2.6), borderWidthFor(undefined), borderWidthFor("thick")]).toEqual([3, 5, 3, 3, 3]);
-        expect([borderWidthFor(0), borderWidthFor(-4), borderWidthFor(40), borderWidthFor("")]).toEqual([1, 1, 16, 3]);
-        // gapFor: at least the border plus 2 px, so a wide border widens the gap.
-        expect([gapFor(8, new FakeUi(borderWidthFor(10))), gapFor(8, new FakeUi(borderWidthFor(4)))]).toEqual([12, 8]);
     });
 });
 
@@ -153,7 +145,7 @@ describe("Dim Inactive", () => {
 describe("Controller: the highlight setting", () => {
     function run(highlight: string | undefined) {
         const effects = new FakeEffects();
-        const t = setup({}, undefined, { highlight, effects });
+        const t = setup({}, undefined, { settings: { highlight: highlightFor(highlight) }, effects });
         effects.reply();
         t.open("a");
         t.open("b");
@@ -173,5 +165,29 @@ describe("Controller: the highlight setting", () => {
         expect(run("DimInactive")).toEqual({ framed: false, selected: true, dimmed: true, after: false, log: [] });
         expect(run("Both")).toEqual({ framed: true, selected: true, dimmed: true, after: false, log: [] });
         expect(run("Off")).toEqual({ framed: false, selected: true, dimmed: false, after: false, log: [] });
+    });
+});
+
+describe("Controller: a new highlight setting", () => {
+    it("takes effect at once: Dim Inactive loaded or unloaded, the focus frame shown or hidden", () => {
+        const effects = new FakeEffects();
+        const t = setup({}, undefined, { effects });
+        t.open("a");
+        t.settle();
+        expect([t.ui.focus.shown !== null, effects.loaded.has("diminactive")]).toEqual([true, false]);
+        const configure = (highlight: HighlightMode) => {
+            t.controller.configure({ ...DEFAULT_SETTINGS, highlight });
+            effects.reply();
+            t.settle();
+            return [t.ui.focus.shown !== null, effects.loaded.has("diminactive")];
+        };
+        expect(configure("DimInactive")).toEqual([false, true]);
+        // Both still dims: Dim Inactive isn't asked for again.
+        expect(configure("Both")).toEqual([true, true]);
+        expect(effects.calls).toEqual(["isLoaded diminactive", "load diminactive"]);
+        expect(configure("Off")).toEqual([false, false]);
+        expect(configure("Border")).toEqual([true, false]);
+        t.controller.dispose();
+        expect(t.log).toEqual([]);
     });
 });

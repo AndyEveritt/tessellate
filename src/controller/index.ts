@@ -9,16 +9,16 @@
 import type { Tile, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
-import { Engine, wsKey, type Command, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
+import { Engine, wsKey, type Command, type EngineOptions, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
 import { Driver } from "../driver/index.js";
 import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
 import { Drag, outputAt, type DragHost } from "./drag.js";
-import { gapFor } from "./gap.js";
-import { DimInactive, dimsInactive, highlightFor, showsBorder, type Effects, type HighlightMode } from "./highlight.js";
+import { DimInactive, dimsInactive, showsBorder, type Effects } from "./highlight.js";
 import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
+import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
 import { SHORTCUTS } from "./shortcuts.js";
 import { forEachStack, TabBarSync } from "./tabbars.js";
 
@@ -45,10 +45,8 @@ export interface ControllerOptions {
     callLater(f: () => void): void;
     /** Where errors go; default console.warn. */
     log?(message: string): void;
-    /** The gap setting in px (main.qml reads kwinrc [Script-tessellate] gap; default 8), clamped by gapFor. */
-    gap?: unknown;
-    /** The active-window highlight setting (main.qml reads kwinrc [Script-tessellate] highlight; default Border), read by highlightFor. */
-    highlight?: unknown;
+    /** The settings (Config.qml reads them, settings.ts checks them; default DEFAULT_SETTINGS); configure() changes them. */
+    settings?: Partial<Settings>;
     /** KWin's effects (main.qml's Effects.qml), through which DimInactive and Both load Dim Inactive; without them nothing is dimmed. */
     effects?: Effects;
     /**
@@ -57,12 +55,6 @@ export interface ControllerOptions {
      * reads (KWIN-NOTES.md 85). Default false, KWin's default.
      */
     wrapDesktops?(): boolean;
-    /**
-     * Whether Meta+Shift+arrow past the edge of the tree moves the window
-     * or selection on to the screen that way, as COSMIC does. Default
-     * false (PLAN.md D8); the seam for a Phase 6 setting.
-     */
-    moveCrossesScreens?(): boolean;
 }
 
 /** A window the controller manages (tiled or floating), and its signal connections. */
@@ -122,11 +114,11 @@ export class Controller {
     private reframed = new Set<WinRef>();
     /** Windows opened since the last tick (not adopted or moved): they unmaximise their workspace's windows. */
     private readonly opened = new Set<WinRef>();
-    /** The gap in px: the padding the driver gives a root it takes over. */
-    private readonly gap: number;
-    /** The active-window highlight setting, and KWin's Dim Inactive effect while it dims (highlight.ts). */
-    private readonly highlight: HighlightMode;
-    private readonly dim: DimInactive | null;
+    private readonly log: (message: string) => void;
+    /** Tessellate's settings (settings.ts), as last configured. */
+    private settings: Settings;
+    /** KWin's Dim Inactive effect while the highlight setting dims (highlight.ts). */
+    private dim: DimInactive | null;
     /** The drag of a tiled window (by its title bar or its tab) in progress, if any (drag.ts). */
     private drag: Drag | null = null;
     /**
@@ -152,10 +144,11 @@ export class Controller {
     /** `ui`: what main.qml draws for the controller (src/ui). */
     constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI, private readonly options: ControllerOptions) {
         const log = options.log ?? ((m: string) => console.warn(m));
+        this.log = log;
         this.guard = new Guard(log);
-        this.gap = gapFor(options.gap, ui);
-        this.highlight = highlightFor(options.highlight);
-        this.dim = options.effects && dimsInactive(this.highlight) ? new DimInactive(options.effects, this.guard, log) : null;
+        this.settings = { ...DEFAULT_SETTINGS, ...options.settings };
+        this.engine.setOptions(engineOptions(this.settings));
+        this.dim = this.dimFor(this.settings);
         this.places = new Places(workspace);
         this.driver = new Driver(workspace, {
             // A window being moved is where the pointer is, not in its slot: the driver leaves it out until it lands.
@@ -164,7 +157,7 @@ export class Controller {
                 return t && t.moving !== "move" ? t.window : null;
             },
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
-            gap: this.gap,
+            gap: this.settings.gap,
             // KWin's tiles then stop a user's edge drag at COSMIC's minimum window size (PLAN.md, Sizes).
             minimumSize: this.engine.state.options.minWindowSize,
         });
@@ -185,7 +178,8 @@ export class Controller {
                 this.place(t);
             },
             wrapDesktops: () => options.wrapDesktops?.() ?? false,
-            moveCrossesScreens: () => options.moveCrossesScreens?.() ?? false,
+            moveCrossesScreens: () => this.settings.moveCrossesScreens,
+            resizeStep: () => this.settings.keyboardResizeStep,
             keepingFocus: (f) => this.keepingFocus(f),
             osd: (message) => this.guard.run("osd", () => ui.osd.show(message)),
         });
@@ -214,6 +208,39 @@ export class Controller {
         this.request();
         // info, not log: a Plasma session shows only info and above.
         console.info(STARTED);
+    }
+
+    /**
+     * New settings, from the settings page (Config.qml rereads kwinrc when
+     * it changes): each takes effect at once. A new gap or minimum size
+     * goes on every workspace on screen now and on the others when shown;
+     * a new list of floating classes floats or tiles the windows it
+     * concerns; the highlight frames, and loads or unloads Dim Inactive.
+     */
+    configure(settings: Settings): void {
+        this.guard.run("settings", () => {
+            if (this.disposed) return;
+            const before = this.settings;
+            this.settings = settings;
+            if (settings.debug) console.info(`Tessellate debug: settings ${JSON.stringify(settings)}`);
+            this.engine.setOptions(engineOptions(settings));
+            this.driver.configure({ gap: settings.gap, minimumSize: this.engine.state.options.minWindowSize });
+            if (before.gap !== settings.gap || before.minimumWindowWidth !== settings.minimumWindowWidth || before.minimumWindowHeight !== settings.minimumWindowHeight) {
+                this.screensDirty = true;
+            }
+            if (dimsInactive(before.highlight) !== dimsInactive(settings.highlight)) {
+                this.dim?.stop();
+                this.dim = this.dimFor(settings);
+                this.dim?.start();
+            }
+            if (JSON.stringify(before.floatingClasses) !== JSON.stringify(settings.floatingClasses)) this.tracked.forEach((t) => this.place(t));
+            this.request();
+        });
+    }
+
+    /** KWin's Dim Inactive effect, not yet started, if the settings dim and main.qml gave the effects. */
+    private dimFor(settings: Settings): DimInactive | null {
+        return this.options.effects && dimsInactive(settings.highlight) ? new DimInactive(this.options.effects, this.guard, this.log) : null;
     }
 
     /**
@@ -523,7 +550,7 @@ export class Controller {
             // A root the controller watches has been applied: its padding stands (the user's, if they changed it).
             padding: (key) => {
                 const root = this.roots.get(rootKey(key));
-                return root ? root.tile.padding : this.gap;
+                return root ? root.tile.padding : this.settings.gap;
             },
         };
     }
@@ -625,7 +652,7 @@ export class Controller {
      * and added again, since remove takes it out of every activity.
      */
     private place(t: Tracked): void {
-        const floating = t.floated || classify(factsOf(t.window)).kind !== "tile";
+        const floating = t.floated || classify(factsOf(t.window), this.settings.floatingClasses).kind !== "tile";
         const keys = this.places.keysOf(t.window);
         const place = JSON.stringify([keys.map(wsKey), floating]);
         // Moved to another screen by Tessellate, a window gets there in KWin
@@ -795,6 +822,7 @@ export class Controller {
 
     private run(cmd: Command): void {
         this.guard.run(`engine ${cmd.kind}`, () => {
+            if (this.settings.debug) console.info(`Tessellate debug: ${JSON.stringify(cmd)}`);
             const changed = this.engine.apply([cmd]);
             changed.forEach((k) => this.stale.add(k));
             if (changed.size > 0) this.drag?.changed();
@@ -948,7 +976,7 @@ export class Controller {
             const w = this.workspace.activeWindow;
             const t = w ? this.tracked.get(refOf(w)) : undefined;
             const ws = t ? this.tiledOn(t.ref) : null;
-            if (showsBorder(this.highlight) && w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted) {
+            if (showsBorder(this.settings.highlight) && w && t && ws && !ws.monocle && !w.fullScreen && t.moving !== "move" && !this.highlighted) {
                 this.ui.focus.show(this.withBar(w), w.desktops, [w]);
                 this.framed = true;
             } else if (this.framed) {
@@ -960,6 +988,11 @@ export class Controller {
 }
 
 type Slot = Extract<LayoutNode, { kind: "slot" }>;
+
+/** The engine's options from the settings. */
+function engineOptions(s: Settings): Partial<EngineOptions> {
+    return { joinActiveStack: s.joinActiveStack, minWindowSize: { width: s.minimumWindowWidth, height: s.minimumWindowHeight } };
+}
 
 /** The slot in layout with that id, if any. */
 function findSlot(layout: LayoutNode | null, id: NodeId): Slot | null {

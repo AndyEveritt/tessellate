@@ -46,8 +46,6 @@ const SWITCH_SCREEN: Record<Direction, PlasmaAction> = {
 const OPPOSITE: Record<Direction, Direction> = { left: "right", right: "left", up: "down", down: "up" };
 const DIRECTIONS: readonly Direction[] = ["left", "right", "up", "down"];
 
-/** Keyboard resize step in logical px (PLAN.md D6), and a floating window's nudge (D12). */
-export const RESIZE_STEP = 48;
 /** ClientAreaOption.MaximizeArea (kwin-api enums.ts, a const enum the bundle can't import): the work area. */
 const MAXIMIZE_AREA = 2;
 
@@ -70,8 +68,10 @@ export interface ActionHost {
     setFloated(ref: WinRef, floated: boolean): void;
     /** Whether a move to the next desktop past the grid's edge wraps around (KWin's rollOverDesktops). */
     wrapDesktops(): boolean;
-    /** Whether Meta+Shift+arrow past the edge of the tree goes on to the screen that way (PLAN.md D8: no, until Phase 6's setting). */
+    /** Whether Meta+Shift+arrow past the edge of the tree goes on to the screen that way (PLAN.md D8: the moveCrossesScreens setting, off by default). */
     moveCrossesScreens(): boolean;
+    /** The keyboard resize step in logical px (PLAN.md D6), and a floating window's nudge (D12): the keyboardResizeStep setting, 48 by default. */
+    resizeStep(): number;
     /** Runs f, after which the window that had focus keeps it if it is shown (KWin activates a window of a desktop it shows). */
     keepingFocus(f: () => void): void;
     /** Shows a message on Plasma's OSD. */
@@ -137,7 +137,7 @@ export class Actions {
         if (!c.acting) return;
         switch (action.kind) {
             case "resize":
-                return this.host.run({ kind: "resize", ws: c.key, dir: action.dir, step: RESIZE_STEP });
+                return this.host.run({ kind: "resize", ws: c.key, dir: action.dir, step: this.host.resizeStep() });
             case "grow":
             case "shrink":
                 this.host.run({ kind: action.kind === "grow" ? "selectOut" : "selectIn", ws: c.key });
@@ -325,21 +325,22 @@ export class Actions {
         return c.active && c.ref !== null && c.ws?.tiling && c.ws.floating.has(c.ref) ? c.active : null;
     }
 
-    /** Meta+Shift+arrow on a floating window: RESIZE_STEP px that way, never past its work area's edge (nor back from beyond it). */
+    /** Meta+Shift+arrow on a floating window: resizeStep() px that way, never past its work area's edge (nor back from beyond it). */
     private nudge(w: Window, dir: Direction): void {
         const r = this.frame(w);
         const area = this.workArea(w);
         const to = { ...r };
-        if (dir === "right") to.x = Math.max(r.x, Math.min(r.x + RESIZE_STEP, area.x + area.width - r.width));
-        else if (dir === "left") to.x = Math.min(r.x, Math.max(r.x - RESIZE_STEP, area.x));
-        else if (dir === "down") to.y = Math.max(r.y, Math.min(r.y + RESIZE_STEP, area.y + area.height - r.height));
-        else to.y = Math.min(r.y, Math.max(r.y - RESIZE_STEP, area.y));
+        const step = this.host.resizeStep();
+        if (dir === "right") to.x = Math.max(r.x, Math.min(r.x + step, area.x + area.width - r.width));
+        else if (dir === "left") to.x = Math.min(r.x, Math.max(r.x - step, area.x));
+        else if (dir === "down") to.y = Math.max(r.y, Math.min(r.y + step, area.y + area.height - r.height));
+        else to.y = Math.min(r.y, Math.max(r.y - step, area.y));
         this.setFrame(w, r, to);
     }
 
     /**
      * Meta+Alt+Shift+arrow on a floating window: pushes its edge facing dir
-     * RESIZE_STEP px that way if there is room before the work area's
+     * resizeStep() px that way if there is room before the work area's
      * edge (as much as there is), else pulls the opposite edge in, as a
      * tile does (D6), never below its minimum size or the engine's (COSMIC's
      * 360×240), whichever is larger.
@@ -354,12 +355,13 @@ export class Actions {
         const [lo, hi] = across ? [area.x, area.x + area.width] : [area.y, area.y + area.height];
         const forward = isForward(dir);
         const room = forward ? hi - (start + size) : start - lo;
+        const step = this.host.resizeStep();
         if (room > 0) {
-            const grow = Math.min(RESIZE_STEP, room);
+            const grow = Math.min(step, room);
             size += grow;
             if (!forward) start -= grow;
         } else {
-            const cut = Math.min(RESIZE_STEP, size - min);
+            const cut = Math.min(step, size - min);
             if (cut <= 0) return;
             size -= cut;
             if (forward) start += cut;
