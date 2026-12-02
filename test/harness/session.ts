@@ -17,9 +17,28 @@ import { componentPath } from "./shortcuts.js";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
+/** One output of SessionOptions.layout, in logical pixels. */
+export interface OutputLayout {
+    /** Top-left corner in the global logical coordinate space. */
+    x: number;
+    y: number;
+    /** Logical size: the mode is width x height times scale. */
+    width: number;
+    height: number;
+    /** Default 1. */
+    scale?: number;
+}
+
 export interface SessionOptions {
-    /** Number of virtual outputs, laid out side by side. Default 1. */
+    /** Number of virtual outputs, laid out side by side. Default 1; ignored with layout. */
     outputs?: number;
+    /**
+     * Each output's position, size and scale (Virtual-0, Virtual-1, ...), as
+     * a real multi-monitor setup has them; replaces outputs, width, height
+     * and scale. Written to kwinoutputconfig.json as a saved setup with a
+     * custom mode per output (KWIN-NOTES.md 92).
+     */
+    layout?: OutputLayout[];
     /** Size of each output in logical pixels. Default 1920x1080. */
     width?: number;
     height?: number;
@@ -55,14 +74,15 @@ export interface SessionDirs {
 }
 
 export function kwinArgs(opts: SessionOptions, socket: string): string[] {
+    // With a layout the modes come from kwinoutputconfig.json; these only size the outputs until it is applied.
     const args = [
         "--virtual",
         ...(opts.lockscreen ? [] : ["--no-lockscreen"]),
         "--socket", socket,
-        "--output-count", String(opts.outputs ?? 1),
-        "--width", String(opts.width ?? 1920),
-        "--height", String(opts.height ?? 1080),
-        "--scale", String(opts.scale ?? 1),
+        "--output-count", String(opts.layout?.length ?? opts.outputs ?? 1),
+        "--width", String(opts.layout ? 1920 : (opts.width ?? 1920)),
+        "--height", String(opts.layout ? 1080 : (opts.height ?? 1080)),
+        "--scale", String(opts.layout ? 1 : (opts.scale ?? 1)),
     ];
     if (opts.xwayland) args.push("--xwayland");
     return args;
@@ -331,13 +351,7 @@ async function makeDirs(): Promise<SessionDirs> {
 
 /** Deterministic defaults: no animations, so geometry settles immediately. */
 function writeTestConfig(dirs: SessionDirs, opts: SessionOptions): void {
-    // KWin ignores the virtual backend's --scale and picks one from the
-    // output's DPI, unless this file sets it (KWIN-NOTES.md, entry 19).
-    const outputs = Array.from({ length: opts.outputs ?? 1 }, (_, i) => ({ connectorName: `Virtual-${i}`, scale: opts.scale ?? 1 }));
-    writeFileSync(path.join(dirs.config, "kwinoutputconfig.json"), JSON.stringify([
-        { name: "outputs", data: outputs },
-        { name: "setups", data: [] },
-    ]));
+    writeFileSync(path.join(dirs.config, "kwinoutputconfig.json"), JSON.stringify(outputConfig(opts)));
     writeFileSync(path.join(dirs.config, "kdeglobals"), "[KDE]\nAnimationDurationFactor=0\n");
     writeFileSync(path.join(dirs.config, "kwinrc"), [
         "[Compositing]",
@@ -348,6 +362,32 @@ function writeTestConfig(dirs: SessionDirs, opts: SessionOptions): void {
         "FocusStealingPreventionLevel=0",
         "",
     ].join("\n"));
+}
+
+/**
+ * KWin's saved output configuration. KWin ignores the virtual backend's
+ * --scale and picks one from the output's DPI, unless this file sets it
+ * (KWIN-NOTES.md 19). A layout adds a custom mode per output (the virtual
+ * backend gives every output the same size) and a setup with their
+ * positions, which KWin applies when its outputs match (KWIN-NOTES.md 92).
+ */
+export function outputConfig(opts: SessionOptions): unknown {
+    if (!opts.layout) {
+        const outputs = Array.from({ length: opts.outputs ?? 1 }, (_, i) => ({ connectorName: `Virtual-${i}`, scale: opts.scale ?? 1 }));
+        return [{ name: "outputs", data: outputs }, { name: "setups", data: [] }];
+    }
+    // OutputModeline::Flag Generated | Custom: the flags KWin gives a custom mode, which matching compares.
+    const CUSTOM = 0x2 | 0x8;
+    const outputs = opts.layout.map((o, i) => {
+        const scale = o.scale ?? 1;
+        const mode = { basic: { width: Math.round(o.width * scale), height: Math.round(o.height * scale), refreshRate: 60000 }, flags: CUSTOM };
+        return { connectorName: `Virtual-${i}`, scale, mode, customModes: [mode] };
+    });
+    const setup = {
+        lidClosed: false,
+        outputs: opts.layout.map((o, i) => ({ enabled: true, outputIndex: i, position: { x: o.x, y: o.y }, priority: i })),
+    };
+    return [{ name: "outputs", data: outputs }, { name: "setups", data: [setup] }];
 }
 
 function firstLine(proc: ChildProcess, timeoutMs: number, what: string): Promise<string> {

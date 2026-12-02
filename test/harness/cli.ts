@@ -3,6 +3,7 @@
 //
 // Start a headless KWin session by hand, for spikes and debugging:
 //   npm run session -- --outputs 2 --scale 1.5 --probe
+//   npm run session -- --layout "0,0,3440x1440 1392,1440,2048x1280@1.25" --probe
 // Prints the environment to attach clients, gdbus and kpackagetool6 to it,
 // and writes it to session.json in the artifacts folder for `make dev`
 // (tools/kwinscript.py), then keeps running until Ctrl+C. Probe reports are
@@ -12,7 +13,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { Probe } from "./probe.js";
-import { KWinSession } from "./session.js";
+import { KWinSession, type OutputLayout } from "./session.js";
 
 const { values } = parseArgs({
     options: {
@@ -20,6 +21,8 @@ const { values } = parseArgs({
         width: { type: "string", default: "1920" },
         height: { type: "string", default: "1080" },
         scale: { type: "string", default: "1" },
+        /** Each output as x,y,WxH[@scale] in logical px, space-separated; replaces the four above. */
+        layout: { type: "string" },
         xwayland: { type: "boolean", default: false },
         probe: { type: "boolean", default: false },
         name: { type: "string", default: "manual" },
@@ -27,7 +30,17 @@ const { values } = parseArgs({
     },
 });
 
+/** "x,y,WxH[@scale] ..." as OutputLayouts. */
+function parseLayout(text: string): OutputLayout[] {
+    return text.trim().split(/\s+/).map((o) => {
+        const m = /^(-?\d+),(-?\d+),(\d+)x(\d+)(?:@([\d.]+))?$/.exec(o);
+        if (!m) throw new Error(`--layout: "${o}" is not x,y,WxH[@scale]`);
+        return { x: Number(m[1]), y: Number(m[2]), width: Number(m[3]), height: Number(m[4]), scale: m[5] === undefined ? 1 : Number(m[5]) };
+    });
+}
+
 const session = await KWinSession.start({
+    layout: values.layout === undefined ? undefined : parseLayout(values.layout),
     outputs: Number(values.outputs),
     width: Number(values.width),
     height: Number(values.height),

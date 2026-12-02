@@ -43,6 +43,7 @@ const SWITCH_SCREEN: Record<Direction, PlasmaAction> = {
     left: "slotSwitchToLeftScreen", right: "slotSwitchToRightScreen", up: "slotSwitchToAboveScreen", down: "slotSwitchToBelowScreen",
 };
 const OPPOSITE: Record<Direction, Direction> = { left: "right", right: "left", up: "down", down: "up" };
+const DIRECTIONS: readonly Direction[] = ["left", "right", "up", "down"];
 
 /** Keyboard resize step in logical px (PLAN.md D6), and a floating window's nudge (D12). */
 export const RESIZE_STEP = 48;
@@ -147,14 +148,22 @@ export class Actions {
     }
 
     /**
-     * The workspace the keys act on: the active window's (on the current
-     * activity), else the current desktop of the active screen.
+     * The workspace the keys act on: the active window's on the current
+     * activity, else the current desktop of the active screen. The active
+     * window's is where the engine has it: a window just moved to another
+     * screen is still on the old one in KWin until its client has redrawn
+     * it there (KWIN-NOTES.md 93), and a key pressed meanwhile acts on
+     * where it went. KWin's report of a move made outside Tessellate comes
+     * as a command queued before the key's action, so the engine has it.
      */
     activeKey(): WorkspaceKey {
-        const { workspace, places } = this.host;
+        const { engine, workspace, places } = this.host;
         const active = workspace.activeWindow;
-        const key = active && this.host.ref(active) ? places.keysOf(active).find((k) => k.activity === places.currentActivity()) : undefined;
-        return key ?? places.keyOf(workspace.activeScreen);
+        const ref = active && this.host.ref(active);
+        if (ref === null || !active) return places.keyOf(workspace.activeScreen);
+        const activity = places.currentActivity();
+        const there = (engine.state.windows.get(ref) ?? []).map((m) => engine.state.workspaces.get(m.ws)?.key).find((k) => k?.activity === activity);
+        return there ?? places.keysOf(active).find((k) => k.activity === activity) ?? places.keyOf(workspace.activeScreen);
     }
 
     private context(): Context {
@@ -190,7 +199,22 @@ export class Actions {
             return !!w && !w.minimized;
         });
         if (win !== undefined) this.activate(win);
-        else this.plasma(SWITCH_SCREEN[dir]);
+        else this.switchTo(output, dir);
+    }
+
+    /**
+     * Focuses a screen with no window of ours: KWin's Switch to Screen,
+     * which activates its window there (one Tessellate doesn't manage) or
+     * its desktop, and makes it the active screen. Those actions start from
+     * KWin's active screen, the one under the pointer once it has moved
+     * (KWIN-NOTES.md 94), not the active window's, so this calls whichever
+     * of them goes from there to `output`, `dir`'s first; none does, nothing.
+     */
+    private switchTo(output: Output, dir: Direction): void {
+        const { workspace } = this.host;
+        const from = workspace.activeScreen;
+        const way = [dir, ...DIRECTIONS].find((d) => from && outputInDirection(workspace.screens, from, d, true) === output);
+        if (way) this.plasma(SWITCH_SCREEN[way]);
     }
 
     /**

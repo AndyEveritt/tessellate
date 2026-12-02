@@ -6,7 +6,9 @@
 // Flags: --tw-title, --tw-width, --tw-height, --tw-min-width, --tw-min-height,
 //        --tw-fixed (not resizable), --tw-dialog (also open a transient dialog),
 //        --tw-color, --tw-stubborn (never smaller than the minimum size, even
-//        when KWin asks: Qt accepts any size, some toolkits don't).
+//        when KWin asks: Qt accepts any size, some toolkits don't),
+//        --tw-slow=MS (takes MS ms over each new size before drawing it, as a
+//        busy app does: it logs "tw-slow <title> <w>x<h>" first).
 //        Harness side: test/harness/clients.ts.
 
 import QtQuick
@@ -20,6 +22,7 @@ Window {
     readonly property int initialHeight: Number(opts["height"] || 480)
     readonly property bool fixed: opts["fixed"] !== undefined
     readonly property bool stubborn: opts["stubborn"] !== undefined
+    readonly property int slow: Number(opts["slow"] || 0)
 
     function parseArgs(args) {
         const o = {};
@@ -41,8 +44,22 @@ Window {
     maximumHeight: fixed ? initialHeight : 16777215
     color: opts["color"] || "#3daee9"
     visible: true
-    onWidthChanged: if (stubborn && width < minimumWidth) Qt.callLater(() => { width = minimumWidth; })
-    onHeightChanged: if (stubborn && height < minimumHeight) Qt.callLater(() => { height = minimumHeight; })
+    onWidthChanged: {
+        if (stubborn && width < minimumWidth) Qt.callLater(() => { width = minimumWidth; });
+        busy();
+    }
+    onHeightChanged: {
+        if (stubborn && height < minimumHeight) Qt.callLater(() => { height = minimumHeight; });
+        busy();
+    }
+
+    // Blocks the GUI thread after the client has taken a configure, before it draws the new size.
+    function busy() {
+        if (slow <= 0) return;
+        console.log(`tw-slow ${title} ${width}x${height}`);
+        const end = Date.now() + slow;
+        while (Date.now() < end) {}
+    }
 
     Text {
         anchors.centerIn: parent

@@ -85,8 +85,10 @@ describe("Controller: echoes and read-back", () => {
     it("moves a window dropped on another output there", () => {
         const t = two();
         t.kwin.startMove(t.b);
-        t.kwin.setOutput(t.b, t.kwin.outputs[1]!);
+        // Dragged there: its output follows its frame (KWIN-NOTES.md 93).
+        t.b.frameGeometry = { x: 1700, y: 100, width: 400, height: 300 };
         t.settle();
+        expect(t.b.output).toBe(t.kwin.outputs[1]);
         t.kwin.finishMove(t.b);
         t.settle();
         expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);

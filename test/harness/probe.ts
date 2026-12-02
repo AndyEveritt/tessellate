@@ -52,6 +52,8 @@ export interface ProbeWindow {
     desktops: string[];
     activities: string[];
     frame: Rect;
+    /** Where the client's buffer is: bigger than the frame when it draws its own shadows (client-side decorations). */
+    buffer: Rect;
     tiled: boolean;
     /** Window.tile as a child-index path from its root tile; null if untiled. */
     tile: number[] | null;
@@ -243,6 +245,8 @@ export interface ProbeActions extends OverlayActions {
     unmanage: TileRef & { caption: string };
     activate: { caption: string };
     raise: { caption: string };
+    /** workspace.sendClientToScreen: Window to Screen, as Plasma does it. */
+    sendToScreen: { caption: string; screen: string };
     /** Returns the new desktop's id. Default position: the end. */
     createDesktop: { position?: number; name: string };
     removeDesktop: { desktop: string };

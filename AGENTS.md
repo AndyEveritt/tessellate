@@ -98,12 +98,18 @@ disable it the same way (`false`, then `start` again) and run
 
 - `KWinSession.start({ outputs, width, height, scale, xwayland })` starts a
   private D-Bus bus and `kwin_wayland --virtual` with fresh config folders.
-  No GPU, root or DRM needed.
+  No GPU, root or DRM needed. `layout: [{ x, y, width, height, scale }, ...]`
+  gives each output its own position, logical size and scale instead, as a
+  real multi-monitor desk has them (for a manual session:
+  `npm run session -- --probe --layout "x,y,WxH@scale ..."`).
 - `Probe.load(session)` loads `test/fixtures/probe-script`, which reports
   KWin's state (outputs, desktops, windows, tile trees) as JSON lines on
   stderr. **Assert on what the probe reports, never on what our code thinks.**
 - `openTestWindow(session, { title, ... }, probe)` opens a real Wayland window
   (Qt `qml` runtime + `test/fixtures/test-window.qml`). Captions must be unique.
+  `csd: true` makes it draw its own decorations, as GTK and Chromium apps do.
+  To act like a slow app, stop its process (`SIGSTOP`) while keys are
+  pressed: KWin keeps it where it was until it redraws.
 - `session.invokeShortcut(name)` triggers any global shortcut over D-Bus,
   exactly as a key press would. This is how tests drive Tessellate's actions.
 - `probe.waitFor(predicate)` waits for a matching state; on timeout the error
