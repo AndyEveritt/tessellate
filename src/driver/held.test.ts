@@ -2,13 +2,116 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The roots the driver has taken over, kept across KWin restarts (held.ts):
-// which tiles KWin builds from a tree it saved, and the state file's
-// document.
+// a root that still holds a tree an earlier run built gets the user's
+// layout from then back; any other root is the user's. Which tiles KWin
+// builds from a tree it saved, and the state file's document.
 
-import { LayoutDirection, type Tile } from "kwin-api";
+import { LayoutDirection, type Tile, type Window } from "kwin-api";
 import { describe, expect, it } from "vitest";
+import type { LayoutNode, WorkspaceKey } from "../engine/index.js";
 import { FakeKWin } from "./fake-kwin.testing.js";
-import { builtFrom, builtOf, parseHeld, type Built } from "./held.js";
+import { BUILT_KEPT, builtFrom, builtOf, parseHeld, serialiseHeld, type Built } from "./held.js";
+import { Driver } from "./index.js";
+
+const KEY: WorkspaceKey = { activity: "a", output: "Virtual-0", desktop: "desktop-1" };
+const slot = (id: string, win: string): LayoutNode => ({ kind: "slot", id, windows: [win], visible: win, header: false });
+const ROW: LayoutNode = { kind: "split", id: "n1", axis: "row", weights: [0.5, 0.5], children: [slot("n2", "a"), slot("n3", "b")] };
+const STACK: LayoutNode = { kind: "split", id: "n1", axis: "row", weights: [0.5, 0.5], children: [slot("n2", "a"), { kind: "slot", id: "n3", windows: ["b", "c"], visible: "b", header: true }] };
+
+function layoutOf(t: Tile): unknown {
+    const r = t.relativeGeometry;
+    const n = (x: number) => Math.round(x * 1e6) / 1e6;
+    return { dir: t.tiles.length > 0 ? t.layoutDirection : null, rel: [r.x, r.y, r.width, r.height].map(n), padding: t.padding, children: t.tiles.map(layoutOf) };
+}
+
+/** The user's layout: a column of 0.3 and a split one, padding 6, b in the first tile. */
+function user(root: Tile, b: Window): void {
+    root.split(LayoutDirection.Horizontal);
+    root.tiles[0]!.relativeGeometry = { x: 0, y: 0, width: 0.3, height: 1 };
+    root.tiles[1]!.split(LayoutDirection.Vertical);
+    root.padding = 6;
+    root.tiles[0]!.manage(b);
+}
+
+function setup() {
+    const kwin = new FakeKWin({ desktops: 2 });
+    const windows = new Map<string, Window>();
+    for (const c of ["a", "b", "c"]) windows.set(c, kwin.addWindow({ caption: c, desktops: [kwin.currentDesktop] }));
+    const root = kwin.rootTile(kwin.outputs[0]!, kwin.currentDesktop);
+    user(root, windows.get("b")!);
+    kwin.flush();
+    const before = layoutOf(root);
+    const driver = (held?: string) => new Driver(kwin.workspace, { window: (ref) => windows.get(ref) ?? null, ref: (w) => w.caption, held: held === undefined ? undefined : parseHeld(held).held });
+    return { kwin, root, before, driver };
+}
+
+describe("held roots", () => {
+    it("keep the user's layout without windows, and each tree built since, once, as KWin saves it", () => {
+        const t = setup();
+        const d = t.driver();
+        d.apply(KEY, ROW);
+        d.apply(KEY, ROW);
+        d.apply(KEY, STACK);
+        const [h] = d.heldRoots();
+        expect(h?.snapshot.layout).toMatchObject({ kind: "split", children: [{ kind: "slot", windows: [] }, { kind: "split" }] });
+        expect(h?.snapshot.padding).toBe(6);
+        expect(h?.built.map((b) => b.tree)).toEqual([
+            { d: LayoutDirection.Horizontal, c: [[0.5, 0], [0.5, 0]] },
+            { d: LayoutDirection.Horizontal, c: [[0.5, 0], [0.5, { d: LayoutDirection.Vertical, c: [[expect.any(Number), 0], [expect.any(Number), 0]] }]] },
+        ]);
+        // What is written reads back the same.
+        const text = serialiseHeld(d.heldRoots());
+        expect(serialiseHeld(parseHeld(text).held)).toBe(text);
+    });
+
+    it("give a later run the user's layout back for a root still holding a tree built there, shown or not, applied first or not", () => {
+        for (const applied of [false, true]) {
+            const t = setup();
+            const first = t.driver();
+            first.apply(KEY, STACK);
+            // A crash: the first run never puts anything back.
+            const second = t.driver(serialiseHeld(first.heldRoots()));
+            if (applied) second.apply(KEY, ROW);
+            second.restore();
+            t.kwin.flush();
+            expect(layoutOf(t.root), `applied: ${applied}`).toEqual(t.before);
+            // Kept: KWin may not have saved the user's layout yet.
+            expect(second.heldRoots()).toHaveLength(1);
+        }
+    });
+
+    it("put the user's layout back when tiling is off there in the later run", () => {
+        const t = setup();
+        const first = t.driver();
+        first.apply(KEY, ROW);
+        t.driver(serialiseHeld(first.heldRoots())).release(KEY);
+        t.kwin.flush();
+        expect(layoutOf(t.root)).toEqual(t.before);
+    });
+
+    it("leave a root holding anything else alone: the user's own layout, made while Tessellate didn't run, is what comes back", () => {
+        const t = setup();
+        const first = t.driver();
+        first.apply(KEY, ROW);
+        first.restore();
+        t.kwin.editSplit(t.root.tiles[0]!, LayoutDirection.Vertical);
+        t.kwin.flush();
+        const edited = layoutOf(t.root);
+        const second = t.driver(serialiseHeld(first.heldRoots()));
+        expect(second.heldRoots()).toEqual([]);
+        second.apply(KEY, ROW);
+        second.restore();
+        t.kwin.flush();
+        expect(layoutOf(t.root)).toEqual(edited);
+    });
+
+    it("keep the last trees built only", () => {
+        const t = setup();
+        const d = t.driver();
+        for (let i = 1; i <= BUILT_KEPT + 2; i++) d.apply(KEY, { ...ROW, weights: [i / 20, 1 - i / 20] });
+        expect(d.heldRoots()[0]?.built.map((b) => b.tree !== 0 && b.tree.c[0]![0])).toEqual(Array.from({ length: BUILT_KEPT }, (_, i) => (i + 3) / 20));
+    });
+});
 
 describe("builtFrom", () => {
     const root = (build: (r: Tile) => void, padding = 8): Tile => {

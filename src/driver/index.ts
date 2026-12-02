@@ -15,7 +15,10 @@ import type {} from "./kwin.js";
 import { lower, tighten } from "./minimums.js";
 import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, unmanageWindows, type Mirror } from "./reconcile.js";
 import { rootShape, type Slot } from "./shape.js";
+import { BUILT_KEPT, builtFrom, builtOf, sameBuilt, type Held } from "./held.js";
 import { minimumsOf, takeSnapshot, type Snapshot } from "./snapshot.js";
+
+export { parseHeld, serialiseHeld, type Held } from "./held.js";
 
 /** Tessellate's gap in logical px when no other is given (PLAN.md, Visual integration). */
 export const DEFAULT_GAP = 8;
@@ -40,6 +43,12 @@ export interface DriverOptions {
     minimumSize?: { width: number; height: number };
     /** The WinRef of a KWin window, or null if it isn't one of the controller's (default: none is). */
     ref?(window: Window): WinRef | null;
+    /**
+     * The roots an earlier run took over, as the state file kept them
+     * (held.ts). Each whose root holds a tree built there is the user's
+     * layout to put back; the others are dropped.
+     */
+    held?: Held[];
 }
 
 /** What the driver built in one root tile. */
@@ -84,6 +93,12 @@ export class Driver {
     private readonly snaps = new Map<WinRef, { root: string; activity: string; tile: Tile | null; rel: QRect | null }>();
     /** The frame fit() last found each window at, and the one it asked for then. */
     private readonly fitted = new Map<WinRef, { frame: Rect; want: Rect }>();
+    /**
+     * Each root the driver has taken over, by rootKey, this run or an
+     * earlier one, to keep in the state file (held.ts): kept after the
+     * user's layout is put back, as KWin may not have saved that yet.
+     */
+    private readonly held = new Map<string, Held>();
     /** Roots already built whose padding the next write sets to a new gap (configure). */
     private readonly regap = new Set<string>();
     private readonly options: DriverOptions;
@@ -93,6 +108,18 @@ export class Driver {
         options: DriverOptions,
     ) {
         this.options = { ...options };
+        for (const h of options.held ?? []) {
+            const ws = { activity: workspace.currentActivity, output: h.output, desktop: h.desktop };
+            const root = this.rootTile(ws);
+            // A desktop that has gone never comes back (its id is new); an output may.
+            if (!workspace.desktops.some((d) => d.id === h.desktop) || (root && !h.built.some((b) => builtFrom(b, root)))) continue;
+            this.held.set(rootKey(ws), h);
+        }
+    }
+
+    /** The roots to keep in the state file (held.ts). */
+    heldRoots(): Held[] {
+        return [...this.held.values()];
     }
 
     /**
@@ -143,6 +170,17 @@ export class Driver {
         } finally {
             this.applyingNow = false;
         }
+        if (tight) this.keepBuilt(ws, root);
+    }
+
+    /** Keeps the tree just built in ws's root, as KWin will save it, unless it is the last one kept. */
+    private keepBuilt(ws: WorkspaceKey, root: Tile): void {
+        const h = this.held.get(rootKey(ws));
+        const built = builtOf(root);
+        const last = h?.built[h.built.length - 1];
+        if (!h || (last && sameBuilt(last, built))) return;
+        h.built.push(built);
+        if (h.built.length > BUILT_KEPT) h.built.shift();
     }
 
     /**
@@ -261,13 +299,16 @@ export class Driver {
      * maximised, fullscreen or minimised window is left as it is. The root
      * gets the user's padding back. Then the driver forgets everything, as
      * if it had never applied a layout. A root holding a floating layout
-     * before can't be rebuilt: its windows are only untiled. Errors don't
-     * stop the other roots; the first one is thrown at the end.
+     * before can't be rebuilt: its windows are only untiled. A root an
+     * earlier run took over that still holds a tree built there gets the
+     * user's layout kept from then (held.ts). Errors don't stop the other
+     * roots; the first one is thrown at the end.
      */
     restore(): void {
         let error: unknown = null;
         try {
             this.unhide(() => true);
+            this.held.forEach((h) => this.reclaim({ activity: this.workspace.currentActivity, output: h.output, desktop: h.desktop }));
         } catch (err) {
             error = err;
         }
@@ -292,11 +333,12 @@ export class Driver {
      * was turned off on ws. The driver then forgets that root, so the next
      * apply there (tiling on again) takes a new snapshot: the layout put
      * back now, with any edits the user makes meanwhile. Does nothing for a
-     * root the driver hasn't written.
+     * root the driver hasn't written, unless an earlier run took it over
+     * and it still holds a tree built there (held.ts).
      */
     release(ws: WorkspaceKey): void {
         const key = rootKey(ws);
-        const saved = this.snapshots.get(key);
+        const saved = this.snapshots.get(key) ?? (this.reclaim(ws) ? this.snapshots.get(key) : undefined);
         if (!saved) return;
         try {
             this.unhide((h) => h.root === key);
@@ -498,7 +540,7 @@ export class Driver {
         let built = this.intact(ws, root);
         const key = rootKey(ws);
         const first = !built && !this.built.has(key) && !this.snapshots.has(key);
-        if (first) this.snapshots.set(key, { ws, snapshot: takeSnapshot(root, (w) => this.options.ref?.(w) ?? null) });
+        if (first) this.hold(ws, root);
         if (!built) {
             const tiles = root.tiles;
             if (tiles.length > 0) lower(root);
@@ -516,6 +558,45 @@ export class Driver {
         const gap = this.options.gap ?? DEFAULT_GAP;
         if ((first || this.regap.delete(key)) && root.padding !== gap) root.padding = gap;
         return built;
+    }
+
+    /**
+     * Before the driver's first write to ws's root: the user's layout to put
+     * back is the one an earlier run kept, if the root holds a tree built
+     * there (reclaim), else the root's now (takeSnapshot). It is kept for
+     * the state file (held.ts), with the trees built there before, unless
+     * it can't be rebuilt (a floating layout).
+     */
+    private hold(ws: WorkspaceKey, root: Tile): void {
+        const key = rootKey(ws);
+        // KWin may not have saved the layout it holds now yet: the trees built before stay recognised.
+        const built = this.held.get(key)?.built ?? [];
+        if (this.reclaim(ws)) return;
+        const snapshot = takeSnapshot(root, (w) => this.options.ref?.(w) ?? null);
+        this.snapshots.set(key, { ws, snapshot });
+        const layout = snapshot.layout;
+        const bare = (n: LayoutNode): LayoutNode => n.kind === "split" ? { ...n, children: n.children.map(bare) } : { ...n, windows: [], visible: "" };
+        if (layout === undefined) this.held.delete(key);
+        else this.held.set(key, { output: ws.output, desktop: ws.desktop, snapshot: { ...snapshot, layout: layout && bare(layout) }, built });
+    }
+
+    /**
+     * Whether ws's root, not written this run, holds a tree an earlier run
+     * built there (held.ts): then the user's layout from then is the one to
+     * put back. A root that holds anything else holds the user's layout,
+     * and what was kept of it is dropped.
+     */
+    private reclaim(ws: WorkspaceKey): boolean {
+        const key = rootKey(ws);
+        const h = this.held.get(key);
+        const root = this.rootTile(ws);
+        if (!h || !root || this.snapshots.has(key)) return false;
+        if (!h.built.some((b) => builtFrom(b, root))) {
+            this.held.delete(key);
+            return false;
+        }
+        this.snapshots.set(key, { ws, snapshot: h.snapshot });
+        return true;
     }
 
     /** Manages each slot's windows into its tile, then unmanages any other window in the root's tiles. */

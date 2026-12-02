@@ -10,7 +10,7 @@ import type { Tile, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
 import { Engine, wsKey, type Command, type EngineOptions, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
-import { Driver } from "../driver/index.js";
+import { Driver, parseHeld, serialiseHeld } from "../driver/index.js";
 import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
 import { Drag, outputAt, type DragHost } from "./drag.js";
@@ -18,7 +18,7 @@ import { DimInactive, dimsInactive, showsBorder, type Effects } from "./highligh
 import { MoveIndicator } from "./indicator.js";
 import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
-import { Memory, type MemoryFile } from "./memory.js";
+import { HELD_KEY, Memory, type MemoryFile } from "./memory.js";
 import { Places } from "./places.js";
 import { classify, factsOf } from "./rules.js";
 import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
@@ -155,6 +155,8 @@ export class Controller {
     private highlighted = false;
     /** Saved tiling and monocle flags and trees (memory.ts). */
     private readonly memory: Memory;
+    /** The roots taken over, as last read from the state file or written there (held.ts). */
+    private heldText = "";
 
     /** `ui`: what main.qml draws for the controller (src/ui). */
     constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI, private readonly options: ControllerOptions) {
@@ -166,7 +168,15 @@ export class Controller {
         this.dim = this.dimFor(this.settings);
         this.places = new Places(workspace);
         this.memory = new Memory(options.store ?? null, log);
+        try {
+            this.heldText = options.store?.read(HELD_KEY) ?? "";
+        } catch (err) {
+            log(`Tessellate: saved layouts: ${String(err)}`);
+        }
+        const { held, problem } = parseHeld(this.heldText);
+        if (problem) log(`Tessellate: saved layouts: ${problem}; what can't be read is forgotten`);
         this.driver = new Driver(workspace, {
+            held,
             // A window being moved is where the pointer is, not in its slot: the driver leaves it out until it lands.
             window: (ref) => {
                 const t = this.tracked.get(ref);
@@ -345,6 +355,7 @@ export class Controller {
         this.roots.clear();
         this.guard.run("letting go of the floating windows", () => this.layer.dispose());
         this.guard.run("restoring the user's layouts", () => this.driver.restore());
+        this.guard.run("saving the user's layouts", () => this.saveHeld());
         this.tracked.clear();
         this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
         this.guard.run("hiding the selection", () => this.ui.selection.hide());
@@ -823,6 +834,20 @@ export class Controller {
         const active = this.workspace.activeWindow;
         this.activeAtTick = active ? refOf(active) : null;
         this.guard.run("saving state", () => this.memory.save(this.engine, this.appOf));
+        this.guard.run("saving the user's layouts", () => this.saveHeld());
+    }
+
+    /**
+     * Keeps the roots the driver has taken over in the state file, when they
+     * changed (held.ts): before KWin saves Tessellate's tiles over the
+     * user's layout, which it does two seconds after they change, at the
+     * earliest (KWIN-NOTES.md 160), as the file is written within one.
+     */
+    private saveHeld(): void {
+        const text = serialiseHeld(this.driver.heldRoots());
+        if (text === this.heldText || !this.options.store) return;
+        this.heldText = text;
+        this.options.store.save(HELD_KEY, text);
     }
 
     /** A window's app id (KWin's resourceClass: the Wayland app id, or X11's WM_CLASS class), or null. */
