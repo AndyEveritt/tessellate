@@ -3,7 +3,7 @@
 //
 // Spike S9: can a declarative KWin script keep state across logouts by
 // itself, with QtCore's Settings writing an INI file, instead of a companion
-// D-Bus service (PLAN.md, Settings, panel toggle and companion service)?
+// D-Bus service (PLAN.md, Settings, panel toggle and saved state)?
 // Each test records one behaviour (KWIN-NOTES.md 140-145). QML runs in
 // KWin's own engine through the probe's evalQml; a writer KWin is killed in
 // the middle of is one evalQml that loops, never answered. Other processes

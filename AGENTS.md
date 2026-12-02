@@ -261,6 +261,23 @@ QSettings mustn't write KConfig's files, so this isn't a setting). To see
 the dialog again, delete that key. The preset is never applied while a
 record exists that Tessellate can't read.
 
+### Saved state
+
+What Tessellate remembers across logouts and restarts (`PLAN.md`, Saved
+state) is in `$XDG_STATE_HOME/tessellate/state.ini` (usually
+`~/.local/state/tessellate/state.ini`): per desktop and screen (and
+activity), tiling off (Meta+Y), monocle on (Meta+M), and the tree's shape
+(weights, stacks) with each window as its app id, one JSON document under
+the key `state`, written by `package/contents/ui/StateStore.qml` whenever
+one of them changes. A tree comes back when the same apps' windows are back
+on its desktop and screen, in any order; with any other mix, windows are
+placed as usual. To forget it all, stop Tessellate, delete
+`~/.local/state/tessellate/`, and start it again (a running Tessellate
+writes the file again on its next change). A damaged or unknown file is
+logged (`Tessellate: saved state: …`) and read as nothing saved. The format
+is `src/controller/saved.ts` (versioned: change `STATE_VERSION` with it);
+what is saved and restored when is `src/controller/memory.ts`.
+
 ## How integration tests work
 
 - `KWinSession.start({ outputs, width, height, scale, xwayland })` starts a
@@ -284,7 +301,13 @@ record exists that Tessellate can't read.
   (Qt `qml` runtime + `test/fixtures/test-window.qml`). Captions must be unique.
   `csd: true` makes it draw its own decorations, as GTK and Chromium apps do.
   To act like a slow app, stop its process (`SIGSTOP`) while keys are
-  pressed: KWin keeps it where it was until it redraws.
+  pressed: KWin keeps it where it was until it redraws. `app: "a.test"`
+  gives it an app id (KWin's `resourceClass`) of its own, `test.a.qml`,
+  as windows of different apps have.
+- `session.restart()` stops KWin and starts it again on the same bus and
+  folders, as a logout and login leave them (`{ crash: true }`: killed,
+  as a crash). Clients go with it; load the probe and scripts again
+  (`persistence.itest.ts`).
 - `session.invokeShortcut(name)` triggers any global shortcut over D-Bus,
   exactly as a key press would. This is how tests drive Tessellate's actions.
 - `probe.waitFor(predicate)` waits for a matching state; on timeout the error

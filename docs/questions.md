@@ -167,3 +167,30 @@ from a window beside it, or with Alt+Tab.
   its parent is reachable.
 
 **Assumed for now:** A.
+
+## Q10. Drop the companion service (`tessellated`) from v1?
+
+**Context:** the plan had a small C++ D-Bus service, installed from distro
+packages only, to keep per-desktop tiling, layout weights and stacks across
+logouts, signal the panel applet when they change, and hold the key
+preset's undo record. Spike S9 (`KWIN-NOTES.md` 140-145) found the script
+can keep that state itself: QtCore's `Settings` writes
+`~/.local/state/tessellate/state.ini` whole (a crash leaves the old or the
+new file), it survives script reloads and KWin restarts, and the applet can
+read the same file. Tessellate now does this (`PLAN.md`, Saved state). What
+the service would still add: a change signal for the applet, which instead
+re-reads the file about once a second while shown (a `stat` when nothing
+changed), so its icon can lag Meta+Y by up to that; and a place for the key
+preset's undo record, which can be a file of its own beside the state file.
+
+**Options:**
+- A. No service in v1: the state file, an applet that polls it, the key
+  preset keeping its own file. Nothing compiled; everything installs from
+  the KDE Store.
+- B. Keep the service for the applet's change signal only (and the undo
+  record), as a distro package; the state stays in the file.
+- C. Move the state into the service as planned (the script calls it, and
+  keeps working without it), for one owner of the state.
+
+**Assumed for now:** A; the service can come back if the applet's polling
+is noticeably slow or costly.

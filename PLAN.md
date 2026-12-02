@@ -15,7 +15,7 @@ Decisions already made:
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Delivery | KWin script + companion JS effect + optional applet/service; no dependency on upstream | Installs from the KDE Store, survives Plasma upgrades, and ships without waiting on KWin reviews |
+| Delivery | KWin script + companion JS effect + optional applet; no dependency on upstream | Installs from the KDE Store, survives Plasma upgrades, and ships without waiting on KWin reviews |
 | Stacks (tabbed windows) | Must-have in v1 | Core COSMIC workflow. The hardest feature, so it gets its own design section and early spikes |
 | Platform | Plasma 6.8+, Wayland only | 6.8 dropped the X11 session, so there's nothing to lose |
 | Codebase | Fresh, borrowing from Polonium | Its engine/driver/controller split and tile-tree reconciliation are sound; its layout engines are not what we want |
@@ -87,7 +87,7 @@ Every v1 feature maps onto an existing KWin mechanism except three: stacks, drag
 
 ## Architecture
 
-The tiler is four deliverables built from one TypeScript monorepo. Only the first is required; the rest add polish and degrade gracefully when missing.
+The tiler is three deliverables built from one TypeScript monorepo. Only the first is required; the rest add polish and degrade gracefully when missing.
 
 **Tessellate only writes KWin's tile tree; KWin still draws, resizes and snaps.**
 
@@ -95,7 +95,7 @@ The tiler is four deliverables built from one TypeScript monorepo. Only the firs
 flowchart TB
     applet["<b>Panel applet</b><br/>tessellate-toggle, QML only"]
     settings["<b>Script settings</b><br/>KWin Scripts page, KConfigXT"]
-    daemon["<b>Companion service</b><br/>tessellated, optional D-Bus"]
+    saved["<b>Saved state</b><br/>~/.local/state/tessellate/state.ini"]
 
     subgraph script["tessellate · declarative KWin script"]
         direction LR
@@ -119,7 +119,8 @@ flowchart TB
 
     applet -- invokeShortcut --> script
     settings -- readConfig --> script
-    script <-- callDBus --> daemon
+    script -- "writes on change" --> saved
+    applet -. reads .-> saved
     signals -- signals --> controller
     driver -- "split, manage, remove" --> tiletree
     ui -- creates --> internal
@@ -135,7 +136,8 @@ The accent box is the shared source of truth. The driver writes it, while KWin's
 | `tessellate` | Declarative KWin script (QML + bundled JS) | KDE Store, distro packages | Engine, driver, controller, shortcuts, stack tab bars, drop and focus overlays |
 | `tessellate-anim` | KWin JavaScript effect (TypeScript in `src/effect`, bundled) | KDE Store, distro packages | Animates window geometry changes during layout changes; Tessellate loads it while it runs |
 | `tessellate-toggle` | Plasmoid (QML only) | KDE Store, distro packages | Panel toggle and menu, like COSMIC's tiling applet |
-| `tessellated` | Small D-Bus service (optional, phase 6) | Distro packages only | Saves layouts across logouts; reports state to the plasmoid |
+
+No companion service (`tessellated`) in v1 (spike S9, Q7): the script keeps what it remembers across logouts in a file of its own, which the applet reads (Settings, panel toggle and saved state).
 
 **Distro packages** (*built, Phase 6*; how to build and check them: `AGENTS.md`, Distro packages): the AUR, COPR and OBS build from a release tarball, `make dist`'s `tessellate-<version>.tar.gz`, which holds the sources and both packages already built, made reproducibly (two runs give the same bytes). OBS and COPR's mock build with no network, so they couldn't run `npm ci` and esbuild; the recipes only install files, with the tarball's own `tools/dist.py install`. The sources travel in the same tarball, so it is also the GPL's corresponding source. One binary package, `kwin-tessellate`, holds the script and its effect: they are released and loaded together (Tessellate loads the effect by id), the effect does nothing without the script, and the `animations` setting already turns it off, so a split would add a package to keep in step and no choice. They go where KWin looks for system-wide packages, `/usr/share/kwin/scripts/tessellate` and `/usr/share/kwin/effects/tessellate-anim`, metadata.json as `make package` writes it (`KWIN-NOTES.md` 147). Recipes: `packaging/arch/PKGBUILD` (AUR; `kwin>=6.8` and the QML modules the script imports) and one RPM spec, `packaging/rpm/kwin-tessellate.spec`, for Fedora and openSUSE, which differ only in KWin's package name (`kwin`, `kwin6`) and in openSUSE owning KWin's folders too; KWin 6.8 means Fedora 44 or later and openSUSE Tumbleweed. No AppStream metainfo: KWin ships none for its own scripts, kpackagetool6's generator and KDE's CMake macro make one only for reverse-DNS ids (`appstreamcli` rejects `tessellate`), and Discover finds KWin scripts in the KDE Store through KNewStuff (`kwinscripts.knsrc`), not AppStream.
 
@@ -471,9 +473,9 @@ Most of the native look comes for free once windows are genuinely KWin-tiled. Pl
 
 *Checked (Phase 5):* the focus frame, selection highlight and move indicator, the tab bar and the dragged tab's ghost use Kirigami units, `Kirigami.Theme` colours (the Header set for the bar and ghost, the highlight colour for the frames, unless the `borderColor` setting replaces it, and the selected tab) and `Kirigami.Units.shortDuration` for every fade (the move indicator: `veryLongDuration` shown and a `longDuration` fade out, with the same fallback for Instant; the frame component's theme checks cover it); the only fixed pixel widths are the focus border (the `borderWidth` setting, drawn in whole device pixels) and the ghost's one-pixel hairline, as Kirigami's separators are. In right-to-left languages the tabs run from the right, each with its icon on the right, and the ghost is held by its right end. `test/integration/theme.itest.ts` renders the bar, the frame and the ghost right to left (Qt's `-reverse`), with a high-contrast colour scheme (a test fixture: Plasma 6.8 ships none) and at scales 1, 1.5, 2 and 3, and checks their layout and colours against `Kirigami.Theme`; screenshots in `test-artifacts/theme-*/`.
 
-## Settings, panel toggle and companion service
+## Settings, panel toggle and saved state
 
-Settings live where Plasma users expect them: the script's Configure button under System Settings → Window Management → KWin Scripts, plus a panel applet for the everyday toggle. Scripts can read their configuration but cannot write it, so anything changed at runtime (which desktops are tiled) needs the optional companion service to survive a logout.
+Settings live where Plasma users expect them: the script's Configure button under System Settings → Window Management → KWin Scripts, plus a panel applet for the everyday toggle. Scripts can't write their configuration (KWin's `readConfig` only reads), so what changes at runtime (which desktops are tiled, monocle, the trees) is kept in a state file of the script's own (Saved state, below).
 
 **Script settings** (KConfigXT `main.xml` + `config.ui`, shown by KWin's generic page for scripts, `kcm_kwin4_genericscripted`; done in Phase 6, keys in `AGENTS.md`, Settings):
 
@@ -487,19 +489,21 @@ Settings live where Plasma users expect them: the script's Configure button unde
 - Floating exceptions: a list of window classes (app ids) or resource names, on top of the automatic rules (dialogs, transients, utility and splash windows, fixed-size windows, Plasma's own popups)
 - Debug logging (every engine command to KWin's output)
 
-Not on the page yet: tiling on chosen desktops and outputs only (per-desktop tiling is a runtime toggle, kept across logouts by the state-persistence work), and "follow windows moved to another desktop".
+Not on the page yet: tiling on chosen desktops and outputs only (per-desktop tiling is a runtime toggle, kept across logouts in the saved state), and "follow windows moved to another desktop".
 
 Applying them: the page's Apply writes kwinrc and tells KWin nothing (KWIN-NOTES.md 132), and a script's `readConfig` reads KWin's cached copy, so Tessellate reads kwinrc itself (`Config.qml`, QtCore `Settings`, checked once a second) and applies each change at once through `Controller.configure`: no restart, the layouts kept.
 
-**Panel applet (`tessellate-toggle`)**, modelled on COSMIC's tiling applet: a tile icon whose state shows whether the current desktop is tiled; a click toggles it; the popup has "Tile this desktop", "Tile all desktops", gap and hint quick settings, and the shortcut list. The applet talks to the script with no custom IPC: it calls KGlobalAccel's `invokeShortcut` over D-Bus for the script's registered actions. To *show* state, it asks the companion service (below). Without the service, it falls back to a stateless menu.
+**Panel applet (`tessellate-toggle`)**, modelled on COSMIC's tiling applet: a tile icon whose state shows whether the current desktop is tiled; a click toggles it; the popup has "Tile this desktop", "Tile all desktops", gap and hint quick settings, and the shortcut list. The applet talks to the script with no custom IPC: it calls KGlobalAccel's `invokeShortcut` over D-Bus for the script's registered actions. To *show* state, it reads the saved state (below) with QtCore's `Settings`, as `Config.qml` reads kwinrc: `sync()` every second or so while it is shown re-reads the file only when it changed (a `stat`, `KWIN-NOTES.md` 144), and the entry for its screen's output, the current desktop and activity says whether tiling is off there. Tessellate writes on the tick a flag changes, so the icon follows Meta+Y within the poll interval. There is no change signal: scripts can't emit D-Bus signals and QtCore has no file watcher type (`FolderListModel` watches a folder, but reloads its whole listing on every change in it, 144).
 
-**Companion service (`tessellated`, optional, phase 6):** a small Qt/C++ D-Bus service with a D-Bus activation file, so it starts on first call. It links nothing from KWin, so it doesn't break between Plasma releases. Polonium's `dbus-saver` shows the pattern works. Responsibilities:
+**Saved state** (`src/controller/memory.ts`, `saved.ts`; `contents/ui/StateStore.qml`): what Tessellate remembers across logouts and restarts, in `$XDG_STATE_HOME/tessellate/state.ini` (`~/.local/state`), key `state`, one JSON document with a `version` (1). Per workspace, keyed by activity id, output name and desktop id, which are stable across logins (`KWIN-NOTES.md` 145): tiling off (Meta+Y), monocle on (Meta+M), and the tree's shape (axes, weights, stacks with their active tab) with each window as its app id (`resourceClass`, the Wayland app id or X11 class, `KWIN-NOTES.md` 133). Defaults (tiling on, monocle off, a lone window) aren't written.
 
-- store per-desktop tiling on/off, layout weights and stack membership by app id across logouts;
-- publish a `StateChanged` signal for the applet (QML D-Bus access through Plasma's workspace D-Bus QML module; confirm it's available to third-party applets);
-- hold the "original shortcuts" record for the key preset's undo (until it exists, the script keeps it in its own state file, `tessellaterc`, written with QtCore's `Settings`; see Keyboard shortcuts).
+- *Writing*: on the tick something kept changes, only if the document's text changed, with QtCore's `Settings` (a temporary file renamed over the old one: a crash leaves one whole file, 140, 141). A tree is saved on any change except windows only leaving it (closed, maximised, fullscreen, minimised): at a logout windows close one by one, and the tree from before is the one to keep. A lock file left by a crash before Tessellate started makes the first write wait 31 s, when `Settings` can take it over, instead of blocking KWin on it (143).
+- *Reading*: once, at start. A missing, damaged, unknown-version or malformed file (or entry) is read as nothing saved, logged, and replaced on the next write; reading never throws (142).
+- *Flags* go back on each workspace when it first exists (its first `setArea`), as toggles.
+- *Trees* are matched by app id, conservatively: a saved tree comes back once its workspace's tree holds exactly its apps, as many windows of each, whatever order they opened in; then the engine's `restoreLayout` rebuilds it, the k-th window of an app in the current tree order taking the k-th place of that app in the saved one. A window the saved tree has no room for (another app, one more of an app, no app id), or the user arranging that workspace first (a move, resize, stack, flip, swap or drop), gives up on it, and the tree as it is is saved instead. Windows still to come leave it waiting, with nothing saved over it. So a login (or a script reload) with the same windows gets the same layout; any other mix gets the usual placement.
+- *Resetting*: delete `~/.local/state/tessellate/` (with Tessellate stopped, or it writes again on the next change).
 
-The script calls it with `callDBus`, and everything still works without it.
+**No companion service in v1** (spike S9, `KWIN-NOTES.md` 140–145; Q7): the plan had a small C++ D-Bus service, `tessellated`, to store this state and publish a `StateChanged` signal for the applet. A declarative script can keep the state itself, durably and atomically, under the XDG state folder, with no hard-coded path, and survive script reloads, KWin restarts and crashes; the applet can read the same file. That leaves the service only the change signal (replaced by polling a `stat`) and the key preset's undo record, which whatever applies the preset can keep in a file of its own beside the state file. Dropping it removes a distro-only, compiled package from v1; it can come back if the applet's polling proves not good enough.
 
 ## Testing strategy
 
@@ -560,7 +564,7 @@ flowchart TB
     p4["<b>Phase 4 · Stacks and monocle</b> (size L)<br/>Shared hide/show mechanism, stack model, QML tab bar, tab drag-out,<br/>monocle mode and cycling, activation selects the visible window"]
     g4{{"Gate: feature-complete"}}
     p5["<b>Phase 5 · Visual polish</b> (size M)<br/>Highlight options, animation effect, OSD messages, swap mode,<br/>optional QML drop preview, theme compliance pass"]
-    p6["<b>Phase 6 · Settings and packaging</b> (size M)<br/>Config dialog, panel applet, companion service, key preset,<br/>KDE Store plus AUR, COPR and OBS packages"]
+    p6["<b>Phase 6 · Settings and packaging</b> (size M)<br/>Config dialog, panel applet, saved state, key preset,<br/>KDE Store plus AUR, COPR and OBS packages"]
     g6{{"Gate: public beta on the KDE Store"}}
     p7["<b>Phase 7 · Hardening</b> (size M)<br/>App and environment matrices by humans, performance pass,<br/>bug triage, contributor and agent docs"]
     g7{{"Gate: 1.0 release"}}
@@ -595,6 +599,7 @@ flowchart TB
 6. **S6 CI harness** (done): headless `kwin_wayland --virtual` with the script loaded and a test client.
 7. **S7 Hiding around switchers** (done; findings in `KWIN-NOTES.md` 57–65): after S3's human check, can hidden members use opacity yet show real content in Alt+Tab and Overview? Found: only a KWin effect sees the switcher, Overview and Grid View open, and it can share state with the script through one of the script's internal windows; opacity lifted while they are open (A′) works with no empty frame, and so does hiding members at paint level from the effect (E), which leaves thumbnails real. Both need the companion effect and that bridge, and invisible windows still take clicks, so the user kept minimising (B) and accepted its animation. Also found: the tab bar can be put on its stack's desktop only, and it is on the accessibility bus with page-tab roles. `make hw-check` now makes a new desktop if something outside the check removes its own (the cause on the test machine is unknown; `KWIN-NOTES.md` 57 lists what can remove one). *Human checks* (`make hw-check ARGS='--only s4-overview,s4-pointer,s4-orca'`): the bar only on its own desktop in Overview's desktop bar; the pointer check with a bar that shows its input; Orca reading the bar's tabs by mouse review.
 8. **S8 Same-direction nesting** (done; findings in `KWIN-NOTES.md` 66–68, decision under Architecture, Driver): can KWin hold `row[a, row[b, c]]` as a nested tile, and how do drags, read-back and the Meta+T editor compare with a flattened `row[a, b, c]`? Found: KWin holds it, drags and read-back are the same in both shapes, and only the mirrored tree keeps KWin's saved layout and the editor's structure edits in step with the engine. The driver mirrors.
+9. **S9 State without a service** (Phase 6, done; findings in `KWIN-NOTES.md` 140–145, decision under Settings, panel toggle and saved state): can a declarative script keep state across logouts by itself? Found: QtCore's `Settings` writes an INI file under `$XDG_STATE_HOME` (resolved by `StandardPaths`), replacing it whole through a renamed temporary file, so a KWin killed mid-write leaves the old or the new file; it outlives script reloads and KWin restarts; reads never lock, and a stale lock that can't be read blocks a write for up to 30 s, which Tessellate avoids; other processes see changes by polling `sync()`; output names, desktop ids and activity ids are stable across restarts. So no companion service.
 
 Each later phase ends with its integration tests in CI, a short screen recording from real hardware, and a human sign-off.
 
