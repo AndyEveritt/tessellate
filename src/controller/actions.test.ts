@@ -215,6 +215,25 @@ describe("shortcuts: moving", () => {
         expect([t.kwin.currentDesktop, t.tree(0, one), t.ui.selection.shown?.desktops]).toEqual([one, "row[a, column[b, c]]", [one]]);
     });
 
+    it("keeps focus, and so the selection, with the window that had it when KWin activates another as it shows the desktop (D9; KWIN-NOTES.md 114)", () => {
+        const t = keys({ desktops: 2 });
+        const [, two] = t.kwin.desktops;
+        const [, b, c] = t.openAll(["a", "b", "c"]);
+        t.kwin.activate(b!);
+        t.press("Tessellate Grow Selection");
+        // b's slow client is still reported on the screen it left: KWin's focus chain passes it over for c.
+        let picks = 0;
+        t.kwin.workspace.currentDesktopChanged.connect(() => {
+            if (picks++ === 0) t.kwin.activate(c!);
+        });
+        t.press("Tessellate Move to Desktop Right");
+        expect([t.kwin.currentDesktop, t.tree(0, two), t.active(), t.selected()]).toEqual([two, "column[b, c]", "b", ["b", "c"]]);
+        // And the user's own focus change still ends it.
+        t.kwin.activate(c!);
+        t.settle();
+        expect([t.active(), t.selected()]).toEqual(["c", undefined]);
+    });
+
     it("sends a floating window to the screen that way as KWin does, and falls back to Plasma's screen moves", () => {
         const t = keys();
         t.openAll(["a"]);
