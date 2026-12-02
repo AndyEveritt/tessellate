@@ -69,6 +69,38 @@ describe("Controller: windows", () => {
         expect(t.tree()).toBe("row[a, b]");
     });
 
+    it("leaves an invisible window alone until it becomes visible, then tiles it as a window just opened; one fading out stays", () => {
+        const t = setup({}, (kwin) => {
+            kwin.addWindow({ caption: "adopted", desktops: [kwin.currentDesktop], opacity: 0 });
+        });
+        t.open("a");
+        const bridge = t.open("bridge", { opacity: 0 });
+        t.settle();
+        expect(t.tree()).toBe("a");
+        expect(t.controller.engine.state.windows.has(String(bridge.internalId))).toBe(false);
+        expect(t.kwin.windowConnections(bridge)).toBe(2);
+        // Still nearly invisible is visible: it opens now (focus goes to the active window, a).
+        bridge.opacity = 0.05;
+        t.settle();
+        expect(t.tree()).toBe("row[a, bridge]");
+        // Faded out, it stays tiled, even when it is placed again.
+        bridge.opacity = 0;
+        bridge.desktops = [t.kwin.currentDesktop];
+        t.settle();
+        expect(t.tree()).toBe("row[a, bridge]");
+        // An invisible window watched since the start closes: its watch goes with it.
+        const adopted = t.kwin.windows.find((w) => w.caption === "adopted")!;
+        expect(t.kwin.windowConnections(adopted)).toBe(2);
+        t.kwin.closeWindow(adopted);
+        expect(t.kwin.windowConnections(adopted)).toBe(0);
+        const late = t.open("late", { opacity: 0 });
+        t.settle();
+        t.controller.dispose();
+        expect(t.kwin.windowConnections(late)).toBe(0);
+        late.opacity = 1;
+        expect(t.ticks).toEqual([]);
+    });
+
     it("moves a window KWin or the user sent to another output or desktop into that workspace's tree", () => {
         const t = setup({
             desktops: 2,

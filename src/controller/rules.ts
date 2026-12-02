@@ -37,6 +37,8 @@ export interface WindowFacts {
     resizeable: boolean;
     /** An input method's panel (a virtual keyboard). */
     inputMethod: boolean;
+    /** 0 to 1; an X11 client's _NET_WM_WINDOW_OPACITY, known when the window is added (KWIN-NOTES.md 171). */
+    opacity: number;
 }
 
 /** resourceName (and class) of a Wayland client whose connection KWin made itself, so whose process is KWin's: the lock screen's greeter (KWIN-NOTES.md 164). */
@@ -44,6 +46,14 @@ const KWIN_OWN_CLIENT = "kwin_wayland";
 
 /** Leave the window alone; float it; or tile it. `why` is for logs and tests. */
 export type Verdict = { kind: "ignore" | "float" | "tile"; why: string };
+
+/**
+ * A window nobody can see (opacity 0), such as the one Xwayland Video Bridge
+ * keeps mapped the whole time it runs, for X11 apps to pick for screen
+ * sharing: there is nothing to arrange. The controller tracks it once it
+ * becomes visible (an X11 app fading in).
+ */
+export const INVISIBLE: Verdict = { kind: "ignore", why: "invisible (opacity 0), such as Xwayland Video Bridge's window" };
 
 /**
  * The rules, first match wins. Ignored windows get no commands at all: they
@@ -60,6 +70,7 @@ export function classify(f: WindowFacts, floatingClasses: readonly string[] = []
     // Session-level windows nobody arranges (KWin's internal windows, Tessellate's own among them, float above): no focus frame, no layer, nothing saved.
     if (f.pid >= 0 && f.resourceName === KWIN_OWN_CLIENT) return { kind: "ignore", why: "a client KWin started itself: the lock screen" };
     if (!f.moveable && !f.moveableAcrossScreens && !f.resizeable) return { kind: "ignore", why: "placed by the session, not the user: a layer-shell surface (the logout screen, a full-screen overlay)" };
+    if (f.opacity === 0) return INVISIBLE;
     if (floatingClasses.length > 0 && (floatingClasses.indexOf(f.resourceClass.toLowerCase()) >= 0 || floatingClasses.indexOf(f.resourceName.toLowerCase()) >= 0)) {
         return { kind: "float", why: "a floating class (settings)" };
     }
@@ -105,5 +116,6 @@ export function factsOf(w: Window): WindowFacts {
         moveableAcrossScreens: w.moveableAcrossScreens,
         resizeable: w.resizeable,
         inputMethod: w.inputMethod,
+        opacity: w.opacity,
     };
 }
