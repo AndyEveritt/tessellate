@@ -23,7 +23,7 @@
 // are taken out before it is removed (KWIN-NOTES.md 70); the driver assigns
 // every window once the shape is done.
 
-import { LayoutDirection, type Tile } from "kwin-api";
+import { LayoutDirection, type Tile, type Window } from "kwin-api";
 import type { QRect } from "kwin-api/qt";
 import type { Axis } from "../engine/index.js";
 import type {} from "./kwin.js";
@@ -67,9 +67,21 @@ export function forEachTile(tile: Tile, f: (t: Tile) => void): void {
     tile.tiles.forEach((t) => forEachTile(t, f));
 }
 
+/**
+ * Unmanages each of the tile's windows that `keep` (default: none) doesn't
+ * keep, going over a copy of Tile.windows: the list is live, so a loop
+ * over it that unmanages skips the window after each one it takes out
+ * (KWIN-NOTES.md 153).
+ */
+export function unmanageWindows(tile: Tile, keep: (w: Window) => boolean = () => false): void {
+    tile.windows.slice().forEach((w) => {
+        if (!keep(w)) tile.unmanage(w);
+    });
+}
+
 /** Removes a tile, taking its windows out first: a removed group keeps them until KWin deletes it, then re-tiles them (KWIN-NOTES.md 70). */
 export function removeTile(tile: Tile): void {
-    forEachTile(tile, (t) => t.windows.forEach((w) => t.unmanage(w)));
+    forEachTile(tile, (t) => unmanageWindows(t));
     tile.remove();
 }
 
@@ -230,7 +242,7 @@ export class Reconciler {
         const leaves = m.children.filter((c) => c.children.length === 0);
         const keep = leaves.reduce<Mirror | undefined>((a, b) => (!a || b.tile.windows.length > a.tile.windows.length ? b : a), undefined) ?? (m.children[0] as Mirror);
         if (keep.children.length > 0) this.flatten(keep);
-        keep.tile.windows.forEach((w) => keep.tile.unmanage(w));
+        unmanageWindows(keep.tile);
         for (let i = m.children.length - 1; i >= 0; i--) if (m.children[i] !== keep) removeTile((m.children[i] as Mirror).tile);
         if (m.tile.tiles.length > 0) throw new Error("Driver: KWin didn't collapse a group left with one leaf");
         m.children = [];

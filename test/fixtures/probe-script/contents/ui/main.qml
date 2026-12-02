@@ -73,6 +73,20 @@ Item {
         return path;
     }
 
+    // The relative geometry of the quick tile (an edge or corner snap) t is, or null: a tile under no custom-tile root.
+    function quickTileOf(t) {
+        if (!t) {
+            return null;
+        }
+        let r = t;
+        while (r.parent) {
+            r = r.parent;
+        }
+        const ws = KWin.Workspace;
+        const custom = toArray(ws.screens).some(s => toArray(ws.desktops).some(d => ws.rootTile(s, d) === r));
+        return custom ? null : rect(t.relativeGeometry);
+    }
+
     function windowToJson(w) {
         return Object.assign({
             id: String(w.internalId),
@@ -92,6 +106,7 @@ Item {
             buffer: rect(w.bufferGeometry),
             tiled: !!w.tile,
             tile: pathOf(w.tile),
+            quickTile: quickTileOf(w.tile),
             keepAbove: w.keepAbove,
             layer: w.layer,
         }, hidingFields(w));
@@ -277,6 +292,14 @@ Item {
         setMinimumSize: a => { tileAt(a).minimumSize = Qt.size(a.width, a.height); },
         manage: a => tileAt(a).manage(windowByCaption(a.caption)),
         unmanage: a => tileAt(a).unmanage(windowByCaption(a.caption)),
+        // Unmanages every window of the tile as the driver's loops do: forEach over `windows`, or over a copy of it
+        // (`copy`). Returns the captions the loop visited (KWIN-NOTES.md 153).
+        unmanageEach: a => {
+            const t = tileAt(a);
+            const seen = [];
+            (a.copy ? t.windows.slice() : t.windows).forEach(w => { seen.push(w.caption); t.unmanage(w); });
+            return seen;
+        },
         activate: a => { KWin.Workspace.activeWindow = windowByCaption(a.caption); },
         raise: a => KWin.Workspace.raiseWindow(windowByCaption(a.caption)),
         // Window to Screen, as Plasma's own action or a drag would put it there.

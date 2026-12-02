@@ -332,9 +332,10 @@ export class Controller {
     /**
      * Called when KWin unloads the script: disconnects everything (later
      * ticks do nothing), then puts back the user's own tile layouts, with
-     * the user's windows in their tiles and every other window Tessellate
-     * tiled back at its own size; parked windows stay as they are (PLAN.md,
-     * UX principles 4 and 5).
+     * the user's windows in their tiles, the windows they had snapped
+     * snapped again, and every other window Tessellate tiled back at its
+     * own size; parked windows stay as they are (PLAN.md, UX principles 4
+     * and 5).
      */
     dispose(): void {
         this.disposed = true;

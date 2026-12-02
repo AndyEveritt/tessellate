@@ -117,6 +117,16 @@ function run(scenario: Scenario): void {
                 if (step.returns !== undefined) expect(ok, `${step.op}() result`).toBe(step.returns);
                 return;
             }
+            case "unmanageEach": {
+                const t = tileAt(step.at);
+                const seen: string[] = [];
+                (step.copy ? t.windows.slice() : t.windows).forEach((w) => {
+                    seen.push(w.caption);
+                    t.unmanage(w);
+                });
+                expect(seen, "the windows visited").toEqual(step.returns);
+                return;
+            }
             case "remove": return tileAt(step.at).remove();
             case "setGeometry": return void (tileAt(step.at).relativeGeometry = step.rel);
             case "setDirection": return void (tileAt(step.at).layoutDirection = DIRECTIONS[step.dir]);

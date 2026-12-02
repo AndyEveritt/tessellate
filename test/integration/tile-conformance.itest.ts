@@ -57,6 +57,11 @@ describeWithKWin("tile conformance: KWin reaches each scenario's recorded state"
                 if (step.returns !== undefined) expect(ok, `${step.op}() result`).toBe(step.returns);
                 return;
             }
+            case "unmanageEach": {
+                const seen = await probe.invoke("unmanageEach", { at: step.at, copy: step.copy ?? false }) as string[];
+                expect(seen.map((c) => c.slice(prefix.length)), "the windows visited").toEqual(step.returns);
+                return;
+            }
             case "remove": return void await probe.invoke("remove", { at: step.at });
             case "setGeometry": return void await probe.invoke("setGeometry", { at: step.at, rel: step.rel });
             case "setDirection": return void await probe.invoke("setDirection", { at: step.at, dir: step.dir });

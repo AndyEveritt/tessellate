@@ -50,9 +50,11 @@ describeWithKWin("Tessellate remembers tiling, monocle and trees across logouts"
         const n = count(STOPPED);
         await session.unloadScript("tessellate");
         await until(session, STOPPED, () => count(STOPPED) > n);
-        // Not waiting for every window to be untiled: under load a stack member can stay in a tile after
-        // Tessellate stops (as a monocle window on a desktop not shown does); the next load takes it over.
-        await probe.waitFor((s) => windowByCaption(s, "a2")?.tile === null, { description: "a2 untiled" });
+        // Every window untiled and none hidden, monocle's on d3 too, which isn't shown (KWIN-NOTES.md 153).
+        await probe.waitFor((s) => ["a2", "b2", "c2", "loose", "m1", "m2"].every((c) => {
+            const w = windowByCaption(s, c);
+            return !!w && w.tile === null && !w.minimized;
+        }), { description: "every window untiled and unminimised" });
     };
     const open = (title: string, app: string, opts: Partial<TestWindowOptions> = {}) =>
         openTestWindow(session, { title, app, width: 400, height: 300, ...opts }, probe);

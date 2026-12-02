@@ -8,11 +8,12 @@
 // assigns windows, and reads sizes back.
 
 import type { Tile, Window } from "kwin-api";
+import type { QRect } from "kwin-api/qt";
 import type { Workspace } from "kwin-api/qml";
 import type { LayoutNode, NodeId, Rect, ResizedCommand, WinRef, WorkspaceKey } from "../engine/index.js";
 import type {} from "./kwin.js";
 import { lower, tighten } from "./minimums.js";
-import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, type Mirror } from "./reconcile.js";
+import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, unmanageWindows, type Mirror } from "./reconcile.js";
 import { rootShape, type Slot } from "./shape.js";
 import { minimumsOf, takeSnapshot, type Snapshot } from "./snapshot.js";
 
@@ -74,6 +75,13 @@ export class Driver {
      * the user, and whether they have left that root's layout since.
      */
     private readonly hiddenMembers = new Map<WinRef, { root: string; minimised: boolean; left: boolean }>();
+    /**
+     * The quick tile (KWin's edge or corner snap) each window in a root's
+     * layout for an activity was in when that layout first held it, with
+     * the tile's relative geometry then; null if it wasn't snapped. Giving
+     * the root back snaps it there again (resnap, KWIN-NOTES.md 154).
+     */
+    private readonly snaps = new Map<WinRef, { root: string; activity: string; tile: Tile | null; rel: QRect | null }>();
     /** The frame fit() last found each window at, and the one it asked for then. */
     private readonly fitted = new Map<WinRef, { frame: Rect; want: Rect }>();
     /** Roots already built whose padding the next write sets to a new gap (configure). */
@@ -129,7 +137,7 @@ export class Driver {
             // The tiles' minimums come off before the first change and go back on after (minimums.ts).
             new Reconciler(area.height > 0 ? (this.options.headerHeight ?? 32) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
             const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? area;
-            this.assign(rootKey(ws), built, output);
+            this.assign(ws, rootKey(ws), built, output);
             const min = this.options.minimumSize;
             if (tight && min && area.width > 0 && area.height > 0) tighten(built.tree, { width: min.width / area.width, height: min.height / area.height });
         } finally {
@@ -246,8 +254,10 @@ export class Driver {
     /**
      * Puts back the user's own layout (snapshot.ts) in every root the
      * driver has written, with the user's windows in their tiles, after
-     * unminimising every member it hid, so no window is lost; every
-     * other window it had tiled goes back to its pre-tile frame. A
+     * unminimising every member it hid, so no window is lost; a window
+     * that was snapped (in one of KWin's quick tiles) when the driver first
+     * tiled it is snapped there again (resnap), and every other window it
+     * had tiled goes back to its pre-tile frame. A
      * maximised, fullscreen or minimised window is left as it is. The root
      * gets the user's padding back. Then the driver forgets everything, as
      * if it had never applied a layout. A root holding a floating layout
@@ -273,6 +283,7 @@ export class Driver {
         this.regap.clear();
         this.assigned.clear();
         this.hiddenMembers.clear();
+        this.snaps.clear();
         if (error) throw error;
     }
 
@@ -297,6 +308,9 @@ export class Driver {
             this.assigned.forEach((a, ref) => {
                 if (a.root === key) this.assigned.delete(ref);
             });
+            this.snaps.forEach((snap, ref) => {
+                if (snap.root === key) this.snaps.delete(ref);
+            });
         }
     }
 
@@ -307,6 +321,7 @@ export class Driver {
             const w = this.options.window(ref);
             return !!w && !w.minimized && !w.fullScreen && w.maximizeMode === 0;
         };
+        this.resnap(rootKey(ws), free);
         const keep = (node: LayoutNode): LayoutNode => node.kind === "split"
             ? { ...node, children: node.children.map(keep) }
             : { ...node, windows: node.windows.filter(free) };
@@ -321,7 +336,7 @@ export class Driver {
         this.applyingNow = true;
         try {
             if (snapshot.layout === undefined) {
-                forEachTile(root, (t) => t.windows.forEach((w) => t.unmanage(w)));
+                forEachTile(root, (t) => unmanageWindows(t));
             } else {
                 for (const { tile, size, direction } of minimumsOf(root, snapshot.minimums)) {
                     const min = tile.minimumSize;
@@ -335,6 +350,51 @@ export class Driver {
         } finally {
             this.applyingNow = false;
         }
+    }
+
+    /**
+     * Snaps each window of the root, on any activity (the root is theirs
+     * too, KWIN-NOTES.md 27), that was in a quick tile when the driver
+     * first tiled it back into that tile, unless the user has since
+     * minimised, maximised or made it fullscreen (not `free`): managed by
+     * the quick tile, it leaves the driver's tiles with its quick-tile
+     * frame, and KWin keeps its size from before the snap for when it is
+     * dragged out (KWIN-NOTES.md 154). The quick tiles' split goes back to
+     * where it was if no window of that desktop is snapped meanwhile
+     * (KWin put it back to the middle as the last one left).
+     */
+    private resnap(key: string, free: (ref: WinRef) => boolean): void {
+        this.applyingNow = true;
+        try {
+            this.snaps.forEach((snap, ref) => {
+                const w = snap.root === key && free(ref) ? this.options.window(ref) : null;
+                if (!w || !snap.tile || !snap.rel) return;
+                const quick = snap.tile.parent?.tiles ?? [];
+                if (quick.every((t) => t.windows.length === 0) && !sameRelative(snap.tile.relativeGeometry, snap.rel)) snap.tile.relativeGeometry = snap.rel;
+                snap.tile.manage(w);
+            });
+        } finally {
+            this.applyingNow = false;
+        }
+    }
+
+    /**
+     * The quick tile a window is in (`Window.tile`, KWin's request, which
+     * a quick tile is too: KWIN-NOTES.md 33) if it is one on the output of
+     * ws: a tile under none of the custom-tile roots of ws's desktop.
+     */
+    private quickTile(w: Window | null, ws: WorkspaceKey): Tile | null {
+        const tile = w?.tile;
+        const desktop = this.workspace.desktops.find((d) => d.id === ws.desktop);
+        const output = this.workspace.screens.find((o) => o.name === ws.output);
+        if (!tile || !desktop || !output) return null;
+        let top = tile;
+        while (top.parent) top = top.parent;
+        if (this.workspace.screens.some((o) => this.workspace.rootTile(o, desktop) === top)) return null;
+        const a = tile.absoluteGeometry;
+        const g = output.geometry;
+        const [x, y] = [a.x + a.width / 2, a.y + a.height / 2];
+        return x >= g.x && x < g.x + g.width && y >= g.y && y < g.y + g.height ? tile : null;
     }
 
     /**
@@ -459,7 +519,7 @@ export class Driver {
     }
 
     /** Manages each slot's windows into its tile, then unmanages any other window in the root's tiles. */
-    private assign(key: string, built: Built, output: Rect): void {
+    private assign(ws: WorkspaceKey, key: string, built: Built, output: Rect): void {
         const wanted = new Map<Window, Tile>();
         const slots: { slot: Slot; tile: Tile }[] = [];
         this.assigned.forEach((a, ref) => {
@@ -471,21 +531,29 @@ export class Driver {
             slots.push({ slot, tile: m.tile });
             for (const ref of slot.windows) {
                 const win = this.options.window(ref);
+                // New in this layout: before the driver tiles it, it may be in a quick tile (resnap).
+                const snap = this.snaps.get(ref);
+                if (snap?.root !== key || snap.activity !== ws.activity) {
+                    const tile = this.quickTile(win, ws);
+                    this.snaps.set(ref, { root: key, activity: ws.activity, tile, rel: tile && rectOf(tile.relativeGeometry) });
+                }
                 // manage() refuses a window that isn't on the tile's desktop (KWIN-NOTES.md 1).
                 if (!win || (m.tile.windows.indexOf(win) < 0 && !m.tile.manage(win))) continue;
                 wanted.set(win, m.tile);
                 this.assigned.set(ref, { tile: m.tile, root: key });
             }
         });
-        forEachTile(built.root, (t) => t.windows.forEach((w) => {
-            if (wanted.get(w) !== t) t.unmanage(w);
-        }));
+        forEachTile(built.root, (t) => unmanageWindows(t, (w) => wanted.get(w) === t));
         slots.forEach((s) => this.showMembers(key, s.slot, s.tile, output));
         // A member hidden here that left the root's layout is shown again when the batch ends (finish).
         const kept = new Set<WinRef>();
         slots.forEach((s) => s.slot.windows.forEach((ref) => kept.add(ref)));
         this.hiddenMembers.forEach((h, ref) => {
             if (h.root === key && !kept.has(ref)) h.left = true;
+        });
+        // Not another activity's windows: they are in its layout, not this one, while this activity is shown.
+        this.snaps.forEach((snap, ref) => {
+            if (snap.root === key && snap.activity === ws.activity && !kept.has(ref)) this.snaps.delete(ref);
         });
     }
 }
@@ -500,6 +568,16 @@ function windowGeometry(tile: Tile, output: Rect): Rect {
     const x1 = Math.min(a.x + a.width, output.x + output.width) - (r.x + r.width < 1 ? p / 2 : p);
     const y1 = Math.min(a.y + a.height, output.y + output.height) - (r.y + r.height < 1 ? p / 2 : p);
     return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** Equal relative geometries, far below a pixel apart. */
+function sameRelative(a: QRect, b: QRect): boolean {
+    return Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.width - b.width) < 1e-6 && Math.abs(a.height - b.height) < 1e-6;
+}
+
+/** A copy of a rectangle KWin gave. */
+function rectOf(r: QRect): QRect {
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
 }
 
 /** Equal, give or take a pixel of rounding (KWIN-NOTES.md 43). */

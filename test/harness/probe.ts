@@ -57,6 +57,8 @@ export interface ProbeWindow {
     tiled: boolean;
     /** Window.tile as a child-index path from its root tile; null if untiled. */
     tile: number[] | null;
+    /** The relative geometry of the quick tile (KWin's edge or corner snap) Window.tile is; null if it is none. */
+    quickTile: Rect | null;
     keepAbove: boolean;
     /** KWin::Layer: Normal 2, Overlay 9 (src/effect/globals.h). */
     layer: number;
@@ -249,6 +251,8 @@ export interface ProbeActions extends OverlayActions {
     setMinimumSize: TileRef & { width: number; height: number };
     manage: TileRef & { caption: string };
     unmanage: TileRef & { caption: string };
+    /** Unmanages each window of the tile in a forEach over Tile.windows, or over a copy of it; returns the captions visited (KWIN-NOTES.md 153). */
+    unmanageEach: TileRef & { copy: boolean };
     activate: { caption: string };
     raise: { caption: string };
     /** workspace.sendClientToScreen: Window to Screen, as Plasma does it. */
