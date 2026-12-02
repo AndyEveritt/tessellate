@@ -243,28 +243,26 @@ describeWithKWin("spike S8: same-direction nesting in KWin's tile tree", () => {
     describe("user resizes, mirrored and flat", () => {
         // The a|b edge dragged from a's side (a's right edge) or from b's
         // (b's left edge, which has no sibling in the inner row): tree after
-        // it, mirrored and flat; the engine's read-back; what COSMIC would
-        // give, since it rescales a nested group's children
-        // (`update_geometry`) where KWin gives the change to b alone.
+        // it, mirrored and flat; then the engine's read-back, which is
+        // COSMIC's: KWin gives the change to b alone, but COSMIC rescales a
+        // nested group's children (`update_geometry`), so the read-back keeps
+        // the weights of a group whose own extent changed (PLAN.md, Sizes).
         const outerDrags = [
-            [[0], [0], 80, "right", "h[0+0.55, 0.55+0.45 h[0.55+0.2, 0.75+0.25]]", "h[0+0.55, 0.55+0.2, 0.75+0.25]",
-                "row[a:0.55, row[b:0.444, c:0.556]:0.45]", "row[a:0.55, row[b, c]:0.45]"],
-            [[1, 0], [1], -80, "left", "h[0+0.45, 0.45+0.55 h[0.45+0.3, 0.75+0.25]]", "h[0+0.45, 0.45+0.3, 0.75+0.25]",
-                "row[a:0.45, row[b:0.545, c:0.455]:0.55]", "row[a:0.45, row[b, c]:0.55]"],
+            [[0], [0], 80, "right", "h[0+0.55, 0.55+0.45 h[0.55+0.2, 0.75+0.25]]", "h[0+0.55, 0.55+0.2, 0.75+0.25]", "row[a:0.55, row[b, c]:0.45]"],
+            [[1, 0], [1], -80, "left", "h[0+0.45, 0.45+0.55 h[0.45+0.3, 0.75+0.25]]", "h[0+0.45, 0.45+0.3, 0.75+0.25]", "row[a:0.45, row[b, c]:0.55]"],
         ] as const;
 
         for (const mirrored of [true, false]) {
             const kind = mirrored ? "mirrored" : "flat";
 
-            it(`${kind}: the a|b edge, from either side, moves one split; b absorbs it, so read back b:c shifts`, async () => {
-                for (const [inMirror, inFlat, delta, edge, mirroredShape, flatShape, readsBack, cosmic] of outerDrags) {
+            it(`${kind}: the a|b edge, from either side, moves one split; b absorbs it, and the read-back keeps b:c as COSMIC does`, async () => {
+                for (const [inMirror, inFlat, delta, edge, mirroredShape, flatShape, cosmic] of outerDrags) {
                     await build(mirrored);
                     await resize([...(mirrored ? inMirror : inFlat)], delta, edge);
                     const root = await tree();
                     expect(shape(root)).toBe(mirrored ? mirroredShape : flatShape);
                     expect(gaps(root)).toEqual([]);
-                    expect(readBack(root, mirrored)).toBe(canon(readsBack));
-                    expect(canon(readsBack)).not.toBe(canon(cosmic));
+                    expect(readBack(root, mirrored)).toBe(canon(cosmic));
                 }
             });
 

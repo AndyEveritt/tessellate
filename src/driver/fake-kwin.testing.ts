@@ -1132,8 +1132,13 @@ export class FakeKWin {
         w.interactiveMoveResizeFinished.emit();
     }
 
-    /** The user drags an edge of a tiled window: resize true until finishResize (KWIN-NOTES.md 7, 30); tests resize its tile meanwhile. */
-    startResize(window: Window): void {
+    /**
+     * The user drags an edge of a tiled window, the pointer at `at`: resize
+     * true until finishResize (KWIN-NOTES.md 7, 30); dragEdge() for each
+     * motion meanwhile.
+     */
+    startResize(window: Window, at: QPoint = this.cursor): void {
+        this.cursor = { ...at };
         const w = this.impl(window);
         w.resize = true;
         w.interactiveMoveResizeStarted.emit();
@@ -1143,6 +1148,11 @@ export class FakeKWin {
         const w = this.impl(window);
         w.resize = false;
         w.interactiveMoveResizeFinished.emit();
+    }
+
+    /** A step of the user's edge drag during startResize: KWin's Tile::resizeFromGravity moves that edge of the tile, as resizeByPixels does. */
+    dragEdge(tile: Tile, edge: Edge, px: number): void {
+        tile.resizeByPixels(px, edge);
     }
 
     /** The user drags a tile edge in the Meta+T editor (KWIN-NOTES.md 45): a relativeGeometry write from outside the script. */

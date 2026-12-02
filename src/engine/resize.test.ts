@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { describe, expect, it } from "vitest";
-import { checkInvariants, wsKey, type Direction, type Rect } from "./index.js";
+import { rects } from "./geometry.js";
+import { checkInvariants, wsKey, type Direction, type Node, type Rect } from "./index.js";
 import { canon, scenario } from "./notation.testing.js";
 import { findWindow } from "./tree.js";
 
@@ -107,7 +108,7 @@ describe("read-back of KWin's tile sizes", () => {
             expect(checkInvariants(engine.state)).toEqual([]);
         }
         // Extents whose sum overflows.
-        engine.apply([{ kind: "resized", ws: key, geometry: report(ws, { a: rel(0, 0, 1.7e308, 1), b: rel(0, 0, 1.7e308, 0.2), c: rel(0, 0, 1.7e308, 0.8) }) }]);
+        engine.apply([{ kind: "resized", ws: key, geometry: report(ws, { a: rel(0, 0, 1.7e308, 1), b: rel(0, 0, 1.7e308, 0.2), c: rel(0, 0.2, 1.7e308, 0.8) }) }]);
         // Only the column, whose children were both usable, took new weights.
         expect(tree()).toBe(canon("row[a, column[b:0.2, c:0.8]]"));
         expect(engine.apply([{ kind: "resized", ws: { ...key, desktop: "2" }, geometry: new Map() }]).size).toBe(0);
@@ -119,5 +120,95 @@ describe("read-back of KWin's tile sizes", () => {
         const { engine, key, ws, tree } = scenario("row[a, b, c]");
         engine.apply([{ kind: "resized", ws: key, geometry: report(ws, { a: rel(0, 0, 1, 1), b: rel(5, 0, 2, 1), c: rel(0, 3, 1, 1) }) }]);
         expect(tree()).toBe(canon("row[a:0.25, b:0.5, c:0.25]"));
+    });
+});
+
+/**
+ * What KWin shows after a drag, as the driver reports it: the tree `shown`
+ * (same shape as ws's) laid out over ws's area, every tile (groups too, or
+ * leaves only with flat) keyed by the node id of ws's tree at that place.
+ */
+function shows(ws: ReturnType<typeof scenario>["ws"], shown: string, flat = false): Map<string, Rect> {
+    const other = scenario(shown, { output: [ws.area?.width ?? 0, ws.area?.height ?? 0] });
+    const placed = rects(other.ws.root, other.ws.area as Rect);
+    const out = new Map<string, Rect>();
+    const pair = (mine: Node, theirs: Node): void => {
+        if (mine.kind === "group" && theirs.kind === "group") theirs.children.forEach((c, i) => pair(mine.children[i] as Node, c));
+        else if (mine.kind === "group" || theirs.kind === "group") throw new Error("shows: not the same shape");
+        if (!flat || mine.kind !== "group") out.set(mine.id, placed.get(theirs.id) as Rect);
+    };
+    pair(ws.root as Node, other.ws.root as Node);
+    return out;
+}
+
+// [case, tree before, what KWin shows after the drag, tree after the read-back]
+// on 1920x1080, with COSMIC's 360x240 minimum. In KWin a group whose outer
+// edge moves gives the change to its first or last child (KWIN-NOTES.md 67);
+// COSMIC rescales its children, and so does the read-back.
+const drags: [string, string, string, string][] = [
+    ["the a|b edge of row[a, row[b, c]] keeps b:c (spike S8)",
+        "row[a, row[b, c]]", "row[a:1056/1920, row[b:384/864, c:480/864]]", "row[a:1056/1920, row[b, c]]"],
+    ["dragged the other way",
+        "row[a, row[b, c]]", "row[a:864/1920, row[b:576/1056, c:480/1056]]", "row[a:864/1920, row[b, c]]"],
+    ["the b|c edge moves only b and c",
+        "row[a, row[b, c]]", "row[a, row[b:576/960, c:384/960]]", "row[a, row[b:0.6, c:0.4]]"],
+    ["a group's last child absorbs its right edge",
+        "row[row[a, b], c]", "row[row[a:480/1056, b:576/1056], c:864/1920]", "row[row[a, b]:1056/1920, c]"],
+    ["every level keeps its weights",
+        "row[a, row[b, row[c, d]]]", "row[a:864/1920, row[b:576/1056, row[c, d]:480/1056]]", "row[a:864/1920, row[b, row[c, d]]]"],
+    ["a cross-axis group's heights hold; its nested row keeps c:d",
+        "row[a, column[b, row[c, d]]]", "row[a:1056/1920, column[b, row[c:384/864, d:480/864]]]", "row[a:1056/1920, column[b, row[c, d]]]"],
+    ["a column's top edge", "column[a, column[b, c]]", "column[a:560/1080, column[b:250/520, c:270/520]]", "column[a:560/1080, column[b, c]]"],
+    // b reached its minimum and KWin pushed the b|c split (KWIN-NOTES.md 103): still one drag of the outer edge.
+    ["a minimum push inside the group is still a rescale",
+        "row[a:960/1920, row[b:480/960, c]]", "row[a:1100/1920, row[b:360/820, c:460/820]]", "row[a:1100/1920, row[b, c]]"],
+    ["Rd1: b's left edge in row[a, column[b, c]]",
+        "row[a, column[b, c]]", "row[a:860/1920, column[b, c]:1060/1920]", "row[a:860/1920, column[b, c]:1060/1920]"],
+    ["Rd2: b's bottom edge", "row[a, column[b, c]]", "row[a, column[b:600/1080, c:480/1080]]", "row[a, column[b:600/1080, c:480/1080]]"],
+    ["Rd3: b's right edge has no neighbour: nothing moved", "row[a, column[b, c]]", "row[a, column[b, c]]", "row[a, column[b, c]]"],
+    // Minimum sizes: what KWin's tile minimums didn't stop is undone up to the minimum.
+    ["a window dragged below the minimum gets it back from the side that grew",
+        "row[x, a, y]", "row[x:1000/1920, a:280/1920, y:640/1920]", "row[x:920/1920, a:360/1920, y:640/1920]"],
+    ["a rescaled group keeps every window at the minimum",
+        "row[a:840/1920, row[b:700/1080, c]]", "row[a:1040/1920, row[b:500/880, c:380/880]]", "row[a:1040/1920, row[b:520/880, c:360/880]]"],
+    ["a window already below the minimum keeps its size but shrinks no further",
+        "row[a:300/1920, b]", "row[a:250/1920, b]", "row[a:300/1920, b]"],
+    ["and grows freely", "row[a:300/1920, b]", "row[a:320/1920, b]", "row[a:320/1920, b]"],
+    // c and d were 240 px, below the minimum already: they keep that, and b gives way.
+    ["the minimum covers windows nested in the rescaled group",
+        "row[a, row[b, row[c, d]]]", "row[a:1056/1920, row[b:384/864, row[c, d]:480/864]]", "row[a:1056/1920, row[b:384/864, row[c, d]:480/864]]"],
+    ["the minimum covers windows nested in the shrinking child",
+        "row[a:960/1920, column[b, c]]", "row[a:1700/1920, column[b, c]]", "row[a:1560/1920, column[b, c]]"],
+];
+
+describe("read-back of an edge drag (rules doc §6, Rd1-Rd3; PLAN.md, Sizes)", () => {
+    it.each(drags)("%s", (_id, before, shown, after) => {
+        const { engine, key, ws, tree } = scenario(before);
+        const changed = engine.apply([{ kind: "resized", ws: key, geometry: shows(ws, shown) }]);
+        expect(tree()).toBe(canon(after));
+        expect(checkInvariants(engine.state)).toEqual([]);
+        expect(changed.size > 0).toBe(canon(before) !== canon(after));
+    });
+
+    it.each(drags.slice(0, 7))("flat, with leaves only, the same: %s", (_id, before, shown, after) => {
+        const { engine, key, ws, tree } = scenario(before);
+        engine.apply([{ kind: "resized", ws: key, geometry: shows(ws, shown, true) }]);
+        expect(tree()).toBe(canon(after));
+    });
+
+    it("reading back the driver's rewrite afterwards changes nothing", () => {
+        const { engine, key, ws, tree } = scenario("row[a, row[b, c]]");
+        engine.apply([{ kind: "resized", ws: key, geometry: shows(ws, "row[a:1056/1920, row[b:384/864, c:480/864]]") }]);
+        const after = tree();
+        expect(engine.apply([{ kind: "resized", ws: key, geometry: shows(ws, after) }]).size).toBe(0);
+        expect(tree()).toBe(after);
+    });
+
+    it("with no area, keeps no minimum", () => {
+        const { engine, key, ws, tree } = scenario("row[x, a, y]");
+        const geometry = shows(ws, "row[x:1000/1920, a:280/1920, y:640/1920]");
+        ws.area = ws.outputGeometry = null;
+        engine.apply([{ kind: "resized", ws: key, geometry }]);
+        expect(tree()).toBe(canon("row[x:1000/1920, a:280/1920, y:640/1920]"));
     });
 });

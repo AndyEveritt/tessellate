@@ -3,7 +3,7 @@
 //
 // Test data (not shipped): KWin tile-API scenarios with the state KWin
 // 6.8.3 reaches after each step, as recorded by spikes S1 and S8
-// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70), and by the controller ticket (80). The same table runs against the
+// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70), by the controller ticket (80) and the resize ticket (102-104). The same table runs against the
 // fake (fake-kwin.test.ts) and against a headless KWin
 // (test/integration/tile-conformance.itest.ts), so a KWin change or a fake
 // bug fails CI. Output 1600x900, default padding 4.
@@ -118,6 +118,8 @@ export function showEvents(events: Record<string, number>): string[] {
 const col = (x: number, width: number): Rect => ({ x, y: 0, width, height: 1 });
 const row = (y: number, height: number): Rect => ({ x: 0, y, width: 1, height });
 const ROOT = "h 0,0 1x1 min 0.15x0.15 pad 4";
+/** The root after setMinimumSize 0 and a horizontal split. */
+const MIN0 = "h 0,0 1x1 min 0x0 pad 4";
 
 /** row[a, row[b, c]] at 0.5/0.25/0.25, as the driver builds it (KWIN-NOTES.md 66), on a root with minimum size 0.01. */
 const MIRROR: Step[] = [
@@ -766,6 +768,123 @@ export const SCENARIOS: Scenario[] = [
             { op: "expect", state: [ROOT, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1", "a - fullscreen"] },
             { op: "setFullScreen", window: "a", fullScreen: false },
             { op: "expect", state: [ROOT, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1", "a - 4,4 794x892"] },
+        ],
+    },
+    {
+        name: "minimum sizes: a move that takes a neighbour to its minimum or below is refused whole",
+        notes: [102],
+        steps: [
+            { op: "setMinimumSize", at: [], width: 0, height: 0 },
+            { op: "split", at: [], dir: "h" },
+            { op: "setMinimumSize", at: [1], width: 0.4, height: 0 },
+            { op: "resizeByPixels", at: [0], delta: 160, edge: "right" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1 min 0.4x0"] },
+            { op: "resizeByPixels", at: [0], delta: 80, edge: "right" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.55x1", "  h 0.55,0 0.45x1 min 0.4x0"] },
+        ],
+    },
+    {
+        name: "minimum sizes: so is one that takes the moved tile there by its right edge (its neighbour checks it on the way back)",
+        notes: [102],
+        steps: [
+            { op: "setMinimumSize", at: [], width: 0, height: 0 },
+            { op: "split", at: [], dir: "h" },
+            { op: "setMinimumSize", at: [0], width: 0.4, height: 0 },
+            { op: "resizeByPixels", at: [0], delta: -160, edge: "right" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.5x1 min 0.4x0", "  h 0.5,0 0.5x1"] },
+            { op: "resizeByPixels", at: [0], delta: -120, edge: "right" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.425x1 min 0.4x0", "  h 0.425,0 0.575x1"] },
+        ],
+    },
+    {
+        name: "minimum sizes: shrinking a tile by its left edge past its own minimum moves its right edge out instead",
+        notes: [102],
+        steps: [
+            { op: "setMinimumSize", at: [], width: 0, height: 0 },
+            { op: "split", at: [], dir: "h" },
+            { op: "split", at: [1], dir: "h" },
+            { op: "setMinimumSize", at: [1], width: 0.2, height: 0 },
+            { op: "resizeByPixels", at: [1], delta: 160, edge: "left" },
+            // The left neighbour refuses (the tile would be below its minimum), but the tile, widened to its minimum, keeps its new right edge.
+            { op: "expect", state: [MIN0, "  h 0,0 0.5x1", "  h 0.5,0 0.3x1 min 0.2x0", "  h 0.8,0 0.2x1"] },
+        ],
+    },
+    {
+        name: "minimum sizes: with its own minimum 0, the tile shrinks freely by either edge",
+        notes: [102],
+        steps: [
+            { op: "setMinimumSize", at: [], width: 0, height: 0 },
+            { op: "split", at: [], dir: "h" },
+            { op: "split", at: [1], dir: "h" },
+            { op: "setMinimumSize", at: [0], width: 0.2, height: 0 },
+            { op: "setMinimumSize", at: [2], width: 0.2, height: 0 },
+            { op: "resizeByPixels", at: [1], delta: 160, edge: "left" },
+            { op: "resizeByPixels", at: [1], delta: -80, edge: "right" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.6x1 min 0.2x0", "  h 0.6,0 0.1x1", "  h 0.7,0 0.3x1 min 0.2x0"] },
+        ],
+    },
+    {
+        name: "minimum sizes: a minimum above the tile's size moves nothing, but then refuses it any change",
+        notes: [102],
+        steps: [
+            { op: "setMinimumSize", at: [], width: 0, height: 0 },
+            { op: "split", at: [], dir: "h" },
+            { op: "setMinimumSize", at: [1], width: 0.6, height: 0 },
+            { op: "expect", state: [MIN0, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1 min 0.6x0"] },
+            { op: "resizeByPixels", at: [0], delta: -80, edge: "right" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.5x1", "  h 0.5,0 0.5x1 min 0.6x0"] },
+        ],
+    },
+    {
+        name: "minimum sizes: a group's minimum stops its neighbour; inside it, the child at its minimum pushes the next split",
+        notes: [102, 103],
+        steps: [
+            ...MIRROR,
+            { op: "setMinimumSize", at: [1], width: 0.4, height: 0 },
+            { op: "setMinimumSize", at: [1, 0], width: 0.2, height: 0 },
+            { op: "resizeByPixels", at: [0], delta: 160, edge: "right" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.5x1",
+                "  h 0.5,0 0.5x1 min 0.4x0",
+                "    v 0.5,0 0.25x1 min 0.2x0",
+                "    v 0.75,0 0.25x1 min 0.01x0.01",
+            ] },
+            { op: "resizeByPixels", at: [0], delta: 120, edge: "right" },
+            { op: "expect", state: [
+                "h 0,0 1x1 min 0.01x0.01 pad 4",
+                "  h 0,0 0.575x1",
+                "  h 0.575,0 0.425x1 min 0.4x0",
+                "    v 0.575,0 0.2x1 min 0.2x0",
+                "    v 0.775,0 0.225x1 min 0.01x0.01",
+            ] },
+        ],
+    },
+    {
+        name: "minimum sizes: a stack's column holds its minimum against a drag of its body's edge",
+        notes: [102],
+        steps: [
+            { op: "setMinimumSize", at: [], width: 0, height: 0 },
+            { op: "split", at: [], dir: "h" },
+            { op: "split", at: [1], dir: "v" },
+            { op: "setMinimumSize", at: [1], width: 0.4, height: 0 },
+            { op: "setMinimumSize", at: [1, 0], width: 0, height: 0 },
+            { op: "setMinimumSize", at: [1, 1], width: 0, height: 0 },
+            { op: "resizeByPixels", at: [1, 1], delta: 160, edge: "left" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.5x1", "  v 0.5,0 0.5x1 min 0.4x0", "    v 0.5,0 0.5x0.5 min 0x0", "    v 0.5,0.5 0.5x0.5 min 0x0"] },
+            { op: "resizeByPixels", at: [1, 1], delta: 80, edge: "left" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.55x1", "  v 0.55,0 0.45x1 min 0.4x0", "    v 0.55,0 0.45x0.5 min 0x0", "    v 0.55,0.5 0.45x0.5 min 0x0"] },
+        ],
+    },
+    {
+        name: "Rd3: b's right edge in row[a, column[b, c]] has no neighbour on any level: nothing moves",
+        notes: [104],
+        steps: [
+            { op: "setMinimumSize", at: [], width: 0, height: 0 },
+            { op: "split", at: [], dir: "h" },
+            { op: "split", at: [1], dir: "v" },
+            { op: "resizeByPixels", at: [1, 0], delta: -80, edge: "right" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.5x1", "  v 0.5,0 0.5x1", "    v 0.5,0 0.5x0.5", "    v 0.5,0.5 0.5x0.5"] },
         ],
     },
 ];

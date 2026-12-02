@@ -5,7 +5,7 @@
 // user's, reading sizes back, parking maximised, fullscreen and minimised
 // windows, and the focus frame. Drags and drops: drag.test.ts.
 
-import { LayoutDirection } from "kwin-api";
+import { Edge, LayoutDirection } from "kwin-api";
 import { describe, expect, it, vi } from "vitest";
 import { wsKey } from "../engine/index.js";
 import { setup } from "./setup.testing.js";
@@ -66,6 +66,31 @@ describe("Controller: echoes and read-back", () => {
         t.settle();
         expect(t.weights()).toEqual([expect.closeTo(0.4, 9), expect.closeTo(0.6, 9)]);
     });
+
+    it("stops edge drags at COSMIC's minimum window size: KWin's tiles refuse them, and a window shrunk by its left edge gets it back on release", () => {
+        const t = two();
+        // a's right edge, the pointer near it: a keeps its minimum (360 px of 1600).
+        t.kwin.startResize(t.a, { x: 797, y: 450 });
+        t.kwin.dragEdge(t.root.tiles[0]!, Edge.RightEdge, -500);
+        expect(t.root.tiles[0]!.relativeGeometry.width).toBe(0.5);
+        t.kwin.finishResize(t.a);
+        t.settle();
+        expect(t.weights()).toEqual([0.5, 0.5]);
+        // b's left edge: KWin would grow b's right edge instead (KWIN-NOTES.md 102), so b drops its minimum while dragged.
+        t.kwin.startResize(t.b, { x: 803, y: 450 });
+        t.kwin.dragEdge(t.root.tiles[1]!, Edge.LeftEdge, 700);
+        expect(t.root.tiles[1]!.relativeGeometry.width).toBeCloseTo(0.0625, 9);
+        // Nothing is applied during the drag, even with the workspace stale.
+        const apply = vi.spyOn(t.controller.driver, "apply");
+        t.controller.trigger("Tessellate Resize Left");
+        t.settle();
+        expect(apply).not.toHaveBeenCalled();
+        t.kwin.finishResize(t.b);
+        t.settle();
+        expect(t.weights()).toEqual([expect.closeTo(1240 / 1600, 9), expect.closeTo(360 / 1600, 9)]);
+        expect(t.root.tiles[1]!.minimumSize.width).toBeCloseTo(360 / 1600, 9);
+    });
+
 });
 
 describe("Controller: parking", () => {
