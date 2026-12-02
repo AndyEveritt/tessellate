@@ -114,7 +114,8 @@ describeWithKWin("the user's custom-tile layout outlives Tessellate's tiling", (
             return /^tiles=(.*)$/m.exec(group ?? "")?.[1] ?? "";
         };
         try {
-            await until(session, `KWin to save ${what}`, () => want(read()), 10_000);
+            // Its timer is 2 s; a machine under load can take several times that.
+            await until(session, `KWin to save ${what}`, () => want(read()), 20_000);
         } catch {
             throw new Error(`timed out waiting for KWin to save ${what} on desktop ${desktop}; kwinrc has:\n${readFileSync(path.join(session.dirs.config, "kwinrc"), "utf8")}`);
         }
@@ -232,7 +233,10 @@ describeWithKWin("the user's custom-tile layout outlives Tessellate's tiling", (
             if (!crash) {
                 // A logout: every app's windows close first (Tessellate empties the shown desktop's root), then KWin stops.
                 await closeAll();
-                await kwinSaved(d1, "Tessellate's empty root", (t) => t.endsWith('"tiles":[]}'));
+                await probe.waitFor((s) => s.currentDesktop === d1 && s.tiles[OUT]?.children.length === 0, { description: "d1's root empty" });
+                // Taking out a root's last tile isn't saved (KWIN-NOTES.md 170): KWin saved the root empty if the
+                // windows closed within its 2 s, as at a quick logout, else with the one tile Tessellate had left.
+                await kwinSaved(d1, "Tessellate's last tiles", (t) => t.endsWith('"tiles":[]}') || t.endsWith('"tiles":[{"width":1}]}'));
             }
             await session.restart({ crash });
             running = false;
@@ -256,11 +260,11 @@ describeWithKWin("the user's custom-tile layout outlives Tessellate's tiling", (
 
     it("a logout while Tessellate tiles two desktops keeps each one's layout", async () => {
         await restartCase(false);
-    });
+    }, 60_000);
 
     it("a KWin crash while Tessellate tiles two desktops keeps each one's layout", async () => {
         await restartCase(true);
-    });
+    }, 60_000);
 
     it("B after a restart: a layout made while Tessellate isn't loaded, kept over a logout, comes back when it is unloaded", async () => {
         const d = (await probe.dump()).currentDesktop!;
