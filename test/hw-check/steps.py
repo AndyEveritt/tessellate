@@ -621,6 +621,51 @@ def ui_tab_bar(c: Check) -> None:
     c.ui.ask("ui-tab-bar-close", "Close button on hover, and middle click, close a tab's window")
 
 
+#: Seconds between the OSD step's keys: Plasma's OSD shows each message for 1.8 s.
+OSD_PAUSE = 2.5
+#: What the OSD step presses, in order (shortcut names after "Tessellate ").
+OSD_KEYS = (
+    "Toggle Tiling",
+    "Toggle Tiling",
+    "Grow Selection",
+    "Grow Selection",
+    "Shrink Selection",
+    "Shrink Selection",
+    "Toggle Monocle",
+    "Next",
+    "Toggle Monocle",
+)
+
+
+def ui_osd(c: Check) -> None:
+    """Tessellate's messages on Plasma's OSD (Osd.qml; PLAN.md, Visual integration): the step
+    presses the keys in turn while the person watches, then the person tries them."""
+    run_tessellate(c)
+    captions = [f"{PREFIX}-osd-{i}" for i in range(1, 4)]
+    for i, caption in enumerate(captions):
+        c.open(caption, f"--tw-color={COLORS[i]}")
+        wait_for(f"Tessellate to tile {caption}", partial(tiled, c, caption))
+    c.ui.say(
+        "Tessellate runs with three windows. Next, the check presses Tessellate's keys in turn; watch",
+        "Plasma's OSD (the popup volume and brightness changes show) in the middle of the screen. In",
+        "order, each with an icon for about 2 s: Tiling off, Tiling on, 2 windows selected, 3 windows",
+        "selected, 2 windows selected, 1 window selected, Monocle 3 of 3, Monocle 1 of 3, Monocle off.",
+    )
+    c.ui.pause("Ready to watch?")
+    c.show(captions[-1])
+    wait_for(f"{captions[-1]} to have focus", lambda: active_caption(c) == captions[-1])
+    for name in OSD_KEYS:
+        kwin_shortcut(f"Tessellate {name}")
+        time.sleep(OSD_PAUSE if c.ui.interactive else 0)
+    c.ui.ask("ui-osd-look", "Each message showed in Plasma's OSD, in order, with a fitting icon and readable text")
+    c.ui.say(
+        "Now try them yourself: click a window, then Meta+Y twice, Meta+M with Meta+/ and Meta+?, and",
+        "Meta+U and Meta+Shift+U. Each message should come at once, on the screen you work on. Other",
+        "keys (Meta+arrows outside monocle, Meta+Shift+arrows, Meta+S), new windows and clicks show none.",
+    )
+    c.ui.ask("ui-osd-when", "Messages come at once, on the right screen, and only for those keys")
+
+
 def same_tile(c: Check, caption: str, other: str) -> bool:
     """Both windows in one tile: a stack's body."""
     tile = obj(c.invoke("window", caption=caption)).get("tile")
@@ -647,4 +692,5 @@ STEPS: list[tuple[str, str, Callable[[Check], None]]] = [
     ("ui-drag", "UI: dragging tiled windows to rearrange them, with Tessellate running", ui_drag),
     ("ui-stacks", "UI: Tessellate's stacks and monocle: tab switches, task manager, Alt+Tab", ui_stacks),
     ("ui-tab-bar", "UI: a stack's tab bar, with Tessellate running", ui_tab_bar),
+    ("ui-osd", "UI: Tessellate's messages on Plasma's OSD (tiling, monocle, selection)", ui_osd),
 ]
