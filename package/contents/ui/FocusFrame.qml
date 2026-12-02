@@ -46,6 +46,8 @@ QtObject {
      * device pixels at any scale. The gap is at least this plus 2.
      */
     property int borderWidth: 3
+    /** The colour: the borderColor setting (main.qml), or "" for the accent colour (Kirigami's highlight, following the colour scheme). */
+    property string borderColor: ""
     /** Caption of the internal window. */
     property string title: selection ? "Tessellate selection" : "Tessellate focus frame"
 
@@ -263,7 +265,7 @@ QtObject {
             }
 
             Rectangle {
-                readonly property color accent: Kirigami.Theme.highlightColor
+                readonly property color accent: frame.borderColor !== "" ? frame.borderColor : Kirigami.Theme.highlightColor
 
                 anchors.fill: parent
                 anchors.margins: surface.margin - surface.band

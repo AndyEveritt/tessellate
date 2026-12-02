@@ -12,12 +12,16 @@
 import path from "node:path";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { KWinSession, openTestWindow, Probe, REPO_ROOT, settingsPage, windowByCaption, type ProbeState } from "../harness/index.js";
+import {
+    KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, settingsPage, windowByCaption, type ProbeState, type Rect,
+} from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, STOPPED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 import { SETTINGS } from "../../src/controller/settings.js";
 
 const FOCUS_FRAME = "Tessellate focus frame";
+const KIRIGAMI_HIGHLIGHT = "import QtQuick\nimport org.kde.kirigami as K\nQtObject { property var value: K.Theme.highlightColor }";
+const grow = (r: Rect, d: number): Rect => ({ x: r.x - d, y: r.y - d, width: r.width + 2 * d, height: r.height + 2 * d });
 
 describeWithKWin("the settings page", () => {
     let session: KWinSession;
@@ -33,6 +37,16 @@ describeWithKWin("the settings page", () => {
         return !!a?.tiled && !!b?.tiled && a.frame.x === gap && a.frame.y === gap && b.frame.x + b.frame.width === 1280 - gap;
     }, { description: `st-a and st-b tiled with a ${gap} px gap` });
     const frame = (s: ProbeState) => windowByCaption(s, FOCUS_FRAME)?.frame;
+    /** Screenshots until each [x, y, colour] matches (Config.qml rereads kwinrc within a second), at most 5 s. */
+    async function expectPixels(name: string, want: [number, number, string][]): Promise<void> {
+        let got: string[] = [];
+        for (const deadline = Date.now() + 5000; ;) {
+            const png = readPng(await screenshot(session, name));
+            got = want.map(([x, y]) => png.pixel(x, y));
+            if (got.every((c, i) => c === want[i]![2]) || Date.now() > deadline) break;
+        }
+        expect(got).toEqual(want.map((w) => w[2]));
+    }
 
     beforeAll(async () => {
         rmSync(data, { recursive: true, force: true });
@@ -58,9 +72,12 @@ describeWithKWin("the settings page", () => {
         expect(Object.keys(loaded.widgets).sort()).toEqual(Object.keys(SETTINGS).sort());
         const values = Object.fromEntries(Object.entries(loaded.widgets).map(([k, w]) => [k, w.value]));
         expect(values).toEqual({
-            gap: 8, highlight: 0, borderWidth: 3, animations: true, joinActiveStack: true, moveCrossesScreens: false,
-            floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360, minimumWindowHeight: 240, debug: false,
+            gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", animations: true,
+            joinActiveStack: true, moveCrossesScreens: false, floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360,
+            minimumWindowHeight: 240, debug: false,
         });
+        // The colour field is off while the accent colour is used (config.ui's connection).
+        expect(loaded.widgets.borderColor?.enabled).toBe(false);
         // QUiLoader names a widget class it can't make; KConfigDialogManager, a widget with no setting.
         expect(stderr).not.toMatch(/QFormBuilder|unable to create|kcfg_/);
     });
@@ -83,6 +100,20 @@ describeWithKWin("the settings page", () => {
         expect([count(STARTED), count(STOPPED)]).toEqual([1, 0]);
         // The page reads back what it saved.
         expect((await page()).loaded.widgets.borderWidth?.value).toBe(3);
+    });
+
+    it("Apply changes the frame's colour at once, and back to the accent colour", async () => {
+        const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
+        const { applied } = await page({ useAccentColor: "false", borderColor: "#e91e63" });
+        expect(applied?.widgets.borderColor).toMatchObject({ value: "#e91e63", enabled: true });
+        // st-b is active: its frame is 3 px round it.
+        const b = windowByCaption(probe.latest(), "st-b")!.frame;
+        const f = grow(b, 3);
+        await expectPixels("custom-color", [[f.x + 1, b.y + 200, "#e91e63"]]);
+        await page({ useAccentColor: "true" });
+        await expectPixels("accent-color", [[f.x + 1, b.y + 200, accent]]);
+        expect((await page()).loaded.widgets.borderColor).toMatchObject({ value: "#e91e63", enabled: false });
+        await page({ borderColor: "#3daee9" });
     });
 
     it("floats the windows of a class put in the list, and tiles them again when it is taken out", async () => {

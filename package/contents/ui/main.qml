@@ -32,6 +32,8 @@ Item {
     property var controller: null
     /** The focus border's width (the selection's band is twice it). */
     readonly property int borderWidth: config.values.borderWidth
+    /** The frames' colour: "" for the accent colour, or #rrggbb (the useAccentColor and borderColor settings). */
+    readonly property string borderColor: config.values.useAccentColor ? "" : config.values.borderColor
 
     Config {
         id: config
@@ -60,12 +62,14 @@ Item {
     FocusFrame {
         id: focusFrame
         borderWidth: root.borderWidth
+        borderColor: root.borderColor
     }
 
     FocusFrame {
         id: selectionFrame
         selection: true
         borderWidth: root.borderWidth
+        borderColor: root.borderColor
     }
 
     // The move indicator (src/controller/indicator.ts): the selection's look, flashed.
