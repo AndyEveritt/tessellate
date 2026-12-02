@@ -10,8 +10,9 @@ path = ["package.json", "package-lock.json", "package/metadata.json", "test/fixt
 SPDX-FileCopyrightText = "2026 Tessellate contributors"
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
-# Screenshots from the integration tests' artifacts, for the README.
+# The docs' screenshots and GIFs, made by `make media` (test/media/), and
+# its record of what they show (fingerprints.json).
 [[annotations]]
-path = "docs/images/*.png"
+path = ["docs/images/*.png", "docs/images/*.gif", "docs/images/fingerprints.json"]
 SPDX-FileCopyrightText = "2026 Tessellate contributors"
 SPDX-License-Identifier = "GPL-2.0-or-later"
