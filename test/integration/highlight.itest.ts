@@ -223,4 +223,30 @@ describeWithKWin("the highlight setting", () => {
         expect(messagesFromPackage(session)).toEqual([]);
         expect(session.lines.filter((l) => l.includes("Tessellate:") && (l.includes("failed") || l.includes("Dim Inactive")))).toEqual([]);
     });
+
+    it("DimInactive leaves the active stack's tab bar undimmed, and dims an inactive stack's with its window", async () => {
+        await start({ highlight: "DimInactive", borderWidth: null });
+        await dimmed(true);
+        await activate("hl-b");
+        await session.invokeShortcut("Tessellate Toggle Stack");
+        await probe.waitFor((s) => !!windowByCaption(s, "Tabs"), { description: "hl-b's tab bar" });
+        // A QtObject's Kirigami.Theme: the Header colours the bar is drawn in (theme.itest.ts).
+        const header = String(await probe.invoke("evalQml", {
+            qml: "import QtQuick\nimport org.kde.kirigami as K\nQtObject { K.Theme.colorSet: K.Theme.Header; K.Theme.inherit: false; property var value: K.Theme.backgroundColor }",
+        }));
+        /** The bar's background (past its one tab's title, at its trailing end), once KWin keeps it above or not. */
+        async function bar(name: string, active: boolean): Promise<string> {
+            const s = await probe.waitFor((st) => windowByCaption(st, "Tabs")?.keepAbove === active && windowByCaption(st, "Tabs")?.layer === 2
+                && st.activeWindow === idOf(st, active ? "hl-b" : "hl-a"), { description: `the bar kept above: ${active}` });
+            const f = windowByCaption(s, "Tabs")!.frame;
+            return readPng(await screenshot(session, name)).pixel(Math.round(f.x + f.width - 40), Math.round(f.y + f.height / 2));
+        }
+        expect(await bar("6-dim-stack-active", true)).toBe(header);
+        await activate("hl-a");
+        expect(brightness(await bar("6-dim-stack-inactive", false))).toBeLessThan(brightness(header) - 16);
+        await activate("hl-b");
+        expect(await bar("6-dim-stack-active-again", true)).toBe(header);
+        await stop();
+        expect(messagesFromPackage(session)).toEqual([]);
+    });
 });
