@@ -87,19 +87,31 @@ export class FloatingLayer {
         made.forEach((c) => this.host.workspace.unconstrain(c.below, c.above));
     }
 
-    /** Every pair of a tiled and a floating window on the same workspace with tiling on, but those left out (above). */
+    /**
+     * Every pair of a tiled and a floating window on the same workspace
+     * with tiling on, but those left out (above). Each window's properties
+     * are read once per tick, not once per pair: every read is a call into
+     * KWin, and the pairs are floating × tiled.
+     */
     private wanted(): Map<string, Constraint> {
         const { engine } = this.host;
         const out = new Map<string, Constraint>();
         engine.state.workspaces.forEach((ws, k) => {
             if (!ws.tiling || ws.floating.size === 0) return;
-            const tiled = treeWindows(ws.root).filter((ref) => !this.host.moving(ref));
-            for (const floating of ws.floating) {
-                const above = this.host.window(floating);
-                if (!above || !inFloatingLayer(above) || above.keepBelow || above.maximizeMode !== 0 || above.fullScreen) continue;
-                for (const ref of tiled) {
-                    const below = this.host.window(ref);
-                    if (below && !below.keepAbove && !keptByKWin(below, above)) out.set(keyOf(ref, floating), { below, above, tiled: ref, floating, ws: k });
+            const floating: { ref: WinRef; w: Window; owner: Owner }[] = [];
+            for (const ref of ws.floating) {
+                const w = this.host.window(ref);
+                if (w && inFloatingLayer(w) && !w.keepBelow && w.maximizeMode === 0 && !w.fullScreen) floating.push({ ref, w, owner: ownerOf(w) });
+            }
+            if (floating.length === 0) return;
+            const tiled: { ref: WinRef; w: Window; pid: number }[] = [];
+            for (const ref of treeWindows(ws.root)) {
+                const w = this.host.moving(ref) ? null : this.host.window(ref);
+                if (w && !w.keepAbove) tiled.push({ ref, w, pid: w.pid });
+            }
+            for (const f of floating) {
+                for (const t of tiled) {
+                    if (!owns(f.owner, t.w, t.pid)) out.set(keyOf(t.ref, f.ref), { below: t.w, above: f.w, tiled: t.ref, floating: f.ref, ws: k });
                 }
             }
         });
@@ -132,11 +144,29 @@ function keyOf(tiled: WinRef, floating: WinRef): string {
     return `${tiled}\n${floating}`;
 }
 
+/** What keptByKWin reads of the window above: the window it is a transient of, or, for an X11 group transient, its process. */
+interface Owner {
+    transientFor: Window | null;
+    group: boolean;
+    pid: number;
+}
+
+function ownerOf(w: Window): Owner {
+    const transientFor = w.transientFor;
+    const group = w.transient && !transientFor;
+    return { transientFor, group, pid: group ? w.pid : 0 };
+}
+
+/** keptByKWin, from what was read of both windows. */
+function owns(owner: Owner, below: Window, belowPid: number): boolean {
+    return owner.transientFor === below || (owner.group && owner.pid === belowPid);
+}
+
 /**
  * Whether KWin keeps above over below itself: above is a transient of
  * below, or an X11 group transient (transient, with no transientFor) of
  * the same process (KWIN-NOTES.md 141).
  */
 function keptByKWin(below: Window, above: Window): boolean {
-    return above.transientFor === below || (above.transient && !above.transientFor && above.pid === below.pid);
+    return owns(ownerOf(above), below, below.pid);
 }

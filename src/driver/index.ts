@@ -240,6 +240,16 @@ export class Driver {
         }
     }
 
+    /** The windows the driver last managed into ws's tiles. */
+    assignedIn(ws: WorkspaceKey): WinRef[] {
+        const key = rootKey(ws);
+        const out: WinRef[] = [];
+        this.assigned.forEach((a, ref) => {
+            if (a.root === key) out.push(ref);
+        });
+        return out;
+    }
+
     /** The tile the driver last managed the window into; null if none (or it has since been unmanaged by the driver). */
     assignedTile(win: WinRef): Tile | null {
         return this.assigned.get(win)?.tile ?? null;
@@ -475,8 +485,9 @@ export class Driver {
         const hide = slot.windows.filter((ref) => ref !== slot.visible)
             .map((ref) => ({ ref, w: this.options.window(ref) }))
             .filter((m): m is { ref: WinRef; w: Window } => !!m.w && body.windows.indexOf(m.w) >= 0);
-        const was = this.hiddenMembers.has(slot.visible) || shown.minimized;
-        if (shown.minimized) shown.minimized = false;
+        const minimised = shown.minimized;
+        const was = this.hiddenMembers.has(slot.visible) || minimised;
+        if (minimised) shown.minimized = false;
         this.hiddenMembers.delete(slot.visible);
         if (was) {
             this.workspace.raiseWindow(shown);
@@ -485,6 +496,8 @@ export class Driver {
                 body.manage(shown);
             }
         }
+        // A lone window's slot hides nothing: no need to ask KWin which window is active.
+        if (hide.length === 0) return;
         const active = this.workspace.activeWindow;
         if (hide.some((m) => m.w === active)) this.workspace.activeWindow = shown;
         for (const { ref, w } of hide) {

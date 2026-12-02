@@ -41,7 +41,31 @@ export interface TestWindowOptions {
      * app "a.test" gives "test.a.qml": windows of different apps.
      */
     app?: string;
+    /**
+     * Logs the client's Wayland traffic (WAYLAND_DEBUG=client) and keeps
+     * every configure its window gets in TestWindow.configures: what
+     * KWin asked the client for, one entry per round trip.
+     */
+    trace?: boolean;
 }
+
+/**
+ * One xdg_toplevel.configure a traced window got (KWin's request, before
+ * the client acks it): its size in logical px, 0 for "the client's
+ * choice", the order it came in, and when the harness read it (Date.now()).
+ */
+export interface Configure {
+    n: number;
+    width: number;
+    height: number;
+    at: number;
+}
+
+/** A line of WAYLAND_DEBUG output: `[13:47:04.918760] {queue} object#id.message(args)` (older libwayland: `[  1234.567]`). */
+const WAYLAND_DEBUG_LINE = /^\[\s*[\d:.]+\]/;
+/** The main window's toplevel: the first one the client makes. */
+const GET_TOPLEVEL = /-> xdg_surface#\d+\.get_toplevel\(new id xdg_toplevel#(\d+)\)/;
+const TOPLEVEL_CONFIGURE = /[^>] xdg_toplevel#(\d+)\.configure\((-?\d+), (-?\d+), array/;
 
 export function testWindowArgs(o: TestWindowOptions): string[] {
     const args = [`--tw-title=${o.title}`];
@@ -95,7 +119,19 @@ function isExecutable(file: string): boolean {
 }
 
 export class TestWindow {
+    /** With `trace`, every configure of the main window so far (its dialog's aren't counted). */
+    readonly configures: Configure[] = [];
+    private toplevel: string | null = null;
+
     constructor(readonly title: string, readonly process: ChildProcess, private readonly probe?: Probe) {}
+
+    /** Reads a traced client's WAYLAND_DEBUG lines. */
+    trace(line: string): void {
+        const made = GET_TOPLEVEL.exec(line);
+        if (made && this.toplevel === null) this.toplevel = made[1]!;
+        const c = TOPLEVEL_CONFIGURE.exec(line);
+        if (c && c[1] === this.toplevel) this.configures.push({ n: this.configures.length + 1, width: Number(c[2]), height: Number(c[3]), at: Date.now() });
+    }
 
     /** KWin's view of this window in the probe's latest report. */
     info(): ProbeWindow | undefined {
@@ -147,8 +183,15 @@ export class TestWindow {
  * its dialog, if requested).
  */
 export async function openTestWindow(session: KWinSession, opts: TestWindowOptions, probe?: Probe): Promise<TestWindow> {
-    const child = session.spawnClient(resolveQmlRuntime(), [TEST_WINDOW_QML, "--", ...testWindowArgs(opts)], opts.csd ? CSD_ENV : {});
-    const window = new TestWindow(opts.title, child, probe);
+    const env = { ...(opts.csd ? CSD_ENV : {}), ...(opts.trace ? { WAYLAND_DEBUG: "client" } : {}) };
+    let window: TestWindow | null = null;
+    // The trace stays out of kwin.log, but for configures: it is most of what such a client writes.
+    const log = opts.trace ? (line: string) => {
+        window?.trace(line);
+        return !WAYLAND_DEBUG_LINE.test(line) || TOPLEVEL_CONFIGURE.test(line);
+    } : undefined;
+    const child = session.spawnClient(resolveQmlRuntime(), [TEST_WINDOW_QML, "--", ...testWindowArgs(opts)], env, log ? { log } : {});
+    window = new TestWindow(opts.title, child, probe);
     if (probe) {
         const expected = opts.dialog ? [opts.title, `${opts.title} (dialog)`] : [opts.title];
         await probe.waitFor((s) => expected.every((t) => s.windows.some((w) => w.caption === t)), {

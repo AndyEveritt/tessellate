@@ -83,11 +83,13 @@ export function serialise(state: SavedState): string {
  */
 export function snapshot(root: Node | null, appOf: AppOf): SavedNode | null {
     if (!root || root.kind === "leaf") return null;
-    const apps = treeWindows(root).map(appOf);
-    if (apps.some((a) => a === null)) return null;
+    // Each window's app id once: appOf reads it from KWin.
+    const apps = new Map(treeWindows(root).map((w) => [w, appOf(w)]));
+    if ([...apps.values()].some((a) => a === null)) return null;
+    const app = (w: WinRef) => apps.get(w) as string;
     const save = (node: Node): SavedNode => {
-        if (node.kind === "leaf") return { app: appOf(node.window) as string };
-        if (node.kind === "stack") return { stack: node.windows.map((w) => appOf(w) as string), active: node.active };
+        if (node.kind === "leaf") return { app: app(node.window) };
+        if (node.kind === "stack") return { stack: node.windows.map(app), active: node.active };
         return { axis: node.axis, weights: node.weights.slice(), children: node.children.map(save) };
     };
     return save(root);

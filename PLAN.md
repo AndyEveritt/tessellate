@@ -523,9 +523,55 @@ Robustness comes from testing the engine exhaustively in isolation and the KWin 
 | Screenshots | Tab bar, focus and selection frames, drop preview, OSD | Screenshots from the headless session (KWin's screenshot D-Bus interface, with permission granted for the test session) attached to each UI PR for human review; image diffs against approved baselines | Every UI PR |
 | App matrix | Firefox, Chromium/Electron, GTK4/libadwaita, LibreOffice, Steam + a fullscreen game, a Java app, XWayland apps, Dolphin/Kate | Manual checklist by a human per release candidate | Each RC |
 | Environment matrix | Monitor hotplug, mixed scale factors (1.0/1.5/2.0), vertical monitor, 1–20 virtual desktops, Activities, lock/unlock, suspend/resume, KWin crash recovery | Manual by a human, scripted where possible | Each RC |
-| Performance | Window configures per operation (target: one per affected window), frame times with 20 tiled windows | KWin debug console + `WAYLAND_DEBUG` counts | Each phase |
+| Performance | Window configures per operation (target: one per affected window), frame times with 20 tiled windows | `WAYLAND_DEBUG` counts per test window (`performance.itest.ts`); tick times from the debug log and configures with 20 tiled windows (`performance-load.itest.ts`); calls into the fake KWin as windows double (`tickcost.test.ts`); frame times on a GPU by a human | Every PR; frame times each RC |
 
 Two regression sources get dedicated tests. First, anything that changes a tile's `layoutDirection` while it has children (Polonium's driver notes this breaks KWin's tiling, so it removes the children first). Second, every Polonium bug about vertical monitors and screen changes.
+
+**Performance pass** (Phase 7, 2 Dec 2026; how to measure: `AGENTS.md`, Performance). The configure target is met: each operation gives one configure to each window whose size, tile, focus or visibility it changes, and none to the others. KWin sends some of its own for the same events, which count: two as a window maps (the first, then focus, before a script sees the window), one for a change of focus, one for being hidden or shown (minimised, or its desktop switched away or back), and one for any change of tile, even between tiles of the same size (`KWIN-NOTES.md` 161). Where KWin's own goes out in the same turn as Tessellate's, they are one configure; where KWin sends it a turn earlier (focus as a window opens or closes), two.
+
+Configures per window on two 1600×900 screens, the first holding `row[a, column[b, c]]` and the second `e` (as `performance.itest.ts` runs them; windows not named got none):
+
+| Operation | Before | After |
+| --- | --- | --- |
+| KWin alone: a window opens / gets focus / its desktop is switched away and back | new 2, the one losing focus 1 / 1 each / 1 each | (KWin's own) |
+| Open a window (it splits c) | c 2, new 3 | same: KWin's 1 and 2, plus the tile |
+| Close it | c 2 | same: KWin's focus, plus the size |
+| Meta+O, and again | b 1, c 1 | same |
+| Meta+Alt+Shift+Right, Left (resize, D16 back) | a 1, b 1, c 1 | same |
+| Meta+Shift+arrows within the tree, back (D16), out of the column | b 1, c 1 | same |
+| Meta+Shift+Right regrouping (D8), Left back (D16) | a 1, b 1, c 1 | same |
+| Meta+F (float, tile) | b 1, c 1 | same |
+| Meta+S (stack, unstack) | b 1 | same |
+| A window joins the stack | b 2, new 3 | same |
+| Meta+/, Meta+? (tab switch) | the two members 1 each | same |
+| The shown member closes | b 1, **c 2** | b 1, c none |
+| Meta+M (monocle on, off) | a 1, b 1, c 1 | same |
+| Meta+/ in monocle | the two shown and hidden 1 each | same |
+| The shown monocle window closes | the next 1 | same |
+| Meta+Ctrl+Alt+Right, Left (other screen) | b 1, c 1, e 1 | same |
+| Move to Desktop Right, Left (c; the desktop switch hides a, b, e) | a 1, b 1, c 1, e 1 | same |
+| Meta+Y off, on | a 1, b 1, c 1 | same |
+| Meta+U, Meta+Shift+U (selection) | none | same |
+| Meta+Shift+Left, Right with b and c selected | a 1, b 1, c 1 | same |
+| gap 12 | a 1, b 1, c 1, e 1 | same |
+| borderWidth, highlight, minimumWindowWidth, joinActiveStack | none | same |
+| Drag b (KWin: focus, its pre-tile size) | b 2, c 1 | same |
+| Drop it on a's left half | a 1, b 1, c 1 | same |
+
+With 20 tiled windows (10 on each of two 1920×1080 screens) and 2 floating over each, every operation configured only the windows it changed, once each. Tessellate's tick times there (`performance-load.itest.ts`, software rendering on a shared CPU, one run):
+
+| Operation | Windows changed | Ticks | Longest tick (ms) | Shortcut to last configure (ms) |
+| --- | --- | --- | --- | --- |
+| Focus Left, Right | 2 | 2 | 6–12 | 79–99 |
+| Focus Left, Right, highlight Off | 2 | 2 | 2–8 | 52–80 |
+| Meta+O, and back | 2 | 3 | 2–4 | 14–21 |
+| Meta+Alt+Shift+Right, Left | 10 | 3 | 3–4 | 26–34 |
+| Meta+Shift+Left, Right | 2 | 4 | 14–27 | 50–61 |
+| Meta+M on, Meta+/, Meta+M off | 10, 2, 10 | 3–6 | 4–17 | 51–242 |
+| Meta+Y off, on | 10 | 3–6 | 4 | 43–46 |
+| Meta+Ctrl+Alt+Right, Left | 12 | 6 | 20–47 | 95–180 |
+
+What the script itself does in a tick (engine, driver, controller) took 1–3 ms; most of the longer ticks is KWin making an internal window: the focus frame and the move indicator are shown afresh, as a new window, each time they go round other windows (`KWIN-NOTES.md` 144), and a tab bar's first showing took about 220 ms (in `performance.itest.ts`). Fixes: the floating layer read every window's properties once per floating × tiled pair each tick, now once per window (with 20 tiled and 4 floating windows per screen a focus change made 555 calls into the fake KWin, now 171; `tickcost.test.ts` fails if twice the windows cost more than 2.3 times the calls); an apply read every window's fullscreen state, now only its root's; a stack's shown member closing with focus made KWin focus a window beside the stack for a moment (two configures and the focus frame there and back), now the next member gets focus in `closed` (`KWIN-NOTES.md` 162). Not measurable headlessly, for the environment matrix: frame times on a GPU during each operation with 20 windows (KWin's FPS overlay or `perf`), whether the focus frame's and the move indicator's new windows cost a frame on real hardware (compare highlight Border and Off; `docs/questions.md` Q14), the tab bar's first showing, and how a layout change looks with the animation effect on.
 
 ## Development environment
 

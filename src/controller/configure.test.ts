@@ -74,7 +74,7 @@ describe("Controller: settings", () => {
         expect(w.frameGeometry).toEqual({ x: 100, y: 100, width: 600, height: 400 });
     });
 
-    it("logs every engine command with debug on, and nothing with it off", () => {
+    it("logs every engine command and each tick's time with debug on, and nothing with it off", () => {
         const t = setup();
         const info = vi.mocked(console.info);
         info.mockClear();
@@ -87,6 +87,7 @@ describe("Controller: settings", () => {
         const lines = info.mock.calls.map((c) => String(c[0]));
         expect(lines[0]).toMatch(/^Tessellate debug: settings \{"gap":8,/);
         expect(lines).toContainEqual(expect.stringMatching(/^Tessellate debug: \{"kind":"add",/));
+        expect(lines).toContainEqual(expect.stringMatching(/^Tessellate debug: tick \d+ ms$/));
     });
 
     it("ignores settings after it has stopped", () => {

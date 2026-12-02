@@ -77,6 +77,24 @@ describe("stacks: one member shown", () => {
         expect([t.shown(), t.active()]).toEqual([["b"], "b"]);
     });
 
+    it("a closed shown member with focus: the next one gets it at once, before KWin can give it to a window beside the stack", () => {
+        const t = harness();
+        t.open("x");
+        t.settle();
+        t.open("a");
+        t.settle();
+        t.press("Tessellate Toggle Stack");
+        t.open("b");
+        t.settle();
+        expect([t.tree(), t.shown(), t.active()]).toEqual(["row[x, column[_, a+b]]", ["b", "x"], "b"]);
+        const activated: (string | null)[] = [];
+        t.kwin.workspace.windowActivated.connect((w) => activated.push(w?.caption ?? null));
+        // KWin would pick x, focused before the stack's hidden a (KWIN-NOTES.md 162).
+        t.kwin.closeWindow(t.win("b"));
+        t.settle();
+        expect([t.shown(), t.active(), activated]).toEqual([["a", "x"], "a", ["a"]]);
+    });
+
     it("a shown member closed while another window has focus: the next one shows, and focus stays", () => {
         const t = stacked();
         t.open("dialog", { type: { transient: true } });

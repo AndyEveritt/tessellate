@@ -115,6 +115,8 @@ export class Controller {
     private disposed = false;
     /** Work areas to send again: outputs, desktops or activities changed. */
     private areasDirty = true;
+    /** Areas sent outside a tick, before it (refocusNow): the tick goes on as if it had sent them. */
+    private areasSent = false;
     /** A desktop or activity became current: apply every workspace on screen. */
     private screensDirty = false;
     /** Root tiles watched for edits, by rootKey (output, desktop). */
@@ -429,7 +431,10 @@ export class Controller {
                 f(...a);
                 this.request();
             }));
-        on(w.closed, "closed", () => this.untrack(w));
+        on(w.closed, "closed", () => {
+            this.untrack(w);
+            this.refocusNow();
+        });
         on(w.outputChanged, "outputChanged", () => this.place(t));
         on(w.desktopsChanged, "desktopsChanged", () => this.place(t));
         on(w.activitiesChanged, "activitiesChanged", () => this.place(t));
@@ -773,7 +778,14 @@ export class Controller {
     private request(): void {
         if (this.scheduled || this.disposed) return;
         this.scheduled = true;
-        this.options.callLater(() => this.guard.run("tick", () => this.tick()));
+        this.options.callLater(() => this.guard.run("tick", () => this.timed()));
+    }
+
+    /** A tick, with its time logged (`Tessellate debug: tick <ms> ms`) when the debug setting is on. */
+    private timed(): void {
+        const start = this.settings.debug ? Date.now() : 0;
+        this.tick();
+        if (this.settings.debug) console.info(`Tessellate debug: tick ${Date.now() - start} ms`);
     }
 
     /**
@@ -784,17 +796,9 @@ export class Controller {
     private tick(): void {
         this.scheduled = false;
         if (this.disposed) return;
-        const areas = this.areasDirty;
-        const batch = areas ? this.places.areas() : [];
-        this.areasDirty = false;
-        batch.forEach((cmd) => this.run(cmd));
-        // Saved flags go back on each workspace once it exists (its first setArea).
-        if (areas) this.guard.run("restoring saved flags", () => this.memory.restoreFlags(this.engine, batch.map((cmd) => cmd.ws)).forEach((cmd) => this.run(cmd)));
-        // Actions can queue commands (a window floated): those run in this tick too.
-        for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift()) {
-            if (typeof next === "function") next();
-            else this.run(next);
-        }
+        // Areas sent since the last tick count as this tick's (refocusNow).
+        const areas = this.drain() || this.areasSent;
+        this.areasSent = false;
         this.readBack();
         this.guard.run("restoring saved trees", () => this.memory.restoreTrees(this.engine, this.appOf).forEach((cmd) => this.run(cmd)));
         this.unmaximise();
@@ -850,6 +854,25 @@ export class Controller {
         this.options.store.save(HELD_KEY, text);
     }
 
+    /**
+     * The tick's first step: work areas, then the queued commands and
+     * actions, in order, into the engine. Whether the areas were sent.
+     */
+    private drain(): boolean {
+        const areas = this.areasDirty;
+        const batch = areas ? this.places.areas() : [];
+        this.areasDirty = false;
+        batch.forEach((cmd) => this.run(cmd));
+        // Saved flags go back on each workspace once it exists (its first setArea).
+        if (areas) this.guard.run("restoring saved flags", () => this.memory.restoreFlags(this.engine, batch.map((cmd) => cmd.ws)).forEach((cmd) => this.run(cmd)));
+        // Actions can queue commands (a window floated): those run in this tick too.
+        for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift()) {
+            if (typeof next === "function") next();
+            else this.run(next);
+        }
+        return areas;
+    }
+
     /** A window's app id (KWin's resourceClass: the Wayland app id, or X11's WM_CLASS class), or null. */
     private readonly appOf = (ref: WinRef): string | null => {
         const w = this.tracked.get(ref)?.window;
@@ -900,8 +923,12 @@ export class Controller {
         if (!w.minimized && this.workspace.activeWindow !== w) this.workspace.activeWindow = w;
     }
 
-    /** Activates the window each refocus slot shows now, once the driver has shown it. */
-    private focusShown(): void {
+    /**
+     * Activates the window each refocus slot shows now, once the driver has
+     * shown it; with `hidden`, before, as KWin unminimises a window it
+     * activates (KWIN-NOTES.md 162).
+     */
+    private focusShown(hidden = false): void {
         const refocus = this.refocus;
         this.refocus = [];
         for (const r of refocus) {
@@ -909,9 +936,29 @@ export class Controller {
                 const ws = this.engine.state.workspaces.get(r.ws);
                 const slot = ws && this.places.visible(ws.key) ? findSlot(this.engine.layout(r.ws), r.slot) : null;
                 const w = slot ? this.tracked.get(slot.visible)?.window : undefined;
-                if (w && !w.minimized && this.workspace.activeWindow !== w) this.workspace.activeWindow = w;
+                if (w && (hidden || !w.minimized) && this.workspace.activeWindow !== w) this.workspace.activeWindow = w;
             });
         }
+    }
+
+    /**
+     * The shown member of a stack or of monocle closed with focus: the
+     * member shown next gets focus now, while KWin still has the closed
+     * window active. KWin gives focus to another window as the closed one
+     * goes, after its `closed` (KWIN-NOTES.md 162), and can't pick a hidden
+     * member: it would pick a window the close doesn't touch, which the
+     * tick would then take focus back from, two configures and the focus
+     * frame there and back. KWin unminimises the member as it activates
+     * it, as when the user activates one; the tick shows it. The queue
+     * goes into the engine first, as the tick's first step, so the engine
+     * knows which member that is; not if an action waits there, which runs
+     * only in a tick.
+     */
+    private refocusNow(): void {
+        if (this.refocus.length === 0 || this.queue.some((next) => typeof next === "function")) return;
+        // As the tick would: areas, then the queue. Nothing it does writes to KWin.
+        if (this.drain()) this.areasSent = true;
+        this.focusShown(true);
     }
 
     /** Runs an engine command now; whether it changed any workspace's layout. */
@@ -945,7 +992,8 @@ export class Controller {
             this.roots.delete(rk);
             return;
         }
-        const fullscreen = [...this.tracked.values()].filter((t) => t.window.fullScreen && this.driver.assignedTile(t.ref));
+        // Only the windows in this root's tiles: each read of a window's property is a call into KWin.
+        const fullscreen = this.driver.assignedIn(ws.key).map((ref) => this.tracked.get(ref)).filter((t): t is Tracked => !!t && t.window.fullScreen);
         this.driver.apply(ws.key, this.engine.layout(wsKey(ws.key)));
         for (const t of fullscreen) {
             const w = t.window;

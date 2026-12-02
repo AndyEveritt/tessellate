@@ -273,7 +273,7 @@ tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's
 | `floatingClasses` | window classes (Wayland app ids) or resource names that always float, one per line or comma-separated, any case | empty |
 | `keyboardResizeStep` | logical px per Meta+Alt+Shift+arrow, and per nudge of a floating window, 8 to 400 | 48 |
 | `minimumWindowWidth`, `minimumWindowHeight` | the smallest a tiled window is resized to, 100 to 2000 logical px | 360, 240 |
-| `debug` | log every engine command as `Tessellate debug: <json>` | `false` |
+| `debug` | log every engine command as `Tessellate debug: <json>`, and each tick's time as `Tessellate debug: tick <ms> ms` | `false` |
 
 Apply tells KWin nothing (`KWIN-NOTES.md` 132), so Tessellate reads the
 group itself (`package/contents/ui/Config.qml`, QtCore `Settings`) when it
@@ -466,6 +466,15 @@ file only when it changed (150).
 
 Logs: `test-artifacts/<session>/kwin.log` (KWin and client output).
 Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
+
+## Performance
+
+The target (`PLAN.md`, Testing strategy, Performance): one configure per window an operation changes, none for the others, and ticks that stay cheap with 20 tiled windows. How it is measured:
+
+- **Configures.** `openTestWindow(session, { ..., trace: true }, probe)` runs the client with `WAYLAND_DEBUG=client` and keeps every `xdg_toplevel.configure` its window gets in `TestWindow.configures` (size and arrival time; the rest of the trace stays out of kwin.log). `ConfigureMeter` (`test/harness/configures.ts`) runs an action once all is quiet and returns each traced window's count once all is quiet again (no configure and no probe report for 500 ms) and the action's result shows; a configure that comes later fails the next action's exact counts, so the quiet time can't make a test pass wrongly. A configure is what KWin asks the client for, so it counts KWin's own too: one for focus, for being hidden or shown, and two as a window maps (`KWIN-NOTES.md` 161). `performance.itest.ts` measures KWin's own first, without Tessellate, then every operation, every window on the workspace included: exact counts where Tessellate alone acts (a keyboard action's writes go out in one tick), ranges where KWin's own configure for the same event can go out with Tessellate's or before it. Its table goes to `test-artifacts/performance/configures.md`.
+- **20 windows.** `performance-load.itest.ts` tiles 10 windows on each of two screens and checks that each operation configures only the windows whose size, tile, focus or minimised state it changes, once each. With the `debug` setting on, Tessellate logs each tick's time (`Tessellate debug: tick <ms> ms`); the test collects them per operation, with the time from the shortcut to the last configure, into `test-artifacts/performance-load/load.md`. Its time bounds are generous (the session renders in software on a shared CPU): they catch a tick gone quadratic or a layout that never settles.
+- **Calls into KWin.** In KWin a tick costs mostly calls into KWin, each read of a window's property one. The fake KWin counts them (`kwinAccesses`), and `src/controller/tickcost.test.ts` checks that twice the windows cost at most a little over twice the calls, so nothing in a tick goes over pairs of windows.
+- **By hand.** With `make session` and `make dev`, turn `debug` on (`kwriteconfig6 --file kwinrc --group Script-tessellate --key debug true`) and read the tick times in `test-artifacts/manual/kwin.log`; run a client with `WAYLAND_DEBUG=client` to see its configures. Frame times on a GPU, and how a layout change looks, need a real desktop (`PLAN.md`, Performance).
 
 ## Real-hardware checks
 
