@@ -778,7 +778,14 @@ export class Controller {
     private request(): void {
         if (this.scheduled || this.disposed) return;
         this.scheduled = true;
-        this.options.callLater(() => this.guard.run("tick", () => this.tick()));
+        this.options.callLater(() => this.guard.run("tick", () => this.timed()));
+    }
+
+    /** A tick, with its time logged (`Tessellate debug: tick <ms> ms`) when the debug setting is on. */
+    private timed(): void {
+        const start = this.settings.debug ? Date.now() : 0;
+        this.tick();
+        if (this.settings.debug) console.info(`Tessellate debug: tick ${Date.now() - start} ms`);
     }
 
     /**

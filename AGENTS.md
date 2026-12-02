@@ -273,7 +273,7 @@ tied to the settings, `KWIN-NOTES.md` 131), and keeps them in kwinrc's
 | `floatingClasses` | window classes (Wayland app ids) or resource names that always float, one per line or comma-separated, any case | empty |
 | `keyboardResizeStep` | logical px per Meta+Alt+Shift+arrow, and per nudge of a floating window, 8 to 400 | 48 |
 | `minimumWindowWidth`, `minimumWindowHeight` | the smallest a tiled window is resized to, 100 to 2000 logical px | 360, 240 |
-| `debug` | log every engine command as `Tessellate debug: <json>` | `false` |
+| `debug` | log every engine command as `Tessellate debug: <json>`, and each tick's time as `Tessellate debug: tick <ms> ms` | `false` |
 
 Apply tells KWin nothing (`KWIN-NOTES.md` 132), so Tessellate reads the
 group itself (`package/contents/ui/Config.qml`, QtCore `Settings`) when it

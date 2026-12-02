@@ -67,18 +67,24 @@ export class ConfigureMeter {
 
     /**
      * Runs the action once all is quiet, and returns the configures each
-     * traced window got for it, once all is quiet again and `ready` holds.
-     * A window that closes meanwhile is left out.
+     * traced window got for it, once all is quiet again and `ready` holds,
+     * and how long after the action started the last of them reached its
+     * client (lastMs; 0 if none came). A window that closes meanwhile is
+     * left out.
      */
-    async count(action: () => Promise<unknown>, ready?: (s: ProbeState) => boolean): Promise<{ counts: Counts; state: ProbeState }> {
+    async count(action: () => Promise<unknown>, ready?: (s: ProbeState) => boolean): Promise<{ counts: Counts; state: ProbeState; lastMs: number }> {
         await this.quiet();
         const before = new Map([...this.windows].map(([title, w]) => [title, w.configures.length]));
+        const start = Date.now();
         await action();
         const state = await this.quiet(ready);
         const counts: Counts = {};
+        let last = start;
         this.windows.forEach((w, title) => {
-            counts[title] = w.configures.length - (before.get(title) ?? 0);
+            const got = w.configures.slice(before.get(title) ?? 0);
+            counts[title] = got.length;
+            got.forEach((c) => { last = Math.max(last, c.at); });
         });
-        return { counts, state };
+        return { counts, state, lastMs: last - start };
     }
 }

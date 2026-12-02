@@ -34,7 +34,7 @@ export interface Settings {
     /** The least size a tiled window is resized to, in logical px. */
     minimumWindowWidth: number;
     minimumWindowHeight: number;
-    /** Log every engine command (`Tessellate debug: <json>`). */
+    /** Log every engine command (`Tessellate debug: <json>`) and each tick's time (`Tessellate debug: tick <ms> ms`). */
     debug: boolean;
 }
 

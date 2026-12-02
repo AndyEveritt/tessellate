@@ -52,12 +52,13 @@ export interface TestWindowOptions {
 /**
  * One xdg_toplevel.configure a traced window got (KWin's request, before
  * the client acks it): its size in logical px, 0 for "the client's
- * choice", and the order it came in.
+ * choice", the order it came in, and when the harness read it (Date.now()).
  */
 export interface Configure {
     n: number;
     width: number;
     height: number;
+    at: number;
 }
 
 /** A line of WAYLAND_DEBUG output: `[13:47:04.918760] {queue} object#id.message(args)` (older libwayland: `[  1234.567]`). */
@@ -129,7 +130,7 @@ export class TestWindow {
         const made = GET_TOPLEVEL.exec(line);
         if (made && this.toplevel === null) this.toplevel = made[1]!;
         const c = TOPLEVEL_CONFIGURE.exec(line);
-        if (c && c[1] === this.toplevel) this.configures.push({ n: this.configures.length + 1, width: Number(c[2]), height: Number(c[3]) });
+        if (c && c[1] === this.toplevel) this.configures.push({ n: this.configures.length + 1, width: Number(c[2]), height: Number(c[3]), at: Date.now() });
     }
 
     /** KWin's view of this window in the probe's latest report. */
