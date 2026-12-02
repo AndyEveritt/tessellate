@@ -150,12 +150,17 @@ export class Actions {
      * Meta+arrow: the window the engine's tree walk names; past the edge of
      * the tree, the window last focused on the screen that way (or that
      * screen itself, if it has none); no screen that way, nothing. Plasma's
-     * quick tile for a window Tessellate doesn't tile.
+     * quick tile for a window Tessellate doesn't tile. A selection ends
+     * here rather than on KWin's activation, which never comes when the
+     * engine narrows it to the window already focused (PLAN.md D11).
      */
     private focus(c: Context, dir: Direction): void {
         if (!c.ws?.tiling || (c.active && !c.acting)) return this.plasma(QUICK_TILE[dir]);
         const target = this.host.engine.focusTarget(c.key, dir);
-        if (target.kind === "window") return this.activate(target.win);
+        if (target.kind === "window") {
+            if (this.host.engine.selection(c.key)) this.host.run({ kind: "clearSelection" });
+            return this.activate(target.win);
+        }
         const output = this.outputFrom(c.key, dir);
         if (!output) return;
         const there = this.host.engine.state.workspaces.get(wsKey(this.host.places.keyOf(output)));

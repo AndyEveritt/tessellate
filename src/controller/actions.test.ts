@@ -30,7 +30,9 @@ function keys(opts: { desktops?: number } = {}) {
             return w;
         });
     const active = () => t.kwin.workspace.activeWindow?.caption;
-    return { ...t, press, openAll, active };
+    /** The captions the selection highlight goes around; undefined while hidden (Window objects make failing diffs hang). */
+    const selected = () => t.ui.selection.shown?.above.map((w) => w.caption);
+    return { ...t, press, openAll, active, selected };
 }
 
 describe("shortcuts: triggering", () => {
@@ -67,6 +69,36 @@ describe("shortcuts: focus", () => {
         expect(t.active()).toBe("y");
         t.press("Tessellate Focus Right");
         expect([t.active(), t.kwin.plasma]).toEqual(["y", []]);
+    });
+
+    it("from a selection, goes to the window beyond it, or at the edge of the tree narrows it to its edge window, never leaving the screen (D11)", () => {
+        const t = keys();
+        const [a, b, c] = t.openAll(["a", "b", "c"]);
+        t.openAll(["x"], 1);
+        // row[a, column[b, c]]: column[b, c] selected from c, Right is the edge: c, the one nearest c.
+        t.kwin.activate(c!);
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Right");
+        expect([t.active(), t.selected(), t.ui.focus.shown?.above.map((w) => w.caption)]).toEqual(["c", undefined, ["c"]]);
+        // From b, the same.
+        t.kwin.activate(b!);
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Right");
+        expect([t.active(), t.selected()]).toEqual(["b", undefined]);
+        // The whole tree selected from b: Left narrows to a, Right to b; x on the other screen never gets focus.
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Left");
+        expect([t.active(), t.selected()]).toEqual(["a", undefined]);
+        t.kwin.activate(b!);
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Right");
+        expect([t.active(), t.selected(), t.kwin.plasma]).toEqual(["b", undefined, []]);
+        // With a window beyond the selection, focus goes there and the selection ends, as before.
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Focus Left");
+        expect([t.active(), t.selected(), a!.output.name]).toEqual(["a", undefined, "Virtual-0"]);
     });
 
     it("onto a screen with no window, switches to that screen (KWin's Switch to Screen)", () => {
@@ -170,7 +202,7 @@ describe("shortcuts: moving", () => {
         for (const w of [b!, c!]) w.desktopsChanged.connect(() => order.push(w.caption));
         t.press("Tessellate Move to Desktop Right");
         expect([t.kwin.currentDesktop, b!.desktops, c!.desktops, t.tree(0, two), t.active(), order]).toEqual([two, [two], [two], "column[b, c]", "b", ["c", "b"]]);
-        expect([t.ui.selection.shown?.desktops, t.ui.selection.shown?.above, t.ui.focus.shown]).toEqual([[two], [b, c], null]);
+        expect([t.ui.selection.shown?.desktops, t.ui.selection.shown?.above.map((w) => w.caption), t.ui.focus.shown?.rect]).toEqual([[two], ["b", "c"], undefined]);
         // The next move takes the whole selection again.
         t.press("Tessellate Move to Desktop Left");
         expect([t.kwin.currentDesktop, t.tree(0, one), t.ui.selection.shown?.desktops]).toEqual([one, "row[a, column[b, c]]", [one]]);

@@ -224,6 +224,42 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await tree("row[a, column[b, c]]");
     });
 
+    it("D11: from a selection at the edge of the layout Meta+arrows narrow it, never leaving the screen; D10: they leave a stack whole", async () => {
+        const highlight = (x: ProbeState) => !!windowByCaption(x, SELECTION);
+        const narrowed = (caption: string) => probe.waitFor((x) => windowByCaption(x, caption)?.id === x.activeWindow && !highlight(x) && !!windowByCaption(x, "Tessellate focus frame"), { description: `narrowed to ${caption}` });
+        // row[a, column[b, c]], c focused: column[b, c] is at the right edge, and Virtual-1 is that way.
+        await active("c");
+        await press("U", ["Meta"]);
+        await probe.waitFor(highlight, { description: "column[b, c] selected" });
+        // c already has focus, so KWin reports no activation (KWIN-NOTES.md 106): the selection still ends.
+        await session.invokeShortcut("Tessellate Focus Right");
+        await narrowed("c");
+        await activate("b");
+        await press("U", ["Meta"]);
+        await press("U", ["Meta"]);
+        await probe.waitFor(highlight, { description: "everything selected" });
+        await session.invokeShortcut("Tessellate Focus Left");
+        await narrowed("a");
+        // stack[b, c] with c the tab shown: Left leaves it for a (COSMIC would step to b), Right enters it at c.
+        await activate("c");
+        await press("U", ["Meta"]);
+        await press("S", ["Meta"]);
+        await tree("row[a, column[_, b+c]]");
+        await activate("b");
+        await press(SLASH, ["Meta"]);
+        await active("c");
+        await session.invokeShortcut("Tessellate Focus Left");
+        await active("a");
+        await session.invokeShortcut("Tessellate Focus Right");
+        await active("c");
+        await screenshot(session, "3b-stack-left-whole");
+        await press("S", ["Meta"]);
+        await tree("row[a, column[b, c]]");
+        await activate("a");
+        await activate("c");
+        await probe.waitFor((x) => !highlight(x) && settled(x), { description: "c focused, nothing selected" });
+    });
+
     it("floats the focused window at its own size, and tiles it again", async () => {
         await session.invokeShortcut("Tessellate Toggle Float");
         let s = await tree("row[a, b]");

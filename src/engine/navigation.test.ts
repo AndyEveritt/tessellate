@@ -164,6 +164,68 @@ describe("property: directional focus", () => {
     });
 });
 
+/** scenario(tree), then Meta+U ups times from its focused window. */
+function selecting(tree: string, ups: number) {
+    const s = scenario(tree);
+    s.engine.apply(Array.from({ length: ups }, () => ({ kind: "selectOut" as const, ws: s.key })));
+    return s;
+}
+
+describe("D11: directional focus from a selection at the edge of the tree narrows it", () => {
+    // [id, tree, Meta+U presses from its focused window, Focus direction, expected].
+    const narrows: [string, string, number, string, FocusTarget][] = [
+        ["D11-1: along the group, its last child", "row[a, b*]", 1, "R", win("b")],
+        ["D11-2: along the group, its first child", "row[a, b*]", 1, "L", win("a")],
+        ["D11-3: across the group, the child holding the focused window", "column[a*, b]", 1, "R", win("a")],
+        ["D11-4: the same from the other child", "column[a, b*]", 1, "L", win("b")],
+        ["D11-5: down several levels", "column[row[a*, b], c]", 2, "R", win("b")],
+        ["D11-6: down several levels, Up, nearest the focused window", "column[row[a, b*], c]", 2, "U", win("b")],
+        ["D11-7: a whole-selected stack gives its active member", "row[stack[a, b*], c]", 1, "L", win("b")],
+        ["D11-8: a stack inside the group gives its active member", "row[x, stack[a*, b]]", 2, "R", win("a")],
+        ["F15: with a window outside the selection that way, focus goes there", "row[column[a, b*], c]", 1, "R", win("c")],
+        ["F15 at the edge: narrows", "row[column[a, b*], c]", 1, "L", win("b")],
+    ];
+    it.each(narrows)("%s: %s, Meta+U ×%i, Focus %s", (_id, tree, ups, dir, expected) => {
+        const s = selecting(tree, ups);
+        expect(s.engine.state.selection).not.toBeNull();
+        const before = JSON.stringify([s.engine.layout(s.key), s.engine.state.selection]);
+        expect(s.engine.focusTarget(s.key, D[dir] as Direction)).toEqual(expected);
+        expect(JSON.stringify([s.engine.layout(s.key), s.engine.state.selection])).toBe(before);
+    });
+    it("D11: across the group with the focused window's centre on a boundary, or no rectangles yet, the first in tree order", () => {
+        // c spans the width, so from c both a and b are nearest Up: a, the first.
+        const wide = selecting("column[row[a, b], c*]", 1);
+        expect(wide.engine.focusTarget(wide.key, "up")).toEqual(win("a"));
+        const s = selecting("row[x, column[a, b*]]", 2);
+        s.ws.area = null;
+        s.ws.outputGeometry = null;
+        expect(s.engine.focusTarget(s.key, "right")).toEqual(win("a"));
+    });
+});
+
+describe("property: directional focus from a selection", () => {
+    it("goes to a window beyond the selection, or exactly at its edge to a window of the selection touching that side", () => {
+        const dirArb = fc.constantFrom<Direction>("left", "right", "up", "down");
+        fc.assert(
+            fc.property(named, fc.nat(), fc.integer({ min: 1, max: 4 }), dirArb, (tree, pick, ups, dir) => {
+                const { engine, key } = scenario(tree);
+                const wins = [...engine.rects(key).keys()];
+                engine.apply([{ kind: "focus", win: wins[pick % wins.length] as string }, ...Array.from({ length: ups }, () => ({ kind: "selectOut" as const, ws: key }))]);
+                const view = engine.selection(key);
+                if (!view?.rect) return;
+                const target = engine.focusTarget(key, dir);
+                expect(target.kind).toBe("window");
+                if (target.kind !== "window") return;
+                const r = engine.rects(key).get(target.win) as Rect;
+                const area = { x: 0, y: 0, width: 1920, height: 1080 };
+                if (view.windows.indexOf(target.win) < 0) expect(beyond(r, view.rect, dir)).toBe(true);
+                else expect([touches(area, view.rect, dir), touches(view.rect, r, dir)]).toEqual([true, true]);
+            }),
+            { numRuns: 300 },
+        );
+    });
+});
+
 describe("directional focus from a selection", () => {
     it("walks from the selected group, not the focused window inside it (F15)", () => {
         // From b alone, Down measures from b's bottom centre and picks d; from
