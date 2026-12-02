@@ -147,6 +147,20 @@ describe("Controller: parking", () => {
         expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
     });
 
+    it("doesn't take a late ack for the user moving it back either when both acks come before a tick (KWIN-NOTES.md 100, 167)", () => {
+        const t = two();
+        const tick = () => t.ticks.splice(0).forEach((f) => f());
+        t.kwin.movePointer(t.kwin.outputs[1]!);
+        t.kwin.untile(t.b);
+        t.kwin.flush();
+        tick();
+        // On a loaded host both reports come in one turn of KWin's event loop: the engine has b on neither screen yet.
+        t.kwin.setOutput(t.b, t.kwin.outputs[1]!);
+        t.kwin.setOutput(t.b, t.kwin.outputs[0]!);
+        tick();
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
+    });
+
     it("parks a maximised window and puts it back in its slot when unmaximised", () => {
         const t = two();
         t.a.setMaximize(true, true);
