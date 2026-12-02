@@ -12,7 +12,7 @@ This is the maintainer's checklist for releasing Tessellate. One release goes ou
 - COPR (Fedora);
 - OBS (openSUSE).
 
-Every channel ships the same build. The KDE Store takes the two `.kwinscript` files and the panel applet's `.plasmoid`. The distro packages build from the release tarball on GitHub. How the tarball and recipes are made is in `AGENTS.md`, "Distro packages".
+Every channel ships the same build. The KDE Store takes `tessellate.kwinscript` and the panel applet's `.plasmoid`. The distro packages build from the release tarball on GitHub. How the tarball and recipes are made is in `AGENTS.md`, "Distro packages".
 
 Commands run from the repository root unless a step says otherwise. Steps marked *(devcontainer)* need its tools: Node for the build, `rpm-tools` for the source RPM (`sudo pacman -S rpm-tools`). The others run anywhere with `git`, plus each service's own command-line tool.
 
