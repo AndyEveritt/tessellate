@@ -94,6 +94,26 @@ export function fingerprint(segments: Segment[], context: string): string {
     return createHash("sha256").update(JSON.stringify({ shape, settled: settledFrames(segments).length, context })).digest("hex");
 }
 
+/**
+ * The recorder's frame rate a motion needs, in frames a second of
+ * recording: one frame for each STEP_MS of playback, which is `slowdown`
+ * times as long in the recording.
+ */
+export function neededRate(slowdown: number): number {
+    return 1000 / (STEP_MS * slowdown);
+}
+
+/**
+ * The frames a second a motion was recorded at, if under neededRate: most
+ * of its steps would show the frame before again, and the clip would
+ * stutter. null if fast enough, or too short to tell.
+ */
+export function tooSlow(frames: RecordedFrame[], slowdown: number): number | null {
+    if (frames.length < 2) return null;
+    const rate = ((frames.length - 1) * 1000) / (frames.at(-1)!.ms - frames[0]!.ms);
+    return rate < neededRate(slowdown) ? rate : null;
+}
+
 /** A motion segment's frames at normal speed, a frame every STEP_MS (repeats not merged). */
 function motionFrames(frames: RecordedFrame[], slowdown: number): Shown[] {
     const at = frames.map((f) => ({ hash: f.hash, at: (f.ms - frames[0]!.ms) / slowdown }));

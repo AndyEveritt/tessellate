@@ -11,13 +11,13 @@
 // device pixels.
 
 import { execFile, type ChildProcess } from "node:child_process";
-import { mkdirSync, renameSync, statSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { Rect } from "./probe.js";
-import { REPO_ROOT, type KWinSession } from "./session.js";
+import { REPO_ROOT, sleep, type KWinSession } from "./session.js";
 
 const execFileP = promisify(execFile);
 const SOURCE = fileURLToPath(new URL("../fixtures/screen-recorder/screen-recorder.c", import.meta.url));
@@ -118,6 +118,20 @@ export class ScreenRecorder {
         return this.recording;
     }
 
+    /**
+     * Waits until the area has shown the same picture for `quietMs`: KWin's
+     * animations there are over. Records into `dir`, which it removes.
+     */
+    async settle(area: Rect, dir: string, quietMs: number, timeoutMs = 30_000): Promise<void> {
+        const recording = this.record(area, dir);
+        try {
+            await untilStill(recording.frames, quietMs, timeoutMs);
+        } finally {
+            await recording.stop();
+            rmSync(dir, { recursive: true, force: true });
+        }
+    }
+
     /** @internal Recording.stop. */
     async stopRecording(): Promise<void> {
         if (!this.recording) return;
@@ -153,6 +167,21 @@ export class ScreenRecorder {
         if (!p) return;
         if (line.startsWith("ok")) p.resolve(line);
         else p.reject(new Error(`screen-recorder: ${line}`));
+    }
+}
+
+/** Resolves once a recording's last frame has stayed the same for `quietMs` of it (at most `timeoutMs`). */
+export async function untilStill(frames: RecordedFrame[], quietMs: number, timeoutMs = 30_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+        const last = frames.at(-1);
+        if (last) {
+            let i = frames.length - 1;
+            while (i > 0 && frames[i - 1]!.hash === last.hash) i--;
+            if (last.ms - frames[i]!.ms >= quietMs) return;
+        }
+        if (Date.now() > deadline) throw new Error(`the screen didn't settle in ${timeoutMs} ms`);
+        await sleep(50);
     }
 }
 

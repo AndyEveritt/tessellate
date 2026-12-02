@@ -4,7 +4,17 @@
 // Integration tests: each test file starts its own headless KWin session, so
 // files run in parallel in separate processes, and tests within a file run in
 // order against that file's session.
+//
+// Each file's session is a KWin, its clients and sometimes plasmashell, all
+// rendering in software, so one file keeps more than one core busy. Vitest's
+// default of one file per core overloaded the machine (load around three
+// times the cores) and turned waits into timeouts at random; at most a
+// third of the cores' files at once keeps the suite reliable.
+// TESSELLATE_ITEST_WORKERS overrides it.
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
+
+const workers = Number(process.env.TESSELLATE_ITEST_WORKERS) || Math.max(2, Math.floor(availableParallelism() / 3));
 
 export default defineConfig({
     test: {
@@ -12,6 +22,8 @@ export default defineConfig({
         environment: "node",
         pool: "forks",
         fileParallelism: true,
+        maxWorkers: workers,
+        minWorkers: 1,
         testTimeout: 30_000,
         hookTimeout: 60_000,
         sequence: { concurrent: false },

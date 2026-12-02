@@ -27,6 +27,13 @@ import { installPackage, messagesFromPackage, STARTED, STOPPED, until } from "..
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 const OUT = "Virtual-0";
+/**
+ * A case's timeout: each opens 5 to 16 windows, about 3 s alone and 15
+ * or more under the whole suite's load. One that times out goes on
+ * running into the next cases, which then fail on its windows and
+ * desktop switches.
+ */
+const SLOW = 60_000;
 
 /** What a window should be once Tessellate has stopped: on its desktop, untiled, and as the user left it. */
 interface Expected {
@@ -217,16 +224,19 @@ describeWithKWin("stopping Tessellate undoes its tiling and hiding on every desk
 
     it("with the stack desktop shown and the monocle one not", async () => {
         await scenario("a", "stack");
-    });
+    }, SLOW);
 
     it("with the monocle desktop shown and the stack one not", async () => {
         await scenario("b", "monocle");
-    });
+    }, SLOW);
 
-    it("with every client stopped, as busy apps are", async () => {
+    it("with every client stopped, as busy apps are, and the stack desktop shown", async () => {
         await scenario("c", "stack", { stopped: true });
+    }, SLOW);
+
+    it("with every client stopped, as busy apps are, and the monocle desktop shown", async () => {
         await scenario("d", "monocle", { stopped: true });
-    });
+    }, SLOW);
 
     /** Each snap the tests make: KWin's shortcut and the quick tile's relative geometry it gives (QuickRootTile). */
     const SNAPS = {
@@ -321,7 +331,7 @@ describeWithKWin("stopping Tessellate undoes its tiling and hiding on every desk
             await setDesktop(home);
             await closeAll();
         }
-    });
+    }, SLOW);
 
     it("snapped and maximised windows come back so when Meta+Y turns tiling off", async () => {
         const home = (await probe.dump()).currentDesktop!;
@@ -342,7 +352,7 @@ describeWithKWin("stopping Tessellate undoes its tiling and hiding on every desk
             await setDesktop(home);
             await closeAll();
         }
-    });
+    }, SLOW);
 
     // Last: it starts the activity manager.
     it("on an activity that isn't current", async () => {
@@ -378,5 +388,5 @@ describeWithKWin("stopping Tessellate undoes its tiling and hiding on every desk
             await setDesktop(home);
             await closeAll();
         }
-    });
+    }, 2 * SLOW);
 });

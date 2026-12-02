@@ -390,8 +390,8 @@ export const SCENARIOS: Scenario[] = [
         ],
     },
     {
-        name: "the root never collapses; with no tile left, a removed tile's windows stay where they are, untiled",
-        notes: [23, 70],
+        name: "the root never collapses; with no tile left, a removed tile's windows stay where they are, untiled; taking out its last tile modifies no layout",
+        notes: [23, 70, 170],
         windows: ["a"],
         steps: [
             { op: "split", at: [], dir: "h" },
@@ -402,11 +402,13 @@ export const SCENARIOS: Scenario[] = [
                 "  h 0,0 1x1 [a]",
                 "a [0] 4,4 1592x892",
             ] },
+            { op: "clearEvents" },
             { op: "remove", at: [0] },
+            // Only childTilesChanged, no layoutModified: KWin doesn't save the empty root.
             { op: "expect", state: [
                 ROOT,
                 "a - 4,4 1592x892",
-            ] },
+            ], events: ["sync:tile.childTilesChanged 1"] },
         ],
     },
     {
