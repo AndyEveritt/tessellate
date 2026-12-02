@@ -98,6 +98,11 @@ describe("tab cycling (Meta+/, Meta+?)", () => {
         expect([engine.cycleTarget(key, "next"), engine.cycleTarget(key, "previous")]).toEqual(["a", "a"]);
         expect(new Engine().cycleTarget(key, "next")).toBeNull();
     });
+    it("from a given member: the stack holding it, whichever window has focus (a scrolled tab bar)", () => {
+        const { engine, key } = scenario("row[stack[a, +b, c], x*]");
+        expect([engine.cycleTarget(key, "next"), engine.cycleTarget(key, "next", "a"), engine.cycleTarget(key, "previous", "c")]).toEqual([null, "c", "a"]);
+        expect([engine.cycleTarget(key, "next", "x"), engine.cycleTarget(key, "next", "gone")]).toEqual([null, null]);
+    });
     it("cycle walks any list with wrap-around, as monocle walks treeWindows", () => {
         const { ws } = scenario("row[a, column[stack[b, +c], d]]");
         const order = treeWindows(ws.root);
@@ -108,5 +113,31 @@ describe("tab cycling (Meta+/, Meta+?)", () => {
             "d",
             undefined,
         ]);
+    });
+});
+
+describe("reordering tabs (a tab dragged in the tab bar)", () => {
+    const reorder = (tree: string, win: string, index: number) => {
+        const s = scenario(tree);
+        const changed = [...s.engine.apply([{ kind: "reorderTab", win, index }])];
+        expect(checkInvariants(s.engine.state)).toEqual([]);
+        return { changed, tree: s.tree(), key: wsKey(s.key) };
+    };
+    it.each<[string, string, number, string]>([
+        ["row[stack[a, +b, c], x]", "a", 2, "row[stack[+b, c, a], x]"],
+        ["row[stack[a, +b, c], x]", "c", 0, "row[stack[c, a, +b], x]"],
+        ["row[stack[a, +b, c], x]", "b", 2, "row[stack[a, c, +b], x]"],
+        ["row[stack[a, +b, c], x]", "a", 99, "row[stack[+b, c, a], x]"],
+        ["row[stack[a, +b, c], x]", "c", -3, "row[stack[c, a, +b], x]"],
+    ])("%s: %s to %d gives %s, the tab shown kept", (tree, win, index, after) => {
+        const r = reorder(tree, win, index);
+        expect(r.tree).toBe(canon(after));
+        expect(r.changed).toEqual([r.key]);
+    });
+    it("changes nothing for a tab already there, a window not in a stack, or an index that isn't a number", () => {
+        for (const [win, index] of [["b", 1], ["x", 0], ["gone", 0], ["a", Number.NaN]] as const) {
+            const r = reorder("row[stack[a, +b, c], x]", win, index);
+            expect([r.changed, r.tree]).toEqual([[], canon("row[stack[a, +b, c], x]")]);
+        }
     });
 });

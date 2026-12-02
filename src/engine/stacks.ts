@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Meta+S (docs/cosmic-tiling-rules.md §8, cases T1-T7). Tab cycling is a
-// query beside directional focus (navigation.ts, cycleTarget).
+// Meta+S (docs/cosmic-tiling-rules.md §8, cases T1-T7), and reordering a
+// stack's tabs from its tab bar. Tab cycling is a query beside directional
+// focus (navigation.ts, cycleTarget).
 
-import type { ToggleStackCommand } from "./commands.js";
+import type { ReorderTabCommand, ToggleStackCommand } from "./commands.js";
 import { focusWindow } from "./focus.js";
 import { put, splitAxis, wrap } from "./placement.js";
 import { selectedNode } from "./selection.js";
-import { treeWindows, type Location } from "./tree.js";
-import { leaf, stack, wsKey, type EngineState, type Group, type Leaf, type Stack, type WinRef, type Workspace } from "./types.js";
+import { findWindow, treeWindows, type Location } from "./tree.js";
+import { leaf, stack, workspacesOf, wsKey, type EngineState, type Group, type Leaf, type Stack, type WinRef, type Workspace } from "./types.js";
 
 /**
  * Stacks or unstacks the selected node of ws (selectedNode):
@@ -61,4 +62,28 @@ function unstack(state: EngineState, ws: Workspace, loc: Location, node: Stack):
     // A whole-selected stack of one is now a lone window, which repairSelection deselects.
     const active = leaves[node.active] as Leaf;
     if (top) state.selection = { ws: wsKey(ws.key), focus: active.id, path: [active.id, top.id] };
+}
+
+/**
+ * A tab dragged to another place in its stack's tab bar: in every
+ * workspace that has win in a stack (one per activity), win moves to index,
+ * clamped, and the active index follows the window it pointed at.
+ */
+export function reorderTab(state: EngineState, cmd: ReorderTabCommand): string[] {
+    const changed: string[] = [];
+    if (!Number.isFinite(cmd.index)) return changed;
+    for (const [key, ws] of workspacesOf(state, cmd.win)) {
+        const node = findWindow(ws.root, cmd.win)?.node;
+        if (node?.kind !== "stack") continue;
+        const { windows } = node;
+        const from = windows.indexOf(cmd.win);
+        const to = Math.max(0, Math.min(windows.length - 1, Math.round(cmd.index)));
+        if (from === to) continue;
+        const shown = windows[node.active] as WinRef;
+        windows.splice(from, 1);
+        windows.splice(to, 0, cmd.win);
+        node.active = windows.indexOf(shown);
+        changed.push(key);
+    }
+    return changed;
 }
