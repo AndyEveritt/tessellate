@@ -11,12 +11,13 @@
 // crash or power cut while it was being made would make a write wait, KWin
 // frozen, until it is 30 s old (143): so if a lock is there when Tessellate
 // starts (no other process writes this file), the first write waits until
-// then, when Settings takes it over at once. Reads never lock.
+// then, when Settings takes it over at once. Reads never lock. Config.qml
+// reads kwinrc the same way.
 
 import QtQuick
 import QtCore
 
-Item {
+QtObject {
     id: store
 
     readonly property string folder: StandardPaths.writableLocation(StandardPaths.GenericStateLocation) + "/tessellate"
@@ -27,7 +28,7 @@ Item {
 
     /** What was saved last: a string, or null if nothing was (or Settings read something else). */
     function load() {
-        return settings.value("state", null);
+        return file.value("state", null);
     }
 
     function save(text) {
@@ -39,17 +40,16 @@ Item {
         if (!open || pending === "") {
             return;
         }
-        settings.setValue("state", pending);
-        settings.sync();
+        file.setValue("state", pending);
+        file.sync();
         pending = "";
     }
 
-    Settings {
-        id: settings
+    readonly property Settings file: Settings {
         location: store.folder + "/state.ini"
     }
 
-    Timer {
+    readonly property Timer opener: Timer {
         // QLockFile's stale-lock age is 30 s, from the lock's last change, which was before this start.
         interval: 31000
         running: !store.open
