@@ -1,0 +1,21 @@
+{
+    "KPlugin": {
+        "Id": "org.tessellate.toggle",
+        "Name": "Tessellate Tiling",
+        "Description": "Turns tiling on and off for the desktop, with quick settings and the tiling shortcuts",
+        "Category": "Windows and Tasks",
+        "Icon": "view-grid-symbolic",
+        "Authors": [
+            {
+                "Name": "Tessellate contributors"
+            }
+        ],
+        "License": "GPL-2.0-or-later",
+        "Website": "https://github.com/AndyEveritt/tessellate",
+        "BugReportUrl": "https://github.com/AndyEveritt/tessellate/issues"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "SystemServices"
+}
