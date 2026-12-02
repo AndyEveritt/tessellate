@@ -1060,7 +1060,7 @@ export class FakeKWin {
         this.stack.push(window);
     }
 
-    /** KWin reports the window on another output, keeping its tile: a frame that lags (a slow client's late ack, KWIN-NOTES.md 100) or overruns it (163). KWin's own moves to another output untile it (sendToOutput). */
+    /** KWin reports the window on another output, keeping its tile: a frame that lags (a slow client's late ack, KWIN-NOTES.md 100) or overruns it (168). KWin's own moves to another output untile it (sendToOutput). */
     setOutput(window: Window, output: Output): void {
         const w = this.impl(window);
         w.outputValue = output;

@@ -3,7 +3,7 @@
 //
 // Test data (not shipped): KWin tile-API scenarios with the state KWin
 // 6.8.3 reaches after each step, as recorded by spikes S1 and S8
-// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70), by the controller ticket (80), the resize ticket (102-104) and the stack-resize fix (163). The same table runs against the
+// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70), by the controller ticket (80), the resize ticket (102-104) and the stack-resize fix (168). The same table runs against the
 // fake (fake-kwin.test.ts) and against a headless KWin
 // (test/integration/tile-conformance.itest.ts), so a KWin change or a fake
 // bug fails CI. Output 1600x900, default padding 4.
