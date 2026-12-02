@@ -65,7 +65,10 @@ activity switching and the Cube effect); a fresh session still has them bound.
 | `Meta+G` | Float / tile | kwin: Toggle Grid View (`Grid View`) | yes |
 | `Meta+S` | Toggle stack | free | — |
 | `Meta+O` | Toggle orientation | free | — |
-| `Meta+X` | Swap mode | free | — |
+| `Meta+Ctrl+Alt+Shift+Left` | Swap with the window in that direction | free | — |
+| `Meta+Ctrl+Alt+Shift+Right` | Swap with the window in that direction | free | — |
+| `Meta+Ctrl+Alt+Shift+Up` | Swap with the window in that direction | free | — |
+| `Meta+Ctrl+Alt+Shift+Down` | Swap with the window in that direction | free | — |
 
 ## Every binding that involves Meta
 

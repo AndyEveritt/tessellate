@@ -403,6 +403,36 @@ describe("shortcuts: selection, flip, resize, stack, float", () => {
     });
 });
 
+describe("shortcuts: swap (PLAN.md D14)", () => {
+    it("swaps the focused window or the selection with the window that way, each tile keeping its size; nothing at the edge, for a floating window or with tiling off", () => {
+        const t = keys();
+        const [a, b, c] = t.openAll(["a", "b", "c"]);
+        t.kwin.activate(a!);
+        t.press("Tessellate Resize Right");
+        const frames = () => [a, b, c].map((w) => w!.frameGeometry);
+        const [fa, fb, fc] = frames();
+        t.press("Tessellate Swap Right");
+        expect([t.tree(), frames(), t.active()]).toEqual(["row[b, column[a, c]]", [fb, fa, fc], "a"]);
+        t.press("Tessellate Swap Down");
+        expect([t.tree(), t.active()]).toEqual(["row[b, column[c, a]]", "a"]);
+        t.press("Tessellate Swap Right");
+        expect([t.tree(), t.kwin.plasma]).toEqual(["row[b, column[c, a]]", []]);
+        // A selection swaps whole.
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Swap Left");
+        expect([t.tree(), t.selected()]).toEqual(["row[column[c, a], b]", ["c", "a"]]);
+        t.kwin.activate(b!);
+        t.press("Tessellate Toggle Float");
+        t.press("Tessellate Swap Left");
+        expect(t.tree()).toBe("column[c, a]");
+        t.kwin.activate(a!);
+        t.press("Tessellate Toggle Tiling");
+        t.press("Tessellate Swap Up");
+        t.press("Tessellate Toggle Tiling");
+        expect(t.tree()).toBe("column[c, a]");
+    });
+});
+
 describe("shortcuts: float at the window's own size", () => {
     it("a window KWin kept a tile's size for (moved to another screen while tiled) floats at its own size", () => {
         const t = keys();

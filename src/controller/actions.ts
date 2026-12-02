@@ -141,6 +141,8 @@ export class Actions {
                 return this.host.run({ kind: "toggleStack", ws: c.key });
             case "flip":
                 return this.host.run({ kind: "flip", ws: c.key });
+            case "swap":
+                return this.host.run({ kind: "swap", ws: c.key, dir: action.dir });
         }
     }
 
