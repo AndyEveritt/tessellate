@@ -76,11 +76,28 @@ export class Driver {
     private readonly hiddenMembers = new Map<WinRef, { root: string; minimised: boolean; left: boolean }>();
     /** The frame fit() last found each window at, and the one it asked for then. */
     private readonly fitted = new Map<WinRef, { frame: Rect; want: Rect }>();
+    /** Roots already built whose padding the next write sets to a new gap (configure). */
+    private readonly regap = new Set<string>();
+    private readonly options: DriverOptions;
 
     constructor(
         readonly workspace: Workspace,
-        private readonly options: DriverOptions,
-    ) {}
+        options: DriverOptions,
+    ) {
+        this.options = { ...options };
+    }
+
+    /**
+     * New settings (Tessellate's settings page): the gap goes on every root
+     * the driver has built the next time it writes it, over the padding the
+     * user may have set in the Meta+T editor, as the gap was set
+     * meanwhile; the minimum size on the next write of each.
+     */
+    configure(settings: { gap: number; minimumSize: { width: number; height: number } }): void {
+        if (settings.gap !== (this.options.gap ?? DEFAULT_GAP)) this.built.forEach((_, key) => this.regap.add(key));
+        this.options.gap = settings.gap;
+        this.options.minimumSize = settings.minimumSize;
+    }
 
     /** True while the driver writes; tile signals emitted meanwhile are its own. */
     get applying(): boolean {
@@ -253,6 +270,7 @@ export class Driver {
         });
         this.snapshots.clear();
         this.built.clear();
+        this.regap.clear();
         this.assigned.clear();
         this.hiddenMembers.clear();
         if (error) throw error;
@@ -275,6 +293,7 @@ export class Driver {
         } finally {
             this.snapshots.delete(key);
             this.built.delete(key);
+            this.regap.delete(key);
             this.assigned.forEach((a, ref) => {
                 if (a.root === key) this.assigned.delete(ref);
             });
@@ -431,9 +450,11 @@ export class Driver {
         const min = root.minimumSize;
         if (min.width !== MINIMUM_SIZE.width || min.height !== MINIMUM_SIZE.height) root.minimumSize = MINIMUM_SIZE;
         // Once, on the empty root, so no window moves for it: new tiles copy it
-        // (KWIN-NOTES.md 6). Later the user's padding (the Meta+T editor's) stands.
+        // (KWIN-NOTES.md 6). Later the user's padding (the Meta+T editor's)
+        // stands, until the gap setting changes: setting the root's padding
+        // sets every tile's, moving their windows.
         const gap = this.options.gap ?? DEFAULT_GAP;
-        if (first && root.padding !== gap) root.padding = gap;
+        if ((first || this.regap.delete(key)) && root.padding !== gap) root.padding = gap;
         return built;
     }
 

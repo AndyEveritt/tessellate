@@ -46,4 +46,11 @@ describe("Engine", () => {
         expect(engine.apply([{ kind: "setArea", ws: key, area, output }]).size).toBe(0);
         expect(engine.state.workspaces.get(wsKey(key))).toMatchObject({ area, outputGeometry: output });
     });
+    it("takes new options for the commands that follow, keeping the others", () => {
+        const engine = new Engine({ minWindowSize: { width: 100, height: 100 } });
+        engine.setOptions({ joinActiveStack: false });
+        expect(engine.state.options).toEqual({ joinActiveStack: false, minWindowSize: { width: 100, height: 100 } });
+        engine.setOptions({ minWindowSize: { width: 400, height: 300 } });
+        expect(engine.state.options).toEqual({ joinActiveStack: false, minWindowSize: { width: 400, height: 300 } });
+    });
 });

@@ -78,6 +78,20 @@ describe("Driver.apply", () => {
         expect(t.window("b").frameGeometry).toEqual({ x: 802, y: 4, width: 794, height: 892 });
     });
 
+    it("puts a new gap on each root it has built on its next write, over the user's padding, once", () => {
+        const t = setup("row[a, b]");
+        t.apply();
+        t.root.padding = 12;
+        t.driver.configure({ gap: 8, minimumSize: { width: 0, height: 0 } });
+        expect(t.apply()).not.toContain("[] padding");
+        t.driver.configure({ gap: 20, minimumSize: { width: 0, height: 0 } });
+        expect(t.apply()).toContain("[] padding");
+        expect(t.window("b").frameGeometry).toEqual({ x: 810, y: 20, width: 770, height: 860 });
+        t.root.padding = 6;
+        expect(t.apply()).not.toContain("[] padding");
+        expect(t.root.padding).toBe(6);
+    });
+
     it("empties the root for no layout, untiling its windows", () => {
         const t = setup("row[a, b]");
         t.apply();

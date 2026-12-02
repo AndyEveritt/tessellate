@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Tessellate's settings (PLAN.md, Settings). KWin's settings page for scripts
+(kcm_kwin4_genericscripted, KWIN-NOTES.md 131) loads this with config.ui
+and keeps them in kwinrc [Script-tessellate] (the empty names below); the
+script reads them in contents/ui/Config.qml and checks them in
+src/controller/settings.ts, whose SETTINGS must agree with this file
+(settings.test.ts).
+-->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name=""/>
+    <group name="">
+        <entry name="gap" type="Int">
+            <label>Gap between windows and at the screen's edges, in logical pixels; at least the border width plus 2</label>
+            <default>8</default>
+            <min>0</min>
+            <max>64</max>
+        </entry>
+        <entry name="highlight" type="Enum">
+            <label>How the active window is shown</label>
+            <choices>
+                <choice name="Border"/>
+                <choice name="DimInactive"/>
+                <choice name="Both"/>
+                <choice name="Off"/>
+            </choices>
+            <default>Border</default>
+        </entry>
+        <entry name="borderWidth" type="Int">
+            <label>Width of the focus border, in logical pixels</label>
+            <default>3</default>
+            <min>1</min>
+            <max>16</max>
+        </entry>
+        <entry name="animations" type="Bool">
+            <label>Animate layout changes</label>
+            <default>true</default>
+        </entry>
+        <entry name="joinActiveStack" type="Bool">
+            <label>New windows join the active stack</label>
+            <default>true</default>
+        </entry>
+        <entry name="moveCrossesScreens" type="Bool">
+            <label>Moving a window past the edge of the layout moves it to the next screen</label>
+            <default>false</default>
+        </entry>
+        <entry name="floatingClasses" type="String">
+            <label>Window classes that always float, one per line or separated by commas</label>
+            <default></default>
+        </entry>
+        <entry name="keyboardResizeStep" type="Int">
+            <label>Keyboard resize step, in logical pixels</label>
+            <default>48</default>
+            <min>8</min>
+            <max>400</max>
+        </entry>
+        <entry name="minimumWindowWidth" type="Int">
+            <label>Smallest width a tiled window is resized to, in logical pixels</label>
+            <default>360</default>
+            <min>100</min>
+            <max>2000</max>
+        </entry>
+        <entry name="minimumWindowHeight" type="Int">
+            <label>Smallest height a tiled window is resized to, in logical pixels</label>
+            <default>240</default>
+            <min>100</min>
+            <max>2000</max>
+        </entry>
+        <entry name="debug" type="Bool">
+            <label>Log every layout command to KWin's output</label>
+            <default>false</default>
+        </entry>
+    </group>
+</kcfg>
