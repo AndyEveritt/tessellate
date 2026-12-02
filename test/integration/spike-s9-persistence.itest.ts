@@ -11,7 +11,7 @@
 // file. KWinSession.restart stands for a logout and login, or with `crash`
 // for a KWin crash.
 
-import { existsSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -49,6 +49,11 @@ describeWithKWin("spike S9: a script's state in an INI file (QtCore Settings)", 
     const crashValue = () => evalJs(`const s = ${settings(file("crash.ini"))}; s.sync(); const v = s.value("state", null); s.destroy();
         if (typeof v !== "string") return "not a string: " + String(v);
         try { const p = JSON.parse(v); return p.check === p.n * 7 && p.pad.length === 20000 + (p.n % 7) ? p.n : "torn: n " + p.n; } catch (e) { return "not JSON, length " + v.length; }`);
+
+    const waitUntil = async (what: () => boolean, ms: number) => {
+        const deadline = Date.now() + ms;
+        while (!what() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+    };
 
     /** Starts the qml runtime on a QML file of its own; resolves its stderr lines as they come to onLine. */
     const client = (name: string, qml: string, onLine: (line: string) => void) => {
@@ -157,38 +162,31 @@ describeWithKWin("spike S9: a script's state in an INI file (QtCore Settings)", 
         expect(list).toEqual({ notString: "a,b" });
     });
 
-    it("two processes writing the same file each keep their own keys (QSettings merges under its lock); the last write of a key wins", async () => {
+    it("two processes writing one file each keep the other's keys (sync() merges under the lock), and a write waits, KWin's thread with it, while another live process holds the lock", async () => {
+        await write(file("shared.ini"), "kwin", "1");
         let done = false;
-        const other = client("s9-other", [
+        client("s9-other", [
             "import QtQuick", "import QtCore",
             "QtObject {",
-            "    property int n: 0",
             `    property Settings s: Settings { location: ${file("shared.ini")} }`,
-            "    property Timer t: Timer { interval: 1; repeat: true; running: true",
-            '        onTriggered: { n += 1; s.setValue("other", String(n)); s.setValue("both", "other " + n); s.sync(); if (n === 3000) { console.log("other done"); Qt.quit(); } } }',
+            '    Component.onCompleted: { s.setValue("other", "1"); s.setValue("both", "other"); s.sync(); console.log("other done"); Qt.quit(); }',
             "}",
         ].join("\n"), (line) => {
             if (line.includes("other done")) done = true;
         });
-        const shared = path.join(stateDir, "shared.ini");
-        const has = (text: string) => { try { return readFileSync(shared, "utf8").includes(text); } catch { return false; } };
-        const wait = async (what: () => boolean) => {
-            const deadline = Date.now() + 20_000;
-            while (!what() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));
-        };
-        // KWin writes while the other process is writing.
-        await wait(() => has("other="));
-        await evalJs(`const s = ${settings(file("shared.ini"))};
-            for (let n = 1; n <= 300; n++) { s.setValue("kwin", String(n)); s.setValue("both", "kwin " + n); s.sync(); }
-            s.destroy(); return true;`);
-        const midway = done;
-        await wait(() => done);
-        expect(midway).toBe(false);
-        expect(done).toBe(true);
-        expect(await read(file("shared.ini"), "kwin")).toBe("300");
-        expect(await read(file("shared.ini"), "other")).toBe("3000");
-        expect(await read(file("shared.ini"), "both")).toBe("other 3000");
-        other.kill();
+        await waitUntil(() => done, 10_000);
+        await write(file("shared.ini"), "kwin", "2");
+        expect([await read(file("shared.ini"), "kwin"), await read(file("shared.ini"), "other"), await read(file("shared.ini"), "both")]).toEqual(["2", "1", "other"]);
+        // A lock naming a process that runs (this one, by its name): KWin's write waits until it goes.
+        const lock = path.join(stateDir, "shared.ini.lock");
+        writeFileSync(lock, `${process.pid}\n${path.basename(process.execPath)}\n${hostname()}\n00000000-0000-0000-0000-000000000000\n`);
+        setTimeout(() => rmSync(lock, { force: true }), 1_500);
+        const t0 = Date.now();
+        await write(file("shared.ini"), "kwin", "3");
+        const waited = Date.now() - t0;
+        console.info(`S9 a write behind a live process's lock waited ${waited} ms`);
+        expect(waited).toBeGreaterThan(1_400);
+        expect(await read(file("shared.ini"), "kwin")).toBe("3");
     });
 
     it("reads never take the lock; a write waits for a lock it can't read (empty, as a crash or power loss while locking leaves it) until the lock is 30 s old, and takes over one naming a dead process at once", async () => {

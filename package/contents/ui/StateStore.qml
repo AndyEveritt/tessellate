@@ -11,8 +11,9 @@
 // crash or power cut while it was being made would make a write wait, KWin
 // frozen, until it is 30 s old (143): so if a lock is there when Tessellate
 // starts (no other process writes this file), the first write waits until
-// then, when Settings takes it over at once. Reads never lock. Config.qml
-// reads kwinrc the same way.
+// then, when Settings takes it over at once. Reads never lock; another
+// process writing the file would block KWin on its lock, so none may (the
+// applet only reads it). Config.qml reads kwinrc the same way.
 
 import QtQuick
 import QtCore
