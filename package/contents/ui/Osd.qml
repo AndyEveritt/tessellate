@@ -37,6 +37,20 @@ QtObject {
             return ["view-fullscreen", message.count > 0 ? i18nd("tessellate", "Monocle %1 of %2", message.index, message.count) : i18nd("tessellate", "Monocle on")];
         case "selected":
             return ["edit-select", i18ndp("tessellate", "%1 window selected", "%1 windows selected", message.count)];
+        case "keyPreset":
+            switch (message.result) {
+            case "applied":
+                return ["input-keyboard", i18nd("tessellate", "COSMIC keys applied")];
+            case "already":
+                return ["input-keyboard", i18nd("tessellate", "COSMIC keys already applied")];
+            case "restored":
+                return ["input-keyboard", i18nd("tessellate", "Plasma shortcuts restored")];
+            case "nothing":
+                return ["input-keyboard", i18nd("tessellate", "No COSMIC keys to restore")];
+            case "failed":
+                return ["dialog-warning", i18nd("tessellate", "Shortcuts not changed: see the log")];
+            }
+            return null;
         }
         return null;
     }
