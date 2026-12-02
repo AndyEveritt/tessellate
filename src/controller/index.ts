@@ -13,6 +13,7 @@ import { Engine, wsKey, type Command, type ParkReason, type WinRef, type Workspa
 import { Driver } from "../driver/index.js";
 import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
+import { Drag, type DragHost } from "./drag.js";
 import { gapFor } from "./gap.js";
 import { Connections, Guard } from "./guard.js";
 import { Places } from "./places.js";
@@ -104,6 +105,10 @@ export class Controller {
     private readonly suspects = new Set<WinRef>();
     /** Windows opened since the last tick (not adopted or moved): they unmaximise their workspace's windows. */
     private readonly opened = new Set<WinRef>();
+    /** The gap in px: the padding the driver gives a root it takes over. */
+    private readonly gap: number;
+    /** The drag of a tiled window in progress, if any (drag.ts). */
+    private drag: Drag | null = null;
     /** Whether the focus frame and the selection highlight are shown. */
     private framed = false;
     private highlighted = false;
@@ -111,11 +116,16 @@ export class Controller {
     /** `ui`: what main.qml draws for the controller (src/ui). */
     constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI, private readonly options: ControllerOptions) {
         this.guard = new Guard(options.log ?? ((m) => console.warn(m)));
+        this.gap = gapFor(options.gap, ui);
         this.places = new Places(workspace);
         this.driver = new Driver(workspace, {
-            window: (ref) => this.tracked.get(ref)?.window ?? null,
+            // A window being moved is where the pointer is, not in its slot: the driver leaves it out until it lands.
+            window: (ref) => {
+                const t = this.tracked.get(ref);
+                return t && t.moving !== "move" ? t.window : null;
+            },
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
-            gap: gapFor(options.gap, ui),
+            gap: this.gap,
         });
         this.actions = new Actions({
             engine: this.engine,
@@ -159,6 +169,12 @@ export class Controller {
         this.guard.run(`shortcut ${name}`, () => {
             const shortcut = SHORTCUTS.find((s) => s.name === name);
             if (!shortcut || this.disposed) return;
+            // Mid-drag (global shortcuts fire then, KWIN-NOTES.md 36), Toggle Float drops the window floating.
+            if (shortcut.action.kind === "float" && this.drag) {
+                this.drag.toggleFloating();
+                this.request();
+                return;
+            }
             this.queue.push(() => this.guard.run(`shortcut ${name}`, () => this.actions.run(shortcut.action)));
             this.request();
         });
@@ -181,6 +197,8 @@ export class Controller {
         this.tracked.clear();
         this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
         this.guard.run("hiding the selection", () => this.ui.selection.hide());
+        if (this.drag) this.guard.run("hiding the outline", () => this.workspace.hideOutline());
+        this.drag = null;
         this.queue = [];
         console.info(STOPPED);
     }
@@ -268,7 +286,14 @@ export class Controller {
         });
         on(w.interactiveMoveResizeStarted, "interactiveMoveResizeStarted", () => {
             t.moving = w.move ? "move" : w.resize ? "resize" : null;
-            if (t.moving === "move") this.showHighlights();
+            if (t.moving !== "move") return;
+            // Still tiled here; KWin untiles it right after (KWIN-NOTES.md 31). A floating window moves as KWin moves it.
+            const ws = this.tiledOn(t.ref);
+            if (ws) this.drag = new Drag(this.dragHost(), t.ref, w, ws.key, w.tile);
+            this.showHighlights();
+        });
+        on(w.interactiveMoveResizeStepped, "interactiveMoveResizeStepped", () => {
+            if (this.drag?.ref === t.ref) this.drag.moved();
         });
         on(w.interactiveMoveResizeFinished, "interactiveMoveResizeFinished", () => this.moved(t));
         this.place(t);
@@ -289,16 +314,20 @@ export class Controller {
     }
 
     /**
-     * The end of an interactive move or resize. A drop (Phase 3 makes it
-     * rearrange) puts the window back in its slot, or on the output it was
-     * dropped on; KWin's own drop-time tiling happened before this signal, and
-     * the driver's manage() undoes it (KWIN-NOTES.md 32). A resize of a tiled
+     * The end of an interactive move or resize. A drag of a tiled window
+     * lands (dropped). Any other moved window goes to the workspace it is
+     * now on, as it is; one the engine has tiled meanwhile (unmaximised by
+     * the move) is put back in its slot (checkSuspects). A resize of a tiled
      * window resized its tiles: read them back.
      */
     private moved(t: Tracked): void {
         const was = t.moving;
         t.moving = null;
-        if (was === "move") {
+        const drag = this.drag?.ref === t.ref ? this.drag : null;
+        if (drag) {
+            this.drag = null;
+            this.dropped(t, drag);
+        } else if (was === "move") {
             this.place(t);
             this.suspects.add(t.ref);
         } else if (was === "resize") {
@@ -306,9 +335,77 @@ export class Controller {
         }
     }
 
+    private dragHost(): DragHost {
+        return {
+            engine: this.engine,
+            workspace: this.workspace,
+            places: this.places,
+            // A root the controller watches has been applied: its padding stands (the user's, if they changed it).
+            padding: (key) => {
+                const root = this.roots.get(rootKey(key));
+                return root ? root.tile.padding : this.gap;
+            },
+        };
+    }
+
+    /**
+     * A dragged window is released (PLAN.md, Mouse interaction, step 4).
+     * KWin's own drop-time tiling (an edge snap, Shift, Escape) happened
+     * before this signal; applying the layout undoes it (KWIN-NOTES.md 32).
+     * The window goes into the zone it was dropped in, back into its slot
+     * (cancel), or floats where it was dropped. A drop on another output or
+     * desktop moves it there as the keyboard moves do: the engine moves it,
+     * and KWin's report of it there is an expected arrival.
+     */
+    private dropped(t: Tracked, drag: Drag): void {
+        this.workspace.hideOutline();
+        const outcome = drag.finish();
+        this.stale.add(wsKey(drag.origin));
+        if (outcome.kind === "drop") {
+            this.queue.push({ kind: "drop", ws: outcome.key, win: t.ref, zone: outcome.zone });
+            if (wsKey(outcome.key) !== wsKey(drag.origin)) this.expectArrival(t.ref, outcome.key);
+            this.land(t, outcome.key);
+        } else if (outcome.kind === "cancel") {
+            this.land(t, drag.origin);
+        } else {
+            // Floating where it was dropped: the user's choice (as Toggle Float). Over a workspace with
+            // tiling off it goes there as KWin left it, floating while tiling is off; if KWin still has
+            // it on a tiled output (most of it still over that one), it floats there.
+            const on = this.places.keysOf(t.window).some((k) => wsKey(k) === wsKey(outcome.kind === "loose" ? outcome.key : drag.origin));
+            if (outcome.kind === "float" || !on) t.floated = true;
+            this.place(t);
+        }
+    }
+
+    /**
+     * Puts the window on key's output and desktop in KWin, if it isn't
+     * there: the pointer can drop it on another output while most of it is
+     * still over this one. Its outputChanged or desktopsChanged then places
+     * it; if it is there already, it is placed now.
+     */
+    private land(t: Tracked, key: WorkspaceKey): void {
+        const w = t.window;
+        const output = this.workspace.screens.find((o) => o.name === key.output);
+        const desktop = this.workspace.desktops.find((d) => d.id === key.desktop);
+        let sent = false;
+        if (output && w.output !== output) {
+            this.workspace.sendClientToScreen(w, output);
+            sent = true;
+        }
+        if (desktop && (w.desktops.length !== 1 || w.desktops[0] !== desktop)) {
+            w.desktops = [desktop];
+            sent = true;
+        }
+        if (!sent) this.place(t);
+    }
+
     private untrack(w: Window): void {
         const t = this.tracked.get(refOf(w));
         if (!t) return;
+        if (this.drag?.ref === t.ref) {
+            this.drag = null;
+            this.workspace.hideOutline();
+        }
         t.connections.disconnectAll();
         this.tracked.delete(t.ref);
         this.expected.delete(t.ref);
@@ -388,20 +485,24 @@ export class Controller {
                 if (this.places.visible(ws.key)) this.stale.add(k);
             });
         }
-        const busy = this.dragged();
         this.stale.forEach((k) => {
             const ws = this.engine.state.workspaces.get(k);
             if (!ws) this.stale.delete(k);
-            else if (this.places.visible(ws.key) && !busy.has(k)) {
+            else if (this.places.visible(ws.key)) {
                 this.stale.delete(k);
                 this.guard.run(`applying ${k}`, () => this.apply(ws));
             }
         });
         this.showHighlights();
+        if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
     }
 
     private run(cmd: Command): void {
-        this.guard.run(`engine ${cmd.kind}`, () => this.engine.apply([cmd]).forEach((k) => this.stale.add(k)));
+        this.guard.run(`engine ${cmd.kind}`, () => {
+            const changed = this.engine.apply([cmd]);
+            changed.forEach((k) => this.stale.add(k));
+            if (changed.size > 0) this.drag?.changed();
+        });
     }
 
     /**
@@ -491,15 +592,6 @@ export class Controller {
             });
         });
         this.opened.clear();
-    }
-
-    /** wsKeys of workspaces with a window being dragged: applying one would pull it back mid-drag. */
-    private dragged(): Set<string> {
-        const out = new Set<string>();
-        this.tracked.forEach((t) => {
-            if (t.moving === "move") this.engine.state.windows.get(t.ref)?.forEach((m) => out.add(m.ws));
-        });
-        return out;
     }
 
     /** The workspace of the current activity where ref is tiled (in the tree, not floating or parked, tiling on); null if none. */
