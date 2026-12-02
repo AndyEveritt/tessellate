@@ -5,7 +5,10 @@
 // like Plasma 6.8's (docs/plasma-shortcuts.md).
 
 import { describe, expect, it } from "vitest";
-import { keyCode, planApply, PRESET, sequencesFrom, steps, type ActionId, type Binding, type Sequence } from "./keypreset.js";
+import {
+    keyCode, mergeRecord, planApply, planRestore, PRESET, recordFromText, recordKeys, recordToText, sequencesFrom, steps,
+    type ActionId, type Binding, type Sequence,
+} from "./keypreset.js";
 
 const k = (text: string): Sequence => [keyCode(text)];
 const id = (component: string, action: string): ActionId => ({ component, action, componentName: component.toUpperCase(), actionName: `${action}!` });
@@ -108,5 +111,66 @@ describe("steps", () => {
             ["Window Quick Tile Left", [k("Ctrl+Left")]], ["both", []],
             ["Tessellate Focus Left", [k("Meta+Left")]], ["both", [k("Meta+B")]],
         ]);
+    });
+});
+
+describe("the record", () => {
+    it("round-trips through text, and refuses anything that isn't one", () => {
+        const record = mergeRecord(null, planApply(plasma()).changes, false);
+        expect(recordFromText(recordToText(record))).toEqual(record);
+        expect(recordFromText("")).toBeNull();
+        expect(recordFromText('{"version":2,"complete":true,"changes":[]}')).toBeNull();
+        expect(recordFromText('{"version":1,"complete":true,"changes":[{"id":{"component":"kwin","action":"x","componentName":"","actionName":""},"before":[["Meta+G"]],"after":[]}]}')).toBeNull();
+    });
+
+    it("keeps each action's first original when merged again", () => {
+        const first = mergeRecord(null, [{ id: id("kwin", "Grid View"), before: [k("Meta+G")], after: [] }], true);
+        const merged = mergeRecord(first, [{ id: id("kwin", "Grid View"), before: [k("Meta+F")], after: [] }, { id: id("kwin", "x"), before: [], after: [k("Meta+X")] }], false);
+        expect(merged.complete).toBe(false);
+        expect(merged.changes.map((c) => [c.id.action, c.before])).toEqual([["Grid View", [k("Meta+G")]], ["x", []]]);
+        expect(recordKeys(merged)).toEqual([k("Meta+G"), k("Meta+X")]);
+    });
+});
+
+describe("planRestore", () => {
+    const original = plasma();
+    const plan = planApply(original);
+    const record = mergeRecord(null, plan.changes, true);
+    const applied = after(original, plan.changes);
+
+    it("puts back every binding as it was", () => {
+        const restore = planRestore(record, applied);
+        expect(restore.skipped).toEqual([]);
+        expect(after(applied, restore.changes)).toEqual(original);
+        expect(planRestore(record, original).changes).toEqual([]);
+    });
+
+    it("restores a half-made apply exactly", () => {
+        const half = after(original, plan.changes.slice(0, 7));
+        expect(after(half, planRestore(mergeRecord(null, plan.changes, false), half).changes)).toEqual(original);
+    });
+
+    it("keeps what the user changed since, and doesn't give back a key another action has now", () => {
+        const since = applied.map((b) =>
+            b.id.action === "Window Quick Tile Left" ? bind("kwin", b.id.action, "Ctrl+Alt+Left")
+            : b.id.action === "Tessellate Focus Right" ? bind("kwin", b.id.action, "Meta+Right", "Meta+L")
+            : b);
+        since.push(bind("org.kde.app", "launch", "Meta+G"));
+        since[since.findIndex((b) => b.id.action === "Tessellate Toggle Float")] = bind("kwin", "Tessellate Toggle Float");
+        const restore = planRestore(record, since);
+        const next = after(since, restore.changes);
+        expect(keysOf(next, "Window Quick Tile Left")).toEqual([k("Ctrl+Alt+Left"), k("Meta+Left")]);
+        expect(keysOf(next, "Tessellate Focus Right")).toEqual([k("Meta+L")]);
+        expect(keysOf(next, "Grid View")).toEqual([]);
+        expect(restore.skipped).toEqual([{ id: record.changes.find((c) => c.id.action === "Grid View")!.id, key: k("Meta+G"), reason: "taken" }]);
+    });
+
+    it("skips an action that is gone or now has a multi-key sequence", () => {
+        const since = applied
+            .filter((b) => b.id.action !== "Grid View")
+            .map((b) => (b.id.action === "Window Quick Tile Top" ? bind("kwin", b.id.action, [keyCode("Meta+K"), keyCode("U")]) : b));
+        const restore = planRestore(record, since);
+        expect(restore.skipped.map((s) => [s.id.action, s.reason])).toEqual([["Window Quick Tile Top", "sequence"], ["Grid View", "unregistered"]]);
+        expect(restore.changes.map((c) => c.id.action)).not.toContain("Window Quick Tile Top");
     });
 });

@@ -162,3 +162,106 @@ export function steps(changes: readonly Change[]): { id: ActionId; keys: Sequenc
     const then = changes.filter((c) => !sameKeys(kept(c), c.after)).map((c) => ({ id: c.id, keys: c.after.slice() }));
     return [...first, ...then];
 }
+
+/**
+ * The originals: every action the preset changed, with its keys before
+ * Tessellate first changed it and after it last did. Written before any
+ * change is made, with `complete` false, and set complete once all are
+ * made, so an interrupted apply can still be restored.
+ */
+export interface PresetRecord {
+    readonly version: 1;
+    readonly complete: boolean;
+    readonly changes: readonly Change[];
+}
+
+/** The record with `changes` added: an action already in it keeps its first `before`, the user's original. */
+export function mergeRecord(old: PresetRecord | null, changes: readonly Change[], complete: boolean): PresetRecord {
+    const merged = new Map((old?.changes ?? []).map((c) => [idKey(c.id), c]));
+    for (const c of changes) {
+        const was = merged.get(idKey(c.id));
+        merged.set(idKey(c.id), { id: c.id, before: was ? was.before : c.before, after: c.after });
+    }
+    return { version: 1, complete, changes: Array.from(merged.values()) };
+}
+
+export function recordToText(record: PresetRecord): string {
+    return JSON.stringify(record);
+}
+
+function actionIdFrom(value: unknown): ActionId | null {
+    if (typeof value !== "object" || value === null) return null;
+    const v = value as { [k: string]: unknown };
+    const names = [v.component, v.action, v.componentName, v.actionName];
+    if (!names.every((n) => typeof n === "string") || v.component === "" || v.action === "") return null;
+    return { component: String(v.component), action: String(v.action), componentName: String(v.componentName), actionName: String(v.actionName) };
+}
+
+/** The record in `text`; null if it isn't one, which is never acted on. */
+export function recordFromText(text: string): PresetRecord | null {
+    let value: unknown;
+    try {
+        value = JSON.parse(text);
+    } catch {
+        return null;
+    }
+    if (typeof value !== "object" || value === null) return null;
+    const v = value as { [k: string]: unknown };
+    if (v.version !== 1 || typeof v.complete !== "boolean" || !Array.isArray(v.changes)) return null;
+    const changes: Change[] = [];
+    for (const c of v.changes as unknown[]) {
+        const cv = (typeof c === "object" && c !== null ? c : {}) as { [k: string]: unknown };
+        const id = actionIdFrom(cv.id);
+        const before = sequencesFrom(cv.before);
+        const after = sequencesFrom(cv.after);
+        if (!id || !before || !after) return null;
+        changes.push({ id, before, after });
+    }
+    return { version: 1, complete: v.complete, changes };
+}
+
+/** Every key that `record` took from or gave to an action: whose holders restore must know. */
+export function recordKeys(record: PresetRecord): Sequence[] {
+    const out: Sequence[] = [];
+    for (const c of record.changes) for (const k of [...minus(c.before, c.after), ...minus(c.after, c.before)]) if (!hasSequence(out, k)) out.push(k);
+    return out;
+}
+
+export interface RestorePlan {
+    readonly changes: readonly Change[];
+    /** Keys not given back: another action has each now, or the action can't be written (a multi-key sequence) or is gone. */
+    readonly skipped: readonly { readonly id: ActionId; readonly key: Sequence | null; readonly reason: "taken" | "sequence" | "unregistered" }[];
+}
+
+/**
+ * What restoring Plasma's shortcuts changes, given the record and the
+ * bindings of its actions and of every action with one of recordKeys().
+ * Each action loses the keys the preset gave it and gets back those it
+ * took, unless another action has one now (the user rebound it since).
+ */
+export function planRestore(record: PresetRecord, bindings: readonly Binding[]): RestorePlan {
+    const byId = new Map(bindings.map((b) => [idKey(b.id), b]));
+    const losing = new Map(record.changes.map((c) => [idKey(c.id), minus(c.after, c.before)]));
+    const changes: Change[] = [];
+    const skipped: RestorePlan["skipped"][number][] = [];
+    for (const c of record.changes) {
+        const now = byId.get(idKey(c.id));
+        if (!now) {
+            skipped.push({ id: c.id, key: null, reason: "unregistered" });
+            continue;
+        }
+        if (!singleKeys(now)) {
+            skipped.push({ id: c.id, key: null, reason: "sequence" });
+            continue;
+        }
+        let keys = minus(now.keys, minus(c.after, c.before));
+        for (const k of minus(c.before, c.after)) {
+            if (hasSequence(keys, k)) continue;
+            const taken = bindings.some((b) => b !== now && hasSequence(b.keys, k) && !hasSequence(losing.get(idKey(b.id)) ?? [], k));
+            if (taken) skipped.push({ id: c.id, key: k, reason: "taken" });
+            else keys = [...keys, k];
+        }
+        if (!sameKeys(keys, now.keys)) changes.push({ id: c.id, before: now.keys, after: keys });
+    }
+    return { changes, skipped };
+}
