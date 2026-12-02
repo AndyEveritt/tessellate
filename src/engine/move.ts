@@ -57,7 +57,7 @@ function climb(ws: Workspace, from: Location, dir: Direction): Step {
 }
 
 /** §3 S: a focused stack with several members (not one whole-selected) moves its active window, never past the edge. */
-function tabbed(state: EngineState, ws: Workspace, loc: Location): loc is Location & { node: Stack } {
+export function tabbed(state: EngineState, ws: Workspace, loc: Location): loc is Location & { node: Stack } {
     return loc.node.kind === "stack" && loc.node.windows.length > 1 && state.selection?.ws !== wsKey(ws.key);
 }
 

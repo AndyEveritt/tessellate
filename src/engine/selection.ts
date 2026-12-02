@@ -88,7 +88,7 @@ export function repairSelection(state: EngineState): void {
     state.selection = node && (path.length > 1 || node.kind === "stack") ? { ws: sel.ws, focus: node.id, path } : null;
 }
 
-/** What the UI highlights: the selected node's windows, in tree order, and its rectangle (null before setArea). */
+/** What the UI highlights: a node's (the selected one's) windows, in tree order, and its rectangle (null before setArea). */
 export interface SelectionView {
     node: NodeId;
     windows: WinRef[];
@@ -98,21 +98,25 @@ export interface SelectionView {
 /** The selection on ws, or null if there is none there (the focused window is then selected). */
 export function viewSelection(state: EngineState, ws: Workspace): SelectionView | null {
     const loc = state.selection?.ws === wsKey(ws.key) ? selectedNode(state, ws) : null;
-    if (!loc) return null;
+    return loc ? viewNode(ws, loc.node) : null;
+}
+
+/** A node of ws as the UI highlights it: its windows, in tree order, and its rectangle (null before setArea). */
+export function viewNode(ws: Workspace, node: Node): SelectionView {
     const byNode = ws.area ? rects(ws.root, ws.area) : new Map<NodeId, Rect>();
     const windows: WinRef[] = [];
     const parts: Rect[] = [];
-    forEachNode(loc.node, ({ node }) => {
-        windows.push(...nodeWindows(node));
-        const r = byNode.get(node.id);
+    forEachNode(node, ({ node: n }) => {
+        windows.push(...nodeWindows(n));
+        const r = byNode.get(n.id);
         if (r) parts.push(r);
     });
-    // The leaves tile the selected node's rectangle (invariant 6), so it is their bounding box.
+    // The leaves tile the node's rectangle (invariant 6), so it is their bounding box.
     const rect = parts.reduce<Rect | null>((a, r) => {
         if (!a) return r;
         const x = Math.min(a.x, r.x);
         const y = Math.min(a.y, r.y);
         return { x, y, width: Math.max(a.x + a.width, r.x + r.width) - x, height: Math.max(a.y + a.height, r.y + r.height) - y };
     }, null);
-    return { node: loc.node.id, windows, rect };
+    return { node: node.id, windows, rect };
 }
