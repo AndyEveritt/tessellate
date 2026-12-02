@@ -664,6 +664,8 @@ def ui_osd(c: Check) -> None:
         "keys (Meta+arrows outside monocle, Meta+Shift+arrows, Meta+S), new windows and clicks show none.",
     )
     c.ui.ask("ui-osd-when", "Messages come at once, on the right screen, and only for those keys")
+
+
 def effect_status() -> str:
     """Which tessellate-anim KWin runs, if any (`load` runs the build's development copy)."""
     for name in (kwinscript.EFFECT_DEV, kwinscript.EFFECT):
