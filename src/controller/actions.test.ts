@@ -115,16 +115,42 @@ describe("shortcuts: focus", () => {
         expect(t.kwin.plasma).toEqual(["slotSwitchToRightScreen"]);
     });
 
-    it("falls back to Plasma's quick tile for a floating window, and with tiling off", () => {
+    it("falls back to Plasma's quick tile with tiling off, for a floating window too", () => {
         const t = keys();
         t.openAll(["a"]);
+        t.press("Tessellate Toggle Tiling");
+        t.press("Tessellate Focus Up");
         t.open("dialog", { type: { transient: true } });
         t.settle();
         t.press("Tessellate Focus Left");
+        expect(t.kwin.plasma).toEqual(["slotWindowQuickTileTop", "slotWindowQuickTileLeft"]);
+    });
+
+    it("D15: reaches floating windows: from one, the nearest window that way; from a tiled one, a floating window nearer than the tree's; then the screen that way", () => {
+        const t = keys();
+        t.openAll(["a", "b"]);
+        // a's centre is (400, 450) and b's (1200, 450) in the work area; f's (800, 450).
+        const f = t.open("f", { type: { transient: true }, frame: { x: 650, y: 350, width: 300, height: 200 } });
+        t.settle();
+        expect(t.tree()).toBe("row[a, b]");
+        const steps = (dirs: string[]) =>
+            dirs.map((d) => {
+                t.press(`Tessellate Focus ${d}`);
+                return t.active();
+            });
+        expect(steps(["Right", "Left", "Left", "Right", "Right", "Left"])).toEqual(["b", "f", "a", "f", "b", "f"]);
+        expect(t.kwin.plasma).toEqual([]);
+        // Up or down nothing is that way, and no screen: nothing happens.
+        expect(steps(["Up", "Down"])).toEqual(["f", "f"]);
+        t.press("Tessellate Focus Right");
+        t.press("Tessellate Focus Right");
+        expect(t.kwin.plasma).toEqual(["slotSwitchToRightScreen"]);
+        // A minimised floating window is passed over.
         t.kwin.activate(t.kwin.windows[0]!);
-        t.press("Tessellate Toggle Tiling");
-        t.press("Tessellate Focus Up");
-        expect(t.kwin.plasma).toEqual(["slotWindowQuickTileLeft", "slotWindowQuickTileTop"]);
+        t.settle();
+        f.minimized = true;
+        t.settle();
+        expect(steps(["Right"])).toEqual(["b"]);
     });
 
     it("in monocle, Next, Previous and the arrows cycle through the screen's windows", () => {

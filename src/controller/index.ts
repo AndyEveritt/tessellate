@@ -169,6 +169,7 @@ export class Controller {
             places: this.places,
             run: (cmd) => this.run(cmd),
             expectArrival: (win, ws) => this.expectArrival(win, ws),
+            floatingFrames: (key) => this.floatingFrames(key),
             window: (ref) => this.tracked.get(ref)?.window ?? null,
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
             floated: (ref) => this.tracked.get(ref)?.floated ?? false,
@@ -953,6 +954,20 @@ export class Controller {
             if (ws && ws.tiling && !m.floating && !ws.parked.has(ref) && ws.key.activity === this.places.currentActivity()) return ws;
         }
         return null;
+    }
+
+    /** The frames of the floating windows on key's workspace that show, topmost first (ActionHost.floatingFrames). */
+    private floatingFrames(key: WorkspaceKey): Map<WinRef, Rect> {
+        const ws = this.engine.state.workspaces.get(wsKey(key));
+        const out = new Map<WinRef, Rect>();
+        const order = this.workspace.stackingOrder;
+        for (let i = order.length - 1; ws && i >= 0; i--) {
+            const w = order[i] as Window;
+            const t = this.tracked.get(refOf(w));
+            const f = w.frameGeometry;
+            if (t && ws.floating.has(t.ref) && !w.minimized) out.set(t.ref, { x: f.x, y: f.y, width: f.width, height: f.height });
+        }
+        return out;
     }
 
     /** w's frame, with the tab bar on it if it is the member a stack shows. */
