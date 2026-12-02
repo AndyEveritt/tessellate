@@ -104,7 +104,8 @@ const sameSequence = (a: Sequence, b: Sequence) => a.length === b.length && a.ev
 const hasSequence = (keys: readonly Sequence[], s: Sequence) => keys.some((k) => sameSequence(k, s));
 const without = (keys: readonly Sequence[], s: Sequence) => keys.filter((k) => !sameSequence(k, s));
 const minus = (a: readonly Sequence[], b: readonly Sequence[]) => a.filter((k) => !hasSequence(b, k));
-const sameKeys = (a: readonly Sequence[], b: readonly Sequence[]) => minus(a, b).length === 0 && minus(b, a).length === 0;
+/** Whether a and b are the same keys, in any order. */
+export const sameKeys = (a: readonly Sequence[], b: readonly Sequence[]): boolean => minus(a, b).length === 0 && minus(b, a).length === 0;
 /** Whether every key is a single key, so the D-Bus calls a script can make can write them back. */
 const singleKeys = (b: Binding) => b.keys.every((s) => s.length === 1);
 
