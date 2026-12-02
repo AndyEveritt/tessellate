@@ -104,12 +104,16 @@ describe("Driver: one member shown", () => {
         expect(["a", "b", "c"].map((r) => t.driver.hidden(r))).toEqual([false, false, false]);
     });
 
-    it("shows a hidden member that leaves the layout (floated, moved, or tiling off) instead of leaving it minimised", () => {
+    it("shows a hidden member that leaves the layout (floated, parked, closed) instead of leaving it minimised, once the batch ends", () => {
         const t = setup("stack[a, +b, c]");
         t.apply();
         t.apply({ kind: "slot", id: "x", windows: ["b", "c"], visible: "b", header: true });
+        // Once the batch of applies ends: another root's layout could have taken it.
+        expect(t.minimised()).toEqual(["a", "c"]);
+        t.driver.finish();
         expect(t.minimised()).toEqual(["c"]);
         t.apply(null);
+        t.driver.finish();
         expect(t.minimised()).toEqual([]);
     });
 

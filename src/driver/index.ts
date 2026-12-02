@@ -69,11 +69,11 @@ export class Driver {
     private readonly snapshots = new Map<string, { ws: WorkspaceKey; snapshot: Snapshot }>();
     /**
      * Members the driver has hidden and not shown since, whose frame may be
-     * stale (KWIN-NOTES.md 51): the rootKey of their slot's tile, and
-     * whether they are minimised by the driver, not since (un)minimised by
-     * KWin or the user.
+     * stale (KWIN-NOTES.md 51): the rootKey of their slot's tile, whether
+     * they are minimised by the driver, not since (un)minimised by KWin or
+     * the user, and whether they have left that root's layout since.
      */
-    private readonly hiddenMembers = new Map<WinRef, { root: string; minimised: boolean }>();
+    private readonly hiddenMembers = new Map<WinRef, { root: string; minimised: boolean; left: boolean }>();
 
     constructor(
         readonly workspace: Workspace,
@@ -216,7 +216,7 @@ export class Driver {
         const saved = this.snapshots.get(key);
         if (!saved) return;
         try {
-            this.unhide((root) => root === key);
+            this.unhide((h) => h.root === key);
             this.restoreRoot(ws, saved.snapshot);
         } finally {
             this.snapshots.delete(key);
@@ -317,17 +317,28 @@ export class Driver {
             // Minimised already, and not by the driver: the user's (parked, so this is a moment's race); left as it is.
             if (w.minimized && !h?.minimised) continue;
             w.minimized = true;
-            this.hiddenMembers.set(ref, { root: key, minimised: true });
+            this.hiddenMembers.set(ref, { root: key, minimised: true, left: false });
         }
     }
 
-    /** Forgets every hidden member whose root and WinRef pass the test, unminimising those the driver minimised. */
-    private unhide(test: (root: string, ref: WinRef) => boolean): void {
+    /**
+     * Ends a batch of applies (the controller's tick): a member hidden
+     * before that has left its root's layout (closed, floated, parked,
+     * moved to a root that doesn't hide it) is unminimised. Waiting till
+     * the batch ends lets a stack moved to another output stay hidden: the
+     * root it goes to may be applied after the one it left.
+     */
+    finish(): void {
+        this.unhide((h) => h.left);
+    }
+
+    /** Forgets every hidden member that passes the test, unminimising those the driver minimised. */
+    private unhide(test: (h: { root: string; left: boolean }) => boolean): void {
         const was = this.applyingNow;
         this.applyingNow = true;
         try {
             this.hiddenMembers.forEach((h, ref) => {
-                if (!test(h.root, ref)) return;
+                if (!test(h)) return;
                 this.hiddenMembers.delete(ref);
                 const w = h.minimised ? this.options.window(ref) : null;
                 if (w?.minimized) w.minimized = false;
@@ -395,10 +406,12 @@ export class Driver {
             if (wanted.get(w) !== t) t.unmanage(w);
         }));
         slots.forEach((s) => this.showMembers(key, s.slot, s.tile, output));
-        // A member hidden here that left the root's layout (closed, floated, parked, moved) is shown again.
+        // A member hidden here that left the root's layout is shown again when the batch ends (finish).
         const kept = new Set<WinRef>();
         slots.forEach((s) => s.slot.windows.forEach((ref) => kept.add(ref)));
-        this.unhide((root, ref) => root === key && !kept.has(ref));
+        this.hiddenMembers.forEach((h, ref) => {
+            if (h.root === key && !kept.has(ref)) h.left = true;
+        });
     }
 }
 

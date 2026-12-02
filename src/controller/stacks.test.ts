@@ -12,8 +12,13 @@ import { setup } from "./setup.testing.js";
 
 const KEY = wsKey({ activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" });
 
-function harness() {
-    const t = setup();
+const TWO_OUTPUTS = [
+    { name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } },
+    { name: "Virtual-1", geometry: { x: 1600, y: 0, width: 1600, height: 900 } },
+];
+
+function harness(outputs = TWO_OUTPUTS.slice(0, 1)) {
+    const t = setup({ outputs });
     const press = (name: string): void => {
         t.controller.trigger(name);
         t.settle();
@@ -29,8 +34,8 @@ function harness() {
 }
 
 /** stack[a, b, +c]: a stacked with Meta+S, then b and c join it as they open (PLAN.md D4). */
-function stacked() {
-    const t = harness();
+function stacked(outputs = TWO_OUTPUTS.slice(0, 1)) {
+    const t = harness(outputs);
     t.open("a");
     t.settle();
     t.press("Tessellate Toggle Stack");
@@ -104,6 +109,17 @@ describe("stacks: one member shown", () => {
         t.win("a").minimized = false;
         t.settle();
         expect([t.shown(), t.active(), t.parked()]).toEqual([["d"], "d", []]);
+    });
+
+    it("a stack moved to another screen keeps its hidden members hidden on the way", () => {
+        const t = stacked(TWO_OUTPUTS);
+        const shownOnce: string[] = [];
+        for (const c of ["a", "b"]) t.win(c).minimizedChanged.connect(() => {
+            if (!t.win(c).minimized) shownOnce.push(c);
+        });
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Move to Screen Right");
+        expect([t.tree(0), t.tree(1), t.shown(), shownOnce]).toEqual(["empty", "column[_, a+b+c]", ["c"], []]);
     });
 });
 

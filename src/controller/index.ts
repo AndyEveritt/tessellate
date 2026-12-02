@@ -601,6 +601,7 @@ export class Controller {
                 this.guard.run(`applying ${k}`, () => this.apply(ws));
             }
         });
+        this.guard.run("showing members that left their stack", () => this.driver.finish());
         this.focusShown();
         this.showHighlights();
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
