@@ -61,6 +61,13 @@ export interface SessionOptions {
     compose?: string;
     /** Extra environment for KWin and clients. */
     extraEnv?: Record<string, string>;
+    /**
+     * Animation speed (kdeglobals AnimationDurationFactor: 1 is normal, larger is slower). Default 0:
+     * no animations. Set, KWin also runs its effects with the software renderer (KWIN-NOTES.md 61).
+     */
+    animations?: number;
+    /** Lines appended to the session's kwinrc, e.g. an effect's settings group. */
+    kwinrc?: string[];
 }
 
 export interface SessionDirs {
@@ -118,6 +125,7 @@ export function sessionEnv(dirs: SessionDirs, busAddress: string, socket: string
     };
     if (process.env.LIBGL_ALWAYS_SOFTWARE) env.LIBGL_ALWAYS_SOFTWARE = process.env.LIBGL_ALWAYS_SOFTWARE;
     if (opts.compose) env.KWIN_COMPOSE = opts.compose;
+    if (opts.animations) env.KWIN_EFFECTS_FORCE_ANIMATIONS = "1";
     return { ...env, ...opts.extraEnv };
 }
 
@@ -349,10 +357,10 @@ async function makeDirs(): Promise<SessionDirs> {
     return dirs;
 }
 
-/** Deterministic defaults: no animations, so geometry settles immediately. */
+/** Deterministic defaults: no animations (unless asked for), so geometry settles immediately. */
 function writeTestConfig(dirs: SessionDirs, opts: SessionOptions): void {
     writeFileSync(path.join(dirs.config, "kwinoutputconfig.json"), JSON.stringify(outputConfig(opts)));
-    writeFileSync(path.join(dirs.config, "kdeglobals"), "[KDE]\nAnimationDurationFactor=0\n");
+    writeFileSync(path.join(dirs.config, "kdeglobals"), `[KDE]\nAnimationDurationFactor=${opts.animations ?? 0}\n`);
     writeFileSync(path.join(dirs.config, "kwinrc"), [
         "[Compositing]",
         "AnimationSpeed=0",
@@ -360,6 +368,8 @@ function writeTestConfig(dirs: SessionDirs, opts: SessionOptions): void {
         "[Windows]",
         // New windows take focus, so "the active window" is predictable.
         "FocusStealingPreventionLevel=0",
+        "",
+        ...(opts.kwinrc ?? []),
         "",
     ].join("\n"));
 }

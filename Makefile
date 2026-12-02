@@ -20,12 +20,14 @@ lint:
 	ruff check
 	ruff format --check
 
-# Bundles the script into build/main.mjs (ES2016; tsconfig.json says why).
+# Bundles the script into build/main.mjs and the tessellate-anim effect into
+# build/effect.js (ES2016; src/tsconfig.json says why).
 build:
 	npm run build
 
 # The installable KWin script: build/tessellate.kwinscript (and the same
-# package unzipped in build/tessellate/). AGENTS.md says how to install it.
+# package unzipped in build/tessellate/), and its effect,
+# build/tessellate-anim.kwinscript. AGENTS.md says how to install them.
 package: build
 	python3 tools/kwinscript.py package
 
@@ -46,8 +48,9 @@ itest:
 ci: typecheck lint package test itest
 
 # Manual session for spikes: prints the env to attach clients and gdbus.
+# Options go in ARGS, e.g. make session ARGS='--animations 1' (effects on).
 session:
-	npm run session -- --outputs 2 --probe
+	npm run session -- --outputs 2 --probe $(ARGS)
 
 # Spike S5: regenerate docs/plasma-shortcuts.md from a headless Plasma session.
 shortcuts-doc:
