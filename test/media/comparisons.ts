@@ -96,7 +96,7 @@ export const COMPARISONS: Comparison[] = [
     {
         name: "3-move-indicator",
         title: "The move indicator",
-        caption: "The orange box: the tint over the group the Editor moves into, when it shows against the windows arriving.",
+        caption: "The orange box: the group the Editor moves into, and when the tint over it shows against the windows arriving.",
         async run(stage, name) {
             await threeWindows(stage);
             await stage.clickTitle(EDITOR.title);
@@ -107,6 +107,8 @@ export const COMPARISONS: Comparison[] = [
                 marks.window(NOTES.title);
                 await clip.hold(600);
                 await clip.press("Right", ["Meta", "Shift"]);
+                // The group it went into, as it is now.
+                for (const w of [EDITOR, TERMINAL, NOTES]) marks.window(w.title);
                 marks.set(clip);
             });
         },
@@ -192,7 +194,8 @@ export const COMPARISONS: Comparison[] = [
             await stage.clip(name, stage.screen, async (clip) => {
                 marks.bars();
                 await clip.hold(600);
-                await clip.press("Left", ["Meta", "Shift"]);
+                // A swap moves the whole stack; Meta+Shift+Left would move the tab within it.
+                await clip.press("Left", ["Meta", "Ctrl", "Alt", "Shift"]);
                 marks.bars();
                 marks.set(clip);
             });
