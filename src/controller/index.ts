@@ -111,6 +111,8 @@ export class Controller {
     private readonly edited = new Set<string>();
     /** Windows whose tile or frame changed: still where the driver put them? */
     private readonly suspects = new Set<WinRef>();
+    /** Windows whose frame changed: still at their tile's (Driver.fit)? */
+    private reframed = new Set<WinRef>();
     /** Windows opened since the last tick (not adopted or moved): they unmaximise their workspace's windows. */
     private readonly opened = new Set<WinRef>();
     /** The gap in px: the padding the driver gives a root it takes over. */
@@ -311,6 +313,7 @@ export class Controller {
         on(w.tileChanged, "tileChanged", () => this.suspects.add(ref));
         on(w.frameGeometryChanged, "frameGeometryChanged", () => {
             this.suspects.add(ref);
+            this.reframed.add(ref);
             if (t.refit) this.refit(t);
             else this.noteOwnSize(t);
             if (this.workspace.activeWindow === w) this.showHighlights();
@@ -632,6 +635,7 @@ export class Controller {
                 this.guard.run(`applying ${k}`, () => this.apply(ws));
             }
         });
+        this.fit(resizing);
         this.guard.run("showing members that left their stack", () => this.driver.finish());
         this.focusShown();
         this.guard.run("tab bars", () => this.tabBars.update());
@@ -639,6 +643,23 @@ export class Controller {
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
         const active = this.workspace.activeWindow;
         this.activeAtTick = active ? refOf(active) : null;
+    }
+
+    /**
+     * Windows whose frame changed, tiled on a workspace on screen that is
+     * applied and not being resized by the user, get their tile's frame
+     * again if KWin left them at another (Driver.fit: a slow client's late
+     * ack, KWIN-NOTES.md 113).
+     */
+    private fit(resizing: Set<string>): void {
+        const reframed = this.reframed;
+        this.reframed = new Set();
+        reframed.forEach((ref) => {
+            const t = this.tracked.get(ref);
+            const ws = t && !t.moving ? this.tiledOn(ref) : null;
+            const k = ws && wsKey(ws.key);
+            if (ws && k && this.places.visible(ws.key) && !this.stale.has(k) && !resizing.has(k)) this.guard.run("fitting", () => this.driver.fit(ref));
+        });
     }
 
     /** Activates the window each refocus slot shows now, once the driver has shown it. */

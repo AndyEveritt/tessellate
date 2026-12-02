@@ -74,6 +74,8 @@ export class Driver {
      * the user, and whether they have left that root's layout since.
      */
     private readonly hiddenMembers = new Map<WinRef, { root: string; minimised: boolean; left: boolean }>();
+    /** The frame fit() last found each window at, and the one it asked for then. */
+    private readonly fitted = new Map<WinRef, { frame: Rect; want: Rect }>();
 
     constructor(
         readonly workspace: Workspace,
@@ -143,6 +145,35 @@ export class Driver {
             tile.minimumSize = size;
         } finally {
             this.applyingNow = false;
+        }
+    }
+
+    /**
+     * Gives win's window its tile's frame again if KWin has left it at
+     * another. A slow client that acks a configure after its tile went
+     * back to the size the client still had gets that configure's size:
+     * KWin applied the tile's size at once, sending nothing, so nothing
+     * else comes (KWIN-NOTES.md 113). Writing the frame sends a configure.
+     * Once per frame the window is left at, so a client that won't take
+     * its tile's size (its own minimum) isn't asked again and again. Call
+     * it for a window in its tile, shown, and not moved or resized by the
+     * user, once its workspace is applied.
+     */
+    fit(win: WinRef): void {
+        const assigned = this.assigned.get(win);
+        const w = this.options.window(win);
+        if (!assigned || !w || w.minimized || w.fullScreen || w.tile !== assigned.tile || this.applyingNow) return;
+        const [name] = JSON.parse(assigned.root) as [string, string];
+        const output = this.workspace.screens.find((o) => o.name === name);
+        if (!output) return;
+        const want = windowGeometry(assigned.tile, output.geometry);
+        const f = w.frameGeometry;
+        const frame = { x: f.x, y: f.y, width: f.width, height: f.height };
+        const last = this.fitted.get(win);
+        if (sameRect(frame, want)) this.fitted.delete(win);
+        else if (!last || !sameRect(last.frame, frame) || !sameRect(last.want, want)) {
+            this.fitted.set(win, { frame, want });
+            w.frameGeometry = want;
         }
     }
 
