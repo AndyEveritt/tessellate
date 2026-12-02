@@ -15,7 +15,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import {
     KWinSession, openTestWindow, OVERLAY_PREFIX, Probe, REPO_ROOT, windowByCaption, type ProbeState, type TestWindow,
 } from "../harness/index.js";
-import { installPackage } from "../harness/package.js";
+import { installPackage, LOCKING_ENV } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 const RUN = path.join(REPO_ROOT, "test/hw-check/run.py");
@@ -146,7 +146,8 @@ describeWithKWin("hw-check: the real-hardware checklist", () => {
         const script = Probe.attach(session);
         terminal = await openTestWindow(session, { title: TERMINAL, width: 300, height: 200 });
         const report = path.join(session.artifactsDir, "report.md");
-        const child = spawn("python3", [RUN, "--report", report], { env: session.clientEnv, stdio: ["pipe", "pipe", "inherit"] });
+        // Its drag step copies build/tessellate/ under the package lock, as tools/kwinscript.py takes it here.
+        const child = spawn("python3", [RUN, "--report", report], { env: { ...session.clientEnv, ...LOCKING_ENV }, stdio: ["pipe", "pipe", "inherit"] });
         child.stdin.on("error", () => { /* the script may exit before reading everything */ });
         const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
         const asked: string[] = [];

@@ -11,7 +11,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { KWinSession, REPO_ROOT } from "../harness/index.js";
-import { installPackage, messagesFromPackage as fromPackage, run, scripting as call, STARTED, STOPPED, until as waitUntil } from "../harness/package.js";
+import { installPackage, withPackageLock, messagesFromPackage as fromPackage, run, scripting as call, STARTED, STOPPED, until as waitUntil } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 describeWithKWin("the installable KWin script", () => {
@@ -35,7 +35,8 @@ describeWithKWin("the installable KWin script", () => {
         await scripting("start");
     }
     /** tools/kwinscript.py as on a desktop: no session file, the session's bus and folders from the environment. */
-    const hostTool = (command: "load" | "unload"): Promise<string> => run("python3", ["tools/kwinscript.py", command], session.clientEnv);
+    const hostTool = (command: "load" | "unload", env: Record<string, string> = {}): Promise<string> =>
+        run("python3", ["tools/kwinscript.py", command], { ...session.clientEnv, ...env });
 
     beforeAll(async () => {
         rmSync(data, { recursive: true, force: true });
@@ -96,19 +97,22 @@ describeWithKWin("the installable KWin script", () => {
 
     it("`load` on a desktop loads the built package in place of the running one, picking up each new build", async () => {
         const bundle = path.join(REPO_ROOT, "build/tessellate/contents/code/main.mjs");
-        const original = readFileSync(bundle, "utf8");
-        expect(original).toContain(`"${STARTED}"`);
         await setEnabled(true);
         await until("the installed copy to start", () => count(STARTED) === 4);
-        try {
-            for (const build of [1, 2]) {
-                writeFileSync(bundle, original.replace(`"${STARTED}"`, `"${STARTED} (build ${build})"`));
-                expect(await hostTool("load")).toContain("Loaded Tessellate");
-                await until(`build ${build} to start`, () => log.some((l) => l.endsWith(`${STARTED} (build ${build})`)));
+        // Other test files read build/tessellate/: edit it only under the package lock, which `load` then doesn't take.
+        await withPackageLock(async () => {
+            const original = readFileSync(bundle, "utf8");
+            expect(original).toContain(`"${STARTED}"`);
+            try {
+                for (const build of [1, 2]) {
+                    writeFileSync(bundle, original.replace(`"${STARTED}"`, `"${STARTED} (build ${build})"`));
+                    expect(await hostTool("load", { TESSELLATE_PACKAGE_LOCK: "" })).toContain("Loaded Tessellate");
+                    await until(`build ${build} to start`, () => log.some((l) => l.endsWith(`${STARTED} (build ${build})`)));
+                }
+            } finally {
+                writeFileSync(bundle, original);
             }
-        } finally {
-            writeFileSync(bundle, original);
-        }
+        });
         // The first load stopped the installed copy, the second the first.
         expect(count(STOPPED)).toBe(5);
         // Not setEnabled: KWin would unload a disabled script, whichever copy runs.
