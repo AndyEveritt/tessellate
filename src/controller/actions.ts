@@ -272,9 +272,10 @@ export class Actions {
     /**
      * D17: right after a Meta+arrow the opposite way, with focus where it
      * landed, activates the window it came from, if that is still shown
-     * where it was (tiled, or floating, on a workspace on screen, not in
-     * monocle, and not minimised); whether it did. Not from a selection,
-     * nor in monocle, where the arrows cycle (and cycle back) instead.
+     * where it was (tiled, or floating (D15), on a workspace on screen in
+     * the engine and in KWin, not in monocle, not minimised, not closed);
+     * whether it did. Not from a selection, nor in monocle, where the
+     * arrows cycle (and cycle back) instead.
      */
     private retrace(c: Context, dir: Direction): boolean {
         const from = this.trail.back(dir, c.ref, wsKey(c.key));
@@ -283,7 +284,9 @@ export class Actions {
         const w = this.host.window(from);
         const activity = places.currentActivity();
         const ws = (engine.state.windows.get(from) ?? []).map((m) => engine.state.workspaces.get(m.ws)).find((s) => s?.key.activity === activity);
-        const shown = !!w && !w.minimized && !!ws && ws.tiling && !ws.monocle && places.visible(ws.key) && (findWindow(ws.root, from) !== null || ws.floating.has(from));
+        // Where the engine has it, and where KWin has it now (a move to another desktop may not have reached the engine yet).
+        const there = !!ws && ws.tiling && !ws.monocle && places.visible(ws.key) && (findWindow(ws.root, from) !== null || ws.floating.has(from));
+        const shown = !!w && !w.minimized && there && places.keysOf(w).some((k) => places.visible(k));
         if (!shown || c.ws?.monocle || engine.selection(c.key)) {
             this.trail.clear();
             return false;

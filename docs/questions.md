@@ -224,6 +224,8 @@ frame). How it behaves at the edges:
   Screen Right then Left puts the window back in its place, but only if
   Left from there leads back to that same screen (with your portrait
   screen, Left goes to the laptop, so that is a plain move).
+- **Floating windows (Q9):** from a tiled window onto a dialog and back
+  returns to that window too, and the other way round.
 - **Not remembered:** focus from a selection (Meta+arrows narrow it,
   D11) and focus in monocle (the arrows cycle, so the opposite one cycles
   back anyway).

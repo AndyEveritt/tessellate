@@ -15,7 +15,7 @@ const TWO_OUTPUTS = [
 
 /** A controller on two outputs, captions opened in turn on output o, and press(dir) for Tessellate Focus dir. */
 function keys() {
-    const t = setup({ outputs: TWO_OUTPUTS });
+    const t = setup({ outputs: TWO_OUTPUTS, desktops: 2 });
     const openAll = (captions: string[], o = 0): Window[] =>
         captions.map((c) => {
             const w = t.open(c, { output: t.kwin.outputs[o] });
@@ -83,6 +83,56 @@ describe("D17: Meta+arrow back the way it came", () => {
         // Right: back to a; Right again: back to c, where the walk from a gives b.
         expect(t.press("Right", "Right")).toEqual(["a", "c"]);
         expect(a!.output.name).toBe("Virtual-1");
+    });
+
+    describe("with floating windows (D15)", () => {
+        /** row[a, column[b, c]], c focused, and a floating dialog f left of the column, nearer b's height than c's. */
+        const floating = () => {
+            const t = keys();
+            const w = t.example();
+            const f = t.open("f", { type: { transient: true }, frame: { x: 450, y: 330, width: 300, height: 200 } });
+            t.settle();
+            t.kwin.activate(w.c);
+            t.settle();
+            return { ...t, ...w, f };
+        };
+
+        it("tiled to floating and back: c Left gives f, Right gives c again, where from f the nearest is b", () => {
+            const t = floating();
+            expect(t.press("Left", "Right")).toEqual(["f", "c"]);
+            t.kwin.activate(t.f);
+            t.settle();
+            expect(t.press("Right")).toEqual(["b"]);
+        });
+
+        it("floating to tiled and back; never to a floating window minimised, closed or now on another desktop", () => {
+            const t = floating();
+            t.kwin.activate(t.f);
+            t.settle();
+            expect(t.press("Right", "Left")).toEqual(["b", "f"]);
+            const gone: ((f: Window) => void)[] = [
+                (f) => {
+                    f.minimized = true;
+                },
+                (f) => {
+                    f.desktops = [t.kwin.desktops[1]!];
+                },
+                (f) => f.closeWindow(),
+            ];
+            for (const away of gone) {
+                t.kwin.activate(t.f);
+                t.settle();
+                expect(t.press("Right")).toEqual(["b"]);
+                away(t.f);
+                // Then Left walks: past f, to a.
+                expect(t.press("Left")).toEqual(["a"]);
+                if (away !== gone[2]) {
+                    t.f.minimized = false;
+                    t.f.desktops = [t.kwin.desktops[0]!];
+                    t.settle();
+                }
+            }
+        });
     });
 
     const events: [string, (t: ReturnType<typeof keys>, w: { a: Window; b: Window; c: Window }) => void][] = [
