@@ -132,6 +132,8 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     "ui-focus-frame-content": framesOnBothOutputs,
     "ui-selection": (s) => !!windowByCaption(s, `${OVERLAY_PREFIX}selection`) && !!s.overlays.selection?.kwin
         && windowByCaption(s, "tessellate-hw-focus-second")?.tile?.join() === "1",
+    // Flashed (gone again after 400 ms here, with no animations), the selection hidden.
+    "ui-move-indicator": (s) => !!s.overlays.destination && !windowByCaption(s, `${OVERLAY_PREFIX}selection`),
     "ui-drag-outline": tessellateTiling,
     "ui-drag-kwin-snaps": tessellateTiling,
     "ui-drag-feel": tessellateTiling,

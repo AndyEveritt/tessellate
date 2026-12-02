@@ -95,3 +95,26 @@ built, because the plain outline may be enough and it keeps the native look.
 
 **Assumed for now:** A, unless the Phase 3 or 5 checks say the outline feels
 wrong.
+
+## Q7. How long the move indicator shows, and with the highlight off
+
+**Context:** after a keyboard move (Meta+Shift+arrows, Meta+Ctrl+Alt+arrows,
+swap), the group or stack the window went into flashes in the selection's
+look (accent band and tint), then fades out. It follows Plasma's animation
+speed: shown for 400 ms at normal speed, then a 200 ms fade (slower or
+faster with the speed slider). With animations off (Instant) it can't fade.
+It reports an action rather than focus, so the `highlight` setting (Border,
+Dim inactive, Both, Off) doesn't turn it off. Moves to another desktop and
+drags don't flash it.
+
+**Options:**
+- A. As built: 400 ms + 200 ms fade, following the animation speed; with
+  Instant, shown for 400 ms with no fade; in every highlight mode.
+- B. Longer (about a second before the fade), if 400 ms is gone before you
+  look.
+- C. Nothing with Instant: no animations means no flash either.
+- D. Off with `highlight` Off too, or a setting of its own on the settings
+  page.
+- E. Also flash after a move to another desktop, on the desktop shown.
+
+**Assumed for now:** A.
