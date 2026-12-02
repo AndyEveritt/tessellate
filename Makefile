@@ -67,8 +67,11 @@ shortcuts-doc:
 # The docs' screenshots and GIFs (docs/images/), filmed in headless KWin
 # sessions (test/media/): after any visual change. ONLY=name[,name] makes
 # just those (a scenario or a take), FORCE=1 rewrites clips whose settled
-# frames haven't changed, EFFECT=id[=package] animates with another effect. KWin sessions start under the lock KWIN_LOCK, so
-# two runs never share the machine (filming needs the CPU to itself).
+# frames haven't changed. Layout changes are animated by Geometry Change, as
+# users see them (fetched once at its pinned release, test/harness/
+# geometry-change.ts); EFFECT=none films without it, EFFECT=id[=package]
+# with another effect. KWin sessions start under the lock KWIN_LOCK, so two
+# runs never share the machine (filming needs the CPU to itself).
 KWIN_LOCK ?= test-artifacts/.build/kwin-sessions.lock
 media: package
 	@mkdir -p $(dir $(KWIN_LOCK))

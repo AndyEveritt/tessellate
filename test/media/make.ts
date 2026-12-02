@@ -7,7 +7,8 @@
 // NAME is a scenario or one of its takes. --reuse encodes the takes filmed
 // last time again, without KWin: for trying encoder settings. --effect
 // names the KWin effect that animates layout changes (stage.ts), by
-// default Tessellate's own. A still is written only if its pixels changed
+// default Geometry Change, fetched at its pinned release; `none` films
+// with none. A still is written only if its pixels changed
 // beyond rendering's noise (likeness.ts); a clip only if its fingerprint
 // (timeline.ts) or its settled frames did, recorded in
 // docs/images/fingerprints.json; or with --force. Frames and the
@@ -40,7 +41,7 @@ const ENCODING = "gif-2";
  * shows in the settled frames; a change to how make.ts encodes bumps
  * ENCODING.)
  */
-const MOTION_SOURCES = ["package/contents/ui", "src/effect", "test/media/cue.qml"];
+const MOTION_SOURCES = ["package/contents/ui", "test/media/cue.qml"];
 
 function sourcesDigest(): string {
     const hash = createHash("sha256");
