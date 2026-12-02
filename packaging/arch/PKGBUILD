@@ -29,4 +29,5 @@ sha256sums=('SKIP')
 package() {
     cd "tessellate-$_version"
     python tools/dist.py install --destdir "$pkgdir"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }

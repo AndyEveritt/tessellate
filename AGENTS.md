@@ -217,7 +217,9 @@ install --destdir D` (all the recipes run) puts at
 `D/usr/share/kwin/scripts/tessellate`,
 `D/usr/share/kwin/effects/tessellate-anim` (`KWIN-NOTES.md` 147) and
 `D/usr/share/plasma/plasmoids/org.tessellate.toggle`, where Plasma finds
-system-wide applets; it runs on Python 3.11 or later. One package: the
+system-wide applets; it runs on Python 3.11 or later. The recipes also
+ship `README.md` as documentation (`%doc`; on Arch in
+`/usr/share/doc/kwin-tessellate/`). One package: the
 applet is released with the script and does nothing without it, and what
 it needs (Plasma's shell, `kwriteconfig6`, `kcmshell6`) every Plasma
 session has; a user who doesn't want it doesn't add it to a panel. A copy

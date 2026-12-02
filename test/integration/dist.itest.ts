@@ -63,7 +63,7 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
         const names = listing.map((l) => l.split(/\s+/).at(-1)!);
         expect(names.every((n) => n === `${top}/` || n.startsWith(`${top}/`))).toBe(true);
         expect(listing.every((l) => l.split(/\s+/)[1] === "0/0")).toBe(true);
-        for (const file of ["src/main.ts", "package/metadata.json", "LICENSES/GPL-2.0-or-later.txt", "packaging/arch/PKGBUILD",
+        for (const file of ["README.md", "src/main.ts", "package/metadata.json", "LICENSES/GPL-2.0-or-later.txt", "packaging/arch/PKGBUILD",
             "packaging/rpm/kwin-tessellate.spec", "tools/dist.py", "build/tessellate/contents/code/main.mjs",
             "build/tessellate/metadata.json", "build/tessellate-anim/contents/code/main.js",
             "build/tessellate-toggle/contents/code/applet.mjs", "build/tessellate-toggle/contents/ui/main.qml"]) {
