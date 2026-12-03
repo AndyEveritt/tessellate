@@ -147,15 +147,32 @@ for (const c of CASES) {
             await input.move(press);
             await input.button("left", true);
             for (let i = 1; i <= 3; i++) await input.move({ x: press.x, y: press.y + (200 * i) / 3 });
-            const s = await probe.waitFor((st) => {
-                const g = windowByCaption(st, "Dragging c")?.frame;
-                return !!g && g.x <= away.x && away.x <= g.x + g.width && g.y <= away.y && away.y <= g.y + g.height;
-            }, { description: "c's ghost under the pointer" });
-            const ghost: Rect = windowByCaption(s, "Dragging c")!.frame;
-            await screenshot(session, "2-ghost");
+            // The ghost's window covers the output and the tab is drawn in it (TabGhost.qml): its box is found on screen.
+            const s = await probe.waitFor((st) => JSON.stringify(windowByCaption(st, "Dragging c")?.frame) === JSON.stringify(st.screens[0]!.geometry), { description: "c's ghost over the output" });
+            const output: Rect = s.screens[0]!.geometry;
+            // A row 3 px inside the tab's top edge (held by the middle of its height, as pressed), clear of its icon and title.
+            const ry = Math.floor((away.y - bar.height / 2 + 3) * c.scale);
+            const close = (p: string, q: string) => channels(p).reduce((d, v, k) => d + Math.abs(v - channels(q)[k]!), 0) < 60;
+            /** The tab's span along that row, logical px: from the pointer's pixel out to its border either side. */
+            const box = (png: Pixels): [number, number] => {
+                const x = Math.floor(away.x * c.scale);
+                const inside = png.pixel(x, ry);
+                let [l, r] = [x, x];
+                while (l > 0 && close(png.pixel(l - 1, ry), inside)) l--;
+                while (r < png.width - 1 && close(png.pixel(r + 1, ry), inside)) r++;
+                return [l / c.scale, (r + 1) / c.scale];
+            };
+            // The tab is drawn a frame or so after the motion that put it there.
+            let span: [number, number] = [output.x, output.x + output.width];
+            for (let i = 0; i < 20 && !(span[1] - span[0] > 40 && span[1] - span[0] < output.width / 3); i++) {
+                span = box(readPng(await screenshot(session, "2-ghost")));
+            }
+            expect(span[1] - span[0], "the tab's width").toBeGreaterThan(40);
+            expect(span[1] - span[0], "the tab's width").toBeLessThan(output.width / 3);
             // Held near its leading end: its left in LTR, its right in RTL.
-            const held = c.rtl ? ghost.x + ghost.width - away.x : away.x - ghost.x;
-            expect(held).toBeLessThan(ghost.width / 2);
+            const held = c.rtl ? span[1] - away.x : away.x - span[0];
+            expect(held).toBeGreaterThan(0);
+            expect(held).toBeLessThan((span[1] - span[0]) / 2);
             // Back over the bar, where it was: the drag cancels and nothing changes.
             for (let i = 2; i >= 0; i--) await input.move({ x: press.x, y: press.y + (200 * i) / 3 });
             await input.button("left", false);
