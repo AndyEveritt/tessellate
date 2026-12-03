@@ -194,10 +194,10 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await activate("c");
     });
 
-    it("Meta+O flips the focused window's group; Meta+Alt+Shift+arrows resize its tile by 48 px", async () => {
+    it("Meta+O rotates the focused window's group clockwise, Meta+Shift+O back; Meta+Alt+Shift+arrows resize its tile by 48 px", async () => {
         await press("O", ["Meta"]);
-        await tree("row[a, row[b, c]]");
-        await press("O", ["Meta"]);
+        await tree("row[a, row[c, b]]");
+        await press("O", ["Meta", "Shift"]);
         await tree("row[a, column[b, c]]");
         await activate("a");
         const width = (x: ProbeState) => x.tiles["Virtual-0"]!.children[0]!.abs.width;

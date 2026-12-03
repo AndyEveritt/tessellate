@@ -54,7 +54,8 @@ KWin itself registers `kwin`, `KDE Keyboard Layout Switcher` and, through its sc
 | `Meta+?` | Previous (pressed as Meta+Shift+/ on US layouts) | free | — |
 | `Meta+F` | Float / tile | free | — |
 | `Meta+S` | Toggle stack | free | — |
-| `Meta+O` | Toggle orientation | free | — |
+| `Meta+O` | Rotate group clockwise | free | — |
+| `Meta+Shift+O` | Rotate group counterclockwise | kwin: Minimize all other windows (`minimizeAllOthers`) | only with the minimizeall script enabled (off by default) |
 | `Meta+Ctrl+Alt+Shift+Left` | Swap with the window in that direction | free | — |
 | `Meta+Ctrl+Alt+Shift+Right` | Swap with the window in that direction | free | — |
 | `Meta+Ctrl+Alt+Shift+Up` | Swap with the window in that direction | free | — |
