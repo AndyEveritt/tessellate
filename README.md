@@ -55,7 +55,7 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![Meta+Ctrl+Shift+Right moves the Notes window to desktop 2, where it fills the screen, and Meta+Ctrl+Shift+Left brings it back; Meta+U selects the right column and Meta+Ctrl+Shift+Right moves it to desktop 2; the panel's pager shows each desktop's windows](docs/images/desktops.gif)
 
-**Drag and drop** a window by its title bar onto another, no key held. Once the pointer has left the window's place for half a second, the others close up, and as it rests on a spot for a moment they make room there, with KWin's outline round the space; a quick pass over a spot changes nothing. Release to drop it there, or press Escape to put everything back.
+**Drag and drop** a window by its title bar onto another, no key held. Once the pointer has left the window's place for half a second, the others close up, and as it rests on a spot for a moment they make room there, with KWin's outline round the space; a quick pass over a spot doesn't move them. Release to drop it where the pointer is, even before they have made room, or press Escape to put everything back.
 
 ![The Terminal dragged by its title bar onto the Editor's left part: the Notes closes up and the Editor moves right to make room on the left, KWin's outline round the space, then the Terminal is dropped there](docs/images/drag-drop.gif)
 

@@ -596,11 +596,12 @@ def ui_drag(c: Check) -> None:
         "Live reflow: half a second after the pointer leaves the window's own place, the other",
         "windows close up and make room (an empty space) where it would land; after that each new",
         "place takes effect 150 ms after the pointer reaches it, so crossing a place quickly",
-        "changes nothing. Releasing before a new place has taken effect drops it where the empty",
-        "space is. Escape puts the layout back as it was. Does the reflow feel calm, neither",
-        "jumpy nor sluggish? Are the two delays right?",
+        "doesn't move the layout. A release always drops it where the pointer is, even before",
+        "the layout has made room there: drag quickly and release at once, onto this screen and",
+        "the other. Escape puts the layout back as it was. Does the reflow feel calm, neither",
+        "jumpy nor sluggish? Are the two delays right? Does a quick drag land where released?",
     )
-    c.ui.ask("ui-drag-reflow", "The other windows make room smoothly, and the delays feel right")
+    c.ui.ask("ui-drag-reflow", "The other windows make room smoothly, the delays feel right, quick drags land where released")
     c.ui.say(
         "With a group of two windows beside a third, drag the third into the gap between the",
         "two until the empty space opens there: it stays while the pointer is within about",
