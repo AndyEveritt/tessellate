@@ -113,9 +113,12 @@ export interface ProbeMove {
     n: number;
     /**
      * "drop" is logged after a setMoveHooks manage has run, "reflow" after its reflow batch has run (with
-     * `results`), "escape" when the setEscapeShortcut shortcut fires during a move.
+     * `results`), "hook" after a batch of its `run` has run (with `hook` and `results`), "escape" when the
+     * setEscapeShortcut shortcut fires during a move.
      */
-    ev: "start" | "step" | "finish" | "drop" | "reflow" | "escape";
+    ev: "start" | "step" | "finish" | "drop" | "reflow" | "hook" | "escape";
+    /** Only on "hook": the event whose batch ran. */
+    hook?: MoveHookEvent;
     id: string;
     move: boolean;
     resize: boolean;
@@ -128,9 +131,15 @@ export interface ProbeMove {
     pick: TileRefPath | null;
     /** The window's frameGeometryAboutToChange signals since its previous entry (KWin calls moveResize: spike S10). */
     about: number;
-    /** Only on "reflow": each command's outcome. */
+    /** Only on "reflow" and "hook": each command's outcome. */
     results?: ({ ok: true; value: unknown } | { ok: false; error: string })[];
 }
+
+/**
+ * The events setMoveHooks' `run` acts on: the move's start, step and finish signals, and "untile", the moved
+ * window's requestedTileChanged to no tile (KWin's untile on the first motion, KWIN-NOTES.md 31).
+ */
+export type MoveHookEvent = "start" | "untile" | "step" | "finish";
 
 /** A probe command, as setMoveHooks' reflow batches hold them. */
 export type ProbeCommand = { [A in keyof ProbeActions]: { action: A; args: ProbeActions[A] } }[keyof ProbeActions];
@@ -289,7 +298,15 @@ export interface ProbeActions extends OverlayActions {
          * then show the outline if `outline` is set (on that tick, whatever its When).
          */
         reflow?: ProbeCommand[][];
+        /** On each such event of the moved window, run the next batch of commands, in the handler or on the next tick (spike S11). */
+        run?: Partial<Record<MoveHookEvent, { when?: When; batches: ProbeCommand[][] }>>;
     };
+    /**
+     * Gives the window this size, placed so the pointer is at the same fraction of its frame as now ("fraction", the
+     * default), at the same offset from its top-left kept 20 px inside the new size ("pixels"), or at {fx, fy}.
+     * Returns the frame written.
+     */
+    resizeMoved: { caption: string; width: number; height: number; keep?: "fraction" | "pixels" | { fx: number; fy: number } };
     /** While active, a session shortcut on Escape that logs an "escape" move entry (as the tab drag-out's, KWIN-NOTES.md 117). */
     setEscapeShortcut: { active: boolean };
     // Hiding stack members (spike S3).

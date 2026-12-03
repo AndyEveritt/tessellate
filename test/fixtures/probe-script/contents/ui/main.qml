@@ -177,6 +177,7 @@ Item {
         w.interactiveMoveResizeStepped.connect(() => onMove("step", w));
         w.interactiveMoveResizeFinished.connect(() => onMove("finish", w));
         w.frameGeometryAboutToChange.connect(() => { root.aboutToChange[w.internalId] = (root.aboutToChange[w.internalId] || 0) + 1; });
+        w.requestedTileChanged.connect(() => onRequestedTile(w));
         watchHiding(w);
     }
 
@@ -327,7 +328,22 @@ Item {
         // Logs every frame a window whose caption starts with `prefix` gets ("" stops), from now on.
         watchFrames: a => { root.frameWatch = a.prefix; root.frameLog = []; },
         hideOutline: () => KWin.Workspace.hideOutline(),
-        setMoveHooks: a => { root.moveHooks = a; root.reflowDone = 0; },
+        setMoveHooks: a => { root.moveHooks = a; root.reflowDone = 0; root.hookDone = {}; },
+        // Gives the window this size, placed so the pointer is at the same fraction of the frame as now ("fraction",
+        // as KWin places a moved window), at the same offset from the frame's top-left, kept 20 px inside ("pixels"),
+        // or at {fx, fy} of the new frame. Returns the frame written.
+        resizeMoved: a => {
+            const w = windowByCaption(a.caption);
+            const f = w.frameGeometry;
+            const c = KWin.Workspace.cursorPos;
+            const keep = a.keep || "fraction";
+            const at = keep === "fraction" ? { x: (c.x - f.x) / f.width * a.width, y: (c.y - f.y) / f.height * a.height }
+                : keep === "pixels" ? { x: Math.min(c.x - f.x, a.width - 20), y: Math.min(c.y - f.y, a.height - 20) }
+                : { x: keep.fx * a.width, y: keep.fy * a.height };
+            const r = Qt.rect(Math.round(c.x - at.x), Math.round(c.y - at.y), a.width, a.height);
+            w.frameGeometry = r;
+            return rect(r);
+        },
         // A session shortcut on Escape while active (as Tessellate's tab drag-out has one); each press logs an "escape" move entry.
         setEscapeShortcut: a => {
             if (root.escapeHandler) {
@@ -402,8 +418,13 @@ Item {
     // runs the next batch of probe commands ({action, args}) on the tick
     // after each step, before the outline, as a live reflow would rewrite
     // the tiles mid-move (spike S10), and logs a "reflow" entry with the
-    // results. Each entry's `about` counts the window's
-    // frameGeometryAboutToChange since its previous entry.
+    // results. {run: {start | untile | step | finish: {when, batches}}}
+    // runs the next batch of probe commands on each such event of the moved
+    // window ("untile": its requestedTileChanged to no tile while it is
+    // moved, as KWin's untile on the first motion emits it) and logs a
+    // "hook" entry with the event and the results (spike S11). Each entry's
+    // `about` counts the window's frameGeometryAboutToChange since its
+    // previous entry.
 
     // ---- Frames, change by change -------------------------------------------
     // watchFrames logs, in `frames` (last 200), each window whose caption
@@ -427,6 +448,8 @@ Item {
     property var aboutToChange: ({})
     // How many of moveHooks.reflow's batches have run.
     property int reflowDone: 0
+    // How many of each moveHooks.run event's batches have run.
+    property var hookDone: ({})
     property var movingWindow: null
     property var escapeHandler: null
 
@@ -493,6 +516,27 @@ Item {
         }
     }
 
+    function runHook(name, w) {
+        const h = root.moveHooks.run ? root.moveHooks.run[name] : null;
+        if (!h) {
+            return;
+        }
+        hook(h.when || "now", () => {
+            const done = root.hookDone[name] || 0;
+            root.hookDone[name] = done + 1;
+            if (done < h.batches.length) {
+                logMove("hook", w, { hook: name, results: runBatch(h.batches[done]) });
+            }
+            schedule("hook");
+        });
+    }
+
+    function onRequestedTile(w) {
+        if (root.movingWindow === w && w.move && !w.tile) {
+            runHook("untile", w);
+        }
+    }
+
     function onMove(ev, w) {
         count("window.interactiveMoveResize" + { start: "Started", step: "Stepped", finish: "Finished" }[ev]);
         logMove(ev, w);
@@ -503,6 +547,7 @@ Item {
         } else if (ev === "finish") {
             root.movingWindow = null;
         }
+        runHook(ev, w);
         if (ev === "step" && hooks.reflow) {
             // One callback for the batch and the outline, so the outline comes after the writes.
             Qt.callLater(() => {
