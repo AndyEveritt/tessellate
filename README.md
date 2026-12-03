@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin script: it arranges your windows in KWin's own tiles, so Plasma's tile editor (Meta+T), edge resizing, gaps, outline and window decorations all keep working on its layout.
 
-![Three windows opening one after another: each new one splits the active window along its longer side](docs/images/tiling.gif)
+![Tessellate in Plasma: a new window splits the Terminal; Meta+Left and Meta+Right move the focus away and back; Meta+O turns the Terminal and Notes column into a row and Meta+Shift+O turns it back; a new window, the Files, splits the Notes, and Meta+Shift+Right moves it out beside the column; Meta+U selects the column, Meta+S stacks it and Meta+/ shows its other tab; Meta+M shows the stack alone and brings the layout back; Meta+F floats the Files, Meta+Shift+Left nudges it and Meta+F tiles it again, under the stack; the Files dragged by its title bar onto the Editor's upper part, KWin's outline showing its place, and dropped there](docs/images/overview.gif)
 
 ## Features
 
@@ -26,6 +26,10 @@ Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin 
 ## A closer look
 
 The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at the bottom of the screen just before they are pressed.
+
+**Tiling**: a new window splits the active one along its longer side, so windows fill the screen as they open.
+
+![Three windows opening one after another: each new one splits the active window along its longer side](docs/images/tiling.gif)
 
 **Focus** moves with Meta+arrows, and a border in your accent colour follows it. Meta+Right after Meta+Left goes back to the window you came from.
 
