@@ -111,6 +111,13 @@ describe("held roots", () => {
         for (let i = 1; i <= BUILT_KEPT + 2; i++) d.apply(KEY, { ...ROW, weights: [i / 20, 1 - i / 20] });
         expect(d.heldRoots()[0]?.built.map((b) => b.tree !== 0 && b.tree.c[0]![0])).toEqual(Array.from({ length: BUILT_KEPT }, (_, i) => (i + 3) / 20));
     });
+
+    it("keep each tree once, a tree built again as the newest: a drag's preview builds the same few again and again", () => {
+        const t = setup();
+        const d = t.driver();
+        for (const w of [0.5, 0.3, 0.5, 0.3, 0.5]) d.apply(KEY, { ...ROW, weights: [w, 1 - w] });
+        expect(d.heldRoots()[0]?.built.map((b) => b.tree !== 0 && b.tree.c[0]![0])).toEqual([0.3, 0.5]);
+    });
 });
 
 describe("builtFrom", () => {
