@@ -91,9 +91,8 @@ export type DragSource =
     | { kind: "tab" };
 
 /**
- * What the layouts show the window landing in: its slot, or nothing (no
- * outline); floating over a workspace with tiling off; or the zone in
- * effect.
+ * What the layouts show the window landing in: its slot, or nothing;
+ * floating over a workspace with tiling off; or the zone in effect.
  */
 type Landing =
     | { kind: "cancel" }
@@ -101,7 +100,7 @@ type Landing =
     | { kind: "zone"; key: WorkspaceKey; target: DropTarget };
 
 export class Drag {
-    /** Toggle Float was pressed (an odd number of times) during the drag: drop it floating, no outline. */
+    /** Toggle Float was pressed (an odd number of times) during the drag: drop it floating, at its floating size. */
     floating = false;
     /** KWin maximised the window as it was released (the top edge's maximise zone, KWIN-NOTES.md 97). */
     maximised = false;
@@ -195,8 +194,8 @@ export class Drag {
     }
 
     /**
-     * Toggle Float during the drag: drop it floating (and hide the
-     * outline), or not after all. Floating, the slot closes and the zone in
+     * Toggle Float during the drag: drop it floating (the window takes
+     * its floating size), or not after all. Floating, the slot closes and the zone in
      * effect goes, so the layouts show what the drop will leave; tiling
      * again, zones take effect from none (PLAN.md decisions log, Q26).
      */
@@ -262,7 +261,7 @@ export class Drag {
         const landing = this.landing;
         if (this.source.kind === "move") {
             if (this.cancelled || !(this.floating || landing.kind === "loose")) workspace.hideOutline();
-        } else if (!this.cancelled && !this.floating && landing.kind === "zone") workspace.showOutline(this.outline(landing.key, landing.target.rect));
+        } else if (!this.cancelled && !this.floating && landing.kind === "zone") workspace.showOutline(this.frameAt(landing.key, landing.target.rect));
         else workspace.hideOutline();
     }
 
@@ -294,7 +293,7 @@ export class Drag {
     /** The size of a window's frame in a slot at r (the engine's rectangle) on key: below the tab bar if it is a stack's. */
     private frameIn(key: WorkspaceKey, r: Rect, stacked: boolean): Size {
         const h = stacked ? Math.min(this.host.header, r.height / 2) : 0;
-        const f = this.outline(key, { x: r.x, y: r.y + h, width: r.width, height: r.height - h });
+        const f = this.frameAt(key, { x: r.x, y: r.y + h, width: r.width, height: r.height - h });
         return { width: f.width, height: f.height };
     }
 
@@ -406,7 +405,7 @@ export class Drag {
      * rectangle): the tile's pixels (KWIN-NOTES.md 43) inside the root's
      * padding, full at the work area's edges and half between tiles (6).
      */
-    private outline(key: WorkspaceKey, r: Rect): Rect {
+    private frameAt(key: WorkspaceKey, r: Rect): Rect {
         const area = this.host.engine.state.workspaces.get(wsKey(key))?.area ?? r;
         const padding = this.host.padding(key);
         const [left, top] = [Math.round(r.x), Math.round(r.y)];

@@ -118,7 +118,7 @@ export class Engine {
     /**
      * Where the dragged window (preview's) lands if the zone under point
      * (global logical px, as the work area) over this workspace takes
-     * effect, and the rectangle it will have there, for the outline (rules
+     * effect, and the rectangle it will have there, for the preview (rules
      * doc §10), found on the workspace as the preview shows it. Over the
      * placeholder, and nodes only the preview has, the zone in effect holds:
      * it is the answer. null cancels: over its own slot before it closed,

@@ -1031,7 +1031,7 @@ export class Controller {
         this.guard.run("floating windows above tiled ones", () => this.layer.update());
         this.showHighlights();
         this.guard.run("move indicator", () => this.indicator.show());
-        if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
+        if (this.drag) this.guard.run("drag outlines", () => this.drag?.show());
         if (this.escapeHeld !== (this.drag !== null)) {
             this.escapeHeld = this.drag !== null;
             this.guard.run("Escape", () => this.ui.cancelKey.hold(this.escapeHeld));

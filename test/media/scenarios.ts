@@ -91,7 +91,7 @@ export const SCENARIOS: Scenario[] = [
                 await clip.press("F", ["Meta"]);
                 await clip.press("Left", ["Meta", "Shift"]);
                 await clip.press("F", ["Meta"]);
-                // The Files by its title bar onto the Editor's upper part, KWin's outline showing it will go above.
+                // The Files by its title bar onto the Editor's upper part: the Editor makes room below, and the Files takes the space's shape.
                 await clip.drag(titleBar(stage.window(FILES.title)), [{ x: 210, y: 70 }], 1500, { dropAfterMs: 600 });
             }, { holdMs: 450, cursor: true });
         },
@@ -187,7 +187,7 @@ export const SCENARIOS: Scenario[] = [
             await threeWindows(stage);
             await stage.clip("drag-drop", stage.screen, async (clip) => {
                 await clip.hold(500);
-                // The Terminal by its title bar onto the Editor's left part: KWin's outline shows where it will go.
+                // The Terminal by its title bar onto the Editor's left part: the Editor makes room, and the Terminal takes the space's shape.
                 await clip.drag(titleBar(stage.window(TERMINAL.title)), [{ x: 100, y: 260 }], 1200, { dropAfterMs: 700 });
             }, { cursor: true });
         },

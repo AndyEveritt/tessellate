@@ -43,7 +43,7 @@ When you fix one, or find a new one, update this file in the same change.
 
 ## Mouse
 
-- **KWin's outline can flash at a screen edge.** Dragging a window near a screen edge or corner can show KWin's own quick-tile outline for a moment before Tessellate's preview replaces it; the drop always goes where Tessellate's outline showed. *Status:* KWin (`PLAN.md`, Optional upstream contributions, 4).
+- **KWin's outline can flash at a screen edge.** Dragging a window near a screen edge or corner can show KWin's own quick-tile outline for a moment before Tessellate hides it; the drop always goes where the dragged window showed. *Status:* KWin (`PLAN.md`, Optional upstream contributions, 4).
 - **No modifier to drop a window floating.** A script can't read the keys held during a drag. *Workaround:* press Meta+F while dragging. *Status:* KWin (`KWIN-NOTES.md` 36).
 
 ## Windows and layouts
@@ -60,6 +60,7 @@ When you fix one, or find a new one, update this file in the same change.
 - **The border can drift from its window on a stack swap.** Swapping a stack with its neighbour (Meta+Ctrl+Alt+Shift+arrow), Geometry Change glides the focus frame from a place KWin gave it on the way, apart from the window, until both land. *Status:* accepted (`PLAN.md`, Animations).
 - **A new window glides in apart from its border.** Geometry Change glides a new window from where it opened to its tile, while the focus border and, in a stack, the tab bar are already round the tile. *Status:* accepted (`PLAN.md`, Animations).
 - **The move indicator doesn't glide.** It appears where the moved windows land while Geometry Change still glides them there: it is a new window each time, which the effect doesn't animate. *Status:* accepted (`PLAN.md`, Animations).
+- **Nothing glides during a drag.** While a window is dragged, the other windows making room and the dragged window taking the size of where it will land jump to their new places: Geometry Change animates nothing while any window is moved by the pointer (`KWIN-NOTES.md` 187). The drop's last changes glide. *Status:* Geometry Change (`PLAN.md`, Animations).
 - **The tab bar glides on its own.** Geometry Change glides a stack's tab bar as a window of its own, beside the stack's window rather than with it. *Status:* accepted (`PLAN.md`, Animations).
 - **Animations aren't only Tessellate's.** Geometry Change animates any change of a normal window's frame that isn't a drag, whoever made it: also a new window's first placement, maximising (over KWin's own maximise animation, in version 1.5), fullscreen changes and a stack member shown again; and a second change mid-glide starts a new glide instead of carrying on. *Workaround:* exclude a window class in Geometry Change's settings, or turn it off. *Status:* KWin: an effect can't tell Tessellate's changes from others (`PLAN.md`, Optional upstream contributions, 5).
 

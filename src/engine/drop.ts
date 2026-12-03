@@ -37,7 +37,7 @@ export interface Point {
     y: number;
 }
 
-/** A zone, and the rectangle the dragged window will have there: what the preview outlines. */
+/** A zone, and the rectangle the dragged window will have there: what the preview shows. */
 export interface DropTarget {
     zone: DropZone;
     rect: Rect;
@@ -182,7 +182,7 @@ const BANDS: Direction[] = ["left", "up", "right", "down"];
  * own, and once closed has left its stack (Z19, Z20). A zone in effect shows
  * the tree after the drop there, with the window's slot an empty tile (the
  * placeholder) where it will go; a stack zone shows the tree without it
- * (the controller outlines the stack). A workspace in monocle shows no
+ * (the dragged window takes a member's size). A workspace in monocle shows no
  * change. All on copies: the state is untouched, and its id counter too, so
  * the drop gives the same ids as the preview of its zone.
  */
