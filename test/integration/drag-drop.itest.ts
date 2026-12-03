@@ -13,7 +13,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import {
-    contains, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
+    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
     type InputClient, type Point, type ProbeState, type ProbeTile, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -110,6 +110,8 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         pointer = to;
     }
     const release = () => input.button("left", false);
+    /** The keys of Tessellate's Escape shortcut, while KGlobalAccel lists it (a session shortcut, KWIN-NOTES.md 117). */
+    const cancelKey = async () => (await globalShortcuts(session.bus)).filter((g) => g.action.includes("Tessellate Cancel Drag")).map((g) => g.keys);
 
     beforeAll(async () => {
         const data = path.join(REPO_ROOT, "test-artifacts/.build/drag-drop-data");
@@ -212,10 +214,50 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         await grab("b");
         await hover({ x: 100, y: 450 });
         await outline(LEFT);
+        expect(await cancelKey()).toEqual([["Esc"]]);
         await input.keyPress("Escape");
+        // The shortcut's press reaches Tessellate after KWin has handled the key: a release sent with it can come first (KWIN-NOTES.md 181).
+        await outline(null);
         await release();
         await tree("row[a, b]");
         await frame("b", right);
+    });
+
+    it("takes Escape while the drag lasts: at a screen edge, where KWin would quick-tile the window after its own cancel, it still lands back in its slot", async () => {
+        await open("a", "b");
+        const right = windowByCaption(probe.latest(), "b")!.frame;
+        expect(await cancelKey()).toEqual([]);
+        await grab("b");
+        await hover({ x: 4, y: 450 });
+        await outline(LEFT);
+        expect(await cancelKey()).toEqual([["Esc"]]);
+        await input.keyPress("Escape");
+        await outline(null);
+        // KWin never saw the key (KWIN-NOTES.md 178): its move goes on, the window under the pointer, till the release.
+        await hover({ x: 300, y: 450 });
+        await probe.waitFor((s) => contains(windowByCaption(s, "b")!.frame, { ...pointer, width: 0, height: 0 }, 0), { description: "b under the pointer" });
+        await hover({ x: 4, y: 450 });
+        await release();
+        await tree("row[a, b]");
+        await frame("b", right);
+        expect(await cancelKey()).toEqual([]);
+    });
+
+    it("leaves Escape to KWin when no tiled window is dragged: it cancels a floating window's move", async () => {
+        await open("a", "b");
+        await session.invokeShortcut("Tessellate Toggle Float");
+        const s = await probe.waitFor((x) => treeOf(x, "Virtual-0") === "a" && windowByCaption(x, "b")!.frame.width === 400, { description: "b floating at its own size" });
+        const start = windowByCaption(s, "b")!.frame;
+        await grab("b");
+        await hover({ x: pointer.x + 200, y: pointer.y + 100 });
+        await probe.waitFor((x) => contains(windowByCaption(x, "b")!.frame, { ...pointer, width: 0, height: 0 }, 0), { description: "b under the pointer" });
+        expect(await cancelKey()).toEqual([]);
+        // KWin puts it back where its move started.
+        await input.keyPress("Escape");
+        await frame("b", start);
+        await release();
+        await tree("a");
+        await frame("b", start);
     });
 
     it("Toggle Float during the drag hides the outline and drops the window floating where it is", async () => {

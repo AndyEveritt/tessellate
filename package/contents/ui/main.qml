@@ -6,7 +6,8 @@
 // the controller with KWin's workspace and the UI the controller drives
 // (src/ui: the QML objects below, which own their internal windows: the
 // focus frame, the selection highlight, the move indicator and the stacks'
-// tab bars; and the OSD, which asks plasmashell to show its messages). QML
+// tab bars; the OSD, which asks plasmashell to show its messages; and
+// Escape while a drag lasts). QML
 // can import an ECMAScript module directly (KWIN-NOTES.md 71). org.kde.kwin is
 // imported as KWinComponents, not KWin, which would hide KWin's `KWin`
 // context object (KWIN-NOTES.md 82).
@@ -109,6 +110,10 @@ Item {
         id: osd
     }
 
+    CancelKey {
+        id: cancelKey
+    }
+
     StateFile {
         id: stateFile
         standardLocation: StandardPaths.GenericStateLocation
@@ -121,7 +126,7 @@ Item {
 
     Component.onCompleted: {
         config.reread();
-        controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, destination: destinationFrame, tabBars: tabBars, osd: osd }, {
+        controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, destination: destinationFrame, tabBars: tabBars, osd: osd, cancelKey: cancelKey }, {
             callLater: f => Qt.callLater(f),
             settings: config.values,
             effects: effects,

@@ -43,6 +43,13 @@ QtObject {
         }
     }
 
+    /** Escape (CancelKey.qml, through the controller): the bar with a tab dragged out ends that drag, cancelled. */
+    function cancelDrag() {
+        for (const id in bars) {
+            bars[id].cancelDrag();
+        }
+    }
+
     readonly property Component barComponent: Component {
         TabBar {
             handlers: tabBars.handlers

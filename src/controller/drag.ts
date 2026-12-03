@@ -8,11 +8,18 @@
 //   to its Finished. Its slot stays in the tree meanwhile; KWin untiles the
 //   window on the first motion (KWIN-NOTES.md 31), which is part of the
 //   drag, not the user floating it. The pointer is KWin's cursor.
+//   Escape doesn't reach KWin's move: Tessellate takes it while any drag
+//   lasts (CancelKey), so the move goes on until the release (KWIN-NOTES.md
+//   178), which then lands the window back in its slot. KWin's own cancel
+//   would re-tile the window in whatever tile is under its start frame's
+//   centre then (174), and at a screen edge quick-tile it after (177), so
+//   it couldn't be told from a release by the window's tile.
 // - A tab dragged out of its bar (PLAN.md, Window stacks): from the first
 //   motion past the bar's threshold to the release or Escape, which the bar
-//   reports, with the pointer (the bar keeps it, KWIN-NOTES.md 115). The
-//   window stays in its tile, shown or hidden, and leaves its stack only if
-//   dropped elsewhere (§10 Z19, Z20); KWin moves nothing.
+//   reports (told of Escape by the controller), with the pointer (the bar
+//   keeps it, KWIN-NOTES.md 115). The window stays in its tile, shown or
+//   hidden, and leaves its stack only if dropped elsewhere (§10 Z19, Z20);
+//   KWin moves nothing.
 // On each step (a KWin step, or the bar's report) the controller marks the
 // drag moved; its next tick asks the engine where the window would land
 // (dropTarget, once per tick however many steps came, and without a new
@@ -20,7 +27,7 @@
 // outline, which KWin hides after every step of a move (34). The release
 // gives the outcome the controller carries out.
 
-import type { Output, Tile, Window } from "kwin-api";
+import type { Output } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import { wsKey, type DropTarget, type DropZone, type Engine, type Point, type Rect, type WinRef, type WorkspaceKey } from "../engine/index.js";
 import type { Places } from "./places.js";
@@ -50,8 +57,8 @@ export type DropOutcome =
 
 /** What is dragged. */
 export type DragSource =
-    /** KWin's interactive move of a tiled window; Escape puts it back in startTile, the tile it had when the move started. */
-    | { kind: "move"; startTile: Tile | null }
+    /** KWin's interactive move of a tiled window. */
+    | { kind: "move" }
     /** A stack member's tab, dragged out of the stack's tab bar, which reports the pointer and cancels. */
     | { kind: "tab" };
 
@@ -72,13 +79,13 @@ export class Drag {
     private point: Point | null = null;
     /** A tab back over its own bar: released there, it cancels. */
     private overBar = false;
-    /** Cancelled for good: a tab's Escape, or its release over its bar. */
+    /** Cancelled for good: Escape, or a tab's release over its bar. */
     private cancelled = false;
     /** The pointer when the landing was last worked out. */
     private landedAt: Point | null = null;
 
-    /** ref (window), tiled on origin, starts being dragged from source. */
-    constructor(private readonly host: DragHost, readonly ref: WinRef, readonly window: Window, readonly origin: WorkspaceKey, readonly source: DragSource) {}
+    /** ref, tiled on origin, starts being dragged from source. */
+    constructor(private readonly host: DragHost, readonly ref: WinRef, readonly origin: WorkspaceKey, readonly source: DragSource) {}
 
     /** Where the pointer is: as the tab bar reports it, else KWin's cursor. */
     get pointer(): Point {
@@ -97,9 +104,10 @@ export class Drag {
         this.overBar = overBar;
     }
 
-    /** Escape on a tab drag, or its release over its own bar: it lands back where it was. */
+    /** Escape, or a tab's release over its own bar: nothing is shown any more, and it lands back where it was. */
     cancel(): void {
         this.cancelled = true;
+        this.host.workspace.hideOutline();
     }
 
     /** The engine's trees changed: the same zone can land elsewhere, or be gone. */
@@ -127,8 +135,13 @@ export class Drag {
      */
     show(): void {
         if (!this.moves) return;
-        this.update();
         const { workspace } = this.host;
+        if (this.cancelled) {
+            this.moves = false;
+            workspace.hideOutline();
+            return;
+        }
+        this.update();
         const landing = this.landing;
         if (this.floating || landing.kind === "loose") {
             if (this.source.kind === "tab") workspace.hideOutline();
@@ -141,14 +154,12 @@ export class Drag {
     /**
      * The release (interactiveMoveResizeFinished): what to do with the
      * window. KWin has already done its own drop-time tiling (KWIN-NOTES.md
-     * 32). Escape put the window back in its start tile (35): that cancels,
-     * and so does Shift snapping it into the tile it came from, which only
-     * the pointer over its own slot can do. A tab cancels on Escape and
-     * over its own bar.
+     * 32), which the drop undoes: Shift snapping it into the tile it came
+     * from needs the pointer over its own slot, which cancels. Escape
+     * cancels, and so does a tab released over its own bar.
      */
     finish(): DropOutcome {
-        const { source } = this;
-        if (this.cancelled || this.overBar || (source.kind === "move" && source.startTile && this.window.tile === source.startTile)) return { kind: "cancel" };
+        if (this.cancelled || this.overBar) return { kind: "cancel" };
         if (this.floating) return { kind: "float" };
         // Where the pointer is now: KWin can have held a move with no step since (a client that hasn't redrawn, KWIN-NOTES.md 165).
         const p = this.pointer;

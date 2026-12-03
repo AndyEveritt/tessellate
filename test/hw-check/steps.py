@@ -587,7 +587,9 @@ def ui_drag(c: Check) -> None:
         "slowly and fast: KWin's outline shows where it will land. The middle third of a window",
         "makes a stack; nearer an edge it splits that window; a band about 32 px inside a group's",
         "edge (or the screen's) inserts into or wraps the group. Over its own place nothing is",
-        "shown, and releasing there (or pressing Escape) puts it back. Try the other screen too.",
+        "shown, and releasing there puts it back. Escape mid-drag cancels: the outline goes, the",
+        "window stays on the pointer until you release, then goes back (at a screen edge too).",
+        "Try the other screen too.",
     )
     c.ui.ask("ui-drag-outline", "Drag outline follows the pointer smoothly, with no flicker or lag")
     c.ui.say(

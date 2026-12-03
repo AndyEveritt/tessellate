@@ -155,6 +155,8 @@ export class Controller {
     private dim: DimInactive | null;
     /** The drag of a tiled window (by its title bar or its tab) in progress, if any (drag.ts). */
     private drag: Drag | null = null;
+    /** Whether the UI takes Escape (CancelKey): while a drag lasts, as of the last tick. */
+    private escapeHeld = false;
     /**
      * A tab just dropped: activated once the driver has applied the drop
      * and shown it; dropped floating, first moved to `at`, the release.
@@ -265,6 +267,7 @@ export class Controller {
             dropTab: (ref, point, dropped) => this.dropTab(ref, point, dropped),
         });
         this.guard.run("tab bars", () => ui.tabBars.bind(this.tabBars.handlers()));
+        this.guard.run("Escape", () => ui.cancelKey.bind(() => this.escape()));
         this.wire();
         this.guard.run("loading Dim Inactive", () => this.dim?.start());
         this.guard.run("adopting windows", () => this.adopt());
@@ -387,6 +390,7 @@ export class Controller {
         this.guard.run("removing the tab bars", () => this.tabBars.dispose());
         if (this.drag) this.guard.run("hiding the outline", () => this.workspace.hideOutline());
         this.drag = null;
+        if (this.escapeHeld) this.guard.run("giving Escape back", () => this.ui.cancelKey.hold(false));
         this.queue = [];
         console.info(STOPPED);
     }
@@ -532,7 +536,7 @@ export class Controller {
             if (t.moving !== "move") return;
             // Still tiled here; KWin untiles it right after (KWIN-NOTES.md 31). A floating window moves as KWin moves it.
             const ws = this.tiledOn(t.ref);
-            if (ws) this.drag = new Drag(this.dragHost(), t.ref, w, ws.key, { kind: "move", startTile: w.tile });
+            if (ws) this.drag = new Drag(this.dragHost(), t.ref, ws.key, { kind: "move" });
             this.showHighlights();
         });
         on(w.interactiveMoveResizeStepped, "interactiveMoveResizeStepped", () => {
@@ -664,9 +668,24 @@ export class Controller {
         if (!this.drag) {
             const ws = this.tiledOn(ref);
             if (!ws) return;
-            this.drag = new Drag(this.dragHost(), ref, t.window, ws.key, { kind: "tab" });
+            this.drag = new Drag(this.dragHost(), ref, ws.key, { kind: "tab" });
         }
         if (this.drag.ref === ref && this.drag.source.kind === "tab") this.drag.moved(point, overBar);
+    }
+
+    /**
+     * Escape during a drag (CancelKey, held while one lasts): cancels it,
+     * hiding the outline. A move goes on until the release, as KWin never
+     * sees the key (KWIN-NOTES.md 178), and lands back in its slot then; a
+     * tab's bar ends its drag, which lands it at once (dropTab).
+     */
+    private escape(): void {
+        this.guard.run("Escape", () => {
+            const drag = this.drag;
+            if (this.disposed || !drag) return;
+            drag.cancel();
+            if (drag.source.kind === "tab") this.ui.tabBars.cancelDrag();
+        });
     }
 
     /** The tab dragged out is released at point (dropped), or cancelled: it lands as a window dragged by its title bar does. */
@@ -695,8 +714,9 @@ export class Controller {
 
     /**
      * A dragged window is released (PLAN.md, Mouse interaction, step 4).
-     * KWin's own drop-time tiling (an edge snap, Shift, Escape) happened
-     * before this signal; applying the layout undoes it (KWIN-NOTES.md 32).
+     * KWin's own drop-time tiling (an edge snap, Shift) happened before
+     * this signal; applying the layout undoes it (KWIN-NOTES.md 32), after
+     * an Escape too, which KWin never saw (178), at a screen edge included.
      * The window goes into the zone it was dropped in, back into its slot
      * (cancel), or floats where it was dropped. A drop on another output or
      * desktop moves it there as the keyboard moves do: the engine moves it,
@@ -942,6 +962,10 @@ export class Controller {
         this.showHighlights();
         this.guard.run("move indicator", () => this.indicator.show());
         if (this.drag) this.guard.run("drag outline", () => this.drag?.show());
+        if (this.escapeHeld !== (this.drag !== null)) {
+            this.escapeHeld = this.drag !== null;
+            this.guard.run("Escape", () => this.ui.cancelKey.hold(this.escapeHeld));
+        }
         const active = this.workspace.activeWindow;
         this.activeAtTick = active ? refOf(active) : null;
         this.guard.run("saving state", () => this.memory.save(this.engine, this.appOf));
