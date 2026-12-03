@@ -216,7 +216,7 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         await outline(LEFT);
         expect(await cancelKey()).toEqual([["Esc"]]);
         await input.keyPress("Escape");
-        // The shortcut's press reaches Tessellate over D-Bus, after KWin has handled the key: a release sent with it can come first.
+        // The shortcut's press reaches Tessellate after KWin has handled the key: a release sent with it can come first (KWIN-NOTES.md 181).
         await outline(null);
         await release();
         await tree("row[a, b]");

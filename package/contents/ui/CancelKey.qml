@@ -11,7 +11,7 @@
 // controller is called at once, not on the next tick, so that the drag is
 // cancelled before KWin handles as much later input as can be (the press
 // reaches the script over D-Bus, after KWin has handled the key: a release
-// in the same moment can still come first, docs/known-issues.md). Nothing
+// in the same moment can still come first, KWIN-NOTES.md 181). Nothing
 // it does then destroys this handler, which goes on the tick after the
 // drag ends.
 
