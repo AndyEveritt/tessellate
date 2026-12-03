@@ -284,8 +284,16 @@ function extent(t: Tile, axis: Axis): number {
     return axis === "row" ? t.relativeGeometry.width : t.relativeGeometry.height;
 }
 
+/**
+ * Whether a tile at a is where b wants it: a far-below-a-pixel difference
+ * counts as none, unless it moves an edge onto or off the output's edge,
+ * where KWin pads the window fully, by exact comparison (KWIN-NOTES.md 6).
+ * KWin's moves of a neighbour's edge can leave one a rounding error short
+ * of it (0.44 + 0.5599999999999998).
+ */
 function near(a: QRect, b: QRect): boolean {
-    return Math.abs(a.x - b.x) <= EPSILON && Math.abs(a.y - b.y) <= EPSILON && Math.abs(a.width - b.width) <= EPSILON && Math.abs(a.height - b.height) <= EPSILON;
+    const close = Math.abs(a.x - b.x) <= EPSILON && Math.abs(a.y - b.y) <= EPSILON && Math.abs(a.width - b.width) <= EPSILON && Math.abs(a.height - b.height) <= EPSILON;
+    return close && a.x > 0 === b.x > 0 && a.y > 0 === b.y > 0 && a.x + a.width < 1 === b.x + b.width < 1 && a.y + a.height < 1 === b.y + b.height < 1;
 }
 
 /** r divided along axis by weights; the outer edges are r's exactly. */

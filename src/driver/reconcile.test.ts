@@ -7,9 +7,10 @@
 import { describe, expect, it } from "vitest";
 import type { LayoutNode, Rotation } from "../engine/index.js";
 import { scenario } from "../engine/notation.testing.js";
+import type { QRect } from "kwin-api/qt";
 import { FakeKWin } from "./fake-kwin.testing.js";
 import { layoutMismatches } from "./layout-check.testing.js";
-import { fresh, MINIMUM_SIZE, Reconciler } from "./reconcile.js";
+import { forEachTile, fresh, MINIMUM_SIZE, Reconciler } from "./reconcile.js";
 import { rootShape } from "./shape.js";
 
 /** The layout of a tree in the notation; ids count from n1 in every tree, so they collide between trees, as between activities. */
@@ -90,20 +91,27 @@ describe("Reconciler", () => {
             "[0] split", "[0] layoutDirection", "[0,0] relativeGeometry", "[0,1] relativeGeometry", "[0] relativeGeometry", "[0,0] relativeGeometry",
         ]);
         expect(layoutMismatches(root, s.engine.layout(s.key))).toEqual([]);
-        expect(rotate("x", "clockwise")).toEqual(["[] layoutDirection", "[0] relativeGeometry", "[1] relativeGeometry", "[1] split", "[0] remove", "[1] split", "[0] relativeGeometry", "[1,0] relativeGeometry"]);
+        expect(rotate("x", "clockwise")).toEqual(["[] layoutDirection", "[0] relativeGeometry", "[1] relativeGeometry", "[1] split", "[0] remove", "[1] split", "[0] relativeGeometry", "[1] relativeGeometry", "[1,0] relativeGeometry"]);
         expect(layoutMismatches(root, s.engine.layout(s.key))).toEqual([]);
     });
 
-    it.each(["row[x*:0.2, stack[a, +b]:0.3, c:0.5]", "column[row[a, b]:0.6, x*:0.4]"])("rotates %s four times each way, holding each layout", (text) => {
+    const ROTATIONS: Rotation[] = ["clockwise", "clockwise", "clockwise", "clockwise", "clockwise", "counterclockwise", "counterclockwise", "clockwise"];
+    it.each(["row[x*:0.2, stack[a, +b]:0.3, c:0.5]", "column[row[a, b]:0.6, x*:0.4]", "row[x*:0.3, column[a, row[b, c]]]"])("rotates %s round and back, holding each layout, its tiles exactly at the output's edges", (text) => {
         const { root, build } = setup();
         const s = scenario(text);
         build(s.engine.layout(s.key));
-        for (const dir of ["clockwise", "counterclockwise"] as const) {
-            for (let i = 0; i < 4; i++) {
-                s.engine.apply([{ kind: "rotate", ws: s.key, dir }]);
-                build(s.engine.layout(s.key));
-                expect(layoutMismatches(root, s.engine.layout(s.key))).toEqual([]);
-            }
+        for (const dir of ROTATIONS) {
+            s.engine.apply([{ kind: "rotate", ws: s.key, dir }]);
+            build(s.engine.layout(s.key));
+            expect(layoutMismatches(root, s.engine.layout(s.key))).toEqual([]);
+            // KWin pads a window fully only at an edge its tile reaches exactly (KWIN-NOTES.md 6); its own
+            // edge moves can leave a tile a rounding error short (0.3 + 0.6999999999999997), which the driver corrects.
+            const short: QRect[] = [];
+            forEachTile(root, (t) => {
+                const r = t.relativeGeometry;
+                if ([r.x + r.width, r.y + r.height].some((e) => e < 1 && e > 1 - 1e-9)) short.push(r);
+            });
+            expect(short).toEqual([]);
         }
     });
 
