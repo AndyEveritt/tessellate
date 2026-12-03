@@ -129,6 +129,35 @@ describe("Controller: dragging a tiled window", () => {
         expect([t.tree(), t.a.minimized, t.b.minimized]).toEqual(["column[_, a+b]", true, false]);
     });
 
+    it("released within 150 ms of a nudge within the stack after a stack zone took effect, it still stacks: a release inside the outline lands what it shows", () => {
+        const t = two();
+        t.drag(t.b, [400, 450]);
+        t.advance(SLOT_DELAY);
+        expect([t.tree(), t.kwin.outline]).toEqual(["a", WHOLE]);
+        // Nudged: over a's left part of the grown a, which waits its 150 ms.
+        t.step(t.b, 401, 451);
+        t.advance(ZONE_DELAY - 1);
+        expect([t.tree(), t.kwin.outline]).toEqual(["a", WHOLE]);
+        t.drop(t.b);
+        expect([t.tree(), t.a.minimized, t.b.minimized]).toEqual(["column[_, a+b]", true, false]);
+    });
+
+    it("moved out of the stack's rectangle after a stack zone took effect and released within 150 ms, it drops into the zone waiting there", () => {
+        const t = two();
+        const c = t.open("c");
+        t.settle();
+        expect(t.tree()).toBe("row[a, column[b, c]]");
+        t.drag(c, [400, 450]);
+        t.advance(SLOT_DELAY);
+        expect([t.tree(), t.kwin.outline]).toEqual(["row[a, b]", LEFT]);
+        // Over b's left part, outside a's rectangle, released before its 150 ms: b's split, not the stack.
+        t.step(c, 1000, 450);
+        t.advance(ZONE_DELAY - 1);
+        expect(t.kwin.outline).toEqual(LEFT);
+        t.drop(c);
+        expect(t.tree()).toBe("row[a, row[c, b]]");
+    });
+
     it("released over its own slot, before it has closed, it cancels, however long it was held there or elsewhere", () => {
         const t = two();
         t.drag(t.b, [1200, 450]);

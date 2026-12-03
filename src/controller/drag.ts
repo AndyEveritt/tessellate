@@ -114,8 +114,6 @@ export class Drag {
      * the release takes it at once (PLAN.md decisions log, Q27).
      */
     private pending: DropOutcome | null = null;
-    /** Where the pointer was when last located. */
-    private at: Point | null = null;
     /** The pointer moved, the delay passed or a tree changed since the landing was worked out: work it out again. */
     private moves = true;
     /** Something shown changed (or KWin hid the outline): show it again on the next tick. */
@@ -268,22 +266,21 @@ export class Drag {
      * cancels, and so does a tab released over its own bar. The zone under
      * the pointer counts, whether its delay has passed or not, so a quick
      * drag lands where it is released (unlike COSMIC's Z22: PLAN.md
-     * decisions log, Q27); over the placeholder, the zone in effect. The
-     * pointer is located once more if it has moved since, or a delay passed
-     * or a tree changed: not because a zone taking effect moved the windows
-     * under a still pointer (a stack zone shows the stack's window larger,
-     * the pointer then over another of its zones), which the release would
-     * otherwise take instead of the zone shown.
+     * decisions log, Q27). But a release inside the outline lands what the
+     * outline shows: with the pointer inside the zone in effect's rectangle
+     * (the placeholder's, or the stack's for a stack zone; the engine's,
+     * so the gaps round it count too), the zone in effect wins over one
+     * still waiting. A stack zone shows the stack's window larger, so the
+     * pointer, still or nudged, is then over another of its zones.
      */
     finish(): DropOutcome {
         if (this.cancelled || this.overBar) return { kind: "cancel" };
         if (this.floating) return { kind: "float" };
         // Where the pointer is now: KWin can have held a move with no step since (a client that hasn't redrawn, KWIN-NOTES.md 165).
-        const p = this.pointer;
-        if (this.moves || p.x !== this.at?.x || p.y !== this.at.y) this.locate();
-        if (this.pending) return this.pending;
+        this.locate();
         const landing = this.landing;
-        return landing.kind === "zone" ? { kind: "drop", key: landing.key, zone: landing.target.zone } : landing;
+        if (landing.kind !== "zone") return this.pending ?? landing;
+        return this.pending && !inside(this.pointer, landing.target.rect) ? this.pending : { kind: "drop", key: landing.key, zone: landing.target.zone };
     }
 
     /** The preview of the view, worked out again if it or a tree changed. */
@@ -310,7 +307,6 @@ export class Drag {
         this.pending = null;
         const { engine, workspace, places } = this.host;
         const p = this.pointer;
-        this.at = p;
         if (this.overBar) {
             this.left = null;
             this.over = wsKey(this.origin);
@@ -380,6 +376,11 @@ export class Drag {
         const y = top + inset(top, area.y);
         return { x, y, width: right - inset(right, area.x + area.width) - x, height: bottom - inset(bottom, area.y + area.height) - y };
     }
+}
+
+/** Whether r holds p. */
+function inside(p: Point, r: Rect): boolean {
+    return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
 }
 
 /** The output whose geometry holds p; else the nearest one. */
