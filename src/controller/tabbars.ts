@@ -23,6 +23,8 @@ export interface TabBarHost {
     readonly places: Places;
     readonly driver: Driver;
     readonly bars: TabBars;
+    /** The layout on screen of a workspace (by wsKey): the engine's, or a drag's preview of it. */
+    layout(k: string): LayoutNode | null;
     /** The KWin window of a window the controller manages; null if gone. */
     window(ref: WinRef): Window | null;
     /** The WinRef of a window the controller manages; null for any other. */
@@ -86,8 +88,9 @@ export class TabBarSync {
 
     /**
      * Shows the bar of every stack on a workspace on screen with tiling on
-     * and not in monocle, once the driver has its tiles, and none while one
-     * of its members is being dragged; hides the bars of the other stacks
+     * and not in monocle, as its layout on screen has it (a drag's preview
+     * too), once the driver has its tiles, and none while one of its
+     * members is being dragged by its title bar; hides the bars of the other stacks
      * and removes those of stacks that are gone.
      */
     update(): void {
@@ -97,7 +100,7 @@ export class TabBarSync {
         engine.state.workspaces.forEach((ws, k) => {
             forEachStack(ws.root, (id) => stacks.add(id));
             if (!ws.tiling || ws.monocle || !places.visible(ws.key)) return;
-            for (const slot of headerSlots(engine.layout(k))) {
+            for (const slot of headerSlots(this.host.layout(k))) {
                 const view = this.view(ws.key, slot.id, slot.windows, slot.visible);
                 if (view) views.set(slot.id, view);
             }

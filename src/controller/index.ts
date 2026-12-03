@@ -66,6 +66,20 @@ export interface ControllerOptions {
     store?: MemoryFile;
     /** Whether KWin's screen locker has unlocked (main.qml's ScreenLock.qml); without it, the lock screen's greeters going is taken for the unlock. */
     screenLock?: ScreenLock;
+    /**
+     * The time, and a wait: main.qml's Clock.qml (Date.now and a Timer).
+     * Without it, Date.now and no wait: a zone takes effect during a drag
+     * only on a step of the pointer after its delay (drag.ts).
+     */
+    clock?: Clock;
+}
+
+/** The time, and a wait that wakes the controller (a drag's zone delays, drag.ts). */
+export interface Clock {
+    /** The time in ms. */
+    now(): number;
+    /** Calls f once in ms, replacing any call still waiting. */
+    after(ms: number, f: () => void): void;
 }
 
 /**
@@ -155,6 +169,8 @@ export class Controller {
     private dim: DimInactive | null;
     /** The drag of a tiled window (by its title bar or its tab) in progress, if any (drag.ts). */
     private drag: Drag | null = null;
+    /** The time and a wait (ControllerOptions.clock). */
+    private readonly clock: Clock;
     /** Whether the UI takes Escape (CancelKey): while a drag lasts, as of the last tick. */
     private escapeHeld = false;
     /**
@@ -190,6 +206,7 @@ export class Controller {
         this.engine.setOptions(engineOptions(this.settings));
         this.dim = this.dimFor(this.settings);
         this.places = new Places(workspace);
+        this.clock = options.clock ?? { now: () => Date.now(), after: () => {} };
         this.memory = new Memory(options.store ?? null, log);
         try {
             this.heldText = options.store?.read(HELD_KEY) ?? "";
@@ -254,6 +271,7 @@ export class Controller {
             places: this.places,
             driver: this.driver,
             bars: ui.tabBars,
+            layout: (k) => this.layout(k),
             window: (ref) => this.tracked.get(ref)?.window ?? null,
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
             moving: (ref) => this.tracked.get(ref)?.moving === "move",
@@ -642,7 +660,7 @@ export class Controller {
         t.moving = null;
         const drag = this.drag?.ref === t.ref ? this.drag : null;
         if (drag) {
-            this.drag = null;
+            this.endDrag();
             this.dropped(t, drag);
         } else if (was === "move") {
             this.place(t);
@@ -685,6 +703,8 @@ export class Controller {
             if (this.disposed || !drag) return;
             drag.cancel();
             if (drag.source.kind === "tab") this.ui.tabBars.cancelDrag();
+            // The layouts as before the drag, at once.
+            this.request();
         });
     }
 
@@ -695,7 +715,7 @@ export class Controller {
         if (!t || drag?.ref !== ref || drag.source.kind !== "tab") return;
         if (dropped) drag.moved(point);
         else drag.cancel();
-        this.drag = null;
+        this.endDrag();
         this.dropped(t, drag);
     }
 
@@ -709,7 +729,37 @@ export class Controller {
                 const root = this.roots.get(rootKey(key));
                 return root ? root.tile.padding : this.settings.gap;
             },
+            now: () => this.clock.now(),
+            // A wait outlives no drag: a later one is just located again.
+            wake: (ms) => this.clock.after(ms, this.guard.wrap("drag delay", () => {
+                if (this.disposed || !this.drag) return;
+                this.drag.recheck();
+                this.request();
+            })),
         };
+    }
+
+    /**
+     * The drag is over (released, or its window gone): the workspaces its
+     * preview changed get the engine's layouts again, and the tab carried
+     * out of its stack, if any, is the driver's as any window is.
+     */
+    private endDrag(): void {
+        const drag = this.drag;
+        this.drag = null;
+        this.workspace.hideOutline();
+        drag?.end().forEach((k) => this.stale.add(k));
+        this.driver.carry(null);
+    }
+
+    /**
+     * The layout on screen of workspace k: the engine's, or while a drag
+     * shows a preview there (live reflow), the preview's. What the driver
+     * applies, and what the tab bars and the lookups of what shows read.
+     */
+    private layout(k: string): LayoutNode | null {
+        const shown = this.drag?.layout(k);
+        return shown === undefined ? this.engine.layout(k) : shown;
     }
 
     /**
@@ -724,7 +774,6 @@ export class Controller {
      * gets focus; dropped floating, it floats under the pointer.
      */
     private dropped(t: Tracked, drag: Drag): void {
-        this.workspace.hideOutline();
         const outcome = drag.finish();
         const tab = drag.source.kind === "tab";
         this.stale.add(wsKey(drag.origin));
@@ -778,10 +827,7 @@ export class Controller {
         this.forgetInvisible(refOf(w));
         const t = this.tracked.get(refOf(w));
         if (!t) return;
-        if (this.drag?.ref === t.ref) {
-            this.drag = null;
-            this.workspace.hideOutline();
-        }
+        if (this.drag?.ref === t.ref) this.endDrag();
         this.leaving(t);
         t.connections.disconnectAll();
         this.tracked.delete(t.ref);
@@ -800,7 +846,7 @@ export class Controller {
         const active = this.workspace.activeWindow;
         if (this.activeAtTick !== t.ref && active !== t.window) return;
         const ws = this.tiledOn(t.ref);
-        const slot = ws && shownSlot(this.engine.layout(wsKey(ws.key)), t.ref);
+        const slot = ws && shownSlot(this.layout(wsKey(ws.key)), t.ref);
         if (ws && slot) this.refocus.push({ ws: wsKey(ws.key), slot });
     }
 
@@ -944,6 +990,9 @@ export class Controller {
                 if (this.places.visible(ws.key)) forEachStack(ws.root, () => this.stale.add(k));
             });
         }
+        // A drag's zone and preview, before the workspaces it changes are applied (drag.ts).
+        if (this.drag) this.guard.run("drag", () => this.drag?.update().forEach((k) => this.stale.add(k)));
+        this.driver.carry(this.drag?.carried ?? null);
         const resizing = this.resizing();
         this.stale.forEach((k) => {
             const ws = this.engine.state.workspaces.get(k);
@@ -1151,7 +1200,7 @@ export class Controller {
         for (const r of refocus) {
             this.guard.run("focusing the next member", () => {
                 const ws = this.engine.state.workspaces.get(r.ws);
-                const slot = ws && this.places.visible(ws.key) ? findSlot(this.engine.layout(r.ws), r.slot) : null;
+                const slot = ws && this.places.visible(ws.key) ? findSlot(this.layout(r.ws), r.slot) : null;
                 const w = slot ? this.tracked.get(slot.visible)?.window : undefined;
                 if (w && (hidden || !w.minimized) && this.workspace.activeWindow !== w) this.workspace.activeWindow = w;
             });
@@ -1211,7 +1260,7 @@ export class Controller {
         }
         // Only the windows in this root's tiles: each read of a window's property is a call into KWin.
         const fullscreen = this.driver.assignedIn(ws.key).map((ref) => this.tracked.get(ref)).filter((t): t is Tracked => !!t && t.window.fullScreen);
-        this.driver.apply(ws.key, this.engine.layout(wsKey(ws.key)));
+        this.driver.apply(ws.key, this.layout(wsKey(ws.key)));
         for (const t of fullscreen) {
             const w = t.window;
             if (!this.driver.assignedTile(t.ref)) w.frameGeometry = this.workspace.clientArea(FULL_SCREEN_AREA, w.output, this.workspace.currentDesktop);

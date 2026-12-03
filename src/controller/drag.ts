@@ -5,9 +5,10 @@
 // interaction; docs/cosmic-tiling-rules.md §10), by its title bar or by its
 // tab in a stack's tab bar: one state machine for both (DragSource).
 // - A move: one Drag lives from the window's interactiveMoveResizeStarted
-//   to its Finished. Its slot stays in the tree meanwhile; KWin untiles the
-//   window on the first motion (KWIN-NOTES.md 31), which is part of the
-//   drag, not the user floating it. The pointer is KWin's cursor.
+//   to its Finished. KWin untiles the window on the first motion
+//   (KWIN-NOTES.md 31), which is part of the drag, not the user floating
+//   it; the driver leaves it out of every tile until it lands (176). The
+//   pointer is KWin's cursor.
 //   Escape doesn't reach KWin's move: Tessellate takes it while any drag
 //   lasts (CancelKey), so the move goes on until the release (KWIN-NOTES.md
 //   178), which then lands the window back in its slot. KWin's own cancel
@@ -17,20 +18,33 @@
 // - A tab dragged out of its bar (PLAN.md, Window stacks): from the first
 //   motion past the bar's threshold to the release or Escape, which the bar
 //   reports (told of Escape by the controller), with the pointer (the bar
-//   keeps it, KWIN-NOTES.md 115). The window stays in its tile, shown or
-//   hidden, and leaves its stack only if dropped elsewhere (§10 Z19, Z20);
+//   keeps it, KWIN-NOTES.md 115). It has no slot of its own (§10 Z19, Z20):
+//   it stays in its stack until a zone elsewhere takes effect, and then,
+//   out of its stack, the driver keeps it hidden (carried) until it lands.
 //   KWin moves nothing.
-// On each step (a KWin step, or the bar's report) the controller marks the
-// drag moved; its next tick asks the engine where the window would land
-// (dropTarget, once per tick however many steps came, and without a new
-// prediction while the zone stays the same) and shows that with KWin's
-// outline, which KWin hides after every step of a move (34). The release
-// gives the outcome the controller carries out.
+// Live reflow (§10 Z-4 to Z-6; rules doc differences 19-21): the drag is a
+// view for the engine (DragView), whose preview the controller applies in
+// place of the engine's layouts. The window's slot stays until a zone other
+// than it takes effect, or the pointer goes to another workspace; a new
+// zone takes effect once the pointer has been out of the zone in effect for
+// 150 ms (500 ms when leaving its own slot: Z-5, Z22), on a step or, with
+// the pointer still, when the host wakes the drag. On each step the
+// controller marks the drag moved; its next tick works out the zone under
+// the pointer (dropTarget, once per tick however many steps came, with no
+// new prediction while the zone stays the same) before it applies the
+// workspaces, then shows the zone in effect with KWin's outline, after the
+// writes (KWIN-NOTES.md 34, 174): KWin hides it after every step of a move.
+// The release gives the outcome the controller carries out.
 
 import type { Output } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
-import { wsKey, type DropTarget, type DropZone, type Engine, type Point, type Rect, type WinRef, type WorkspaceKey } from "../engine/index.js";
+import { wsKey, type DragPreview, type DragView, type DropTarget, type DropZone, type Engine, type LayoutNode, type Point, type Rect, type WinRef, type WorkspaceKey } from "../engine/index.js";
 import type { Places } from "./places.js";
+
+/** How long the pointer must be out of the zone in effect before another takes effect, in ms (COSMIC's, §10 Z-5). */
+export const ZONE_DELAY = 150;
+/** The same, while nothing has taken effect and the window's slot is still there (leaving its own slot). */
+export const SLOT_DELAY = 500;
 
 /** What the drag needs from the controller. */
 export interface DragHost {
@@ -39,6 +53,10 @@ export interface DragHost {
     readonly places: Places;
     /** The padding the windows of key's root have, or will have once the driver has applied it. */
     padding(key: WorkspaceKey): number;
+    /** The time in ms (the controller's clock). */
+    now(): number;
+    /** Calls recheck() in ms, and its tick after, replacing any earlier wait: the pointer may not move again. */
+    wake(ms: number): void;
 }
 
 /** What to do with the window when it is released. */
@@ -62,17 +80,38 @@ export type DragSource =
     /** A stack member's tab, dragged out of the stack's tab bar, which reports the pointer and cancels. */
     | { kind: "tab" };
 
-/** Where the window would land if released now. */
-type Landing = { kind: "cancel" } | { kind: "loose"; key: WorkspaceKey } | { kind: "zone"; key: WorkspaceKey; target: DropTarget };
+/**
+ * Where the window would land if released now: back in its slot; floating
+ * over a workspace with tiling off; in the zone in effect; or, its slot
+ * closed and no zone in effect there yet, placed as a new window on the
+ * workspace under the pointer (Z-7's Initial).
+ */
+type Landing =
+    | { kind: "cancel" }
+    | { kind: "loose"; key: WorkspaceKey }
+    | { kind: "zone"; key: WorkspaceKey; target: DropTarget }
+    | { kind: "place"; key: WorkspaceKey };
 
 export class Drag {
     /** Toggle Float was pressed (an odd number of times) during the drag: drop it floating, no outline. */
     floating = false;
     /** KWin maximised the window as it was released (the top edge's maximise zone, KWIN-NOTES.md 97). */
     maximised = false;
+    /** The drag as the engine previews it: whether the slot has closed, and the zone in effect. */
+    private view: DragView;
+    /** The engine's preview of view; null: work it out again (the view or a tree changed). */
+    private preview: DragPreview | null = null;
+    /** The preview last applied (update): what is on screen. */
+    private applied: DragPreview | null = null;
+    /** The wsKey of the workspace under the pointer when last located: another one closes the slot, with no zone in effect there. */
+    private over: string;
+    /** When the pointer left the zone in effect, by the host's clock; null if it hasn't since one took effect. A hold resets nothing. */
+    private left: number | null = null;
     private landing: Landing = { kind: "cancel" };
-    /** The pointer moved, or a tree changed, since the landing was worked out: work it out and show it again. */
+    /** The pointer moved, the delay passed or a tree changed since the landing was worked out: work it out again. */
     private moves = true;
+    /** Something shown changed (or KWin hid the outline): show it again on the next tick. */
+    private showing = true;
     /** The last zone answer, and the workspace it was for, while the trees stay the same. */
     private previous: { key: string; target: DropTarget } | null = null;
     /** Where the tab bar last said the pointer is (a tab); null: KWin's cursor. */
@@ -81,16 +120,26 @@ export class Drag {
     private overBar = false;
     /** Cancelled for good: Escape, or a tab's release over its bar. */
     private cancelled = false;
-    /** The pointer when the landing was last worked out. */
-    private landedAt: Point | null = null;
 
     /** ref, tiled on origin, starts being dragged from source. */
-    constructor(private readonly host: DragHost, readonly ref: WinRef, readonly origin: WorkspaceKey, readonly source: DragSource) {}
+    constructor(private readonly host: DragHost, readonly ref: WinRef, readonly origin: WorkspaceKey, readonly source: DragSource) {
+        this.view = { win: ref, activity: origin.activity, closed: false, effect: null };
+        this.over = wsKey(origin);
+    }
 
     /** Where the pointer is: as the tab bar reports it, else KWin's cursor. */
     get pointer(): Point {
         const p = this.point ?? this.host.workspace.cursorPos;
         return { x: p.x, y: p.y };
+    }
+
+    /**
+     * The tab dragged out, once its stack shows it no more (its view has
+     * closed): the driver keeps it hidden in its tile, out of the others,
+     * until it lands (Driver.carry). null for a move: KWin has the window.
+     */
+    get carried(): WinRef | null {
+        return this.source.kind === "tab" && this.view.closed ? this.ref : null;
     }
 
     /**
@@ -100,55 +149,107 @@ export class Drag {
      */
     moved(point?: Point, overBar = false): void {
         this.moves = true;
+        this.showing = true;
         if (point) this.point = { x: point.x, y: point.y };
         this.overBar = overBar;
     }
 
-    /** Escape, or a tab's release over its own bar: nothing is shown any more, and it lands back where it was. */
-    cancel(): void {
-        this.cancelled = true;
-        this.host.workspace.hideOutline();
-    }
-
-    /** The engine's trees changed: the same zone can land elsewhere, or be gone. */
-    changed(): void {
+    /** The host's wake: the delay of a zone waiting to take effect has passed. */
+    recheck(): void {
         this.moves = true;
-        this.previous = null;
-    }
-
-    /** Toggle Float during the drag: drop it floating (and hide the outline), or not after all. */
-    toggleFloating(): void {
-        this.floating = !this.floating;
-        this.moves = true;
-        if (this.floating) this.host.workspace.hideOutline();
     }
 
     /**
-     * On the controller's tick: if the pointer moved or a tree changed,
-     * works out where the window would land and shows it with KWin's
-     * outline (the next tick after a step, so KWin doesn't hide it at once:
-     * KWIN-NOTES.md 34). Over its own slot there is nothing to show, and
-     * the outline KWin may show for an edge snap or Shift is hidden, as the
-     * drop will undo those. Dropping floating, or over a workspace with
-     * tiling off, KWin's own outlines stand during a move; a tab has none,
-     * and KWin hides nothing during it (KWIN-NOTES.md 119), so ours is hidden.
+     * Escape, or a tab's release over its own bar: the outline goes, the
+     * layouts are as before the drag again (the slot open, no zone in
+     * effect), and it lands back in its slot.
+     */
+    cancel(): void {
+        this.cancelled = true;
+        this.left = null;
+        this.landing = { kind: "cancel" };
+        this.see({ ...this.view, closed: false, effect: null });
+        this.host.workspace.hideOutline();
+    }
+
+    /** The engine's trees changed: the same zone can land elsewhere, or be gone, and the preview changes. */
+    changed(): void {
+        this.moves = true;
+        this.showing = true;
+        this.preview = null;
+        this.previous = null;
+    }
+
+    /**
+     * Toggle Float during the drag: drop it floating (and hide the
+     * outline), or not after all. Floating, the slot closes and the zone in
+     * effect goes, so the layouts show what the drop will leave; tiling
+     * again, zones take effect from none (docs/questions.md Q26).
+     */
+    toggleFloating(): void {
+        this.floating = !this.floating;
+        this.moves = true;
+        this.showing = true;
+        if (!this.floating || this.cancelled) return;
+        this.left = null;
+        this.see({ ...this.view, closed: true, effect: null });
+        this.host.workspace.hideOutline();
+    }
+
+    /**
+     * On the controller's tick, before it applies the workspaces: works out
+     * the zone under the pointer if it moved, a delay passed or a tree
+     * changed, lets a new zone take effect once the pointer has been out
+     * of the one in effect long enough, and the preview. The wsKeys of the
+     * workspaces whose layout on screen changed, to apply with layout().
+     */
+    update(): string[] {
+        if (this.moves && !this.cancelled) this.locate();
+        const before = this.applied;
+        const now = this.current();
+        if (now === before) return [];
+        this.applied = now;
+        const keys = new Set([...(before?.layouts.keys() ?? []), ...now.layouts.keys()]);
+        return [...keys].filter((k) => JSON.stringify(before?.layouts.get(k)) !== JSON.stringify(now.layouts.get(k)));
+    }
+
+    /**
+     * The layout on screen of workspace k while the preview last applied
+     * changes it (null: nothing tiled shown there); undefined where it
+     * shows the engine's layout.
+     */
+    layout(k: string): LayoutNode | null | undefined {
+        return this.applied?.layouts.get(k);
+    }
+
+    /** The drag is over: the wsKeys of the workspaces its preview changed, which get the engine's layouts again. */
+    end(): string[] {
+        const keys = [...(this.applied?.layouts.keys() ?? [])];
+        this.applied = null;
+        return keys;
+    }
+
+    /**
+     * On the controller's tick, after it has applied the workspaces: shows
+     * the zone in effect with KWin's outline (the next tick after a step,
+     * so KWin doesn't hide it at once: KWIN-NOTES.md 34, 174), the stack's
+     * rectangle for a stack zone, else the placeholder's. With none in
+     * effect there is nothing to show, and the outline KWin may show for
+     * an edge snap or Shift is hidden, as the drop will undo those.
+     * Dropping floating, or over a workspace with tiling off, KWin's own
+     * outlines stand during a move; a tab has none, and KWin hides nothing
+     * during it (KWIN-NOTES.md 119), so ours is hidden.
      */
     show(): void {
-        if (!this.moves) return;
+        if (!this.showing) return;
+        this.showing = false;
         const { workspace } = this.host;
-        if (this.cancelled) {
-            this.moves = false;
-            workspace.hideOutline();
-            return;
-        }
-        this.update();
         const landing = this.landing;
-        if (this.floating || landing.kind === "loose") {
+        if (this.cancelled) workspace.hideOutline();
+        else if (this.floating || landing.kind === "loose") {
             if (this.source.kind === "tab") workspace.hideOutline();
-            return;
-        }
-        if (landing.kind === "cancel") workspace.hideOutline();
-        else workspace.showOutline(this.outline(landing.key, landing.target.rect));
+        } else if (landing.kind === "zone") workspace.showOutline(this.outline(landing.key, landing.target.rect));
+        else workspace.hideOutline();
     }
 
     /**
@@ -156,40 +257,95 @@ export class Drag {
      * window. KWin has already done its own drop-time tiling (KWIN-NOTES.md
      * 32), which the drop undoes: Shift snapping it into the tile it came
      * from needs the pointer over its own slot, which cancels. Escape
-     * cancels, and so does a tab released over its own bar.
+     * cancels, and so does a tab released over its own bar. The zone in
+     * effect counts, not one still waiting (Z22); the pointer is located
+     * once more, so one whose delay has just passed counts too.
      */
     finish(): DropOutcome {
         if (this.cancelled || this.overBar) return { kind: "cancel" };
         if (this.floating) return { kind: "float" };
         // Where the pointer is now: KWin can have held a move with no step since (a client that hasn't redrawn, KWIN-NOTES.md 165).
-        const p = this.pointer;
-        if (!this.landedAt || this.landedAt.x !== p.x || this.landedAt.y !== p.y) this.moves = true;
-        if (this.moves) this.update();
+        this.locate();
         const landing = this.landing;
-        return landing.kind === "zone" ? { kind: "drop", key: landing.key, zone: landing.target.zone } : landing;
+        if (landing.kind === "zone") return { kind: "drop", key: landing.key, zone: landing.target.zone };
+        return landing.kind === "place" ? { kind: "drop", key: landing.key, zone: { kind: "initial" } } : landing;
     }
 
-    /** The landing at the pointer: the workspace on screen under it, and the zone there; over the tab's own bar, none. */
-    private update(): void {
+    /** The preview of the view, worked out again if it or a tree changed. */
+    private current(): DragPreview {
+        if (!this.preview) this.preview = this.host.engine.dragPreview(this.view);
+        return this.preview;
+    }
+
+    /** A new view: worked out again on the next tick, and shown. */
+    private see(view: DragView): void {
+        this.view = view;
+        this.preview = null;
+        this.showing = true;
+    }
+
+    /**
+     * The landing at the pointer: the workspace on screen under it, the
+     * zone there, and whether it takes effect now (Z-5). Over another
+     * workspace than last time, the slot closes and nothing is in effect
+     * there; over the tab's own bar, it is back in its stack.
+     */
+    private locate(): void {
         this.moves = false;
         const { engine, workspace, places } = this.host;
         const p = this.pointer;
-        this.landedAt = p;
+        if (this.overBar) {
+            this.left = null;
+            this.over = wsKey(this.origin);
+            if (this.view.closed || this.view.effect) this.see({ ...this.view, closed: false, effect: null });
+            this.landing = { kind: "cancel" };
+            return;
+        }
         const output = outputAt(workspace.screens, p);
-        if (!output || this.overBar) {
+        if (!output) {
             this.landing = { kind: "cancel" };
             return;
         }
         const key = places.keyOf(output);
         const k = wsKey(key);
+        if (k !== this.over) {
+            this.over = k;
+            this.left = null;
+            this.see({ ...this.view, closed: true, effect: null });
+        }
         if (engine.state.workspaces.get(k)?.tiling === false) {
             this.landing = { kind: "loose", key };
             return;
         }
-        const preview = engine.dragPreview({ win: this.ref, activity: this.origin.activity, closed: false, effect: null });
+        const preview = this.current();
         const target = engine.dropTarget(key, { x: p.x, y: p.y }, preview, this.previous?.key === k ? this.previous.target : null);
         this.previous = target && { key: k, target };
-        this.landing = target ? { kind: "zone", key, target } : { kind: "cancel" };
+        const effect = this.view.effect;
+        // The zone in effect (held, or the same zone found again), or none as before: nothing changes.
+        const same = target === preview.target || (!!target && !!effect && JSON.stringify(target.zone) === JSON.stringify(effect.zone));
+        if (!same && !this.floating) this.wait(key, target);
+        const shown = this.current();
+        if (this.view.effect && shown.target) this.landing = { kind: "zone", key: this.view.effect.ws, target: shown.target };
+        else this.landing = target && this.view.closed ? { kind: "place", key } : { kind: "cancel" };
+    }
+
+    /**
+     * The pointer is over another zone than the one in effect (target;
+     * null: none, its own slot): it takes effect once the pointer has been
+     * out of the zone in effect for the delay, else the host wakes the
+     * drag when it has.
+     */
+    private wait(key: WorkspaceKey, target: DropTarget | null): void {
+        const delay = !this.view.closed && !this.view.effect ? SLOT_DELAY : ZONE_DELAY;
+        const now = this.host.now();
+        if (this.left === null) this.left = now;
+        if (now - this.left < delay) {
+            this.host.wake(this.left + delay - now);
+            return;
+        }
+        this.left = null;
+        // A zone in effect closes the slot (Z-5).
+        this.see({ ...this.view, closed: this.view.closed || !!target, effect: target && { ws: key, zone: target.zone } });
     }
 
     /**

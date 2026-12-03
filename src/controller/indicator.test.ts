@@ -6,6 +6,7 @@
 
 import type { Window } from "kwin-api";
 import { describe, expect, it } from "vitest";
+import { SLOT_DELAY } from "./drag.js";
 import { setup } from "./setup.testing.js";
 import type { HighlightMode } from "./highlight.js";
 import { framesIn } from "./indicator.js";
@@ -122,6 +123,7 @@ describe("the move indicator", () => {
         t.kwin.startMove(a!, { x: f.x + 100, y: f.y + 10 });
         t.kwin.stepMove(a!, { x: 1400, y: 450 });
         t.settle();
+        t.advance(SLOT_DELAY);
         t.kwin.finishMove(a!);
         t.settle();
         expect([t.tree(), t.count()]).toEqual(["row[b, a]", 2]);
