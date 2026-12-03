@@ -5,8 +5,8 @@
 // (stage.ts), sets it up, and films stills and clips with real windows, key
 // presses and drags. A take's name is its file's in docs/images/.
 
-import { addToPanel, evaluatePlasmaScript, sleep, startPlasmaShell, windowByCaption, type ProbeWindow, type Rect } from "../harness/index.js";
-import { APPLET_ID, installApplet } from "../harness/package.js";
+import { addToPanel, windowByCaption, type ProbeWindow, type Rect } from "../harness/index.js";
+import { APPLET_ID } from "../harness/package.js";
 import { SETTINGS_PAGE } from "../../src/applet/main.js";
 import type { DemoWindowOptions } from "./demo.js";
 import { titleBar, type Stage, type StageOptions } from "./stage.js";
@@ -36,32 +36,6 @@ function around(w: ProbeWindow, screen: Rect, margin = 24): Rect {
         width: Math.min(screen.x + screen.width, w.frame.x + w.frame.width + margin) - x,
         height: Math.min(screen.y + screen.height, w.frame.y + w.frame.height + margin) - y,
     };
-}
-
-/**
- * Plasma's shell with its default panel, the clock taken off it (it would
- * change every minute), and the plain wallpaper; resolves with the panel's
- * frame once KWin has it (a while after plasmashell answers).
- */
-async function plasma(stage: Stage): Promise<Rect> {
-    await installApplet(stage.session);
-    await startPlasmaShell(stage.session);
-    const isPanel = (w: ProbeWindow) => w.resourceClass === "plasmashell" && w.frame.y > stage.screen.height / 2;
-    const panel = async (): Promise<Rect> => {
-        for (const deadline = Date.now() + 60_000; Date.now() < deadline; await sleep(500)) {
-            const found = (await stage.probe.dump()).windows.find(isPanel);
-            if (found) return found.frame;
-        }
-        throw new Error(`plasmashell's panel didn't map\n${stage.session.tail()}`);
-    };
-    // Changed only once plasmashell has shown its desktop and panel.
-    await panel();
-    await evaluatePlasmaScript(stage.session, [
-        "panels()[0].widgets().forEach(function (w) { if (w.type === 'org.kde.plasma.digitalclock') w.remove(); });",
-        "desktops().forEach(function (d) { d.wallpaperPlugin = 'org.kde.color'; d.currentConfigGroup = ['Wallpaper', 'org.kde.color', 'General']; d.writeConfig('Color', '43,58,74'); });",
-    ].join("\n"));
-    await stage.settle();
-    return panel();
 }
 
 /** Editor on the left, Terminal over Notes on the right; Notes active. */
@@ -201,7 +175,7 @@ export const SCENARIOS: Scenario[] = [
         async run(stage) {
             await threeWindows(stage);
             await stage.clickTitle(EDITOR.title);
-            await stage.moveTo({ x: stage.screen.width - 1, y: Math.round(stage.screen.height / 2) });
+            await stage.park();
             await stage.clip("resize", stage.screen, async (clip) => {
                 await clip.hold(500);
                 for (const key of ["Right", "Right", "Left"]) await clip.press(key, ["Meta", "Alt", "Shift"], 700);
@@ -231,9 +205,9 @@ export const SCENARIOS: Scenario[] = [
     {
         name: "applet",
         takes: ["applet", "applet-popup"],
-        stage: { name: "applet", width: 960, height: 640, wallpaper: false },
+        stage: { name: "applet", width: 960, height: 640, plasma: true },
         async run(stage) {
-            const panel = await plasma(stage);
+            const panel = stage.panel!;
             await addToPanel(stage.session, APPLET_ID, "Meta+Alt+J");
             await stage.open(EDITOR);
             await stage.open(TERMINAL);
