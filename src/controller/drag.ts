@@ -33,7 +33,7 @@
 // the pointer (dropTarget, once per tick however many steps came, with no
 // new prediction while the zone stays the same) before it applies the
 // workspaces, then shows the zone in effect with KWin's outline, after the
-// writes (KWIN-NOTES.md 34, 174): KWin hides it after every step of a move.
+// writes (KWIN-NOTES.md 34, 175): KWin hides it after every step of a move.
 // The release gives the outcome the controller carries out.
 
 import type { Output } from "kwin-api";
@@ -232,7 +232,7 @@ export class Drag {
     /**
      * On the controller's tick, after it has applied the workspaces: shows
      * the zone in effect with KWin's outline (the next tick after a step,
-     * so KWin doesn't hide it at once: KWIN-NOTES.md 34, 174), the stack's
+     * so KWin doesn't hide it at once: KWIN-NOTES.md 34, 175), the stack's
      * rectangle for a stack zone, else the placeholder's. With none in
      * effect there is nothing to show, and the outline KWin may show for
      * an edge snap or Shift is hidden, as the drop will undo those.

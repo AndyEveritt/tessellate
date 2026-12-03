@@ -44,7 +44,6 @@ When you fix one, or find a new one, update this file in the same change.
 ## Mouse
 
 - **KWin's outline can flash at a screen edge.** Dragging a window near a screen edge or corner can show KWin's own quick-tile outline for a moment before Tessellate's preview replaces it; the drop always goes where Tessellate's outline showed. *Status:* KWin (`PLAN.md`, Optional upstream contributions, 4).
-- **No delay between drop zones.** The preview follows the pointer from one zone to the next at once, with no pause or margin at their borders. *Status:* not built; `make hw-check` (`ui-drag`) asks whether it is needed.
 - **No modifier to drop a window floating.** A script can't read the keys held during a drag. *Workaround:* press Meta+F while dragging. *Status:* KWin (`KWIN-NOTES.md` 36).
 
 ## Windows and layouts

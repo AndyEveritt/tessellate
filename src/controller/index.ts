@@ -991,7 +991,8 @@ export class Controller {
                 if (this.places.visible(ws.key)) forEachStack(ws.root, () => this.stale.add(k));
             });
         }
-        // A drag's zone and preview, before the workspaces it changes are applied (drag.ts).
+        // A drag's zone and preview, before the workspaces it changes are applied (drag.ts): KWin's move
+        // goes on undisturbed while the tiles are rewritten under it (KWIN-NOTES.md 175).
         if (this.drag) this.guard.run("drag", () => this.drag?.update().forEach((k) => this.stale.add(k)));
         this.driver.carry(this.drag?.carried ?? null);
         const resizing = this.resizing();

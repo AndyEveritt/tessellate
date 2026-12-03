@@ -12,7 +12,7 @@ Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin 
 ## Features
 
 - **Tiling on by default.** Every desktop and screen tiles as soon as Tessellate is enabled. A new window splits the active one along its longer side. Meta+Y turns tiling off and on for the current desktop on the current screen; turned off, the desktop gets back the custom-tile layout you had, and windows you had snapped are snapped again.
-- **Keyboard and mouse.** Move focus, move windows within a screen, to another screen or to another desktop, swap them, resize them, and rotate a group a quarter turn either way, so a row becomes a column and four turns come back round. Drag a window by its title bar onto another to rearrange the layout, with no key held: KWin's outline shows where it will land. Drag a window's edge to resize it.
+- **Keyboard and mouse.** Move focus, move windows within a screen, to another screen or to another desktop, swap them, resize them, and rotate a group a quarter turn either way, so a row becomes a column and four turns come back round. Drag a window by its title bar onto another to rearrange the layout, with no key held: the other windows make room where it will land, and KWin's outline shows it. Drag a window's edge to resize it.
 - **Stacks.** Meta+S turns a window, or a selected group, into a stack of tabs, and dropping a window on the middle of another stacks them. Meta+Shift+arrows move a window into a stack beside it and a tab back out. Each stack has a tab bar in your colour scheme: click a tab to show it, middle-click to close it, scroll to switch, drag to reorder or drag it out to put it elsewhere. New windows join the active stack (a setting).
 - **Monocle.** Meta+M shows one window at a time, filling the screen; Meta+/ and Meta+Shift+/ go through the others. The layout is kept.
 - **Selection.** Meta+U selects the group around the active window, again for the next group up; Meta+Shift+U selects less. Moves, swaps, stacking, floating and resizing then act on the whole selection, and rotating turns the group around it.
@@ -55,7 +55,7 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![Meta+Ctrl+Shift+Right moves the Notes window to desktop 2, where it fills the screen, and Meta+Ctrl+Shift+Left brings it back; Meta+U selects the right column and Meta+Ctrl+Shift+Right moves it to desktop 2; the panel's pager shows each desktop's windows](docs/images/desktops.gif)
 
-**Drag and drop** a window by its title bar onto another, no key held: KWin's outline shows where it will land.
+**Drag and drop** a window by its title bar onto another, no key held. Once the pointer has left the window's place for half a second, the others close up, and as it rests on a spot for a moment they make room there, with KWin's outline round the space; a quick pass over a spot changes nothing. Release to drop it there, or press Escape to put everything back.
 
 ![The Terminal dragged onto the Editor's left part, KWin's outline showing its place, then dropped there](docs/images/drag-drop.gif)
 
