@@ -4,12 +4,13 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { commandArb, winArb, wsArb } from "./arbitraries.testing.js";
 import type { Command, Rotation } from "./commands.js";
+import type { DragPreview, DragView, DropTarget } from "./drop.js";
 import { Engine } from "./index.js";
 import { checkInvariants, checkTiling } from "./invariants.js";
 import { checkRemoval } from "./postconditions.testing.js";
 import { selectedNode } from "./selection.js";
 import { findWindow, forEachNode, nodeWindows, treeWindows } from "./tree.js";
-import { createState, group, leaf, stack, workspace, wsKey, type Direction, type EngineState, type Node, type Rect, type WorkspaceKey } from "./types.js";
+import { createState, group, leaf, stack, workspace, wsKey, type Direction, type EngineState, type Node, type Rect, type Workspace, type WorkspaceKey } from "./types.js";
 
 const key = (desktop: string, activity = "a") => ({ activity, output: "o", desktop });
 const area = { x: 0, y: 0, width: 100, height: 100 };
@@ -131,6 +132,17 @@ function readBack(engine: Engine, { ws, scale }: { ws: WorkspaceKey; scale: numb
     return { kind: "resized", ws, geometry };
 }
 
+/** A drag of win, tiled on ws's activity, as it starts: its slot in place, no zone in effect. */
+const fresh = (ws: WorkspaceKey, win: string): DragView => ({ win, activity: ws.activity, closed: false, effect: null });
+
+/** What the workspaces preview shows break of invariants 1-6, among themselves (the window registry aside: it has the windows where they are). */
+function previewViolations(engine: Engine, preview: DragPreview): string[] {
+    const shown = { ...engine.state, workspaces: new Map(preview.shown), selection: null };
+    return checkInvariants(shown)
+        .filter((v) => !/registered/.test(v.message))
+        .map((v) => v.message);
+}
+
 /** A point's place across a work area, a little outside it too; unbiased, or nearly all would be edge zones. */
 const fraction = fc.noBias(fc.integer({ min: -100, max: 1100 })).map((k) => k / 1000);
 /**
@@ -141,7 +153,7 @@ const fraction = fc.noBias(fc.integer({ min: -100, max: 1100 })).map((k) => k / 
 const dropArb = fc.record({ kind: fc.constant("dropAt" as const), ws: wsArb, win: winArb, fx: fraction, fy: fraction, stale: fc.boolean() });
 function dropAt(engine: Engine, { ws, win, fx, fy }: { ws: WorkspaceKey; win: string; fx: number; fy: number }): { cmd: Command; rect: Rect } | null {
     const area = engine.state.workspaces.get(wsKey(ws))?.area;
-    const target = area && engine.dropTarget(ws, { x: area.x + fx * area.width, y: area.y + fy * area.height }, win);
+    const target = area && engine.dropTarget(ws, { x: area.x + fx * area.width, y: area.y + fy * area.height }, engine.dragPreview(fresh(ws, win)));
     return target ? { cmd: { kind: "drop", ws, win, zone: target.zone }, rect: target.rect } : null;
 }
 
@@ -253,17 +265,30 @@ describe("property: commands keep the invariants", () => {
                         engine.apply([{ kind: "clearSelection" }]);
                     });
                     // Drag a tiled window of its activity over each workspace (random drops rarely find
-                    // one): it lands in its preview, keeping every window.
-                    const [fx, fy] = points[n % points.length] as [number, number];
+                    // one): the zone at one point takes effect, its preview keeps the invariants, the zone
+                    // at a second point found on that preview takes effect, and the drop there lands as its
+                    // preview showed (every layout, ids included; a stack zone's own workspace aside, and
+                    // monocle, which shows none), in its rectangle, keeping every window.
+                    const at = (ws: Workspace, [fx, fy]: [number, number]) => ws.area && { x: ws.area.x + fx * ws.area.width, y: ws.area.y + fy * ws.area.height };
                     engine.state.workspaces.forEach((ws, k) => {
                         const wins = [...engine.state.workspaces.values()].filter((w) => w.key.activity === ws.key.activity).flatMap((w) => treeWindows(w.root));
                         const win = wins[n % Math.max(wins.length, 1)];
+                        const [p, q] = [at(ws, points[n % points.length] as [number, number]), at(ws, points[(n + 1) % points.length] as [number, number])];
+                        const first = p && q && win !== undefined && engine.dropTarget(k, p, engine.dragPreview(fresh(ws.key, win)));
+                        if (!first || !q || win === undefined) return;
+                        const view = (target: DropTarget): DragView => ({ ...fresh(ws.key, win), closed: true, effect: { ws: ws.key, zone: target.zone } });
+                        const held = engine.dragPreview(view(first));
+                        const target = engine.dropTarget(k, q, held) as DropTarget;
+                        const preview = engine.dragPreview(view(target));
+                        expect([held.target, previewViolations(engine, held), preview.target, previewViolations(engine, preview)]).toEqual([first, [], target, []]);
                         const was = placed(engine.state);
-                        const target = ws.area && win !== undefined && engine.dropTarget(k, { x: ws.area.x + fx * ws.area.width, y: ws.area.y + fy * ws.area.height }, win);
-                        if (!target || win === undefined) return;
+                        const shown = new Map([...layouts()].map(([key, layout]) => [key, preview.layouts.has(key) ? JSON.stringify(preview.layouts.get(key)) : layout]));
                         engine.apply([{ kind: "drop", ws: ws.key, win, zone: target.zone }]);
                         expect(checkInvariants(engine.state)).toEqual([]);
                         expect([placed(engine.state), engine.rects(k).get(win)]).toEqual([was, target.rect]);
+                        layouts().forEach((layout, key) => {
+                            if (!engine.state.workspaces.get(key)?.monocle && !(key === k && target.zone.kind === "stack")) expect(layout).toBe(shown.get(key));
+                        });
                     });
                 }
             }),

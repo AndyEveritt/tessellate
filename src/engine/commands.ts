@@ -242,8 +242,8 @@ export interface MoveToCommand {
 
 /**
  * The end of a drag: drops win, a window tiled on ws's activity, in zone
- * on workspace ws, the one under the pointer (rules doc §10). zone comes
- * from Engine.dropTarget, which is null when the drop cancels: then the
+ * on workspace ws, the zone in effect (rules doc §10). zone comes from
+ * Engine.dropTarget, which is null when the drop cancels: then the
  * controller sends nothing.
  */
 export interface DropCommand {
