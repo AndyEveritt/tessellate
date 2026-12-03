@@ -90,9 +90,11 @@ describeWithKWin("Tessellate on screens at scales 1, 1.5 and 2, one of them vert
          * Drags caption by its title bar to `to` as a hand does: press,
          * move until KWin has untiled it and its client has redrawn at its
          * own size (a client at scale 2 takes a moment), then on in steps
-         * that each wait for KWin's move, and release.
+         * that each wait for KWin's move, hold until the other windows have
+         * made room (the zone has taken effect: `preview`, the trees then),
+         * and release.
          */
-        const drag = async (caption: string, to: (s: ProbeState) => Point, output: string) => {
+        const drag = async (caption: string, to: (s: ProbeState) => Point, output: string, preview: string) => {
             const f = windowByCaption(await probe.dump(), caption)!.frame;
             const from: Point = { x: Math.round(f.x + f.width / 2), y: Math.round(f.y + 12) };
             await input.move(from);
@@ -109,6 +111,7 @@ describeWithKWin("Tessellate on screens at scales 1, 1.5 and 2, one of them vert
                 await input.move(p);
                 await probe.waitFor((s) => s.moves.some((m) => m.ev === "step" && m.cursor.x === p.x && m.cursor.y === p.y), { since: mark, description: `the move at ${p.x},${p.y}` });
             }
+            await probe.waitFor((s) => treesOf(s) === preview, { description: `the zone in effect: ${preview}` });
             await input.button("left", false);
             await probe.waitFor((s) => windowByCaption(s, caption)?.output === output && windowByCaption(s, caption)?.tile !== null, { description: `${caption} dropped on ${output}` });
         };
@@ -116,13 +119,13 @@ describeWithKWin("Tessellate on screens at scales 1, 1.5 and 2, one of them vert
         await drag("a", (s) => {
             const e = windowByCaption(s, "e")!.frame;
             return { x: Math.round(e.x + e.width / 2), y: Math.round(e.y + e.height * 0.8) };
-        }, TWO);
+        }, TWO, `${ONE}: b | ${HALF}: row[c, d] | ${TWO}: column[column[e, _], f]`);
         await settled(probe, open, { trees: `${ONE}: b | ${HALF}: row[c, d] | ${TWO}: column[column[e, a], f]` });
         // And back across the screen at 1.5, onto b's left edge.
         await drag("a", (s) => {
             const b = windowByCaption(s, "b")!.frame;
             return { x: Math.round(b.x + b.width * 0.1), y: Math.round(b.y + b.height / 2) };
-        }, ONE);
+        }, ONE, `${ONE}: row[_, b] | ${HALF}: row[c, d] | ${TWO}: column[e, f]`);
         await settled(probe, open, { trees: `${ONE}: row[a, b] | ${HALF}: row[c, d] | ${TWO}: column[e, f]` });
         await screenshot(session, "2-dragged");
     });
@@ -134,8 +137,10 @@ describeWithKWin("Tessellate on screens at scales 1, 1.5 and 2, one of them vert
         const a = windowByCaption(s, "a")!.frame;
         await input.drag({ x: Math.round(e.x + e.width / 2), y: Math.round(e.y + 12) }, { x: Math.round(a.x + a.width * 0.9), y: Math.round(a.y + a.height / 2) }, { steps: 6 });
         await probe.waitFor((x) => windowByCaption(x, "e")?.output === ONE, { description: "e dropped on the first screen" });
-        // Onto a's right edge: a and e split a's slot.
-        await settled(probe, open, { trees: `${ONE}: row[row[a, e], b] | ${HALF}: row[c, d] | ${TWO}: f` });
+        // Released at once over a's right edge, before any zone there has taken effect (it waits 150 ms, and with no step
+        // never comes): e is placed on that screen as a new window is, splitting a along its longer
+        // side (COSMIC's initial placement, docs/questions.md Q27).
+        await settled(probe, open, { trees: `${ONE}: row[column[a, e], b] | ${HALF}: row[c, d] | ${TWO}: f` });
     });
 
     it("splitting a tile of the portrait screen in KWin's editor, its window active, crashes nothing; Tessellate lays it out again (#154)", async () => {
