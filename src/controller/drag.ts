@@ -27,14 +27,16 @@
 // place of the engine's layouts. The window's slot stays until a zone other
 // than it takes effect, or the pointer goes to another workspace; a new
 // zone takes effect once the pointer has been out of the zone in effect for
-// 150 ms (500 ms when leaving its own slot: Z-5, Z22), on a step or, with
+// 150 ms (500 ms when leaving its own slot: Z-5), on a step or, with
 // the pointer still, when the host wakes the drag. On each step the
 // controller marks the drag moved; its next tick works out the zone under
 // the pointer (dropTarget, once per tick however many steps came, with no
 // new prediction while the zone stays the same) before it applies the
 // workspaces, then shows the zone in effect with KWin's outline, after the
 // writes (KWIN-NOTES.md 34, 175): KWin hides it after every step of a move.
-// The release gives the outcome the controller carries out.
+// The release gives the outcome the controller carries out: the zone under
+// the pointer, at once if its delay hasn't passed (unlike COSMIC's Z22), so
+// the delays only keep the layout still while the pointer moves.
 
 import type { Output } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
@@ -81,16 +83,14 @@ export type DragSource =
     | { kind: "tab" };
 
 /**
- * Where the window would land if released now: back in its slot; floating
- * over a workspace with tiling off; in the zone in effect; or, its slot
- * closed and no zone in effect there yet, placed as a new window on the
- * workspace under the pointer (Z-7's Initial).
+ * What the layouts show the window landing in: its slot, or nothing (no
+ * outline); floating over a workspace with tiling off; or the zone in
+ * effect.
  */
 type Landing =
     | { kind: "cancel" }
     | { kind: "loose"; key: WorkspaceKey }
-    | { kind: "zone"; key: WorkspaceKey; target: DropTarget }
-    | { kind: "place"; key: WorkspaceKey };
+    | { kind: "zone"; key: WorkspaceKey; target: DropTarget };
 
 export class Drag {
     /** Toggle Float was pressed (an odd number of times) during the drag: drop it floating, no outline. */
@@ -108,6 +108,12 @@ export class Drag {
     /** When the pointer left the zone in effect, by the host's clock; null if it hasn't since one took effect. A hold resets nothing. */
     private left: number | null = null;
     private landing: Landing = { kind: "cancel" };
+    /**
+     * Where a release now goes instead, while a zone under the pointer
+     * waits for its delay (or the pointer is back over its own open slot):
+     * the release takes it at once (PLAN.md decisions log, Q27).
+     */
+    private pending: DropOutcome | null = null;
     /** The pointer moved, the delay passed or a tree changed since the landing was worked out: work it out again. */
     private moves = true;
     /** Something shown changed (or KWin hid the outline): show it again on the next tick. */
@@ -184,7 +190,7 @@ export class Drag {
      * Toggle Float during the drag: drop it floating (and hide the
      * outline), or not after all. Floating, the slot closes and the zone in
      * effect goes, so the layouts show what the drop will leave; tiling
-     * again, zones take effect from none (docs/questions.md Q26).
+     * again, zones take effect from none (PLAN.md decisions log, Q26).
      */
     toggleFloating(): void {
         this.floating = !this.floating;
@@ -257,18 +263,20 @@ export class Drag {
      * window. KWin has already done its own drop-time tiling (KWIN-NOTES.md
      * 32), which the drop undoes: Shift snapping it into the tile it came
      * from needs the pointer over its own slot, which cancels. Escape
-     * cancels, and so does a tab released over its own bar. The zone in
-     * effect counts, not one still waiting (Z22); the pointer is located
-     * once more, so one whose delay has just passed counts too.
+     * cancels, and so does a tab released over its own bar. The zone under
+     * the pointer counts, whether its delay has passed or not, so a quick
+     * drag lands where it is released (unlike COSMIC's Z22: PLAN.md
+     * decisions log, Q27); over the placeholder, the zone in effect. The pointer
+     * is located once more for it.
      */
     finish(): DropOutcome {
         if (this.cancelled || this.overBar) return { kind: "cancel" };
         if (this.floating) return { kind: "float" };
         // Where the pointer is now: KWin can have held a move with no step since (a client that hasn't redrawn, KWIN-NOTES.md 165).
         this.locate();
+        if (this.pending) return this.pending;
         const landing = this.landing;
-        if (landing.kind === "zone") return { kind: "drop", key: landing.key, zone: landing.target.zone };
-        return landing.kind === "place" ? { kind: "drop", key: landing.key, zone: { kind: "initial" } } : landing;
+        return landing.kind === "zone" ? { kind: "drop", key: landing.key, zone: landing.target.zone } : landing;
     }
 
     /** The preview of the view, worked out again if it or a tree changed. */
@@ -292,6 +300,7 @@ export class Drag {
      */
     private locate(): void {
         this.moves = false;
+        this.pending = null;
         const { engine, workspace, places } = this.host;
         const p = this.pointer;
         if (this.overBar) {
@@ -323,29 +332,29 @@ export class Drag {
         const effect = this.view.effect;
         // The zone in effect (held, or the same zone found again), or none as before: nothing changes.
         const same = target === preview.target || (!!target && !!effect && JSON.stringify(target.zone) === JSON.stringify(effect.zone));
-        if (!same && !this.floating) this.wait(key, target);
+        if (!same && !this.floating && !this.wait(key, target)) this.pending = target ? { kind: "drop", key, zone: target.zone } : { kind: "cancel" };
         const shown = this.current();
-        if (this.view.effect && shown.target) this.landing = { kind: "zone", key: this.view.effect.ws, target: shown.target };
-        else this.landing = target && this.view.closed ? { kind: "place", key } : { kind: "cancel" };
+        this.landing = this.view.effect && shown.target ? { kind: "zone", key: this.view.effect.ws, target: shown.target } : { kind: "cancel" };
     }
 
     /**
      * The pointer is over another zone than the one in effect (target;
      * null: none, its own slot): it takes effect once the pointer has been
      * out of the zone in effect for the delay, else the host wakes the
-     * drag when it has.
+     * drag when it has. Whether it took effect.
      */
-    private wait(key: WorkspaceKey, target: DropTarget | null): void {
+    private wait(key: WorkspaceKey, target: DropTarget | null): boolean {
         const delay = !this.view.closed && !this.view.effect ? SLOT_DELAY : ZONE_DELAY;
         const now = this.host.now();
         if (this.left === null) this.left = now;
         if (now - this.left < delay) {
             this.host.wake(this.left + delay - now);
-            return;
+            return false;
         }
         this.left = null;
         // A zone in effect closes the slot (Z-5).
         this.see({ ...this.view, closed: this.view.closed || !!target, effect: target && { ws: key, zone: target.zone } });
+        return true;
     }
 
     /**

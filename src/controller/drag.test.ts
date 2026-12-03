@@ -84,7 +84,7 @@ describe("Controller: dragging a tiled window", () => {
         expect(query.mock.results[1]?.value).toBe(query.mock.results[0]?.value);
     });
 
-    it("takes a new zone 150 ms after the pointer left the one in effect, the placeholder and its gaps holding it; released before, the zone in effect counts (Z22)", () => {
+    it("takes a new zone 150 ms after the pointer left the one in effect, the placeholder and its gaps holding it; released before, the new zone counts at once", () => {
         const t = two();
         t.drag(t.b, [100, 450]);
         t.advance(SLOT_DELAY);
@@ -100,12 +100,50 @@ describe("Controller: dragging a tiled window", () => {
         expect([t.tree(), t.kwin.outline]).toEqual(["row[_, a]", LEFT]);
         t.advance(1);
         expect([t.tree(), t.a.frameGeometry, t.kwin.outline]).toEqual(["row[a, _]", LEFT, RIGHT]);
-        // Back to a's left part, now on the left, and released within 150 ms: it lands where the outline showed.
+        // Back to a's left part, now on the left, and released within 150 ms: it lands there, where it was released
+        // (unlike COSMIC's Z22, PLAN.md decisions log, Q27), not where the outline showed.
         t.step(t.b, 100, 450);
         t.advance(ZONE_DELAY - 1);
-        expect(t.tree()).toBe("row[a, _]");
+        expect([t.tree(), t.kwin.outline]).toEqual(["row[a, _]", RIGHT]);
+        t.drop(t.b);
+        expect([t.tree(), t.b.frameGeometry, t.a.frameGeometry]).toEqual(["row[b, a]", LEFT, RIGHT]);
+    });
+
+    it("released within 500 ms of leaving its own slot, over another window's zone: drops there at once", () => {
+        const t = two();
+        t.drag(t.b, [100, 450]);
+        t.advance(SLOT_DELAY - 1);
+        expect([t.tree(), t.kwin.outline]).toEqual(["row[a, _]", null]);
+        t.drop(t.b);
+        expect([t.tree(), t.b.frameGeometry, t.a.frameGeometry, t.kwin.outline]).toEqual(["row[b, a]", LEFT, RIGHT, null]);
+        expect(t.log).toEqual([]);
+    });
+
+    it("released over its own slot, before it has closed, it cancels, however long it was held there or elsewhere", () => {
+        const t = two();
+        t.drag(t.b, [1200, 450]);
+        t.advance(1000);
         t.drop(t.b);
         expect([t.tree(), t.b.frameGeometry]).toEqual(["row[a, b]", RIGHT]);
+        // Over a's left part for less than 500 ms, then back over its slot: back in it.
+        t.drag(t.b, [100, 450]);
+        t.advance(SLOT_DELAY - 100);
+        t.step(t.b, 1200, 450);
+        t.drop(t.b);
+        expect([t.tree(), t.b.frameGeometry, t.kwin.outline]).toEqual(["row[a, b]", RIGHT, null]);
+    });
+
+    it("released over the placeholder, the zone in effect counts, even with another zone waiting just before", () => {
+        const t = two();
+        t.drag(t.b, [100, 450]);
+        t.advance(SLOT_DELAY);
+        expect(t.tree()).toBe("row[_, a]");
+        // Over a's right part for less than 150 ms, then back over the placeholder: it holds.
+        t.step(t.b, 1500, 450);
+        t.advance(ZONE_DELAY - 50);
+        t.step(t.b, 300, 200);
+        t.drop(t.b);
+        expect([t.tree(), t.b.frameGeometry, t.a.frameGeometry]).toEqual(["row[b, a]", LEFT, RIGHT]);
     });
 
     it("counts the time out of the zone in effect from when the pointer left it: a step back into it resets nothing", () => {
@@ -229,16 +267,17 @@ describe("Controller: dragging a tiled window", () => {
         expect([t.tree(0), t.tree(1)]).toEqual(["column[_, a+b]", "empty"]);
     });
 
-    it("released on another output before a zone took effect there, it is placed there as a new window (Z-7), also with no step since it got there (KWIN-NOTES.md 165)", () => {
+    it("released on another output before a zone took effect there, it drops into the zone under the pointer, also with no step since it got there (KWIN-NOTES.md 165)", () => {
         const t = two();
         t.drag(t.b, [2400, 450]);
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "empty"]);
         t.drop(t.b);
         expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
         t.drag(t.b, [2400, 450]);
-        // KWin held the move for a client that hadn't redrawn: the pointer is on the other output, with no step to say so.
+        // KWin held the move for a client that hadn't redrawn: the pointer is over a's left part, with no step to say so.
         t.kwin.cursor = { x: 100, y: 450 };
         t.drop(t.b);
-        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "empty"]);
+        expect([t.tree(0), t.tree(1), t.b.frameGeometry]).toEqual(["row[b, a]", "empty", LEFT]);
     });
 
     it("drops into the zone even when KWin's Shift snap tiled it elsewhere on release; snapped into its own tile, it was over its own slot: cancelled", () => {
