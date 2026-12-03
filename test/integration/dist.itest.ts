@@ -3,11 +3,11 @@
 //
 // The release tarball (`make dist`, tools/dist.py) and the install step the
 // distro recipes in packaging/ run from it: the tarball is the same bytes
-// each time, unpacked it installs the script and the panel applet under a
-// fake /usr/share with no Node, and a KWin with that folder on
-// XDG_DATA_DIRS runs the script as a system-wide package: it starts at
-// login when enabled in kwinrc (KWIN-NOTES.md 147); Plasma's package loader
-// finds the applet there.
+// each time and leaves the README's media out, unpacked it installs the
+// script and the panel applet under a fake /usr/share with no Node, and a
+// KWin with that folder on XDG_DATA_DIRS runs the script as a system-wide
+// package: it starts at login when enabled in kwinrc (KWIN-NOTES.md 147);
+// Plasma's package loader finds the applet there.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -68,6 +68,9 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
             expect(names).toContain(`${top}/${file}`);
         }
         expect(names.filter((n) => n.includes("/.") || n.includes("node_modules") || n.endsWith(".kwinscript") || n.endsWith(".plasmoid"))).toEqual([]);
+        // Nor the README's media (tools/dist.py, LEFT_OUT), though the rest of docs/ is there.
+        expect(names).toContain(`${top}/docs/publishing.md`);
+        expect(names.filter((n) => n.startsWith(`${top}/docs/images`))).toEqual([]);
     });
 
     it("writes the recipes with the version and the tarball's checksum", () => {
