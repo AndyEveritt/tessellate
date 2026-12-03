@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { describe, expect, it } from "vitest";
-import type { DropTarget, DropZone, Point } from "./drop.js";
+import type { DragView, DropTarget, DropZone, Point } from "./drop.js";
 import { checkInvariants, findWindow, wsKey, type Direction, type Engine, type Node, type WorkspaceKey } from "./index.js";
-import { canon, twoTrees } from "./notation.testing.js";
+import { canon, showTree, twoTrees } from "./notation.testing.js";
 import { findNode } from "./tree.js";
 
 const D: Record<string, Direction> = { R: "right", L: "left", U: "up", D: "down" };
@@ -231,5 +231,91 @@ describe("dropTarget (rules doc §10, Z-1 to Z-4, with the bands carved out of t
         const state = JSON.stringify([s.ws.root, s.engine.state.nextId]);
         start(s.engine, s.key, { x: 1800, y: 540 }, "x");
         expect(JSON.stringify([s.ws.root, s.engine.state.nextId])).toBe(state);
+    });
+});
+
+/**
+ * x (or a window of tree) dragged from where screens(tree) has it, its slot
+ * closed or not, with the zone written in effect on o (read from the tree
+ * before the drag). shown(key) is the tree preview shows on key (o by
+ * default), or "unchanged" where its layout is the engine's (weights to
+ * the bit: a window back in its place can differ by rounding).
+ */
+function dragging(tree: string, closed: boolean, effect?: string, win = "x") {
+    const s = screens(tree);
+    const before = structuredClone(s.engine.state);
+    const view: DragView = { win, activity: s.key.activity, closed, effect: effect ? { ws: s.key, zone: zone(s.ws.root, effect) } : null };
+    const preview = s.engine.dragPreview(view);
+    const shown = (key = s.key) => (preview.layouts.has(wsKey(key)) ? showTree(preview.shown.get(wsKey(key))?.root ?? null) : "unchanged");
+    const at = (x: number, y: number, p = preview) => s.engine.dropTarget(s.key, { x, y }, p);
+    return { ...s, before, view, preview, shown, at, zone: (text: string) => zone(s.ws.root, text) };
+}
+
+describe("dragPreview (rules doc §10, Z-4 to Z-6)", () => {
+    // [id, tree, dragged window, closed, zone in effect on o or "none", shown on o, on o2]. o2 holds x alone if tree has no x, else z.
+    const cases: [string, string, string, boolean, string, string, string][] = [
+        ["its slot in place", "row[a, x, b]", "x", false, "none", "unchanged", "unchanged"],
+        ["Z-5: the slot closes up", "row[a, x, b]", "x", true, "none", "row[a, b]", "unchanged"],
+        ["Z-6: a split, x from o2", "row[a, b]", "x", true, "split a L", "row[row[x, a], b]", "(empty)"],
+        ["... within its tree", "row[a, x, b]", "x", true, "split a L", "row[row[x, a], b]", "unchanged"],
+        ["a group's edge along it", "row[a, b]", "x", true, "edge root R", "row[a, b, x]", "(empty)"],
+        ["... across it", "row[a, b]", "x", true, "edge root U", "column[x, row[a, b]]", "(empty)"],
+        ["a gap", "row[a, b, c]", "x", true, "between b c", "row[a, b, x, c]", "(empty)"],
+        ["the gap where it was: back in place", "row[a, x, b]", "x", true, "between a b", "row[a, x, b]", "unchanged"],
+        ["a stack: the tree without it", "row[a, x, b]", "x", true, "stack a", "row[a, b]", "unchanged"],
+        ["Z19: a tab, not yet closed", "row[a, stack[b, +c]]", "c", false, "none", "unchanged", "unchanged"],
+        ["Z19: a tab leaves its stack", "row[a, stack[b, +c]]", "c", true, "none", "row[a, stack[b]]", "unchanged"],
+        ["Z20: a tab splits", "row[a, stack[b, +c]]", "c", true, "split a L", "row[row[c, a], stack[b]]", "unchanged"],
+    ];
+    it.each(cases)("%s: %s, %s dragged, closed %s, %s in effect", (_id, tree, win, closed, effect, onO, onO2) => {
+        const s = dragging(tree, closed, effect === "none" ? undefined : effect, win);
+        const canonical = (t: string) => (t === "unchanged" ? t : canon(t));
+        expect([s.shown(), s.shown(s.toKey)]).toEqual([canonical(onO), canonical(onO2)]);
+        expect(s.engine.state).toEqual(s.before);
+        // The preview keeps the tree invariants, among the workspaces it shows.
+        const shown = { ...s.engine.state, workspaces: new Map(s.preview.shown), selection: null };
+        expect(checkInvariants(shown).filter((v) => !/registered/.test(v.message))).toEqual([]);
+    });
+    it("gives the zone in effect with the window's rectangle: the placeholder's, or a stack's", () => {
+        expect(dragging("row[a, b]", true, "split a L").preview.target?.rect).toEqual({ x: 0, y: 0, width: 480, height: 1080 });
+        expect(dragging("row[a, x, b]", true, "stack a").preview.target?.rect).toEqual({ x: 0, y: 0, width: 960, height: 1080 });
+        expect(dragging("row[a, b]", true).preview.target).toBeNull();
+    });
+    it("finds the zones on the tree as shown: over the placeholder, the gaps beside it and a group only the preview has, the zone in effect holds", () => {
+        // row[row[x, a], b]: x 0-480, a 480-960; the new group's left band 32-64 px, the gap after it 944-976.
+        const s = dragging("row[a, b]", true, "split a L");
+        for (const [x, y] of [[240, 540], [480, 540], [48, 540], [960, 540]] as [number, number][]) expect(s.at(x, y)).toBe(s.preview.target);
+        // a's middle, as shown (its share 496-912): a zone on the tree, with the rectangle it will have.
+        expect(s.at(720, 540)).toEqual({ zone: s.zone("stack a"), rect: { x: 0, y: 0, width: 960, height: 1080 } });
+        // The root's band, as on the tree.
+        expect(s.at(1910, 540)?.zone).toEqual(s.zone("edge root R"));
+    });
+    it("once the slot has closed, its gaps and its old place are zones, and with none in effect nothing holds", () => {
+        const s = dragging("row[a, x, b]", true);
+        expect(s.at(960, 540)).toEqual({ zone: s.zone("between a b"), rect: { x: 640, y: 0, width: 640, height: 1080 } });
+        expect(dragging("row[a, x, b]", false).at(960, 540)).toBeNull();
+    });
+    it("Z-2: a group band in effect is 80 px thick over the gaps", () => {
+        // column[x, row[a, b, c]]: the row's zone rectangle starts at y 556, its top band ends at 588; a and b's gap is x 624-656.
+        const s = dragging("row[a, b, c]", true, "edge root U");
+        expect([s.at(640, 600), s.at(640, 650)?.zone]).toEqual([s.preview.target, s.zone("between a b")]);
+        // Without that zone in effect, the same point is the gap.
+        const other = s.engine.dragPreview({ ...s.view, effect: { ws: s.key, zone: s.zone("split c D") } });
+        expect(s.at(640, 600, other)?.zone).toEqual(s.zone("between a b"));
+    });
+    it("shows no change on a workspace in monocle", () => {
+        const s = twoTrees("row[a*, b]", "x");
+        s.engine.apply([{ kind: "toggleMonocle", ws: s.key }]);
+        const into = s.engine.dragPreview({ win: "x", activity: "a", closed: true, effect: { ws: s.key, zone: { kind: "initial" } } });
+        const out = s.engine.dragPreview({ win: "a", activity: "a", closed: true, effect: { ws: s.toKey, zone: zone(s.toWs.root, "split x L") } });
+        expect([[...into.layouts.keys()], into.target?.rect, [...out.layouts.keys()]]).toEqual([[wsKey(s.toKey)], { x: 0, y: 0, width: 1920, height: 1080 }, [wsKey(s.toKey)]]);
+    });
+    it("drops as the preview of the zone in effect showed, node ids included", () => {
+        for (const [tree, effect] of [["row[a, b]", "split a L"], ["row[a, x, b]", "edge root U"], ["row[column[a, x], b, c]", "between b c"]]) {
+            const s = dragging(tree as string, true, effect);
+            const expected = [s.key, s.toKey].map((key) => (s.preview.layouts.has(wsKey(key)) ? s.preview.layouts.get(wsKey(key)) : s.engine.layout(key)));
+            s.engine.apply([{ kind: "drop", ws: s.key, win: "x", zone: s.view.effect?.zone as DropZone }]);
+            expect([s.engine.layout(s.key), s.engine.layout(s.toKey), s.engine.rects(s.key).get("x")]).toEqual([...expected, s.preview.target?.rect]);
+        }
     });
 });
