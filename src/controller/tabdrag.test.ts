@@ -54,9 +54,10 @@ describe("Controller: dragging a tab out of its stack's bar", () => {
         t.out(t.b, 100, 450);
         expect([t.tree(), t.kwin.outline, t.bars.shown()[0]?.tabs.length]).toEqual(["row[a, column[_, b+c]]", null, 2]);
         t.advance(SLOT_DELAY);
-        // b leaves its stack and splits a: hidden in the stack's tile meanwhile (KWin moves nothing), its tab gone from the bar.
-        expect([t.tree(), t.b.minimized, t.kwin.outline, t.bars.shown()[0]?.tabs.map((tab) => tab.window)]).toEqual([
-            "row[row[_, a], column[_, b+c]]", true, LEFT_QUARTER, [t.c],
+        // b leaves its stack and splits a: hidden in the stack's tile meanwhile (KWin moves nothing). The bar holds the
+        // pointer, so it keeps b's tab (dimmed, TabStrip.qml) till the drag ends: a new list of tabs would end it.
+        expect([t.tree(), t.b.minimized, t.kwin.outline, t.bars.shown()[0]?.tabs.map((tab) => tab.window), t.bars.shown()[0]?.active]).toEqual([
+            "row[row[_, a], column[_, b+c]]", true, LEFT_QUARTER, [t.b, t.c], 1,
         ]);
         const query = vi.spyOn(t.controller.engine, "dropTarget");
         t.out(t.b, 110, 460);
@@ -66,8 +67,8 @@ describe("Controller: dragging a tab out of its stack's bar", () => {
         expect(query.mock.results[1]?.value).toBe(query.mock.results[0]?.value);
         t.kwin.writes.length = 0;
         t.end(t.b, 120, 470);
-        expect([t.tree(), t.b.minimized, t.b.frameGeometry, t.kwin.workspace.activeWindow, t.kwin.outline]).toEqual([
-            "row[row[b, a], column[_, c]]", false, LEFT_QUARTER, t.b, null,
+        expect([t.tree(), t.b.minimized, t.b.frameGeometry, t.kwin.workspace.activeWindow, t.kwin.outline, t.bars.shown()[0]?.tabs.map((tab) => tab.window)]).toEqual([
+            "row[row[b, a], column[_, c]]", false, LEFT_QUARTER, t.b, null, [t.c],
         ]);
         // Only b's tile: shown after being hidden, it is managed again into it for its frame (KWIN-NOTES.md 51).
         expect(t.kwin.writes).toEqual(["Virtual-0/desktop-1 [0,0] manage b", "Virtual-0/desktop-1 [0,0] unmanage b", "Virtual-0/desktop-1 [0,0] manage b"]);
@@ -82,6 +83,28 @@ describe("Controller: dragging a tab out of its stack's bar", () => {
         t.end(t.c, 100, 450);
         expect([t.tree(), t.c.minimized, t.b.minimized, t.kwin.workspace.activeWindow]).toEqual(["row[row[c, a], column[_, b]]", false, false, t.c]);
         expect(t.log).toEqual([]);
+    });
+
+    it("a stack of one: its bar stays, holding the pointer, while its stack is closed up; Escape brings the stack back", () => {
+        const t = setup({ outputs: OUTPUTS });
+        t.open("a");
+        t.settle();
+        const b = t.open("b");
+        t.settle();
+        t.controller.trigger("Tessellate Toggle Stack");
+        t.settle();
+        expect(t.tree()).toBe("row[a, column[_, b]]");
+        const [bar] = t.ui.tabBars.shown();
+        t.ui.tabBars.handlers!.dragOut(b, 100, 450, false);
+        t.settle();
+        t.advance(SLOT_DELAY);
+        // A stack of one moves as a stack: the placeholder is one, empty (rules doc difference 22), and its bar there.
+        const [moved] = t.ui.tabBars.shown();
+        expect([t.tree(), b.minimized, moved?.tabs, moved?.rect.x]).toEqual(["row[column[_, _], a]", true, bar?.tabs, 8]);
+        t.ui.cancelKey.press();
+        t.ui.tabBars.handlers!.dragEnd(b, 0, 0, false);
+        t.settle();
+        expect([t.tree(), b.minimized, t.ui.tabBars.shown().length, t.log]).toEqual(["row[a, column[_, b]]", false, 1, []]);
     });
 
     it("stacks onto another window's middle, and drops on the other output", () => {

@@ -275,6 +275,7 @@ export class Controller {
             window: (ref) => this.tracked.get(ref)?.window ?? null,
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
             moving: (ref) => this.tracked.get(ref)?.moving === "move",
+            dragged: () => (this.drag?.source.kind === "tab" ? this.drag.ref : null),
             later: (f) => this.guard.run("tab bar input", () => {
                 if (this.disposed) return;
                 this.queue.push(() => this.guard.run("tab bar input", f));

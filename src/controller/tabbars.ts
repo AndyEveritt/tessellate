@@ -31,6 +31,8 @@ export interface TabBarHost {
     ref(w: Window): WinRef | null;
     /** Whether the window is being dragged (out of its tile, under the pointer). */
     moving(ref: WinRef): boolean;
+    /** The member whose tab is dragged out of its bar, while that drag lasts; else null. */
+    dragged(): WinRef | null;
     /** Runs f on the next tick, under the controller's guard. */
     later(f: () => void): void;
     /** Runs an engine command now (inside a tick). */
@@ -59,6 +61,8 @@ export class TabBarSync {
     private readonly sent = new Map<NodeId, string>();
     /** Each bar shown, by the member it is above. */
     private readonly over = new Map<Window, Rect>();
+    /** What each bar shown was last sent, by stack id. */
+    private readonly views = new Map<NodeId, TabBarView>();
 
     constructor(private readonly host: TabBarHost) {}
 
@@ -91,7 +95,10 @@ export class TabBarSync {
      * and not in monocle, as its layout on screen has it (a drag's preview
      * too), once the driver has its tiles, and none while one of its
      * members is being dragged by its title bar; hides the bars of the other stacks
-     * and removes those of stacks that are gone.
+     * and removes those of stacks that are gone. The bar a tab is dragged
+     * out of holds the pointer (TabStrip.qml), which a new list of tabs or
+     * hiding it would end: it keeps its tabs, and stays, till the drag ends
+     * (where its stack shows without the tab, it shows the tab dimmed).
      */
     update(): void {
         const { engine, places } = this.host;
@@ -105,6 +112,13 @@ export class TabBarSync {
                 if (view) views.set(slot.id, view);
             }
         });
+        const dragged = this.host.dragged();
+        if (dragged !== null) this.views.forEach((last, id) => {
+            if (!last.tabs.some((t) => this.host.ref(t.window) === dragged)) return;
+            const now = views.get(id);
+            const tabs = last.tabs.map((t) => now?.tabs.find((n) => n.window === t.window) ?? t);
+            views.set(id, now ? { ...now, tabs, active: tabs.findIndex((t) => t.window === now.above) } : last);
+        });
         this.over.clear();
         views.forEach((view) => this.over.set(view.above, view.rect));
         const scale = Math.max(1, ...this.host.workspace.screens.map((o) => o.devicePixelRatio));
@@ -112,10 +126,12 @@ export class TabBarSync {
             const key = JSON.stringify([view.rect, view.desktops.map((d) => d.id), view.tabs.map((t) => [this.host.ref(t.window), t.title]), view.active, scale]);
             if (this.sent.get(id) === key) return;
             this.sent.set(id, key);
+            this.views.set(id, view);
             this.host.bars.show(id, view);
         });
         this.sent.forEach((key, id) => {
             if (views.has(id)) return;
+            this.views.delete(id);
             if (!stacks.has(id)) {
                 this.sent.delete(id);
                 this.host.bars.remove(id);
@@ -136,6 +152,7 @@ export class TabBarSync {
         const ids = [...this.sent.keys()];
         this.sent.clear();
         this.over.clear();
+        this.views.clear();
         ids.forEach((id) => this.host.bars.remove(id));
     }
 
