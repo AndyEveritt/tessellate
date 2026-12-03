@@ -324,6 +324,8 @@ O4   row[column[a, b]*, c]            —Flip→  column[column[a, b]*, c]      
 O5   row[x, column[a*, b]]  —Flip→  row[x, row[a*, b]]  —Flip→  row[x, column[a*, b]]
 ```
 
+**Tessellate** turns the group a quarter instead, Meta+O clockwise and Meta+Shift+O counterclockwise, so a column becomes a row in reverse (O2, O5 differ; O1, O3 and O4 hold for Meta+O): PLAN.md D18.
+
 ## 6. Resize
 
 Sources: keyboard `TilingLayout::resize` [mod.rs L2505–L2611](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2505-L2611), key mapping [input/mod.rs L2470–L2490](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/input/mod.rs#L2470-L2490), step size `Shell::resize` [shell/mod.rs L4810–L4840](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4810-L4840), edge drag `resize_request` [mod.rs L2468–L2503](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L2468-L2503) and `ResizeForkGrab::update_location` [grabs/resize.rs L330–L459](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/grabs/resize.rs#L330-L459), gap drag hit-test [mod.rs L3264–L3290](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L3264-L3290), default bindings [data/keybindings.ron L91–L92](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/data/keybindings.ron#L91-L92).

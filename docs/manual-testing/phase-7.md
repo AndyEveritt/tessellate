@@ -41,6 +41,7 @@ python3 test/hw-check/run.py --only ui-animations,ui-stacks,ui-floating,env-matr
 ### Animations with Geometry Change
 
 - [ ] Layout changes glide: a new window splitting another, closing one, Meta+O, keyboard resize, Meta+Shift+arrows, a drop.
+- [ ] Meta+O rotates the group a quarter turn clockwise, four presses round to where it started, and Meta+Shift+O turns it back; each window glides to its new place, a window beside a nested group as well as the group's own.
 - [ ] The focus border moves with its window (it may thicken or thin briefly during a resize: an accepted cost, known-issues).
 - [ ] The move indicator's tint appears around where the window landed, with no border.
 - [ ] Nothing animates twice, and nothing animates while you drag.
