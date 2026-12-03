@@ -10,7 +10,7 @@
 // frameGeometryAboutToChange, i.e. KWin's moveResize calls, since the
 // previous entry) and its move hooks, whose `reflow` batches run probe
 // commands on the tick after a step. Findings: KWIN-NOTES.md, entries
-// 174-180.
+// 174-179.
 
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import {
