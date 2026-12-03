@@ -9,7 +9,7 @@
 // and each focus change, by a click or a key, and each change of the
 // selection shows them only where they end up: never at a place, or a size,
 // in between; and the selection, changing size twice in quick succession,
-// is drawn at the size it ends at (KWIN-NOTES.md 172). Screenshots in
+// is drawn at the size it ends at (KWIN-NOTES.md 180). Screenshots in
 // test-artifacts/frame-motion/.
 
 import path from "node:path";
