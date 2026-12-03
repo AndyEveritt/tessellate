@@ -6,11 +6,13 @@
 // driver removes the children first because doing it in place breaks
 // KWin's tiling; KWin moves no child when the direction changes, while its
 // neighbour lookup already uses the new one, so the next resize goes wrong
-// (KWIN-NOTES.md 4). Tessellate flips in place and rewrites each child's
-// geometry (the driver's safe flip). Here: flips of the root, of a nested
-// group, into and out of same-direction nesting, of a group holding a
-// stack, each followed by keyboard resizes and an edge drag's write; and a
-// direction changed in KWin by someone else (another script, the editor).
+// (KWIN-NOTES.md 4). Tessellate turns a group in place and rewrites each
+// child's geometry (the driver's safe flip); a rotation (PLAN.md D18) that
+// reverses the children reassigns the windows, and rebuilds a nested group
+// on the other side. Here: rotations of the root, round and back, of a
+// nested group, into and out of same-direction nesting, of a group holding
+// a stack, each followed by keyboard resizes and an edge drag's write; and
+// a direction changed in KWin by someone else (another script, the editor).
 // After each, the tiles must cover the screen with no overlap and every
 // window fill its own tile.
 
@@ -91,19 +93,36 @@ describeWithKWin("Tessellate changing layoutDirection of tiles that have childre
         await session?.stop();
     });
 
-    it("flips the root with its nested groups in it, and resizes soundly after", async () => {
+    it("rotates the root with its nested groups in it four times clockwise, round to the start, and resizes soundly after", async () => {
         await activate("a");
         await key("Toggle Orientation");
         await sound("column[a, column[b, row[c, d]]]");
         await resizeAll("column[a, column[b, row[c, d]]]");
         await key("Toggle Orientation");
+        await sound("row[column[b, row[c, d]], a]");
+        await resizeAll("row[column[b, row[c, d]], a]");
+        await key("Toggle Orientation");
+        await sound("column[column[b, row[c, d]], a]");
+        await key("Toggle Orientation");
         await sound("row[a, column[b, row[c, d]]]");
         await resizeAll("row[a, column[b, row[c, d]]]");
     });
 
-    it("flips a nested group into the same direction as its parent and back", async () => {
-        await activate("b");
+    it("Meta+Shift+O undoes Meta+O, and Meta+O undoes Meta+Shift+O", async () => {
         await key("Toggle Orientation");
+        await sound("column[a, column[b, row[c, d]]]");
+        await key("Rotate Counterclockwise");
+        await sound("row[a, column[b, row[c, d]]]");
+        await key("Rotate Counterclockwise");
+        await sound("column[column[b, row[c, d]], a]");
+        await key("Toggle Orientation");
+        await sound("row[a, column[b, row[c, d]]]");
+        await resizeAll("row[a, column[b, row[c, d]]]");
+    });
+
+    it("rotates a nested group into the same direction as its parent and back", async () => {
+        await activate("b");
+        await key("Rotate Counterclockwise");
         await sound("row[a, row[b, row[c, d]]]");
         await resizeAll("row[a, row[b, row[c, d]]]");
         await activate("c");
@@ -112,7 +131,7 @@ describeWithKWin("Tessellate changing layoutDirection of tiles that have childre
         await resizeAll("row[a, row[b, column[c, d]]]");
     });
 
-    it("flips a group holding a stack", async () => {
+    it("rotates a group holding a stack, and reverses it", async () => {
         await activate("c");
         await key("Grow Selection");
         await key("Toggle Stack");
@@ -122,6 +141,9 @@ describeWithKWin("Tessellate changing layoutDirection of tiles that have childre
         await key("Toggle Orientation");
         await sound("row[a, column[b, column[_, c+d]]]", ["d"]);
         await resizeAll("row[a, column[b, column[_, c+d]]]", ["d"]);
+        await key("Toggle Orientation");
+        await sound("row[a, row[column[_, c+d], b]]", ["d"]);
+        await resizeAll("row[a, row[column[_, c+d], b]]", ["d"]);
         // Unstacked again: c and d side by side or one above the other, as the stack's column was.
         await activate("c");
         await key("Toggle Stack");
