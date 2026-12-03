@@ -150,9 +150,9 @@ function land(state: EngineState, ws: Workspace, landing: Landing, n: Node): voi
  * as a new one, as COSMIC does (Z21). The window leaves its tree first,
  * which closes up as after a removal; a tab leaves its stack. The tree is
  * then the one dragPreview showed for this zone, ids included: the same
- * commands on the same state. On another
- * workspace its membership and focus history go with it, as moveTo's do.
- * A window not tiled there (floating, parked, unmanaged): nothing.
+ * commands on the same state. On another workspace its membership and
+ * focus history go with it, as moveTo's do. A window not tiled there
+ * (floating, parked, unmanaged): nothing.
  */
 export function drop(state: EngineState, cmd: DropCommand): string[] {
     const key = wsKey(cmd.ws);
