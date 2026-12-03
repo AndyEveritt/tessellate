@@ -140,8 +140,11 @@ export class Reconciler {
         const direction = DIRECTION[shape.axis];
         if (shape.children.length > 1 && tile.layoutDirection !== direction) {
             // The children keep their old rectangles until rewritten (KWIN-NOTES.md 4), here
-            // with the shares they had the other way, which is what the engine's flip keeps.
-            const shares = m.children.map((c) => extent(c.tile, ACROSS[shape.axis]));
+            // with the weights wanted if there are as many (a rotation keeps them, reversed or
+            // not, D18: the leaves are then relabelled in place), else with the shares they had
+            // the other way.
+            const wanted = shape.sizes.kind === "weights" && shape.sizes.weights.length === m.children.length ? shape.sizes.weights : null;
+            const shares = wanted ?? m.children.map((c) => extent(c.tile, ACROSS[shape.axis]));
             const total = shares.reduce((a, b) => a + b, 0);
             const usable = total > 0 && shares.every((s) => s > 0 && Number.isFinite(s));
             this.unlock();
