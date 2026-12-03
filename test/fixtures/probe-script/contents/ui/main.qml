@@ -176,6 +176,7 @@ Item {
         w.interactiveMoveResizeStarted.connect(() => onMove("start", w));
         w.interactiveMoveResizeStepped.connect(() => onMove("step", w));
         w.interactiveMoveResizeFinished.connect(() => onMove("finish", w));
+        w.frameGeometryAboutToChange.connect(() => { root.aboutToChange[w.internalId] = (root.aboutToChange[w.internalId] || 0) + 1; });
         watchHiding(w);
     }
 
@@ -326,7 +327,17 @@ Item {
         // Logs every frame a window whose caption starts with `prefix` gets ("" stops), from now on.
         watchFrames: a => { root.frameWatch = a.prefix; root.frameLog = []; },
         hideOutline: () => KWin.Workspace.hideOutline(),
-        setMoveHooks: a => { root.moveHooks = a; },
+        setMoveHooks: a => { root.moveHooks = a; root.reflowDone = 0; },
+        // A session shortcut on Escape while active (as Tessellate's tab drag-out has one); each press logs an "escape" move entry.
+        setEscapeShortcut: a => {
+            if (root.escapeHandler) {
+                root.escapeHandler.destroy();
+                root.escapeHandler = null;
+            }
+            if (a.active) {
+                root.escapeHandler = escapeComponent.createObject(root);
+            }
+        },
         // Hiding stack members (spike S3)
         setMinimized: a => { windowByCaption(a.caption).minimized = a.minimized; },
         setMaximize: a => { windowByCaption(a.caption).setMaximize(a.vertical, a.horizontal); },
@@ -387,7 +398,12 @@ Item {
     // step; {manage: {target, when}} manages the window on finish into the
     // tile under the cursor ("pick") or the one it started in ("origin").
     // when = "now" (in the handler) or "later" (Qt.callLater). A "drop"
-    // entry is logged after the manage.
+    // entry is logged after the manage. {reflow: [[command, ...], ...]}
+    // runs the next batch of probe commands ({action, args}) on the tick
+    // after each step, before the outline, as a live reflow would rewrite
+    // the tiles mid-move (spike S10), and logs a "reflow" entry with the
+    // results. Each entry's `about` counts the window's
+    // frameGeometryAboutToChange since its previous entry.
 
     // ---- Frames, change by change -------------------------------------------
     // watchFrames logs, in `frames` (last 200), each window whose caption
@@ -408,6 +424,39 @@ Item {
     property int moveCount: 0
     property var moveHooks: ({})
     property var moveOrigin: ({})
+    property var aboutToChange: ({})
+    // How many of moveHooks.reflow's batches have run.
+    property int reflowDone: 0
+    property var movingWindow: null
+    property var escapeHandler: null
+
+    Component {
+        id: escapeComponent
+
+        KWin.ShortcutHandler {
+            name: "_k_session:TessellateProbe Escape"
+            text: "Tessellate probe: Escape during a move"
+            sequence: "Escape"
+            onActivated: {
+                if (root.movingWindow) {
+                    root.logMove("escape", root.movingWindow);
+                }
+                root.schedule("escape");
+            }
+        }
+    }
+
+    // Runs one batch of commands; returns each one's {ok, value | error}.
+    function runBatch(batch) {
+        return batch.map(c => {
+            try {
+                const v = actions[c.action](c.args || {});
+                return { ok: true, value: v === undefined ? null : v };
+            } catch (e) {
+                return { ok: false, error: String(e) };
+            }
+        });
+    }
 
     // pathOf, or "quick" for a quick tile (outside the custom-tile tree).
     function tileRef(t) {
@@ -425,13 +474,15 @@ Item {
         return screen ? ws.rootTile(screen, ws.currentDesktop).pick(ws.cursorPos.x, ws.cursorPos.y) : null;
     }
 
-    function logMove(ev, w) {
+    function logMove(ev, w, extra) {
         const c = KWin.Workspace.cursorPos;
         root.moveCount += 1;
-        root.moves = root.moves.concat([{
+        const about = root.aboutToChange[w.internalId] || 0;
+        root.aboutToChange[w.internalId] = 0;
+        root.moves = root.moves.concat([Object.assign({
             n: root.moveCount, ev: ev, id: String(w.internalId), move: w.move, resize: w.resize,
-            cursor: { x: c.x, y: c.y }, frame: rect(w.frameGeometry), tile: tileRef(w.tile), pick: tileRef(pickAtCursor()),
-        }]).slice(-40);
+            cursor: { x: c.x, y: c.y }, frame: rect(w.frameGeometry), tile: tileRef(w.tile), pick: tileRef(pickAtCursor()), about: about,
+        }, extra || {})]).slice(-40);
     }
 
     function hook(when, fn) {
@@ -448,6 +499,24 @@ Item {
         const hooks = root.moveHooks;
         if (ev === "start") {
             root.moveOrigin[w.internalId] = w.tile;
+            root.movingWindow = w;
+        } else if (ev === "finish") {
+            root.movingWindow = null;
+        }
+        if (ev === "step" && hooks.reflow) {
+            // One callback for the batch and the outline, so the outline comes after the writes.
+            Qt.callLater(() => {
+                const batch = root.reflowDone < hooks.reflow.length ? hooks.reflow[root.reflowDone] : null;
+                root.reflowDone += 1;
+                if (batch) {
+                    logMove("reflow", w, { results: runBatch(batch) });
+                }
+                const t = hooks.outline ? pickAtCursor() : null;
+                if (t) {
+                    KWin.Workspace.showOutline(t.absoluteGeometry);
+                }
+                schedule("reflow");
+            });
         } else if (ev === "step" && hooks.outline) {
             hook(hooks.outline, () => {
                 const t = pickAtCursor();

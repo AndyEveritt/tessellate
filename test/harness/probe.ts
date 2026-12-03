@@ -111,8 +111,11 @@ export type TileRefPath = number[] | "quick";
 export interface ProbeMove {
     /** Running count over the session. */
     n: number;
-    /** "drop" is logged after a setMoveHooks manage has run. */
-    ev: "start" | "step" | "finish" | "drop";
+    /**
+     * "drop" is logged after a setMoveHooks manage has run, "reflow" after its reflow batch has run (with
+     * `results`), "escape" when the setEscapeShortcut shortcut fires during a move.
+     */
+    ev: "start" | "step" | "finish" | "drop" | "reflow" | "escape";
     id: string;
     move: boolean;
     resize: boolean;
@@ -123,7 +126,14 @@ export interface ProbeMove {
     tile: TileRefPath | null;
     /** RootTile.pick(cursorPos) on the output under the cursor. */
     pick: TileRefPath | null;
+    /** The window's frameGeometryAboutToChange signals since its previous entry (KWin calls moveResize: spike S10). */
+    about: number;
+    /** Only on "reflow": each command's outcome. */
+    results?: ({ ok: true; value: unknown } | { ok: false; error: string })[];
 }
+
+/** A probe command, as setMoveHooks' reflow batches hold them. */
+export type ProbeCommand = { [A in keyof ProbeActions]: { action: A; args: ProbeActions[A] } }[keyof ProbeActions];
 
 /**
  * One signal as its handler saw it (spikes S3, S7); "shown" is logged after the stack hooks showed a member,
@@ -274,7 +284,14 @@ export interface ProbeActions extends OverlayActions {
         outline?: When;
         /** On finish, manage the window into the tile under the cursor or the one it started in. */
         manage?: { target: "pick" | "origin"; when: When };
+        /**
+         * On the tick after each step, run the next batch of commands (a live reflow's tile writes, spike S10),
+         * then show the outline if `outline` is set (on that tick, whatever its When).
+         */
+        reflow?: ProbeCommand[][];
     };
+    /** While active, a session shortcut on Escape that logs an "escape" move entry (as the tab drag-out's, KWIN-NOTES.md 117). */
+    setEscapeShortcut: { active: boolean };
     // Hiding stack members (spike S3).
     setMinimized: { caption: string; minimized: boolean };
     /** Window.setMaximize(vertical, horizontal). */
