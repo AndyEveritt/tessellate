@@ -4,8 +4,8 @@
 """The release tarball that distro packages build from, and their install step.
 
   tarball  build/tessellate-<version>.tar.gz (`make dist`): the tracked sources
-           (dot-files aside) and the built packages, build/tessellate/ and
-           build/tessellate-toggle/ (`make package`),
+           (dot-files and LEFT_OUT aside) and the built packages,
+           build/tessellate/ and build/tessellate-toggle/ (`make package`),
            under tessellate-<version>/.
            The same commit and build give the same bytes: sorted entries, every
            mtime the commit's (or SOURCE_DATE_EPOCH), owner root, no gzip name
@@ -48,6 +48,11 @@ PACKAGES = (
 )
 PKGBUILD = REPO / "packaging/arch/PKGBUILD"
 SPEC = REPO / "packaging/rpm/kwin-tessellate.spec"
+# Tracked folders the tarball leaves out, as well as the dot-files: nothing a
+# package builds or installs needs them, and the tarball is downloaded by every
+# distro build. docs/images/: the README's screenshots and GIFs (`make media`),
+# about 27 MB; the packages ship README.md, whose images then show only on GitHub.
+LEFT_OUT = ("docs/images/",)
 
 
 def version() -> str:
@@ -60,13 +65,13 @@ def git(*args: str) -> str:
 
 
 def sources() -> dict[str, bool]:
-    """Each tracked file outside the dot-folders, and whether it is executable."""
+    """Each tracked file outside the dot-folders and LEFT_OUT, and whether it is executable."""
     files: dict[str, bool] = {}
     for entry in git("ls-files", "--stage", "-z").split("\0"):
         if not entry:
             continue
         meta, name = entry.split("\t", 1)
-        if not name.startswith(".") and (REPO / name).is_file():
+        if not name.startswith(".") and not name.startswith(LEFT_OUT) and (REPO / name).is_file():
             files[name] = meta.split()[0] == "100755"
     return files
 
