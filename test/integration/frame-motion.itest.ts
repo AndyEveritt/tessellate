@@ -8,19 +8,22 @@
 // frame KWin gives their internal windows, change by change (watchFrames),
 // and each focus change, by a click or a key, and each change of the
 // selection shows them only where they end up: never at a place, or a size,
-// in between. Screenshots in test-artifacts/frame-motion/.
+// in between; and the selection, changing size twice in quick succession,
+// is drawn at the size it ends at (KWIN-NOTES.md 172). Screenshots in
+// test-artifacts/frame-motion/.
 
 import path from "node:path";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    GEOMETRY_CHANGE_ENABLED, geometryChangeLoaded, installGeometryChange, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
+    GEOMETRY_CHANGE_ENABLED, geometryChangeLoaded, installGeometryChange, inputFor, KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
     type InputClient, type ProbeState, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 const FOCUS = "Tessellate focus frame";
+const KIRIGAMI_HIGHLIGHT = "import QtQuick\nimport org.kde.kirigami as K\nQtObject { property var value: K.Theme.highlightColor }";
 const SELECTION = "Tessellate selection";
 /** The default border width. */
 const BORDER = 3;
@@ -107,5 +110,35 @@ describeWithKWin("the focus frame and the selection highlight with KWin's effect
         await session.invokeShortcut("Tessellate Shrink Selection");
         await session.invokeShortcut("Tessellate Shrink Selection");
         await probe.waitFor((s) => !windowByCaption(s, SELECTION) && !!windowByCaption(s, FOCUS), { description: "no selection, the focus frame back" });
+    });
+
+    it("draws the selection round its windows when a rotation follows a grow at once", async () => {
+        const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
+        const around = (s: ProbeState, captions: string[]) => {
+            const rs = captions.map((c) => frameOf(s, c));
+            const x = Math.min(...rs.map((r) => r.x));
+            const y = Math.min(...rs.map((r) => r.y));
+            return grow({ x, y, width: Math.max(...rs.map((r) => r.x + r.width)) - x, height: Math.max(...rs.map((r) => r.y + r.height)) - y }, BORDER);
+        };
+        /** The colours at the middle of the selection's band on each edge, once it is round fm-b and fm-c, which are `placed`. */
+        const band = async (name: string, placed: (s: ProbeState) => boolean) => {
+            const s = await probe.waitFor((st) => placed(st) && tilesFilled(st) && same(windowByCaption(st, SELECTION)?.frame, around(st, ["fm-b", "fm-c"])), { description: `the selection round fm-b and fm-c (${name})` });
+            const f = frameOf(s, SELECTION);
+            const png = readPng(await screenshot(session, name));
+            const midX = f.x + Math.floor(f.width / 2);
+            const midY = f.y + Math.floor(f.height / 2);
+            return [[f.x + 1, midY], [f.x + f.width - 2, midY], [midX, f.y + 1], [midX, f.y + f.height - 2]].map(([x, y]) => png.pixel(x!, y!));
+        };
+        const all = [accent, accent, accent, accent];
+        await probe.invoke("activate", { caption: "fm-b" });
+        await probe.waitFor((s) => s.activeWindow === windowByCaption(s, "fm-b")!.id, { description: "fm-b active" });
+        // fm-b's column, then at once the root turned: the column goes from the right half to the bottom half.
+        await session.invokeShortcut("Tessellate Grow Selection");
+        await session.invokeShortcut("Tessellate Toggle Orientation");
+        expect(await band("4-rotated", (s) => frameOf(s, "fm-a").y < frameOf(s, "fm-b").y)).toEqual(all);
+        await session.invokeShortcut("Tessellate Rotate Counterclockwise");
+        expect(await band("5-rotated-back", (s) => frameOf(s, "fm-a").x < frameOf(s, "fm-b").x)).toEqual(all);
+        await session.invokeShortcut("Tessellate Shrink Selection");
+        await probe.waitFor((s) => !windowByCaption(s, SELECTION), { description: "no selection" });
     });
 });
