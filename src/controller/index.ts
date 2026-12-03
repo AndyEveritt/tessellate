@@ -518,6 +518,11 @@ export class Controller {
             if (t.refit) this.refit(t);
             else this.noteOwnSize(t);
             if (this.workspace.activeWindow === w) this.showHighlights();
+            // A move that KWin stalled until the client acked its untile catches up on the ack with no step
+            // (KWIN-NOTES.md 185, 189): the pointer may be at rest by then, somewhere else. The new frame counts as
+            // a step if the pointer has moved since it was last located, so a zone's delay starts; the driver's own
+            // fits, with the pointer where it was, locate nothing again (Drag.reframed).
+            if (t.moving === "move" && this.drag?.ref === ref && this.drag.source.kind === "move") this.drag.reframed();
         });
         // Parking. Maximising untiles the window at once (exitQuickTileMode), and
         // the driver's manage() would unmaximise it (KWIN-NOTES.md 80), so it

@@ -129,6 +129,8 @@ export class Drag {
     private previous: { key: string; target: DropTarget } | null = null;
     /** Where the tab bar last said the pointer is (a tab); null: KWin's cursor. */
     private point: Point | null = null;
+    /** Where the pointer was when last located; null: not yet. */
+    private located: Point | null = null;
     /** A tab back over its own bar: released there, it cancels. */
     private overBar = false;
     /** Cancelled for good: Escape, or a tab's release over its bar. */
@@ -165,6 +167,20 @@ export class Drag {
         this.showing = true;
         if (point) this.point = { x: point.x, y: point.y };
         this.overBar = overBar;
+    }
+
+    /**
+     * The moved window's frame changed with no step: a step if the pointer
+     * is elsewhere than when last located. A move KWin stalled until its
+     * client acked catches up with no step, the pointer maybe at rest by
+     * then (KWIN-NOTES.md 185, 189). With the pointer where it was located
+     * (the window fitted to its place, or a client's late ack), the zone is
+     * left as it is: located again on a layout that has made room, the same
+     * point can be over another zone.
+     */
+    reframed(): void {
+        const p = this.pointer;
+        if (!this.located || p.x !== this.located.x || p.y !== this.located.y) this.moved();
     }
 
     /** The host's wake: the delay of a zone waiting to take effect has passed. */
@@ -346,6 +362,7 @@ export class Drag {
         this.pending = null;
         const { engine, workspace, places } = this.host;
         const p = this.pointer;
+        this.located = { x: p.x, y: p.y };
         if (this.overBar) {
             this.left = null;
             this.over = wsKey(this.origin);

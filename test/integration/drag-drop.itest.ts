@@ -406,6 +406,34 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         await frame("c", { ...TOP_RIGHT, y: 454 });
     });
 
+    it("gets its zone with the pointer at rest after KWin's move stalled on a slow client: the catch-up, with no step, counts as one", async () => {
+        const [, b] = await open("a", "b");
+        await tree("row[a, b]");
+        const id = windowByCaption(probe.latest(), "b")!.id;
+        const steps = (s: ProbeState) => s.moves.filter((m) => m.id === id && m.ev === "step").length;
+        // Stopped, the client can't ack the move's untile: KWin swallows every motion, with no step, and leaves the
+        // window where it was (KWIN-NOTES.md 185) while the pointer goes on to a's left part and rests there.
+        b!.process.kill("SIGSTOP");
+        try {
+            await grab("b");
+            await hover({ x: 100, y: 450 });
+            const stalled = await probe.dump();
+            expect([steps(stalled), windowByCaption(stalled, "b")!.frame]).toEqual([0, RIGHT]);
+        } finally {
+            b!.process.kill("SIGCONT");
+        }
+        // On the ack KWin puts the window under the pointer, still with no step (189); the zone takes effect with no
+        // more motion.
+        const caught = await probe.waitFor((s) => contains(windowByCaption(s, "b")!.frame, { ...pointer, width: 0, height: 0 }, 0), { description: "b under the pointer" });
+        expect(steps(caught)).toBe(0);
+        await tree("row[_, a]");
+        await sized("b", LEFT);
+        expect(steps(probe.latest())).toBe(0);
+        await release();
+        await tree("row[b, a]");
+        await frame("b", LEFT);
+    });
+
     it("fits an Xwayland window as it does a Wayland one", async () => {
         await open("a");
         await openWith({ x11: true }, "b");

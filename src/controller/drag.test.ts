@@ -129,8 +129,11 @@ describe("Controller: dragging a tiled window", () => {
         const t = two();
         t.drag(t.b, [400, 450]);
         t.advance(SLOT_DELAY);
-        // a fills the screen, the outline marks the stack; the pointer is now over a's left part.
+        // a fills the screen, b takes a member's size; the pointer is now over a's left part.
         expect([t.tree(), size(t.b), t.kwin.outline]).toEqual(["a", STACKED_WHOLE, null]);
+        // b's resize, acked, moved its frame with no step: with the pointer where it was, the zone stays however long.
+        t.advance(1000);
+        expect([t.tree(), size(t.b)]).toEqual(["a", STACKED_WHOLE]);
         t.drop(t.b);
         expect([t.tree(), t.a.minimized, t.b.minimized]).toEqual(["column[_, a+b]", true, false]);
     });
@@ -506,6 +509,29 @@ describe("Controller: a dragged window takes the size it will land at", () => {
         t.kwin.finishMove(t.c);
         t.settle();
         expect([t.tree(), size(t.c), showOutline.mock.calls]).toEqual(["row[a, column[b, c]]", QUARTER, []]);
+    });
+
+    it("counts a frame change with no step as one: a move KWin stalled on a slow client catches up on its ack, and the pointer at rest still gets its zone", () => {
+        const t = three();
+        t.kwin.startMove(t.c, { x: 1000, y: 470 });
+        t.settle();
+        // Until the client acks, KWin swallows the motions with no step (KWIN-NOTES.md 185): the pointer goes on to a's left part.
+        t.kwin.cursor = { x: 100, y: 450 };
+        t.settle();
+        t.advance(SLOT_DELAY);
+        expect([t.tree(), size(t.c)]).toEqual(["row[a, column[b, _]]", QUARTER]);
+        // The ack: KWin puts the window under the pointer, still with no step (189).
+        const before = t.kwin.configures(t.c).length;
+        t.c.frameGeometry = { x: 0, y: 440, width: QUARTER.width, height: QUARTER.height };
+        t.settle();
+        t.advance(SLOT_DELAY);
+        // The zone took effect with no motion, and the fit's own frame change asked for nothing more (settle allows 20 ticks).
+        expect([t.tree(), size(t.c), t.kwin.configures(t.c).slice(before)]).toEqual(["row[row[_, a], b]", SPLIT, [SPLIT]]);
+        t.advance(1000);
+        expect(t.kwin.configures(t.c).slice(before)).toEqual([SPLIT]);
+        t.kwin.finishMove(t.c);
+        t.settle();
+        expect([t.tree(), size(t.c)]).toEqual(["row[row[c, a], b]", SPLIT]);
     });
 
     it("takes the size of each zone that takes effect, once, in the same turn as the layout; Escape gives it its own slot's again", () => {
