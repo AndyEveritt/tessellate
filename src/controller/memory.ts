@@ -28,7 +28,7 @@ export const HELD_KEY = "layouts";
  * hasn't come back on that workspace yet never will (the user has made a
  * new one).
  */
-const ARRANGING: readonly Command["kind"][] = ["flip", "toggleStack", "reorderTab", "resize", "resized", "move", "moveTo", "swap", "drop"];
+const ARRANGING: readonly Command["kind"][] = ["rotate", "toggleStack", "reorderTab", "resize", "resized", "move", "moveTo", "swap", "drop"];
 
 /**
  * Commands that only take windows out of a tree (closed, maximised,

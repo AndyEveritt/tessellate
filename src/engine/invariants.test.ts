@@ -3,7 +3,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { commandArb, winArb, wsArb } from "./arbitraries.testing.js";
-import type { Command } from "./commands.js";
+import type { Command, Rotation } from "./commands.js";
 import { Engine } from "./index.js";
 import { checkInvariants, checkTiling } from "./invariants.js";
 import { checkRemoval } from "./postconditions.testing.js";
@@ -156,7 +156,7 @@ function placed(s: EngineState): string[] {
 }
 
 describe("property: commands keep the invariants", () => {
-    it("holds after every batch (resizes, read-backs and drops included), reports every layout change, removal and parking meet items 9-12, flip, stacking a window or monocle twice and park then unpark change nothing, moves, swaps and drops lose and duplicate no window, a moved selection stays selected, moves do nothing exactly at the edge, and a dropped window lands in its preview", () => {
+    it("holds after every batch (resizes, read-backs and drops included), reports every layout change, removal and parking meet items 9-12, rotating there and back or four times, stacking a window or monocle twice and park then unpark change nothing, moves, swaps and drops lose and duplicate no window, a moved selection stays selected, moves do nothing exactly at the edge, and a dropped window lands in its preview", () => {
         const batches = fc.array(
             fc.array(fc.oneof({ weight: 12, arbitrary: commands }, { weight: 1, arbitrary: readBackArb }, { weight: 3, arbitrary: dropArb }), { minLength: 1, maxLength: 3 }),
             { maxLength: 100, size: "max" },
@@ -203,9 +203,13 @@ describe("property: commands keep the invariants", () => {
                         expect(shapes()).toEqual(shaped);
                         Object.assign(engine.state, structuredClone(saved));
                     });
-                    // Flip twice on every workspace: the same trees (ids, axes, order, weights) and selection.
+                    // Rotate clockwise and back, then clockwise four times, on every workspace: the same trees
+                    // (ids, axes, order, weights) and selection each time (D18).
                     const settled = [layouts(), engine.state.selection];
-                    engine.state.workspaces.forEach((ws) => engine.apply([{ kind: "flip", ws: ws.key }, { kind: "flip", ws: ws.key }]));
+                    const rotate = (ws: WorkspaceKey, dir: Rotation): Command => ({ kind: "rotate", ws, dir });
+                    engine.state.workspaces.forEach((ws) => engine.apply([rotate(ws.key, "clockwise"), rotate(ws.key, "counterclockwise")]));
+                    expect([layouts(), engine.state.selection]).toEqual(settled);
+                    engine.state.workspaces.forEach((ws) => engine.apply(Array.from({ length: 4 }, () => rotate(ws.key, "clockwise"))));
                     expect([layouts(), engine.state.selection]).toEqual(settled);
                     // Stack and unstack each workspace's focused window (item 13): the same trees and selection.
                     engine.state.workspaces.forEach((ws) => {

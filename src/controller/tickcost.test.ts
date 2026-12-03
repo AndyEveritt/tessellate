@@ -44,7 +44,7 @@ function cost(tiled: number, floating: number) {
     };
     const ops: Record<string, { n: number; run: () => void }> = {
         focus: { n: windows.length, run: () => windows.forEach((w) => { t.kwin.activate(w); t.settle(); }) },
-        flip: { n: 2, run: () => { press("Tessellate Toggle Orientation"); press("Tessellate Toggle Orientation"); } },
+        rotate: { n: 2, run: () => { press("Tessellate Toggle Orientation"); press("Tessellate Rotate Counterclockwise"); } },
         resize: { n: 2, run: () => { press("Tessellate Resize Left"); press("Tessellate Resize Right"); } },
         move: { n: 2, run: () => { press("Tessellate Move Left"); press("Tessellate Move Right"); } },
     };

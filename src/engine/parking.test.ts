@@ -22,7 +22,7 @@ const cases: [string, string, string, Command[], string, string][] = [
     ["K4", "a", "a", [], "(empty)", "a"],
     // The parent changed: an equal share at min(index, children).
     ["K5", "row[a, b, c, d]", "b", [close("d")], "row[a, c]", "row[a, b, c]"],
-    ["K6", "row[a*:0.2, b:0.3, c:0.5]", "b", [{ kind: "flip", ws: { activity: "a", output: "o", desktop: "1" } }], "column[a:0.286, c:0.714]", "column[a:0.19, b:0.333, c:0.476]"],
+    ["K6", "row[a*:0.2, b:0.3, c:0.5]", "b", [{ kind: "rotate", ws: { activity: "a", output: "o", desktop: "1" }, dir: "clockwise" }], "column[a:0.286, c:0.714]", "column[a:0.19, b:0.333, c:0.476]"],
     ["K7", "row[a, b, c, d]", "d", [close("c")], "row[a, b]", "row[a, b, d]"],
     // The sibling moved: it is wrapped where it is now.
     ["K8", "row[x, column[a, b*]]", "a", [{ kind: "add", ws: { activity: "a", output: "o", desktop: "1" }, win: "n" }], "row[x, column[b, n]]", "row[x, column[column[a, b], n]]"],
@@ -113,7 +113,7 @@ describe("parking (rules doc §9)", () => {
 
     it("keeps a parked window in focus history, so commands don't act behind it", () => {
         const { engine, key, ws, tree } = scenario("row[a, b*]");
-        expect(engine.apply([park("b", "maximised"), { kind: "flip", ws: key }]).size).toBe(1);
+        expect(engine.apply([park("b", "maximised"), { kind: "rotate", ws: key, dir: "clockwise" }]).size).toBe(1);
         expect([tree(), ws.focusHistory]).toEqual(["a", ["b"]]);
     });
 
