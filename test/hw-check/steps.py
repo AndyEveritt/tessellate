@@ -575,8 +575,8 @@ def put_back_state(content: bytes | None) -> None:
 
 def ui_drag(c: Check) -> None:
     """Tessellate itself (the build in build/, loaded for this step unless it already runs)
-    with three windows: dragging them by the title bar rearranges the layout, previewed with
-    KWin's outline (PLAN.md, Mouse interaction)."""
+    with three windows: dragging them by the title bar rearranges the layout, the other
+    windows making room live, previewed with KWin's outline (PLAN.md, Mouse interaction)."""
     run_tessellate(c)
     captions = [f"{PREFIX}-drag-{i}" for i in range(1, 4)]
     for i, caption in enumerate(captions):
@@ -593,14 +593,31 @@ def ui_drag(c: Check) -> None:
     )
     c.ui.ask("ui-drag-outline", "Drag outline follows the pointer smoothly, with no flicker or lag")
     c.ui.say(
+        "Live reflow: half a second after the pointer leaves the window's own place, the other",
+        "windows close up and make room (an empty space) where it would land; after that each new",
+        "place takes effect 150 ms after the pointer reaches it, so crossing a place quickly",
+        "changes nothing. Releasing before a new place has taken effect drops it where the empty",
+        "space is. Escape puts the layout back as it was. Does the reflow feel calm, neither",
+        "jumpy nor sluggish? Are the two delays right?",
+    )
+    c.ui.ask("ui-drag-reflow", "The other windows make room smoothly, and the delays feel right")
+    c.ui.say(
+        "With a group of two windows beside a third, drag the third into the gap between the",
+        "two until the empty space opens there: it stays while the pointer is within about",
+        "80 px of that gap (over the gaps between windows only), so small wobbles don't flip it.",
+        "Is that band too wide, too narrow, or right?",
+    )
+    c.ui.ask("ui-drag-band", "The 80 px band around a group's gap holds the place as it should")
+    c.ui.say(
         "Now hold Shift while dragging, and drag to the screen's left, right and top edges:",
         "KWin has its own outlines there, which Tessellate's should replace. Look for the two",
         "flickering in turn, and check the window lands where Tessellate's outline was.",
     )
     c.ui.ask("ui-drag-kwin-snaps", "With Shift and at screen edges, only Tessellate's outline shows and wins")
     c.ui.say(
-        "Press Meta+F (Tessellate: Float or Tile Window or Selection) mid-drag: the outline goes",
-        "and the window drops floating. Overall: does rearranging feel as you'd expect a tiler to?",
+        "Press Meta+F (Tessellate: Float or Tile Window or Selection) mid-drag: the outline goes,",
+        "the other windows close up, and the window drops floating. Overall: does rearranging",
+        "feel as you'd expect a tiler to?",
     )
     c.ui.ask("ui-drag-feel", "Dragging to rearrange feels natural")
 

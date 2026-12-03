@@ -169,6 +169,8 @@ const SCENARIOS: Record<string, (s: ProbeState) => boolean> = {
     // Flashed (gone again after 400 ms here, with no animations), the selection hidden.
     "ui-move-indicator": (s) => !!s.overlays.destination && !windowByCaption(s, `${OVERLAY_PREFIX}selection`),
     "ui-drag-outline": tessellateTiling,
+    "ui-drag-reflow": tessellateTiling,
+    "ui-drag-band": tessellateTiling,
     "ui-drag-kwin-snaps": tessellateTiling,
     "ui-drag-feel": tessellateTiling,
     "ui-stacks-switch": (s) => tessellateStack(s),
