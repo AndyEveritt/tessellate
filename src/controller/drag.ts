@@ -175,7 +175,8 @@ export class Drag {
             this.landing = { kind: "loose", key };
             return;
         }
-        const target = engine.dropTarget(key, { x: p.x, y: p.y }, this.ref, this.previous?.key === k ? this.previous.target : null);
+        const preview = engine.dragPreview({ win: this.ref, activity: this.origin.activity, closed: false, effect: null });
+        const target = engine.dropTarget(key, { x: p.x, y: p.y }, preview, this.previous?.key === k ? this.previous.target : null);
         this.previous = target && { key: k, target };
         this.landing = target ? { kind: "zone", key, target } : { kind: "cancel" };
     }

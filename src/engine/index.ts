@@ -7,7 +7,7 @@
 
 import { applyCommand, type Command } from "./commands.js";
 import { movingWindows, viewDestination, type MovingCommand } from "./destination.js";
-import { dropTarget, type DropTarget, type Point } from "./drop.js";
+import { dragPreview, dropTarget, type DragPreview, type DragView, type DropTarget, type Point } from "./drop.js";
 import type { FloatingFrames } from "./floating.js";
 import { windowRects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
@@ -24,7 +24,7 @@ export { MONOCLE_SLOT, type LayoutNode } from "./layout.js";
 export type { CycleDirection, FocusTarget } from "./navigation.js";
 export type { FloatingFrames } from "./floating.js";
 export type { MoveTarget } from "./move.js";
-export type { DropTarget, DropZone, Point } from "./drop.js";
+export type { DragPreview, DragView, DropTarget, DropZone, Point } from "./drop.js";
 export { rects } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
 export type { SelectionView } from "./selection.js";
@@ -104,20 +104,34 @@ export class Engine {
     }
 
     /**
-     * Where tiled window dragged lands if dropped with the pointer at point
-     * (global logical px, as the work area) over this workspace, and the
-     * rectangle it will have there, for the preview outline (rules doc §10).
-     * null cancels: over its own slot, with no work area yet, or for a
-     * window not tiled on this workspace's activity. A query, like
-     * focusTarget, cheap enough for every step of the drag: the controller
-     * sends drop with the last zone when the drag ends. previous, the
-     * answer for dragged at an earlier point over this workspace while its
-     * tree hasn't changed, comes back as it is if the zone is the same (no prediction
-     * is run again).
+     * What a drag shows (rules doc §10, Z-4 to Z-6): the zone in effect with
+     * the rectangle the window will have there, and the layouts on screen
+     * where they differ from layout() (its slot closed up; the drop in the
+     * zone in effect, its slot the placeholder), which the driver applies
+     * instead. A query on copies, worked out again when the view or a tree
+     * changes; the drop of the zone in effect then gives the same tree and ids.
      */
-    dropTarget(key: WorkspaceKey | string, point: Point, dragged: WinRef, previous?: DropTarget | null): DropTarget | null {
+    dragPreview(view: DragView): DragPreview {
+        return dragPreview(this.state, view);
+    }
+
+    /**
+     * Where the dragged window (preview's) lands if the zone under point
+     * (global logical px, as the work area) over this workspace takes
+     * effect, and the rectangle it will have there, for the outline (rules
+     * doc §10), found on the workspace as the preview shows it. Over the
+     * placeholder, and nodes only the preview has, the zone in effect holds:
+     * it is the answer. null cancels: over its own slot before it closed,
+     * with no work area yet, or for a window not tiled on this workspace's
+     * activity. A query, like focusTarget, cheap enough for every step of
+     * the drag: the controller sends drop with the zone in effect when the
+     * drag ends. previous, the answer at an earlier point over this
+     * workspace while its tree hasn't changed, comes back as it is if the
+     * zone is the same (no prediction is run again).
+     */
+    dropTarget(key: WorkspaceKey | string, point: Point, preview: DragPreview, previous?: DropTarget | null): DropTarget | null {
         const ws = this.find(key);
-        return ws ? dropTarget(this.state, ws, point, dragged, previous) : null;
+        return ws ? dropTarget(this.state, preview, ws, point, previous) : null;
     }
 
     /**

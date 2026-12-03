@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { describe, expect, it } from "vitest";
-import type { DropZone } from "./drop.js";
-import { checkInvariants, findWindow, wsKey, type Direction, type Node } from "./index.js";
+import type { DropTarget, DropZone, Point } from "./drop.js";
+import { checkInvariants, findWindow, wsKey, type Direction, type Engine, type Node, type WorkspaceKey } from "./index.js";
 import { canon, twoTrees } from "./notation.testing.js";
 import { findNode } from "./tree.js";
 
@@ -140,6 +140,11 @@ describe("drop (rules doc §10, Z-7)", () => {
     });
 });
 
+/** dropTarget for a drag of win as it starts: its slot in place, no zone in effect. */
+function start(engine: Engine, key: WorkspaceKey, point: Point, win: string, previous?: DropTarget | null) {
+    return engine.dropTarget(key, point, engine.dragPreview({ win, activity: key.activity, closed: false, effect: null }), previous);
+}
+
 /**
  * win (x, or a window of tree) dragged over screens(tree)'s o (1920×1080)
  * to [x, y], and dropped there if dropTarget gives a zone: the window must
@@ -148,7 +153,7 @@ describe("drop (rules doc §10, Z-7)", () => {
 function dragTo(tree: string, [x, y]: [number, number], win = "x") {
     const s = screens(tree);
     const before = JSON.parse(JSON.stringify(s.ws.root)) as Node | null;
-    const target = s.engine.dropTarget(s.key, { x, y }, win);
+    const target = start(s.engine, s.key, { x, y }, win);
     if (target) {
         s.engine.apply([{ kind: "drop", ws: s.key, win, zone: target.zone }]);
         expect(checkInvariants(s.engine.state)).toEqual([]);
@@ -204,27 +209,27 @@ describe("dropTarget (rules doc §10, Z-1 to Z-4, with the bands carved out of t
     });
     it("gives back the previous answer while the zone is the same, and a new one when it changes", () => {
         const s = screens("row[a, b]");
-        const first = s.engine.dropTarget(s.key, { x: 1440, y: 540 }, "x");
-        expect(s.engine.dropTarget(s.key, { x: 1400, y: 500 }, "x", first)).toBe(first);
-        const split = s.engine.dropTarget(s.key, { x: 1800, y: 540 }, "x", first);
+        const first = start(s.engine, s.key, { x: 1440, y: 540 }, "x");
+        expect(start(s.engine, s.key, { x: 1400, y: 500 }, "x", first)).toBe(first);
+        const split = start(s.engine, s.key, { x: 1800, y: 540 }, "x", first);
         expect(split).toEqual({ zone: { kind: "split", target: first?.zone.kind === "stack" ? first.zone.target : "", dir: "right" }, rect: { x: 1440, y: 0, width: 480, height: 1080 } });
-        expect(s.engine.dropTarget(s.key, { x: 1440, y: 540 }, "b", first)).toBeNull();
+        expect(start(s.engine, s.key, { x: 1440, y: 540 }, "b", first)).toBeNull();
     });
     it("in monocle: the work area is one slot, a window from elsewhere is placed as a new one", () => {
         const s = screens("row[a*, b]");
         s.engine.apply([{ kind: "toggleMonocle", ws: s.key }]);
         const area = { x: 0, y: 0, width: 1920, height: 1080 };
-        expect([s.engine.dropTarget(s.key, { x: 1440, y: 540 }, "x"), s.engine.dropTarget(s.key, { x: 1440, y: 540 }, "b")]).toEqual([{ zone: { kind: "initial" }, rect: area }, null]);
+        expect([start(s.engine, s.key, { x: 1440, y: 540 }, "x"), start(s.engine, s.key, { x: 1440, y: 540 }, "b")]).toEqual([{ zone: { kind: "initial" }, rect: area }, null]);
     });
     it("is null without a work area, for a window not tiled on the activity, and on an unknown workspace", () => {
         const s = screens("row[a, b]");
         s.engine.apply([{ kind: "add", ws: s.key, win: "f", floating: true }]);
         const point = { x: 1440, y: 540 };
-        expect([s.engine.dropTarget(s.toKey, point, "a"), s.engine.dropTarget(s.key, point, "f"), s.engine.dropTarget(s.key, point, "nope")]).toEqual([null, null, null]);
-        expect(s.engine.dropTarget({ ...s.key, desktop: "9" }, point, "x")).toBeNull();
+        expect([start(s.engine, s.toKey, point, "a"), start(s.engine, s.key, point, "f"), start(s.engine, s.key, point, "nope")]).toEqual([null, null, null]);
+        expect(start(s.engine, { ...s.key, desktop: "9" }, point, "x")).toBeNull();
         // A query: nothing changed, not even the ids it used on its copy.
         const state = JSON.stringify([s.ws.root, s.engine.state.nextId]);
-        s.engine.dropTarget(s.key, { x: 1800, y: 540 }, "x");
+        start(s.engine, s.key, { x: 1800, y: 540 }, "x");
         expect(JSON.stringify([s.ws.root, s.engine.state.nextId])).toBe(state);
     });
 });
