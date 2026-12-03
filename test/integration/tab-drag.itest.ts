@@ -5,7 +5,9 @@
 // bar) with Tessellate loaded in a real KWin with two outputs side by side:
 // real pointer drags from a tab through KWin's EIS input, the bar keeping
 // the pointer, a ghost under it, and KWin's outline where the tab would
-// land, as for a window dragged by its title bar. Every assertion is on
+// land, as for a window dragged by its title bar, with the other windows
+// making room and the stack closing up once a zone takes effect (live
+// reflow), the tab hidden till it lands. Every assertion is on
 // what the probe reports. Each test opens its own windows and closes them;
 // screenshots mid-drag go to test-artifacts/tab-drag/.
 
@@ -13,7 +15,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import {
-    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, windowByCaption,
+    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tessellateErrors, windowByCaption,
     type InputClient, type Point, type ProbeState, type ProbeTile, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -24,6 +26,7 @@ const BAR = "Tabs";
 const ghostOf = (caption: string) => `Dragging ${caption}`;
 /** Frames with the default 8 px gap on 1600x900 outputs. */
 const LEFT_QUARTER = { x: 8, y: 8, width: 388, height: 884 };
+const LEFT = { x: 8, y: 8, width: 788, height: 884 };
 const OTHER = { x: 1608, y: 8, width: 1584, height: 884 };
 
 /** A probe tile tree in setup.testing.ts's notation (drag-drop.itest.ts). */
@@ -142,21 +145,23 @@ describeWithKWin("dragging a tab out of a stack's tab bar in a real KWin", () =>
     afterAll(async () => {
         if (session) {
             expect(messagesFromPackage(session)).toEqual([]);
-            expect(session.lines.filter((l) => l.includes("Tessellate:") && l.includes("failed"))).toEqual([]);
+            expect(tessellateErrors(session)).toEqual([]);
         }
         await session?.stop();
     });
 
-    it("splits a window from its edge: the bar keeps the pointer, a ghost follows it, the outline shows where the tab goes", async () => {
+    it("splits a window from its edge: the bar keeps the pointer, a ghost follows it, a makes room and the outline shows the empty placeholder", async () => {
         await stack("b", "c");
         await grab(0, 2);
         await hover({ x: 100, y: 450 });
         await outline(LEFT_QUARTER);
         await ghost("b");
-        // The member stays hidden in its stack, and the bar shown, until the drop.
+        // a makes room; the member stays hidden in its stack's tile, out of the placeholder, until the drop.
+        await tree("row[row[_, a], column[_, b+c]]");
+        await frame("a", { x: 404, y: 8, width: 392, height: 884 });
         let s = probe.latest();
-        expect([treeOf(s, "Virtual-0"), windowByCaption(s, "b")!.minimized, barsOf(s).length]).toEqual(["row[a, column[_, b+c]]", true, 1]);
-        await screenshot(session, "1-split-outline");
+        expect([windowByCaption(s, "b")!.minimized, barsOf(s).length]).toEqual([true, 1]);
+        await screenshot(session, "1-split-reflow");
         await release();
         await tree("row[row[b, a], column[_, c]]");
         await frame("b", LEFT_QUARTER);
@@ -170,7 +175,7 @@ describeWithKWin("dragging a tab out of a stack's tab bar in a real KWin", () =>
         await stack("b", "c");
         await grab(0, 2);
         await hover({ x: 400, y: 450 });
-        await outline({ x: 8, y: 8, width: 788, height: 884 });
+        await outline(LEFT);
         await release();
         await tree("row[column[_, a+b], column[_, c]]");
         await probe.waitFor((s) => windowByCaption(s, "a")?.minimized === true && windowByCaption(s, "b")?.minimized === false, { description: "a hidden, b shown" });
@@ -182,7 +187,10 @@ describeWithKWin("dragging a tab out of a stack's tab bar in a real KWin", () =>
         await hover({ x: 2400, y: 450 }, 4);
         await outline(OTHER);
         await ghost("a");
-        await screenshot(session, "2-other-output-outline");
+        // The placeholder fills the other output; a stays hidden in its stack's tile till it lands.
+        await tree("_", "Virtual-1");
+        expect(windowByCaption(probe.latest(), "a")!.minimized).toBe(true);
+        await screenshot(session, "2-other-output-reflow");
         await release();
         await tree("a", "Virtual-1");
         await tree("row[column[_, b], column[_, c]]");
@@ -195,8 +203,11 @@ describeWithKWin("dragging a tab out of a stack's tab bar in a real KWin", () =>
         await grab(0, 3);
         await hover({ x: 100, y: 450 });
         await outline(LEFT_QUARTER);
+        await tree("row[row[_, a], column[_, b+c+d]]");
+        // Back over its bar: back in its stack at once.
         await hover(tabAt(1, 3));
         await outline(null);
+        await tree("row[a, column[_, b+c+d]]");
         await ghost("b", false);
         await release();
         // b is the second tab now: from d, the third, Next wraps round to c (it went to b before).
@@ -217,6 +228,9 @@ describeWithKWin("dragging a tab out of a stack's tab bar in a real KWin", () =>
         await input.keyPress("Escape");
         await outline(null);
         await ghost("b", false);
+        // The layout as before the drag, at once.
+        await tree("row[a, column[_, b+c]]");
+        await frame("a", LEFT);
         await hover({ x: 120, y: 460 });
         await release();
         expect(await cancelKey()).toEqual([]);
@@ -233,7 +247,7 @@ describeWithKWin("dragging a tab out of a stack's tab bar in a real KWin", () =>
         await stack("b", "c");
         await grab(0, 2);
         await hover({ x: 400, y: 450 });
-        await outline({ x: 8, y: 8, width: 788, height: 884 });
+        await outline(LEFT);
         // Global shortcuts fire while the button is held (KWIN-NOTES.md 36).
         await session.invokeShortcut("Tessellate Toggle Float");
         await outline(null);

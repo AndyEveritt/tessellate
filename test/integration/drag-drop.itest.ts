@@ -5,15 +5,17 @@
 // interaction): the installed package in a headless session with two
 // outputs side by side, real pointer drags by title bar through KWin's EIS
 // input, and every assertion on what the probe reports: KWin's tile trees,
-// the windows' frames, and KWin's outline during the drag. Each test opens
-// its own windows and closes them; screenshots of the outline mid-drag go
-// to test-artifacts/drag-drop/.
+// the windows' frames, and KWin's outline during the drag, where the other
+// windows make room once a zone takes effect (live reflow: 500 ms after the
+// pointer leaves the window's slot, 150 ms between zones, with the pointer
+// still). Each test opens its own windows and closes them; screenshots of
+// the layout mid-drag go to test-artifacts/drag-drop/.
 
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import {
-    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
+    contains, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, screenshot, tessellateErrors, tilesFilled, windowByCaption,
     type InputClient, type Point, type ProbeState, type ProbeTile, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -22,6 +24,7 @@ import { describeWithKWin } from "../harness/require-kwin.js";
 /** Frames with the default 8 px gap on 1600x900 outputs. */
 const WHOLE = { x: 8, y: 8, width: 1584, height: 884 };
 const LEFT = { x: 8, y: 8, width: 788, height: 884 };
+const RIGHT = { x: 804, y: 8, width: 788, height: 884 };
 const LEFT_QUARTER = { x: 8, y: 8, width: 388, height: 884 };
 const TOP = { x: 8, y: 8, width: 1584, height: 438 };
 const OTHER = { x: 1608, y: 8, width: 1584, height: 884 };
@@ -135,24 +138,27 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
     afterAll(async () => {
         if (session) {
             expect(messagesFromPackage(session)).toEqual([]);
-            expect(session.lines.filter((l) => l.includes("Tessellate:") && l.includes("failed"))).toEqual([]);
+            expect(tessellateErrors(session)).toEqual([]);
         }
         await session?.stop();
     });
 
-    it("splits a window from its edge, the outline showing the frame the window then gets", async () => {
+    it("splits a window from its edge: its slot closes up, a makes room, and the empty placeholder is outlined; the drop lands as shown", async () => {
         await open("a", "b");
         await tree("row[a, b]");
         await grab("b");
-        // a's left part (the nearest edge as a fraction of its size): split a, b on the left.
+        // Its slot stays, empty, until a zone elsewhere takes effect.
+        expect(treeOf(probe.latest(), "Virtual-0")).toBe("row[a, _]");
+        // a's left part (the nearest edge as a fraction of its size): split a, b on the left. The pointer stays still.
         await hover({ x: 100, y: 450 });
         await outline(LEFT);
-        await screenshot(session, "1-split-outline");
-        // Its slot stays, empty, while it is dragged.
-        expect(treeOf(probe.latest(), "Virtual-0")).toBe("row[a, _]");
+        await tree("row[_, a]");
+        await frame("a", RIGHT);
+        await screenshot(session, "1-split-reflow");
         await release();
         await tree("row[b, a]");
         await frame("b", LEFT);
+        await frame("a", RIGHT);
         // KWin hid the outline on release, and Tessellate showed none after.
         expect((await probe.dump()).outline).toBeNull();
     });
@@ -161,8 +167,10 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         await open("a", "b");
         await grab("b");
         await hover({ x: 400, y: 450 });
-        // The stack has the whole screen once b's slot closes.
+        // b's slot closes up: a takes the whole screen, and the outline marks it, the stack b joins.
         await outline(WHOLE);
+        await tree("a");
+        await frame("a", WHOLE);
         await screenshot(session, "2-stack-outline");
         await release();
         // A header tile over the members; b, dropped, is the one shown.
@@ -177,55 +185,58 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         await grab("c");
         await hover({ x: 1200, y: 45 });
         await outline({ x: 804, y: 8, width: 788, height: 438 });
+        await tree("row[a, column[_, b]]");
         await release();
         await tree("row[a, column[c, b]]");
-        // The root's top band: c wraps the rest.
+        // The root's top band: c wraps the rest, which make room below the placeholder.
         await grab("c");
         await hover({ x: 800, y: 16 });
         await outline(TOP);
-        await screenshot(session, "3-wrap-outline");
+        await tree("column[_, row[a, b]]");
+        await screenshot(session, "3-wrap-reflow");
         await release();
         await tree("column[c, row[a, b]]");
     });
 
-    it("drops on the other output", async () => {
+    it("drops on the other output: its slot closes as the pointer gets there, and the placeholder opens there", async () => {
         await open("a", "b");
         await grab("b");
         await hover({ x: 2400, y: 450 }, 3);
         await outline(OTHER);
-        await screenshot(session, "4-other-output-outline");
+        await tree("a");
+        await tree("_", "Virtual-1");
+        await screenshot(session, "4-other-output-reflow");
         await release();
         await tree("a");
         await tree("b", "Virtual-1");
         await frame("b", OTHER);
     });
 
-    it("cancels over its own slot, and on Escape: back in its slot", async () => {
+    it("cancels over its own slot, and on Escape, which puts the layout back at once: back in its slot", async () => {
         await open("a", "b");
-        const right = windowByCaption(probe.latest(), "b")!.frame;
         await grab("b");
-        await hover({ x: 100, y: 450 });
-        await outline(LEFT);
         await hover({ x: 1200, y: 450 });
-        await outline(null);
         await release();
         await tree("row[a, b]");
-        await frame("b", right);
+        await frame("b", RIGHT);
         await grab("b");
         await hover({ x: 100, y: 450 });
         await outline(LEFT);
+        await frame("a", RIGHT);
         expect(await cancelKey()).toEqual([["Esc"]]);
         await input.keyPress("Escape");
         // The shortcut's press reaches Tessellate after KWin has handled the key: a release sent with it can come first (KWIN-NOTES.md 181).
         await outline(null);
+        await tree("row[a, _]");
+        await frame("a", LEFT);
+        await screenshot(session, "5-escape");
         await release();
         await tree("row[a, b]");
-        await frame("b", right);
+        await frame("b", RIGHT);
     });
 
     it("takes Escape while the drag lasts: at a screen edge, where KWin would quick-tile the window after its own cancel, it still lands back in its slot", async () => {
         await open("a", "b");
-        const right = windowByCaption(probe.latest(), "b")!.frame;
         expect(await cancelKey()).toEqual([]);
         await grab("b");
         await hover({ x: 4, y: 450 });
@@ -233,13 +244,14 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         expect(await cancelKey()).toEqual([["Esc"]]);
         await input.keyPress("Escape");
         await outline(null);
+        await tree("row[a, _]");
         // KWin never saw the key (KWIN-NOTES.md 178): its move goes on, the window under the pointer, till the release.
         await hover({ x: 300, y: 450 });
         await probe.waitFor((s) => contains(windowByCaption(s, "b")!.frame, { ...pointer, width: 0, height: 0 }, 0), { description: "b under the pointer" });
         await hover({ x: 4, y: 450 });
         await release();
         await tree("row[a, b]");
-        await frame("b", right);
+        await frame("b", RIGHT);
         expect(await cancelKey()).toEqual([]);
     });
 
@@ -265,9 +277,10 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         await grab("b");
         await hover({ x: 400, y: 450 });
         await outline(WHOLE);
-        // Global shortcuts fire mid-drag (KWIN-NOTES.md 36).
+        // Global shortcuts fire mid-drag (KWIN-NOTES.md 36). The layout is shown as the drop will leave it.
         await session.invokeShortcut("Tessellate Toggle Float");
         await outline(null);
+        await tree("a");
         await hover({ x: 500, y: 500 });
         await release();
         const s = await tree("a");
@@ -284,7 +297,8 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         // KWin's Shift outline is a's whole tile; ours is the left half of it.
         await hover({ x: 100, y: 450 });
         await outline(LEFT_QUARTER);
-        await screenshot(session, "5-shift-outline");
+        await tree("row[row[_, a], b]");
+        await screenshot(session, "6-shift-outline");
         await release();
         await input.key("Shift", false);
         await tree("row[row[c, a], b]");
@@ -297,7 +311,7 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         // KWin's quick-tile zone is the 20 px at the side; the root's band takes it first.
         await hover({ x: 4, y: 450 });
         await outline(LEFT);
-        await screenshot(session, "6-edge-outline");
+        await screenshot(session, "7-edge-outline");
         await release();
         await tree("row[b, a]");
         await frame("b", LEFT);
@@ -310,15 +324,14 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         await frame("b", TOP);
     });
 
-    it("keeps up with a window opening mid-drag: the layout changes, the dragged slot stays empty", async () => {
+    it("keeps up with a window opening mid-drag: the preview is worked out again, the placeholder still empty", async () => {
         await open("a", "b");
         await grab("b");
         await hover({ x: 100, y: 450 });
         await outline(LEFT);
         windows.push(await openTestWindow(session, { title: "c", width: 400, height: 300 }, probe));
-        await tree("row[a, column[_, c]]");
-        // b's slot closes up before it lands, so c has the right half and a the left: a's left part splits a.
-        await hover({ x: 110, y: 450 });
+        // b's slot closed, so c has the right half and a the left: the zone in effect splits a.
+        await tree("row[row[_, a], c]");
         await outline(LEFT_QUARTER);
         await release();
         await tree("row[row[b, a], c]");
