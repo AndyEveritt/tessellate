@@ -97,6 +97,10 @@ Item {
         id: effects
     }
 
+    ScreenLock {
+        id: screenLock
+    }
+
     TabBars {
         id: tabBars
     }
@@ -121,6 +125,7 @@ Item {
             callLater: f => Qt.callLater(f),
             settings: config.values,
             effects: effects,
+            screenLock: screenLock,
             store: stateFile,
             wrapDesktops: () => KWinComponents.Options.rollOverDesktops
         });

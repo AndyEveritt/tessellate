@@ -176,6 +176,27 @@ describe("Controller: parking", () => {
         expect(t.a.frameGeometry).toEqual({ x: 8, y: 8, width: 1584, height: 884 });
     });
 
+    it("fits them once the screen locker has unlocked, which can come after the greeters go (a logind Unlock, KWIN-NOTES.md 164)", () => {
+        const waits: (() => void)[] = [];
+        const t = setup({ outputs: [{ name: "Virtual-0", geometry: FULL }] }, () => {}, { screenLock: { whenUnlocked: (done) => waits.push(done) } });
+        const a = t.open("a");
+        const b = t.open("b");
+        t.settle();
+        const half = a.frameGeometry;
+        t.kwin.lock();
+        t.kwin.closeWindow(b);
+        t.settle();
+        // The greeters go while the locker is still locked: windows aren't drawn yet, and nothing is asked of them.
+        t.kwin.unlock();
+        t.kwin.locked = true;
+        t.settle();
+        expect([waits.length, a.frameGeometry]).toEqual([1, half]);
+        t.kwin.locked = false;
+        waits.shift()!();
+        t.settle();
+        expect(a.frameGeometry).toEqual({ x: 8, y: 8, width: 1584, height: 884 });
+    });
+
     it("parks a maximised window and puts it back in its slot when unmaximised", () => {
         const t = two();
         t.a.setMaximize(true, true);

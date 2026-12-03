@@ -64,6 +64,17 @@ export interface ControllerOptions {
      * Without it nothing is remembered.
      */
     store?: MemoryFile;
+    /** Whether KWin's screen locker has unlocked (main.qml's ScreenLock.qml); without it, the lock screen's greeters going is taken for the unlock. */
+    screenLock?: ScreenLock;
+}
+
+/**
+ * KWin's screen locker, asked once its greeters have gone: done() comes once
+ * it has unlocked, when windows are drawn again, which can be after the
+ * greeters go (KWIN-NOTES.md 164). A second wait replaces the first.
+ */
+export interface ScreenLock {
+    whenUnlocked(done: () => void): void;
 }
 
 /** A window the controller manages (tiled or floating), and its signal connections. */
@@ -395,7 +406,7 @@ export class Controller {
         });
         on(ws.windowRemoved, "windowRemoved", (w: Window) => {
             this.untrack(w);
-            if (this.greeters.delete(refOf(w)) && this.greeters.size === 0) this.unlocked();
+            if (this.greeters.delete(refOf(w)) && this.greeters.size === 0) this.whenUnlocked();
         });
         on(ws.windowActivated, "windowActivated", (w: Window | null) => {
             if (this.focusKept) return;
@@ -1033,13 +1044,29 @@ export class Controller {
         return app || null;
     };
 
+    /** unlocked() once the screen locker has unlocked, unless it has locked again meanwhile. */
+    private whenUnlocked(): void {
+        const lock = this.options.screenLock;
+        if (!lock) {
+            this.unlocked();
+            return;
+        }
+        lock.whenUnlocked(this.guard.wrap("unlocked", () => {
+            if (this.disposed || this.greeters.size > 0) return;
+            this.unlocked();
+            this.request();
+        }));
+    }
+
     /**
      * The screen is unlocked: clients are drawn again. Under the lock screen
      * a client acks its configures without taking their size, and once shown
      * it stays at the size it has (KWIN-NOTES.md 168), so a window whose tile
      * changed meanwhile (a window closed, a monitor back) is left at another
      * frame, which fit() has already asked about once. Every window is
-     * fitted again.
+     * fitted again. The greeters can go before the unlock that shows the
+     * windows again (a logind Unlock: KWIN-NOTES.md 164), so this waits for
+     * the screen locker (ScreenLock).
      */
     private unlocked(): void {
         this.driver.forgetFits();
