@@ -119,6 +119,16 @@ describe("Controller: dragging a tiled window", () => {
         expect(t.log).toEqual([]);
     });
 
+    it("released with the pointer still after a stack zone took effect, it stacks, though the stack's window has grown under the pointer", () => {
+        const t = two();
+        t.drag(t.b, [400, 450]);
+        t.advance(SLOT_DELAY);
+        // a fills the screen, the outline marks the stack; the pointer is now over a's left part.
+        expect([t.tree(), t.kwin.outline]).toEqual(["a", WHOLE]);
+        t.drop(t.b);
+        expect([t.tree(), t.a.minimized, t.b.minimized]).toEqual(["column[_, a+b]", true, false]);
+    });
+
     it("released over its own slot, before it has closed, it cancels, however long it was held there or elsewhere", () => {
         const t = two();
         t.drag(t.b, [1200, 450]);

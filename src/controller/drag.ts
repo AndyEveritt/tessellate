@@ -114,6 +114,8 @@ export class Drag {
      * the release takes it at once (PLAN.md decisions log, Q27).
      */
     private pending: DropOutcome | null = null;
+    /** Where the pointer was when last located. */
+    private at: Point | null = null;
     /** The pointer moved, the delay passed or a tree changed since the landing was worked out: work it out again. */
     private moves = true;
     /** Something shown changed (or KWin hid the outline): show it again on the next tick. */
@@ -266,14 +268,19 @@ export class Drag {
      * cancels, and so does a tab released over its own bar. The zone under
      * the pointer counts, whether its delay has passed or not, so a quick
      * drag lands where it is released (unlike COSMIC's Z22: PLAN.md
-     * decisions log, Q27); over the placeholder, the zone in effect. The pointer
-     * is located once more for it.
+     * decisions log, Q27); over the placeholder, the zone in effect. The
+     * pointer is located once more if it has moved since, or a delay passed
+     * or a tree changed: not because a zone taking effect moved the windows
+     * under a still pointer (a stack zone shows the stack's window larger,
+     * the pointer then over another of its zones), which the release would
+     * otherwise take instead of the zone shown.
      */
     finish(): DropOutcome {
         if (this.cancelled || this.overBar) return { kind: "cancel" };
         if (this.floating) return { kind: "float" };
         // Where the pointer is now: KWin can have held a move with no step since (a client that hasn't redrawn, KWIN-NOTES.md 165).
-        this.locate();
+        const p = this.pointer;
+        if (this.moves || p.x !== this.at?.x || p.y !== this.at.y) this.locate();
         if (this.pending) return this.pending;
         const landing = this.landing;
         return landing.kind === "zone" ? { kind: "drop", key: landing.key, zone: landing.target.zone } : landing;
@@ -303,6 +310,7 @@ export class Drag {
         this.pending = null;
         const { engine, workspace, places } = this.host;
         const p = this.pointer;
+        this.at = p;
         if (this.overBar) {
             this.left = null;
             this.over = wsKey(this.origin);
