@@ -35,8 +35,8 @@ const QUIET_MS = 800;
 /** How long a clip shows the input's cue before sending the input, in playback ms. */
 const CUE_MS = 450;
 /**
- * How long a step's result shows before the next cue, unless the scenario
- * says, in playback ms: with the next cue's CUE_MS, long enough to see it.
+ * How long a step's result shows before the next cue, unless the clip or
+ * step says, in playback ms: with the next cue's CUE_MS, long enough to see it.
  */
 const HOLD_MS = 600;
 /** How long a press repeated under one cue (Clip.press's `times`) shows each result before the next, in playback ms. */
@@ -300,11 +300,11 @@ export class Stage {
     }
 
     /** Films a clip of the area: `body` holds frames and records actions on the Clip it is given. */
-    async clip(name: string, area: Rect, body: (clip: Clip) => Promise<void>, opts: { cursor?: boolean } = {}): Promise<void> {
+    async clip(name: string, area: Rect, body: (clip: Clip) => Promise<void>, opts: { cursor?: boolean; holdMs?: number } = {}): Promise<void> {
         if (this.recordingClip) throw new Error("clips don't nest");
         this.recordingClip = true;
         rmSync(path.join(WORK_DIR, name), { recursive: true, force: true });
-        const clip = new Clip(this, name, area, opts.cursor ?? false);
+        const clip = new Clip(this, name, area, opts.cursor ?? false, opts.holdMs ?? HOLD_MS);
         try {
             await this.settle(area);
             await body(clip);
@@ -321,7 +321,11 @@ export class Clip {
     highlight?: Rect;
     private readonly dir: string;
 
-    constructor(private readonly stage: Stage, readonly name: string, readonly area: Rect, private readonly cursor: boolean) {
+    constructor(
+        private readonly stage: Stage, readonly name: string, readonly area: Rect, private readonly cursor: boolean,
+        /** How long a step's result shows before the next cue, unless the step says. */
+        readonly holdMs = HOLD_MS,
+    ) {
         this.dir = path.join(WORK_DIR, name, "frames");
     }
 
@@ -338,7 +342,7 @@ export class Clip {
      * times under the one cue (which shows the count), each result held
      * `betweenMs` before the next press.
      */
-    async press(key: string | number, modifiers: Modifier[] = [], holdMs = HOLD_MS, opts: { times?: number; betweenMs?: number } = {}): Promise<void> {
+    async press(key: string | number, modifiers: Modifier[] = [], holdMs = this.holdMs, opts: { times?: number; betweenMs?: number } = {}): Promise<void> {
         const name = typeof key === "number" ? (KEY_NAMES[key] ?? String(key)) : key;
         const times = opts.times ?? 1;
         await this.cue({ keys: [...modifiers, name].join("+"), ...(times > 1 ? { times } : {}) });
@@ -346,7 +350,7 @@ export class Clip {
     }
 
     /** The pointer glides to `at`, the cue says "Click", then the click, recorded until the screen settles. */
-    async click(at: Point, holdMs = HOLD_MS): Promise<void> {
+    async click(at: Point, holdMs = this.holdMs): Promise<void> {
         this.segments.push({ kind: "cue", cue: null });
         await this.act(() => this.stage.glide(at), 0);
         await this.cue({ text: "Click" });
@@ -363,7 +367,7 @@ export class Clip {
      * (KWin's outline of where the window will go), then the cue says
      * "Drop" and it is let go, recorded until the screen settles.
      */
-    async drag(from: Point, path: Point[], holdMs = HOLD_MS, opts: { steps?: number; stepMs?: number; dropAfterMs?: number } = {}): Promise<void> {
+    async drag(from: Point, path: Point[], holdMs = this.holdMs, opts: { steps?: number; stepMs?: number; dropAfterMs?: number } = {}): Promise<void> {
         const shown = [...this.segments].reverse().find((s) => s.kind === "cue");
         if (shown?.kind === "cue" && shown.cue) this.segments.push({ kind: "cue", cue: null });
         await this.act(() => this.stage.glide(from), 0);
@@ -389,7 +393,7 @@ export class Clip {
     }
 
     /** Records `action` and what follows until the screen has settled, then holds the result for `holdMs`. */
-    async act(action: () => Promise<void>, holdMs = HOLD_MS): Promise<void> {
+    async act(action: () => Promise<void>, holdMs = this.holdMs): Promise<void> {
         const recording = this.stage.recorder.record(this.area, this.dir, { cursor: this.cursor });
         try {
             await action();

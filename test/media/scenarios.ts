@@ -9,7 +9,7 @@ import { addToPanel, windowByCaption, type Modifier, type ProbeWindow, type Rect
 import { APPLET_ID } from "../harness/package.js";
 import { SETTINGS_PAGE } from "../../src/applet/main.js";
 import type { DemoWindowOptions } from "./demo.js";
-import { titleBar, type Stage, type StageOptions } from "./stage.js";
+import { titleBar, type Clip, type Stage, type StageOptions } from "./stage.js";
 
 export interface Scenario {
     name: string;
@@ -45,7 +45,57 @@ async function threeWindows(stage: Stage): Promise<void> {
     for (const w of [EDITOR, TERMINAL, NOTES]) await stage.open(w);
 }
 
+/** The cue "New window", then the window opens and the layout settles. */
+async function newWindow(clip: Clip, stage: Stage, w: DemoWindowOptions, holdMs?: number): Promise<void> {
+    await clip.cue({ text: "New window" });
+    await clip.act(() => stage.open(w), holdMs);
+}
+
 export const SCENARIOS: Scenario[] = [
+    {
+        // The README's first image: the core features in one clip, brisker than the others.
+        name: "overview",
+        takes: ["overview"],
+        // In Plasma, with its panel, and its OSD showing Tessellate's messages. Moving to another
+        // desktop has a clip of its own: each switch would change the whole screen twice.
+        stage: { name: "overview", plasma: true },
+        async run(stage) {
+            await stage.open(EDITOR);
+            await stage.open(TERMINAL);
+            // The Files at a size of its own, smaller than the screen, to float at.
+            const files = { ...FILES, width: 440, height: 300 };
+            await stage.clip("overview", stage.screen, async (clip) => {
+                await clip.hold(600);
+                // A new window splits the active one along its longer side.
+                await newWindow(clip, stage, NOTES);
+                // Meta+Right goes back to the Notes, where the focus came from, not the Terminal.
+                await clip.press("Left", ["Meta"]);
+                await clip.press("Right", ["Meta"]);
+                // The Terminal and Notes column a quarter turn, a row, and back.
+                await clip.press("O", ["Meta"]);
+                await clip.press("O", ["Meta", "Shift"]);
+                await newWindow(clip, stage, files);
+                // The Files out of its corner: a column and the Files side by side, beside the Editor.
+                await clip.press("Right", ["Meta", "Shift"]);
+                // The column, selected, becomes a stack; Meta+/ shows its other tab.
+                await clip.press("Left", ["Meta"]);
+                await stage.until((s) => s.activeWindow === windowByCaption(s, TERMINAL.title)?.id, "Meta+Left focused the Terminal");
+                await clip.press("U", ["Meta"]);
+                await clip.press("S", ["Meta"]);
+                await clip.press(SLASH, ["Meta"]);
+                await clip.press("M", ["Meta"]);
+                await clip.press("M", ["Meta"]);
+                // The Files floats, is nudged, and tiles again, placed as a new window is: it splits the stack.
+                await clip.press("Right", ["Meta"]);
+                await stage.until((s) => s.activeWindow === windowByCaption(s, FILES.title)?.id, "Meta+Right focused the Files");
+                await clip.press("F", ["Meta"]);
+                await clip.press("Left", ["Meta", "Shift"]);
+                await clip.press("F", ["Meta"]);
+                // The Files by its title bar onto the Editor's upper part, KWin's outline showing it will go above.
+                await clip.drag(titleBar(stage.window(FILES.title)), [{ x: 210, y: 70 }], 1500, { dropAfterMs: 600 });
+            }, { holdMs: 450, cursor: true });
+        },
+    },
     {
         name: "tiling",
         takes: ["tiling"],
@@ -53,10 +103,7 @@ export const SCENARIOS: Scenario[] = [
         async run(stage) {
             await stage.clip("tiling", stage.screen, async (clip) => {
                 await clip.hold(700);
-                for (const w of [EDITOR, TERMINAL, NOTES]) {
-                    await clip.cue({ text: "New window" });
-                    await clip.act(() => stage.open(w));
-                }
+                for (const w of [EDITOR, TERMINAL, NOTES]) await newWindow(clip, stage, w);
                 await clip.hold(600);
             });
         },
@@ -105,8 +152,7 @@ export const SCENARIOS: Scenario[] = [
                 await stage.until((s) => s.activeWindow === windowByCaption(s, TERMINAL.title)?.id, "Meta+Left focused the Terminal");
                 await clip.press("Up", ["Meta", "Shift"]);
                 // A new window splits the Terminal: two over three.
-                await clip.cue({ text: "New window" });
-                await clip.act(() => stage.open(SECOND_TERMINAL));
+                await newWindow(clip, stage, SECOND_TERMINAL);
                 // The new window swaps with the one below it, each tile keeping its size.
                 await clip.press("Down", ["Meta", "Ctrl", "Alt", "Shift"], 1200);
             });
