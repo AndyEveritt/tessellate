@@ -20,7 +20,7 @@ import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
 import { HELD_KEY, Memory, type MemoryFile } from "./memory.js";
 import { Places } from "./places.js";
-import { classify, factsOf, INVISIBLE } from "./rules.js";
+import { classify, factsOf, INVISIBLE, LOCK_SCREEN } from "./rules.js";
 import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
 import { SHORTCUTS } from "./shortcuts.js";
 import { forEachStack, TabBarSync } from "./tabbars.js";
@@ -64,6 +64,17 @@ export interface ControllerOptions {
      * Without it nothing is remembered.
      */
     store?: MemoryFile;
+    /** Whether KWin's screen locker has unlocked (main.qml's ScreenLock.qml); without it, the lock screen's greeters going is taken for the unlock. */
+    screenLock?: ScreenLock;
+}
+
+/**
+ * KWin's screen locker, asked once its greeters have gone: done() comes once
+ * it has unlocked, when windows are drawn again, which can be after the
+ * greeters go (KWIN-NOTES.md 164). A second wait replaces the first.
+ */
+export interface ScreenLock {
+    whenUnlocked(done: () => void): void;
 }
 
 /** A window the controller manages (tiled or floating), and its signal connections. */
@@ -105,6 +116,8 @@ export class Controller {
     private readonly layer: FloatingLayer;
     private readonly connections = new Connections();
     private readonly tracked = new Map<WinRef, Tracked>();
+    /** The lock screen's greeters (rules.ts LOCK_SCREEN): the screen is locked while there is one. */
+    private readonly greeters = new Set<WinRef>();
     /** Windows ignored for being invisible (rules.ts INVISIBLE), watched until they become visible. */
     private readonly invisible = new Map<WinRef, Connections>();
     /** Commands and keyboard actions since the last tick, in order. */
@@ -391,7 +404,10 @@ export class Controller {
             this.track(w);
             if (this.tracked.has(refOf(w))) this.opened.add(refOf(w));
         });
-        on(ws.windowRemoved, "windowRemoved", (w: Window) => this.untrack(w));
+        on(ws.windowRemoved, "windowRemoved", (w: Window) => {
+            this.untrack(w);
+            if (this.greeters.delete(refOf(w)) && this.greeters.size === 0) this.whenUnlocked();
+        });
         on(ws.windowActivated, "windowActivated", (w: Window | null) => {
             if (this.focusKept) return;
             const t = w && this.tracked.get(refOf(w));
@@ -445,6 +461,7 @@ export class Controller {
         if (this.tracked.has(ref)) return;
         const verdict = classify(factsOf(w));
         if (verdict === INVISIBLE) this.watchInvisible(w);
+        if (verdict === LOCK_SCREEN) this.greeters.add(ref);
         if (verdict.kind === "ignore") return;
         const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false, own: null, refit: false, placing: false };
         this.noteOwnSize(t);
@@ -1026,6 +1043,35 @@ export class Controller {
         const app = w ? String(w.resourceClass || "") : "";
         return app || null;
     };
+
+    /** unlocked() once the screen locker has unlocked, unless it has locked again meanwhile. */
+    private whenUnlocked(): void {
+        const lock = this.options.screenLock;
+        if (!lock) {
+            this.unlocked();
+            return;
+        }
+        lock.whenUnlocked(this.guard.wrap("unlocked", () => {
+            if (this.disposed || this.greeters.size > 0) return;
+            this.unlocked();
+            this.request();
+        }));
+    }
+
+    /**
+     * The screen is unlocked: clients are drawn again. Under the lock screen
+     * a client acks its configures without taking their size, and once shown
+     * it stays at the size it has (KWIN-NOTES.md 168), so a window whose tile
+     * changed meanwhile (a window closed, a monitor back) is left at another
+     * frame, which fit() has already asked about once. Every window is
+     * fitted again. The greeters can go before the unlock that shows the
+     * windows again (a logind Unlock: KWIN-NOTES.md 164), so this waits for
+     * the screen locker (ScreenLock).
+     */
+    private unlocked(): void {
+        this.driver.forgetFits();
+        this.tracked.forEach((t) => this.reframed.add(t.ref));
+    }
 
     /**
      * Windows whose frame changed, tiled on a workspace on screen that is

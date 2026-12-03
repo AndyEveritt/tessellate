@@ -112,6 +112,23 @@ describeWithKWin("Tessellate through lock, unlock, suspend and resume", () => {
         await framed();
     });
 
+    it("a monitor back while locked: windows that drew at other sizes before the lock fill their tiles once unlocked", async () => {
+        const trees = `${LEFT}: row[a, column[b, d]] | ${RIGHT}: c`;
+        // Unlocked, the external monitor goes: c is tiled on LEFT and draws at its tile's size there.
+        await kscreen(session, `output.${RIGHT}.disable`);
+        await settled(probe, open, { screens: [LEFT], description: "every window tiled and drawn on LEFT" });
+        await logind.sleep();
+        await probe.waitFor(locked, { description: "locked before sleeping" });
+        await logind.wake();
+        // It comes back while locked: every window gets its old tile, but no client draws, so each keeps the size it drew at.
+        await kscreen(session, `output.${RIGHT}.enable`);
+        await probe.waitFor(locked, { description: "the lock screen on both outputs again" });
+        await settled(probe, open, { trees, frames: false, description: "the windows back on their screens, still locked" });
+        await logind.unlock();
+        await probe.waitFor((x) => greeters(x).length === 0, { description: "unlocked" });
+        await settled(probe, open, { trees, description: "every window filling its tile after unlocking" });
+    });
+
     it("Tessellate kept running through it all, with nothing in KWin's log", () => {
         expect(session.lines.some((l) => l.endsWith(STOPPED))).toBe(false);
         expect(tessellateErrors(session)).toEqual([]);
