@@ -138,12 +138,7 @@ export const SCENARIOS: Scenario[] = [
             await stage.clip("drag-drop", stage.screen, async (clip) => {
                 await clip.hold(500);
                 // The Terminal by its title bar onto the Editor's left part: KWin's outline shows where it will go.
-                const from = titleBar(stage.window(TERMINAL.title));
-                await clip.act(() => stage.glide(from), 0);
-                await clip.cue({ text: "Drag" });
-                await clip.act(() => stage.drag(from, [{ x: 100, y: 260 }], { release: false }), 700);
-                await clip.cue({ text: "Drop" });
-                await clip.act(() => stage.input.button("left", false), 1200);
+                await clip.drag(titleBar(stage.window(TERMINAL.title)), [{ x: 100, y: 260 }], 1200, { dropAfterMs: 700 });
             }, { cursor: true });
         },
     },
@@ -163,9 +158,31 @@ export const SCENARIOS: Scenario[] = [
                     await clip.act(() => stage.open(w));
                 }
                 const bar = stage.probe.latest().windows.find((w) => w.caption === "Tabs")!.frame;
-                await clip.click({ x: Math.round(bar.x + bar.width / 8), y: Math.round(bar.y + bar.height / 2) });
-                await clip.press(SLASH, ["Meta"], 1200);
+                const tab = (i: number) => ({ x: Math.round(bar.x + (bar.width * (2 * i + 1)) / 6), y: Math.round(bar.y + bar.height / 2) });
+                await clip.click(tab(0));
+                await clip.press(SLASH, ["Meta"]);
+                // The Files tab out of the bar onto the Editor's lower part: KWin's outline shows it going below the Editor.
+                await clip.drag(tab(2), [{ x: 200, y: 430 }], 1200, { dropAfterMs: 700 });
             }, { cursor: true });
+        },
+    },
+    {
+        name: "stacks-move",
+        takes: ["stacks-move"],
+        stage: { name: "stacks-move" },
+        async run(stage) {
+            await threeWindows(stage);
+            await stage.clip("stacks-move", stage.screen, async (clip) => {
+                await clip.hold(500);
+                // The right column selected, then stacked: each of its windows a tab, the first one shown.
+                await clip.press("U", ["Meta"]);
+                await clip.press("S", ["Meta"]);
+                // The Editor moved into the stack, its only neighbour, as the first tab (docs/cosmic-tiling-rules.md M3),
+                // then out of it below: Up and Down always take the tab out (S2).
+                await clip.press("Left", ["Meta"]);
+                await clip.press("Right", ["Meta", "Shift"]);
+                await clip.press("Down", ["Meta", "Shift"], 1200);
+            });
         },
     },
     {
@@ -205,15 +222,22 @@ export const SCENARIOS: Scenario[] = [
         takes: ["floating"],
         stage: { name: "floating" },
         async run(stage) {
-            await threeWindows(stage);
+            // The Notes smaller than the others: floated, it gets back its size from before it tiled, and leaves room around it.
+            for (const w of [EDITOR, TERMINAL, { ...NOTES, width: 400, height: 250 }]) await stage.open(w);
+            const resize: Modifier[] = ["Meta", "Alt", "Shift"];
             await stage.clip("floating", stage.screen, async (clip) => {
                 await clip.hold(500);
                 await clip.press("F", ["Meta"]);
-                // Focus moves between floating and tiled windows; the floating one stays above.
-                await clip.press("Left", ["Meta"]);
-                await clip.press("Right", ["Meta"]);
+                // Nudged left, then dragged by its title bar (KWin's own move) to the bottom left, above the tiled windows.
+                await clip.press("Left", ["Meta", "Shift"], 600, { times: 3 });
+                const notes = stage.window(NOTES.title).frame;
+                const from = titleBar({ frame: notes });
+                await clip.drag(from, [{ x: from.x + 32 - notes.x, y: from.y + stage.screen.height - 32 - notes.y - notes.height }], 600, { steps: 30, stepMs: 60 });
+                // Wider, then shorter; then tiled again.
+                await clip.press("Right", resize, 600, { times: 2 });
+                await clip.press("Up", resize);
                 await clip.press("F", ["Meta"], 1200);
-            });
+            }, { cursor: true });
         },
     },
     {
@@ -247,9 +271,7 @@ export const SCENARIOS: Scenario[] = [
             const edge = { x: Math.round((editor.x + editor.width + right.x) / 2), y: Math.round(stage.screen.height * 0.4) };
             await stage.clip("resize-drag", stage.screen, async (clip) => {
                 await clip.hold(500);
-                await clip.act(() => stage.glide(edge), 0);
-                await clip.cue({ text: "Drag" });
-                await clip.act(() => stage.drag(edge, [{ x: edge.x - 160, y: edge.y }], { steps: 20, stepMs: 40 }), 1200);
+                await clip.drag(edge, [{ x: edge.x - 160, y: edge.y }], 1200, { steps: 20, stepMs: 40 });
             }, { cursor: true });
         },
     },
