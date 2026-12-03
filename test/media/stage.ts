@@ -356,6 +356,29 @@ export class Clip {
     }
 
     /**
+     * The pointer glides to `from` (with no cue: any shown ends), the cue
+     * says "Drag", then it drags with the left button through `path`
+     * (Stage.drag), recorded until the screen settles. With `dropAfterMs`,
+     * the button stays down while that drag's result shows for so long
+     * (KWin's outline of where the window will go), then the cue says
+     * "Drop" and it is let go, recorded until the screen settles.
+     */
+    async drag(from: Point, path: Point[], holdMs = HOLD_MS, opts: { steps?: number; stepMs?: number; dropAfterMs?: number } = {}): Promise<void> {
+        const shown = [...this.segments].reverse().find((s) => s.kind === "cue");
+        if (shown?.kind === "cue" && shown.cue) this.segments.push({ kind: "cue", cue: null });
+        await this.act(() => this.stage.glide(from), 0);
+        await this.cue({ text: "Drag" });
+        const { dropAfterMs, ...steps } = opts;
+        if (dropAfterMs === undefined) {
+            await this.act(() => this.stage.drag(from, path, steps), holdMs);
+            return;
+        }
+        await this.act(() => this.stage.drag(from, path, { ...steps, release: false }), dropAfterMs);
+        await this.cue({ text: "Drop" });
+        await this.act(() => this.stage.input.button("left", false), holdMs);
+    }
+
+    /**
      * Shows at the bottom of the screen what causes the next change, instead
      * of any cue before (make.ts lays cue.qml's picture over the frames),
      * and holds CUE_MS before it.

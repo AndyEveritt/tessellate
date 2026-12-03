@@ -13,10 +13,10 @@ Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin 
 
 - **Tiling on by default.** Every desktop and screen tiles as soon as Tessellate is enabled. A new window splits the active one along its longer side. Meta+Y turns tiling off and on for the current desktop on the current screen; turned off, the desktop gets back the custom-tile layout you had, and windows you had snapped are snapped again.
 - **Keyboard and mouse.** Move focus, move windows within a screen, to another screen or to another desktop, swap them, resize them, and rotate a group a quarter turn either way, so a row becomes a column and four turns come back round. Drag a window by its title bar onto another to rearrange the layout, with no key held: KWin's outline shows where it will land. Drag a window's edge to resize it.
-- **Stacks.** Meta+S turns a window into a stack of tabs, and dropping a window on the middle of another stacks them. Each stack has a tab bar in your colour scheme: click a tab to show it, middle-click to close it, scroll to switch, drag to reorder or drag it out to put it elsewhere. New windows join the active stack (a setting).
+- **Stacks.** Meta+S turns a window, or a selected group, into a stack of tabs, and dropping a window on the middle of another stacks them. Meta+Shift+arrows move a window into a stack beside it and a tab back out. Each stack has a tab bar in your colour scheme: click a tab to show it, middle-click to close it, scroll to switch, drag to reorder or drag it out to put it elsewhere. New windows join the active stack (a setting).
 - **Monocle.** Meta+M shows one window at a time, filling the screen; Meta+/ and Meta+Shift+/ go through the others. The layout is kept.
 - **Selection.** Meta+U selects the group around the active window, again for the next group up; Meta+Shift+U selects less. Moves, swaps, stacking, floating and resizing then act on the whole selection, and rotating turns the group around it.
-- **Floating windows.** Meta+F floats a tiled window and tiles it again. Dialogs, utility windows, splash screens and fixed-size windows always float, as do apps you list in the settings. Invisible windows, such as the one Xwayland Video Bridge keeps open for screen sharing, are left alone until they show. Floating windows stay above the tiled ones, and the focus keys reach them too.
+- **Floating windows.** Meta+F floats a tiled window and tiles it again. Dialogs, utility windows, splash screens and fixed-size windows always float, as do apps you list in the settings. Invisible windows, such as the one Xwayland Video Bridge keeps open for screen sharing, are left alone until they show. Floating windows stay above the tiled ones, the focus keys reach them too, and the move and resize keys move and resize them.
 - **The opposite arrow goes back.** After Meta+Left, Meta+Right returns to the window you came from, not its neighbour. The same goes for moves, swaps and resizes: the opposite key undoes them, step by step.
 - **Layouts remembered.** Tiling off, monocle, and each desktop's arrangement of windows (sizes and stacks included) are kept across logins. An arrangement comes back when the same apps' windows are open on that desktop and screen again.
 - **Looks like Plasma.** A border in your accent colour round the active window, with corners matching Breeze's (or Plasma's Dim Inactive effect, or both, or neither); messages on Plasma's on-screen display ("Tiling off", "Monocle 2 of 5", "3 windows selected").
@@ -55,9 +55,13 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![The Terminal dragged onto the Editor's left part, KWin's outline showing its place, then dropped there](docs/images/drag-drop.gif)
 
-**Stacks**: Meta+S makes the window a stack, and new windows join it as tabs. Click a tab, or press Meta+/, to show another.
+**Stacks**: Meta+S makes the window a stack, and new windows join it as tabs. Click a tab, or press Meta+/, to show another; drag a tab out of the bar to put its window elsewhere.
 
-![Meta+S, then two new windows join the stack; a click on a tab and Meta+/ switch tabs](docs/images/stacks.gif)
+![Meta+S makes the Terminal a stack, then two new windows join it; a click on the first tab and Meta+/ switch tabs; the Files tab dragged out of the bar onto the Editor's lower part, KWin's outline showing its place, then dropped there](docs/images/stacks.gif)
+
+With a group selected, Meta+S stacks every window in it. Meta+Shift+arrows move a window into a stack beside it, when the two are alone in their group, and out again: past the first or last tab, or up or down.
+
+![Meta+U selects the right column and Meta+S stacks it; Meta+Left focuses the Editor, Meta+Shift+Right moves it into the stack as its first tab, and Meta+Shift+Down takes it out again, below the stack](docs/images/stacks-move.gif)
 
 **Monocle**: Meta+M shows one window at a time, filling the screen; Meta+/ goes to the next. Meta+M again brings the layout back as it was.
 
@@ -67,9 +71,9 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![Meta+U selects the right column and Meta+U again the whole layout; Meta+Shift+U goes back to the column; Meta+Shift+Left moves both its windows](docs/images/selection.gif)
 
-**Floating**: Meta+F floats a window above the tiled ones; the focus keys still reach it, and Meta+F tiles it again.
+**Floating**: Meta+F floats a window above the tiled ones. Meta+Shift+arrows move it, as does dragging its title bar; Meta+Alt+Shift+arrows resize it (Right and Down grow it, Left and Up shrink it); Meta+F tiles it again. The focus keys still reach it.
 
-![Meta+F floats the Notes window; focus moves away and back; Meta+F tiles it again](docs/images/floating.gif)
+![Meta+F floats the Notes window above the others; Meta+Shift+Left three times moves it left; it is dragged by its title bar to the bottom left; Meta+Alt+Shift+Right twice makes it wider and Meta+Alt+Shift+Up shorter; Meta+F tiles it again](docs/images/floating.gif)
 
 **Resizing** with Meta+Alt+Shift+arrows, in steps, across or up and down; the opposite arrow undoes the last step.
 
