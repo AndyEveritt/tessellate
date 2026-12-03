@@ -16,9 +16,10 @@
 //   it couldn't be told from a release by the window's tile.
 // - A tab dragged out of its bar (PLAN.md, Window stacks): from the first
 //   motion past the bar's threshold to the release or Escape, which the bar
-//   reports (told of Escape by the controller), with the pointer (the bar keeps it, KWIN-NOTES.md 115). The
-//   window stays in its tile, shown or hidden, and leaves its stack only if
-//   dropped elsewhere (§10 Z19, Z20); KWin moves nothing.
+//   reports (told of Escape by the controller), with the pointer (the bar
+//   keeps it, KWIN-NOTES.md 115). The window stays in its tile, shown or
+//   hidden, and leaves its stack only if dropped elsewhere (§10 Z19, Z20);
+//   KWin moves nothing.
 // On each step (a KWin step, or the bar's report) the controller marks the
 // drag moved; its next tick asks the engine where the window would land
 // (dropTarget, once per tick however many steps came, and without a new
@@ -134,12 +135,13 @@ export class Drag {
      */
     show(): void {
         if (!this.moves) return;
-        this.update();
         const { workspace } = this.host;
         if (this.cancelled) {
+            this.moves = false;
             workspace.hideOutline();
             return;
         }
+        this.update();
         const landing = this.landing;
         if (this.floating || landing.kind === "loose") {
             if (this.source.kind === "tab") workspace.hideOutline();
