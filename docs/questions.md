@@ -254,3 +254,14 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - C. Hide members another way while their stack is resized (PLAN.md, Window stacks: opacity, approach A), with its costs.
 
 **Assumed for now:** A.
+
+## Q25. Live reflow: where the 80 px band applies, and monocle
+
+**Context:** the engine's half of live reflow during a drag (rules doc differences 19–21, `Engine.dragPreview`) had two choices the decision left open. COSMIC widens a group band that is the zone in effect from 32 to 80 px; in COSMIC the children are laid out inside the bands, so the wider band only takes over the gaps between children, while Tessellate carves the bands out of the children's tiles, where an 80 px band would also take 48 px more of each child next to that edge. And a workspace in monocle shows one window at a time, so a reflow there would show nothing useful.
+
+**Options:**
+- A. As built: the band in effect is 80 px over the gaps between children only, as in COSMIC, and 32 px over the tiles; a workspace in monocle never reflows, neither when a window is dragged onto it nor when its own window is dragged off it (the drop still lands it as before).
+- B. The band in effect is 80 px everywhere along that edge, tiles included.
+- C. In monocle, a window dragged off closes up (monocle shows the next window) once its slot has closed.
+
+**Assumed for now:** A.
