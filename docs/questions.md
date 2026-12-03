@@ -37,6 +37,8 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 
 **Assumed for now:** A.
 
+**Update:** window drags now take Escape the same way, for as long as they last, and share the one shortcut. KWin's own Escape can't be told from a release once the tiles change under a drag, as the planned live reflow will change them (`KWIN-NOTES.md` 174), and at a screen edge KWin quick-tiled the window after cancelling (177), so Escape there dropped it at the edge. During a window's move KWin gives applications no keys anyway (178), so they lose nothing more then; B for tabs would leave window drags taking Escape all the same.
+
 ## Q5. Swap mode without holding a key
 
 **Context:** COSMIC's swap mode is: hold Super+X, pick a window with the arrows, let go to swap. A KWin script is told when a shortcut is pressed but never when its keys are let go, so Tessellate can't tell when Super+X is released. Instead it swaps at once with the window an arrow points to: Meta+Ctrl+Alt+Shift+arrows (free in Plasma, but four keys), each tile keeping its size; pressing again moves the window on (PLAN.md D14). Meta+X is left unused.
