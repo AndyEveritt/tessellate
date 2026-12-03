@@ -183,6 +183,48 @@ export const SCENARIOS: Scenario[] = [
         },
     },
     {
+        name: "screens",
+        takes: ["screens"],
+        // Two screens side by side, filmed together.
+        stage: { name: "screens", layout: [{ x: 0, y: 0, width: 640, height: 400 }, { x: 640, y: 0, width: 640, height: 400 }] },
+        async run(stage) {
+            // The Files on the right screen (a new window opens on the pointer's, KWIN-NOTES.md 173), the others on the left; Notes active.
+            const right = stage.outputs[1]!;
+            await stage.moveTo({ x: right.x + right.width / 2, y: right.y + right.height / 2 });
+            await stage.open(FILES);
+            await stage.park();
+            await threeWindows(stage);
+            await stage.clip("screens", stage.screen, async (clip) => {
+                await clip.hold(600);
+                // Past the layout's edge the focus goes on to the other screen, and back.
+                await clip.press("Right", ["Meta"], 1000);
+                await clip.press("Left", ["Meta"], 1000);
+                // The selected column over, keeping its shape; stacked there, and the stack back.
+                await clip.press("U", ["Meta"], 1000);
+                await clip.press("Right", ["Meta", "Ctrl", "Alt"], 1200);
+                await clip.press("S", ["Meta"], 1200);
+                await clip.press("Left", ["Meta", "Ctrl", "Alt"], 1800);
+            });
+        },
+    },
+    {
+        name: "desktops",
+        takes: ["desktops"],
+        stage: { name: "desktops", plasma: true, desktops: 2 },
+        async run(stage) {
+            await threeWindows(stage);
+            await stage.clip("desktops", stage.screen, async (clip) => {
+                await clip.hold(800);
+                // Tessellate follows the window to desktop 2, where it fills the screen, and back.
+                await clip.press("Right", ["Meta", "Ctrl", "Shift"], 1500);
+                await clip.press("Left", ["Meta", "Ctrl", "Shift"], 1500);
+                // The selected column goes over, keeping its shape; the pager shows each desktop's windows.
+                await clip.press("U", ["Meta"], 1000);
+                await clip.press("Right", ["Meta", "Ctrl", "Shift"], 2000);
+            });
+        },
+    },
+    {
         name: "toggle",
         takes: ["toggle"],
         stage: { name: "toggle", tessellate: false },

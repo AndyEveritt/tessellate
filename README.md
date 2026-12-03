@@ -35,6 +35,14 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![Meta+Shift+Left three times moves the Notes window to the left edge](docs/images/move.gif)
 
+**Between screens**: past the layout's edge, Meta+arrows go on to the next screen. Meta+Ctrl+Alt+arrows move a window, a selection or a stack there, keeping its layout.
+
+![Two screens side by side: Meta+Right moves the focus to the window on the right screen and Meta+Left back; Meta+U selects the left screen's right column, Meta+Ctrl+Alt+Right moves it to the right screen, Meta+S stacks it there, and Meta+Ctrl+Alt+Left brings the stack back](docs/images/screens.gif)
+
+**Between desktops**: Meta+Ctrl+Shift+arrows move a window, a selection or a stack to the next desktop, and the desktop switches with them; the panel's pager shows where it went.
+
+![Meta+Ctrl+Shift+Right moves the Notes window to desktop 2, where it fills the screen, and Meta+Ctrl+Shift+Left brings it back; Meta+U selects the right column and Meta+Ctrl+Shift+Right moves it to desktop 2; the panel's pager shows each desktop's windows](docs/images/desktops.gif)
+
 **Drag and drop** a window by its title bar onto another, no key held: KWin's outline shows where it will land.
 
 ![The Terminal dragged onto the Editor's left part, KWin's outline showing its place, then dropped there](docs/images/drag-drop.gif)
