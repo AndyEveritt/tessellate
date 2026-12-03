@@ -742,7 +742,7 @@ export class Controller {
             },
             header: DEFAULT_HEADER_HEIGHT,
             // Its size from before it was tiled, which KWin can't tell (KWIN-NOTES.md 184): a window tiled since it
-            // was tracked has none, and keeps the size it has (docs/questions.md Q30).
+            // was tracked has none, and keeps the size it has (PLAN.md decisions log, Q30).
             floatSize: () => (this.drag && this.tracked.get(this.drag.ref)?.own) ?? null,
             now: () => this.clock.now(),
             // A wait outlives no drag: a later one is just located again.

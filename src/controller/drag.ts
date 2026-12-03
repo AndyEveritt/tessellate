@@ -268,7 +268,7 @@ export class Drag {
      * pointer (the bar's ghost stands for it), so its zone in effect shows
      * with KWin's outline, which KWin never hides during it (119): the
      * stack's rectangle for a stack zone, else the placeholder's
-     * (docs/questions.md Q29).
+     * (PLAN.md decisions log, Q29).
      */
     show(): void {
         if (!this.showing) return;

@@ -256,24 +256,3 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - C. Hide members another way while their stack is resized (PLAN.md, Window stacks: opacity, approach A), with its costs.
 
 **Assumed for now:** A.
-
-## Q29. A tab dragged out of its bar: KWin's outline or the window's own frame?
-
-**Context:** a window dragged by its title bar now shows where it will land by its own frame: Tessellate gives it the size of its place there (the placeholder, a stack member's frame, its own slot, or its floating size), and KWin's outline isn't shown (PLAN.md, Mouse interaction). A tab dragged out of its stack's bar is different: KWin isn't moving any window (the bar holds the pointer, `KWIN-NOTES.md` 115), and the tab's window stays hidden in its stack until the drop, so there is no frame under the pointer to fit.
-
-**Options:**
-- A. Keep KWin's outline for a tab's drag: it marks the zone in effect while the layout makes room, as before.
-- B. Show the tab's window under the pointer at its landing size, moved by Tessellate on every step (a configure per resize, and the window over the stack it came from until the drop).
-- C. No outline: the reflow alone shows where it goes.
-
-**Assumed for now:** A.
-
-## Q30. The floating size of a window Tessellate has only ever seen tiled
-
-**Context:** a dragged window that will land floating (Meta+F mid-drag, or over a screen with tiling off) takes its floating size during the drag and keeps it on the drop: the size it had when Tessellate last saw it floating. A window already in a KWin tile when Tessellate first saw it (Tessellate started after it, or KWin restored its tile at login) has none Tessellate knows: the size KWin keeps from before it was tiled can't be read by a script (`KWIN-NOTES.md` 184).
-
-**Options:**
-- A. It keeps the size it has, that of the tile it was over, and lands floating at that size.
-- B. A default size, such as half the screen's work area each way, centred on the pointer.
-
-**Assumed for now:** A.
