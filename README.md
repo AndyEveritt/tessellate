@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin script: it arranges your windows in KWin's own tiles, so Plasma's tile editor (Meta+T), edge resizing, gaps, outline and window decorations all keep working on its layout.
 
-![Tessellate in Plasma: a new window splits the Terminal; Meta+Left and Meta+Right move the focus away and back; Meta+O turns the Terminal and Notes column into a row and Meta+Shift+O turns it back; a new window, the Files, splits the Notes, and Meta+Shift+Right moves it out beside the column; Meta+U selects the column, Meta+S stacks it and Meta+/ shows its other tab; Meta+M shows the stack alone and brings the layout back; Meta+F floats the Files, Meta+Shift+Left nudges it and Meta+F tiles it again, under the stack; the Files dragged by its title bar onto the Editor's upper part, KWin's outline showing its place, and dropped there](docs/images/overview.gif)
+![Tessellate in Plasma: a new window splits the Terminal; Meta+Left and Meta+Right move the focus away and back; Meta+O turns the Terminal and Notes column into a row and Meta+Shift+O turns it back; a new window, the Files, splits the Notes, and Meta+Shift+Right moves it out beside the column; Meta+U selects the column, Meta+S stacks it and Meta+/ shows its other tab; Meta+M shows the stack alone and brings the layout back; Meta+F floats the Files, Meta+Shift+Left nudges it and Meta+F tiles it again, under the stack; the Files dragged by its title bar onto the Editor's upper part, the stack closing up and the Editor moving down to make room, and dropped there](docs/images/overview.gif)
 
 ## Features
 
@@ -57,11 +57,11 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 **Drag and drop** a window by its title bar onto another, no key held. Once the pointer has left the window's place for half a second, the others close up, and as it rests on a spot for a moment they make room there, with KWin's outline round the space; a quick pass over a spot changes nothing. Release to drop it there, or press Escape to put everything back.
 
-![The Terminal dragged onto the Editor's left part, KWin's outline showing its place, then dropped there](docs/images/drag-drop.gif)
+![The Terminal dragged by its title bar onto the Editor's left part: the Notes closes up and the Editor moves right to make room on the left, KWin's outline round the space, then the Terminal is dropped there](docs/images/drag-drop.gif)
 
 **Stacks**: Meta+S makes the window a stack, and new windows join it as tabs. Click a tab, or press Meta+/, to show another; drag a tab out of the bar to put its window elsewhere.
 
-![Meta+S makes the Terminal a stack, then two new windows join it; a click on the first tab and Meta+/ switch tabs; the Files tab dragged out of the bar onto the Editor's lower part, KWin's outline showing its place, then dropped there](docs/images/stacks.gif)
+![Meta+S makes the Terminal a stack, then two new windows join it; a click on the first tab and Meta+/ switch tabs; the Files tab dragged out of the bar onto the Editor's lower part, the Editor moving up to make room below it, then dropped there](docs/images/stacks.gif)
 
 With a group selected, Meta+S stacks every window in it. Meta+Shift+arrows move a window into a stack beside it, when the two are alone in their group, and out again: past the first or last tab, or up or down.
 
