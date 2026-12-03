@@ -155,6 +155,9 @@ const NORMAL_WINDOW: FakeWindowType = {
     moveable: true, moveableAcrossScreens: true, resizeable: true, inputMethod: false,
 };
 
+/** The lock screen's greeter: a client KWin started itself, on every desktop, placed by KWin (KWIN-NOTES.md 164). */
+const GREETER: Partial<FakeWindowType> = { pid: 77, resourceClass: "kwin_wayland", resourceName: "kwin_wayland", moveable: false, moveableAcrossScreens: false, resizeable: false };
+
 /** A window: KWin's side (the requested tile and geometry) and the client's (the frame it has acked). */
 class FakeWindow {
     readonly api: Window;
@@ -364,17 +367,18 @@ class FakeWindow {
 
     /**
      * The client acks the last configure KWin sent (once sent, if KWin was
-     * about to). A minimised client acks it without redrawing, so it keeps
-     * its size, which KWin puts at the configure's top-left (BottomRight
-     * gravity), past its tile if the tile moved right or down, and keeps
-     * once it is shown again (KWIN-NOTES.md 51, 168).
+     * about to). A minimised client, or any under the lock screen, acks it
+     * without redrawing, so it keeps its size, which KWin puts at the
+     * configure's top-left (BottomRight gravity), past its tile if the tile
+     * moved right or down, and keeps once it is shown again (KWIN-NOTES.md
+     * 51, 168).
      */
     ack(): void {
         this.send();
         const sent = this.sent;
         if (!sent) return;
         this.sent = null;
-        const frame = this.minimizedValue ? new RectF(sent.left, sent.top, sent.left + this.frame.width, sent.top + this.frame.height) : sent;
+        const frame = this.minimizedValue || this.kwin.locked ? new RectF(sent.left, sent.top, sent.left + this.frame.width, sent.top + this.frame.height) : sent;
         if (!this.frame.equals(frame)) this.commitFrame(frame);
         if (this.committed !== this.requested) {
             this.committed = this.requested;
@@ -989,6 +993,9 @@ export class FakeKWin {
     readonly plasma: string[] = [];
     /** Captions of the windows the script raised (workspace.raiseWindow), oldest first. */
     readonly raised: string[] = [];
+    /** @internal The screen is locked (lock()): clients aren't drawn. */
+    locked = false;
+    private greeters: Window[] = [];
     /** The stacking order, bottom to top: a new window, an activated or raised one goes on top. */
     readonly stack: Window[] = [];
     /** The script's stacking constraints (workspace.constrain) as "below < above" captions, in the order made; KWin drops a window's when it goes (KWIN-NOTES.md 41). */
@@ -1203,6 +1210,22 @@ export class FakeKWin {
         if (opts.active) this.activate(w.api);
         this.signals.windowAdded.emit(w.api);
         return w.api;
+    }
+
+    /**
+     * The screen locks: KWin shows a greeter on each output, a client of its
+     * own (KWIN-NOTES.md 164), and draws no other window, so every client
+     * acks its configures without taking their size (168).
+     */
+    lock(): void {
+        this.locked = true;
+        this.greeters = this.outputs.map((output) => this.addWindow({ caption: "", output, frame: output.geometry, type: GREETER }));
+    }
+
+    /** It unlocks: windows are drawn again, each at the size it has (nothing is sent), then the greeters go (KWIN-NOTES.md 164). */
+    unlock(): void {
+        this.locked = false;
+        this.greeters.splice(0).forEach((g) => { this.closeWindow(g); });
     }
 
     /** The client sets a new title. */

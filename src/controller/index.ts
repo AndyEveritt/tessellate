@@ -20,7 +20,7 @@ import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
 import { HELD_KEY, Memory, type MemoryFile } from "./memory.js";
 import { Places } from "./places.js";
-import { classify, factsOf, INVISIBLE } from "./rules.js";
+import { classify, factsOf, INVISIBLE, LOCK_SCREEN } from "./rules.js";
 import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
 import { SHORTCUTS } from "./shortcuts.js";
 import { forEachStack, TabBarSync } from "./tabbars.js";
@@ -105,6 +105,8 @@ export class Controller {
     private readonly layer: FloatingLayer;
     private readonly connections = new Connections();
     private readonly tracked = new Map<WinRef, Tracked>();
+    /** The lock screen's greeters (rules.ts LOCK_SCREEN): the screen is locked while there is one. */
+    private readonly greeters = new Set<WinRef>();
     /** Windows ignored for being invisible (rules.ts INVISIBLE), watched until they become visible. */
     private readonly invisible = new Map<WinRef, Connections>();
     /** Commands and keyboard actions since the last tick, in order. */
@@ -391,7 +393,10 @@ export class Controller {
             this.track(w);
             if (this.tracked.has(refOf(w))) this.opened.add(refOf(w));
         });
-        on(ws.windowRemoved, "windowRemoved", (w: Window) => this.untrack(w));
+        on(ws.windowRemoved, "windowRemoved", (w: Window) => {
+            this.untrack(w);
+            if (this.greeters.delete(refOf(w)) && this.greeters.size === 0) this.unlocked();
+        });
         on(ws.windowActivated, "windowActivated", (w: Window | null) => {
             if (this.focusKept) return;
             const t = w && this.tracked.get(refOf(w));
@@ -445,6 +450,7 @@ export class Controller {
         if (this.tracked.has(ref)) return;
         const verdict = classify(factsOf(w));
         if (verdict === INVISIBLE) this.watchInvisible(w);
+        if (verdict === LOCK_SCREEN) this.greeters.add(ref);
         if (verdict.kind === "ignore") return;
         const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false, own: null, refit: false, placing: false };
         this.noteOwnSize(t);
@@ -1026,6 +1032,19 @@ export class Controller {
         const app = w ? String(w.resourceClass || "") : "";
         return app || null;
     };
+
+    /**
+     * The screen is unlocked: clients are drawn again. Under the lock screen
+     * a client acks its configures without taking their size, and once shown
+     * it stays at the size it has (KWIN-NOTES.md 168), so a window whose tile
+     * changed meanwhile (a window closed, a monitor back) is left at another
+     * frame, which fit() has already asked about once. Every window is
+     * fitted again.
+     */
+    private unlocked(): void {
+        this.driver.forgetFits();
+        this.tracked.forEach((t) => this.reframed.add(t.ref));
+    }
 
     /**
      * Windows whose frame changed, tiled on a workspace on screen that is

@@ -240,6 +240,15 @@ export class Driver {
         }
     }
 
+    /**
+     * Forgets the frames fit() has asked about, so it asks again: their
+     * clients may not have been able to take a size (under the lock
+     * screen, KWIN-NOTES.md 168).
+     */
+    forgetFits(): void {
+        this.fitted.clear();
+    }
+
     /** The windows the driver last managed into ws's tiles. */
     assignedIn(ws: WorkspaceKey): WinRef[] {
         const key = rootKey(ws);

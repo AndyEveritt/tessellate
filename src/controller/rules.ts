@@ -56,6 +56,13 @@ export type Verdict = { kind: "ignore" | "float" | "tile"; why: string };
 export const INVISIBLE: Verdict = { kind: "ignore", why: "invisible (opacity 0), such as Xwayland Video Bridge's window" };
 
 /**
+ * The lock screen's greeter, one per output, a client KWin started itself
+ * (KWIN-NOTES.md 164). The controller notes the greeters, as the last one's
+ * going ends the lock.
+ */
+export const LOCK_SCREEN: Verdict = { kind: "ignore", why: "a client KWin started itself: the lock screen" };
+
+/**
  * The rules, first match wins. Ignored windows get no commands at all: they
  * are not windows a user arranges. Floating ones are managed (focus history,
  * moves) but never tiled. `floatingClasses` (the setting, in lower case)
@@ -68,7 +75,7 @@ export function classify(f: WindowFacts, floatingClasses: readonly string[] = []
     if (f.pid < 0 && f.resourceClass === "") return { kind: "float", why: "a KWin internal window" };
     if (f.inputMethod) return { kind: "ignore", why: "an input method's panel" };
     // Session-level windows nobody arranges (KWin's internal windows, Tessellate's own among them, float above): no focus frame, no layer, nothing saved.
-    if (f.pid >= 0 && f.resourceName === KWIN_OWN_CLIENT) return { kind: "ignore", why: "a client KWin started itself: the lock screen" };
+    if (f.pid >= 0 && f.resourceName === KWIN_OWN_CLIENT) return LOCK_SCREEN;
     if (!f.moveable && !f.moveableAcrossScreens && !f.resizeable) return { kind: "ignore", why: "placed by the session, not the user: a layer-shell surface (the logout screen, a full-screen overlay)" };
     if (f.opacity === 0) return INVISIBLE;
     if (floatingClasses.length > 0 && (floatingClasses.indexOf(f.resourceClass.toLowerCase()) >= 0 || floatingClasses.indexOf(f.resourceName.toLowerCase()) >= 0)) {
