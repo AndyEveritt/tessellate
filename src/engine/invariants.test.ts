@@ -280,7 +280,9 @@ describe("property: commands keep the invariants", () => {
                         const held = engine.dragPreview(view(first));
                         const target = engine.dropTarget(k, q, held) as DropTarget;
                         const preview = engine.dragPreview(view(target));
-                        expect([held.target, previewViolations(engine, held), preview.target, previewViolations(engine, preview)]).toEqual([first, [], target, []]);
+                        // The zone in effect's target, as the preview gives it, has no stack area (the drag remembers that).
+                        const plain = (t: DropTarget | null) => t && { zone: t.zone, rect: t.rect };
+                        expect([plain(held.target), previewViolations(engine, held), plain(preview.target), previewViolations(engine, preview)]).toEqual([plain(first), [], plain(target), []]);
                         const was = placed(engine.state);
                         const shown = new Map([...layouts()].map(([key, layout]) => [key, preview.layouts.has(key) ? JSON.stringify(preview.layouts.get(key)) : layout]));
                         engine.apply([{ kind: "drop", ws: ws.key, win, zone: target.zone }]);

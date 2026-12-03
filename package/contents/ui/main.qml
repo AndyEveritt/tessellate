@@ -7,7 +7,7 @@
 // (src/ui: the QML objects below, which own their internal windows: the
 // focus frame, the selection highlight, the move indicator and the stacks'
 // tab bars; the OSD, which asks plasmashell to show its messages; and
-// Escape while a drag lasts). QML
+// Escape while a drag lasts), and a clock for a drag's delays. QML
 // can import an ECMAScript module directly (KWIN-NOTES.md 71). org.kde.kwin is
 // imported as KWinComponents, not KWin, which would hide KWin's `KWin`
 // context object (KWIN-NOTES.md 82).
@@ -114,6 +114,10 @@ Item {
         id: cancelKey
     }
 
+    Clock {
+        id: clock
+    }
+
     StateFile {
         id: stateFile
         standardLocation: StandardPaths.GenericStateLocation
@@ -131,6 +135,7 @@ Item {
             settings: config.values,
             effects: effects,
             screenLock: screenLock,
+            clock: clock,
             store: stateFile,
             wrapDesktops: () => KWinComponents.Options.rollOverDesktops
         });

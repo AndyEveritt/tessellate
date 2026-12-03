@@ -364,7 +364,8 @@ export class Clip {
      * says "Drag", then it drags with the left button through `path`
      * (Stage.drag), recorded until the screen settles. With `dropAfterMs`,
      * the button stays down while that drag's result shows for so long
-     * (KWin's outline of where the window will go), then the cue says
+     * (the layout making room and the window in its new place's shape, or
+     * for a tab KWin's outline of where it will go), then the cue says
      * "Drop" and it is let go, recorded until the screen settles.
      */
     async drag(from: Point, path: Point[], holdMs = this.holdMs, opts: { steps?: number; stepMs?: number; dropAfterMs?: number } = {}): Promise<void> {

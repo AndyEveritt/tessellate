@@ -208,14 +208,17 @@ describeWithKWin("configures per operation, in a real KWin", () => {
         await step("joinActiveStack false", () => setting("joinActiveStack", false), {});
     });
 
-    it("a drag and drop: KWin's own as the drag starts, then one each for the windows the drop moves", async () => {
+    it("a drag and drop: KWin's own as the drag starts, one each for the windows the preview moves, then the dropped window's alone", async () => {
         const b = windowByCaption(probe.latest(), "b")!.frame;
         const a = windowByCaption(probe.latest(), "a")!.frame;
         const from = { x: Math.round(b.x + b.width / 2), y: b.y + 12 };
         const to = { x: a.x + 60, y: Math.round(a.y + a.height / 2) };
         /** KWin has seen the pointer at `to` in the move: motion that came before the move started doesn't count (drag-drop.itest.ts). */
         const there = (s: ProbeState) => s.moves.some((m) => m.ev === "step" && Math.abs(m.cursor.x - to.x) <= 1 && m.cursor.y === to.y);
-        // b: KWin's one for focus and its size from before it was tiled (KWIN-NOTES.md 31); c: focus.
+        // b: KWin's one for focus, and one as it leaves its tile, at its tile's size, in the same turn as the move starts
+        // (it never gets its size from before it was tiled, KWIN-NOTES.md 184). 500 ms after the pointer left b's slot (the
+        // pointer still), its zone takes effect and the layout shows the drop (live reflow): a makes room for the
+        // placeholder, b takes the placeholder's size, and c takes b's half of the column, with its focus configure or after it.
         await step("press and drag b", async () => {
             await probe.invoke("clearEvents");
             await input.move(from);
@@ -226,7 +229,8 @@ describeWithKWin("configures per operation, in a real KWin", () => {
                 await input.move({ x: to.x + (i % 2 === 0 ? 1 : 0), y: to.y });
                 await probe.waitFor(there, { timeoutMs: 500 }).catch(() => undefined);
             }
-        }, { b: 2, c: 1 }, undefined, (s) => !windowByCaption(s, "b")!.tiled && there(s));
-        await step("drop b on a's left half", () => input.button("left", false), { a: 1, b: 1, c: 1 }, "row[row[b, a], c] | e");
+        }, { a: 1, b: 3, c: [1, 2] }, "row[row[_, a], c] | e", (s) => !windowByCaption(s, "b")!.tiled && there(s));
+        // Before live reflow the drop moved a and c too (a: 1, b: 1, c: 1): now the layout is already there, and only b moves, into the placeholder.
+        await step("drop b on a's left half", () => input.button("left", false), { b: 1 }, "row[row[b, a], c] | e");
     });
 });

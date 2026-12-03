@@ -20,8 +20,12 @@ import type { Minimums, Snapshot } from "./snapshot.js";
 /** The format's version; a document of another is read as nothing kept. */
 export const HELD_VERSION = 1;
 
-/** How many of the trees built in a root are kept: KWin saved one of the last few (its timer, KWIN-NOTES.md 160). */
-export const BUILT_KEPT = 8;
+/**
+ * How many of the trees built in a root are kept: KWin saved one of the
+ * last few (its timer, KWIN-NOTES.md 160), the one before a drag among
+ * them, whose preview builds one for each zone that takes effect (175).
+ */
+export const BUILT_KEPT = 16;
 
 /**
  * The minimum size KWin gives every tile it builds from kwinrc (Tile's

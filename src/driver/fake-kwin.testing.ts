@@ -201,6 +201,8 @@ class FakeWindow {
     configuring = false;
     /** The last configure sent that the client hasn't acked yet: what its ack gives the window (KWIN-NOTES.md 113). */
     sent: RectF | null = null;
+    /** The size each configure sent asked for, in order (as a traced client logs them). */
+    readonly configures: { width: number; height: number }[] = [];
     private minimizedValue = false;
     /** Requested (KWin's side) and acked maximize modes and fullscreen states. */
     private requestedMaximize = 0;
@@ -342,6 +344,7 @@ class FakeWindow {
         if (!this.configuring) return;
         this.configuring = false;
         this.sent = this.pending.copy();
+        this.configures.push({ width: this.sent.width, height: this.sent.height });
     }
 
     /** The frame becomes r, and the output follows its centre (WaylandWindow::updateGeometry; KWIN-NOTES.md 93). */
@@ -1013,6 +1016,8 @@ export class FakeKWin {
     private readonly unplugged = new Map<Output, FakeOutput>();
     private readonly fakeWindows: FakeWindow[] = [];
     private readonly impls = new WeakMap<Window, FakeWindow>();
+    /** Clients that don't ack (stall). */
+    private readonly stalled = new Set<FakeWindow>();
     private nextId = 1;
     private current: VirtualDesktop;
     /** @internal */
@@ -1280,7 +1285,14 @@ export class FakeKWin {
      */
     flush(): void {
         this.removedTiles.splice(0).forEach((t) => t.destroy());
-        this.fakeWindows.slice().forEach((w) => w.ack());
+        this.fakeWindows.slice().forEach((w) => (this.stalled.has(w) ? w.send() : w.ack()));
+    }
+
+    /** A client that stops acking (a slow or stopped one, as SIGSTOP leaves it): KWin still sends its configures; on: false, it acks the last at the next flush. */
+    stall(window: Window, on: boolean): void {
+        const w = this.impl(window);
+        if (on) this.stalled.add(w);
+        else this.stalled.delete(w);
     }
 
     /** The end of a turn with busy clients: KWin sends the configures it scheduled, and no client acks yet. */
@@ -1413,6 +1425,11 @@ export class FakeKWin {
     /** Handlers connected to the workspace's and the outputs' signals. */
     workspaceConnections(): number {
         return this.fakeOutputs.reduce((n, o) => n + connectionsOf(o), connectionsOf(this.workspaceImpl));
+    }
+
+    /** The size each configure KWin has sent the window asked for, in order: what a traced client would log (one per turn at most, KWIN-NOTES.md 161). */
+    configures(window: Window): { width: number; height: number }[] {
+        return this.impl(window).configures.slice();
     }
 
     /** @internal */

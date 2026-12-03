@@ -8,6 +8,7 @@
 
 import type { Window } from "kwin-api";
 import { describe, expect, it, vi } from "vitest";
+import { SLOT_DELAY, ZONE_DELAY } from "./drag.js";
 import { setup } from "./setup.testing.js";
 
 const KEY = { activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" };
@@ -46,57 +47,107 @@ function stacked() {
 }
 
 describe("Controller: dragging a tab out of its stack's bar", () => {
-    it("outlines where the tab would land on the tick after each report and drops it there, shown and focused; till then nothing moves", () => {
+    it("leaves its stack once a zone takes effect: the stack shows its next member, the tab is hidden till it lands, and the placeholder stays empty; dropped there, shown and focused", () => {
         const t = stacked();
         expect([t.tree(), t.b.minimized, t.kwin.workspace.activeWindow]).toEqual(["row[a, column[_, b+c]]", true, t.c]);
-        const query = vi.spyOn(t.controller.engine, "dropTarget");
-        // a's left part: b leaves its stack and splits a.
+        // a's left part: nothing moves for 500 ms.
         t.out(t.b, 100, 450);
-        expect(t.kwin.outline).toEqual(LEFT_QUARTER);
+        expect([t.tree(), t.kwin.outline, t.bars.shown()[0]?.tabs.length]).toEqual(["row[a, column[_, b+c]]", null, 2]);
+        t.advance(SLOT_DELAY);
+        // b leaves its stack and splits a: hidden in the stack's tile meanwhile (KWin moves nothing). The bar holds the
+        // pointer, so it keeps b's tab (dimmed, TabStrip.qml) till the drag ends: a new list of tabs would end it.
+        expect([t.tree(), t.b.minimized, t.kwin.outline, t.bars.shown()[0]?.tabs.map((tab) => tab.window), t.bars.shown()[0]?.active]).toEqual([
+            "row[row[_, a], column[_, b+c]]", true, LEFT_QUARTER, [t.b, t.c], 1,
+        ]);
+        const query = vi.spyOn(t.controller.engine, "dropTarget");
         t.out(t.b, 110, 460);
+        t.out(t.b, 120, 470);
         // The same zone: no new prediction.
         expect(query).toHaveBeenCalledTimes(2);
         expect(query.mock.results[1]?.value).toBe(query.mock.results[0]?.value);
-        // The member stays hidden in its stack, and the bar shown, until the drop.
-        expect([t.tree(), t.b.minimized, t.bars.shown().length]).toEqual(["row[a, column[_, b+c]]", true, 1]);
-        t.end(t.b, 110, 460);
-        expect([t.tree(), t.b.minimized, t.b.frameGeometry, t.kwin.workspace.activeWindow, t.kwin.outline]).toEqual([
-            "row[row[b, a], column[_, c]]", false, LEFT_QUARTER, t.b, null,
+        t.kwin.writes.length = 0;
+        t.end(t.b, 120, 470);
+        expect([t.tree(), t.b.minimized, t.b.frameGeometry, t.kwin.workspace.activeWindow, t.kwin.outline, t.bars.shown()[0]?.tabs.map((tab) => tab.window)]).toEqual([
+            "row[row[b, a], column[_, c]]", false, LEFT_QUARTER, t.b, null, [t.c],
         ]);
+        // Only b's tile: shown after being hidden, it is managed again into it for its frame (KWIN-NOTES.md 51).
+        expect(t.kwin.writes).toEqual(["Virtual-0/desktop-1 [0,0] manage b", "Virtual-0/desktop-1 [0,0] unmanage b", "Virtual-0/desktop-1 [0,0] manage b"]);
         expect(t.log).toEqual([]);
+    });
+
+    it("dragged out while it is the member shown and focused: the next member shows and takes focus", () => {
+        const t = stacked();
+        t.out(t.c, 100, 450);
+        t.advance(SLOT_DELAY);
+        expect([t.tree(), t.c.minimized, t.b.minimized, t.kwin.workspace.activeWindow]).toEqual(["row[row[_, a], column[_, b+c]]", true, false, t.b]);
+        t.end(t.c, 100, 450);
+        expect([t.tree(), t.c.minimized, t.b.minimized, t.kwin.workspace.activeWindow]).toEqual(["row[row[c, a], column[_, b]]", false, false, t.c]);
+        expect(t.log).toEqual([]);
+    });
+
+    it("a stack of one: its bar stays, holding the pointer, while its stack is closed up; Escape brings the stack back", () => {
+        const t = setup({ outputs: OUTPUTS });
+        t.open("a");
+        t.settle();
+        const b = t.open("b");
+        t.settle();
+        t.controller.trigger("Tessellate Toggle Stack");
+        t.settle();
+        expect(t.tree()).toBe("row[a, column[_, b]]");
+        const [bar] = t.ui.tabBars.shown();
+        t.ui.tabBars.handlers!.dragOut(b, 100, 450, false);
+        t.settle();
+        t.advance(SLOT_DELAY);
+        // A stack of one moves as a stack: the placeholder is one, empty (rules doc difference 22), and its bar there.
+        const [moved] = t.ui.tabBars.shown();
+        expect([t.tree(), b.minimized, moved?.tabs, moved?.rect.x]).toEqual(["row[column[_, _], a]", true, bar?.tabs, 8]);
+        t.ui.cancelKey.press();
+        t.ui.tabBars.handlers!.dragEnd(b, 0, 0, false);
+        t.settle();
+        expect([t.tree(), b.minimized, t.ui.tabBars.shown().length, t.log]).toEqual(["row[a, column[_, b]]", false, 1, []]);
     });
 
     it("stacks onto another window's middle, and drops on the other output", () => {
         const t = stacked();
         t.out(t.b, 400, 450);
-        expect(t.kwin.outline).toEqual(LEFT);
+        t.advance(SLOT_DELAY);
+        // A stack zone: the layout without b, the stack outlined.
+        expect([t.tree(), t.kwin.outline]).toEqual(["row[a, column[_, b+c]]", LEFT]);
         t.end(t.b, 400, 450);
         expect(t.tree()).toBe("row[column[_, a+b], column[_, c]]");
         expect([t.a.minimized, t.b.minimized]).toEqual([true, false]);
+        // To the other output: its stack closes up at once, and the other output shows it once its zone takes effect.
         t.out(t.b, 2400, 450);
-        expect(t.kwin.outline).toEqual(OTHER);
+        expect([t.tree(1), t.a.minimized, t.b.minimized, t.kwin.outline]).toEqual(["empty", false, true, null]);
+        t.advance(ZONE_DELAY);
+        expect([t.tree(1), t.kwin.outline]).toEqual(["_", OTHER]);
         t.end(t.b, 2400, 450);
         expect([t.tree(0), t.tree(1), t.b.frameGeometry, t.b.minimized]).toEqual(["row[column[_, a], column[_, c]]", "b", OTHER, false]);
     });
 
-    it("cancels back over its own bar and on Escape: nothing moves, and the outline goes", () => {
+    it("cancels back over its own bar and on Escape: back in its stack at once, and the outline goes", () => {
         const t = stacked();
         t.out(t.b, 100, 450);
+        t.advance(SLOT_DELAY);
         expect(t.kwin.outline).toEqual(LEFT_QUARTER);
-        // Back over the bar (where it reorders): no outline; released there, nothing else happens.
+        // Back over the bar (where it reorders): back in its stack, no outline; released there, nothing else happens.
         t.out(t.b, 900, 20, true);
-        expect(t.kwin.outline).toBeNull();
+        expect([t.tree(), t.kwin.outline, t.bars.shown()[0]?.tabs.length]).toEqual(["row[a, column[_, b+c]]", null, 2]);
         t.end(t.b, 900, 20, false);
         expect([t.tree(), t.b.minimized, t.kwin.workspace.activeWindow]).toEqual(["row[a, column[_, b+c]]", true, t.c]);
         // Escape, taken while the drag lasts: the drag is cancelled, and the bar told, which reports a release that doesn't drop.
         t.out(t.b, 100, 450);
-        expect(t.ui.cancelKey.held).toBe(true);
+        t.advance(SLOT_DELAY);
+        expect([t.ui.cancelKey.held, t.tree()]).toEqual([true, "row[row[_, a], column[_, b+c]]"]);
         t.ui.cancelKey.press();
         expect([t.kwin.outline, t.bars.calls.at(-1)]).toEqual([null, "cancelDrag"]);
+        t.settle();
+        expect(t.tree()).toBe("row[a, column[_, b+c]]");
         t.end(t.b, 0, 0, false);
         expect([t.tree(), t.b.minimized, t.kwin.outline, t.ui.cancelKey.held]).toEqual(["row[a, column[_, b+c]]", true, null, false]);
         // Later reports start a new drag.
         t.out(t.b, 100, 450);
+        t.advance(SLOT_DELAY);
         expect(t.kwin.outline).toEqual(LEFT_QUARTER);
         expect(t.log).toEqual([]);
     });

@@ -7,8 +7,8 @@
 // parent group, or the whole tiled area at the root (Engine.destination),
 // flashes in the selection highlight's look (src/ui Flash), whatever the
 // highlight setting: it reports an action, not focus. Not for moves to
-// another desktop, whose switch shows the result, nor for drags, which
-// KWin's outline previewed.
+// another desktop, whose switch shows the result, nor for drags, whose
+// window and layout previewed it.
 
 import type { Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";

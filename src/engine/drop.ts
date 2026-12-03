@@ -37,10 +37,17 @@ export interface Point {
     y: number;
 }
 
-/** A zone, and the rectangle the dragged window will have there: what the preview outlines. */
+/** A zone, and the rectangle the dragged window will have there: what the preview shows. */
 export interface DropTarget {
     zone: DropZone;
     rect: Rect;
+    /**
+     * A stack zone's area: the middle third of its target that gave it,
+     * on the layout shown when it was found. Over a layout that has made
+     * room the target grows and the same point can be over another of its
+     * zones; the controller holds the zone in effect there (Drag).
+     */
+    area?: Rect;
 }
 
 /**
@@ -182,7 +189,7 @@ const BANDS: Direction[] = ["left", "up", "right", "down"];
  * own, and once closed has left its stack (Z19, Z20). A zone in effect shows
  * the tree after the drop there, with the window's slot an empty tile (the
  * placeholder) where it will go; a stack zone shows the tree without it
- * (the controller outlines the stack). A workspace in monocle shows no
+ * (the dragged window takes a member's size). A workspace in monocle shows no
  * change. All on copies: the state is untouched, and its id counter too, so
  * the drop gives the same ids as the preview of its zone.
  */
@@ -241,10 +248,11 @@ export function dropTarget(state: EngineState, preview: DragPreview, ws: Workspa
     const initial: DropZone = { kind: "initial" };
     const inside = { x: Math.min(Math.max(point.x, area.x), area.x + area.width - 1), y: Math.min(Math.max(point.y, area.y), area.y + area.height - 1) };
     let zone: DropZone | null = initial;
+    const found: { area?: Rect } = {};
     if (ws.monocle) zone = from.ws === ws ? null : initial;
     else if (shown.root) {
         const loc = findWindow(shown.root, win);
-        zone = hit(shown.root, area, rects(shown.root, area), inside, loc && ownSlot(loc), held?.zone ?? null);
+        zone = hit(shown.root, area, rects(shown.root, area), inside, loc && ownSlot(loc), held?.zone ?? null, found);
         if (held && (!zone || !named(ws.root, zone))) return held;
     }
     if (!zone) return null;
@@ -252,7 +260,8 @@ export function dropTarget(state: EngineState, preview: DragPreview, ws: Workspa
     if (same(held)) return held;
     if (same(previous)) return previous;
     const rect = windowRects(dropOnCopy(state, from.key, ws.key, win, zone).workspaces.get(key) as Workspace).get(win);
-    return rect ? { zone, rect } : null;
+    if (!rect) return null;
+    return found.area ? { zone, rect, area: found.area } : { zone, rect };
 }
 
 /** Whether every node zone names is in root. */
@@ -291,12 +300,13 @@ function closed(state: EngineState, from: string, win: WinRef): EngineState {
  * view, carved out of the tiles): a group's bands, else the child whose
  * share of what is left holds p, else the gap between two children nearest
  * p (or the zone in effect, held, if it is this group's band and p is in
- * it at its wider thickness); a window or stack splits or stacks. Over own,
- * or a gap beside it: null.
+ * it at its wider thickness); a window or stack splits or stacks, the
+ * middle third that gave a stack zone in found.area. Over own, or a gap
+ * beside it: null.
  */
-function hit(node: Node, r: Rect, byNode: Map<NodeId, Rect>, p: Point, own: Node | null, held: DropZone | null): DropZone | null {
+function hit(node: Node, r: Rect, byNode: Map<NodeId, Rect>, p: Point, own: Node | null, held: DropZone | null, found: { area?: Rect }): DropZone | null {
     if (node === own) return null;
-    if (node.kind !== "group") return windowZone(node.id, r, p);
+    if (node.kind !== "group") return windowZone(node.id, r, p, found);
     let inner = r;
     for (const dir of BANDS) {
         const [band, rest] = cut(inner, dir, BAND);
@@ -313,7 +323,7 @@ function hit(node: Node, r: Rect, byNode: Map<NodeId, Rect>, p: Point, own: Node
         let share = intersect(slot, inner);
         if (i > 0) share = cut(share, row ? "left" : "up", BAND / 2)[1];
         if (i < kids.length - 1) share = cut(share, row ? "right" : "down", BAND / 2)[1];
-        if (contains(share, p)) return hit(kid, share, byNode, p, own, held);
+        if (contains(share, p)) return hit(kid, share, byNode, p, own, held, found);
         const d = Math.abs(row ? p.x - slot.x : p.y - slot.y);
         if (i > 0 && d < distance) [gap, distance] = [i, d];
     }
@@ -323,11 +333,19 @@ function hit(node: Node, r: Rect, byNode: Map<NodeId, Rect>, p: Point, own: Node
     return own === before || own === after ? null : { kind: "groupInterior", target: node.id, between: [before.id, after.id] };
 }
 
-/** Z-3: the middle third (both axes) stacks; elsewhere the nearest edge, as a fraction of the size, splits, a tie going up or down. */
-function windowZone(target: NodeId, r: Rect, p: Point): DropZone {
+/**
+ * Z-3: the middle third (both axes) stacks, that third in found.area;
+ * elsewhere the nearest edge, as a fraction of the size, splits, a tie
+ * going up or down.
+ */
+function windowZone(target: NodeId, r: Rect, p: Point, found: { area?: Rect }): DropZone {
     const w3 = Math.round(r.width / 3);
     const h3 = Math.round(r.height / 3);
-    if (contains({ x: r.x + w3, y: r.y + h3, width: w3, height: h3 }, p)) return { kind: "stack", target };
+    const middle = { x: r.x + w3, y: r.y + h3, width: w3, height: h3 };
+    if (contains(middle, p)) {
+        found.area = middle;
+        return { kind: "stack", target };
+    }
     const fx = (p.x - r.x) / r.width;
     const fy = (p.y - r.y) / r.height;
     const across: [Direction, number] = fx < 0.5 ? ["left", fx] : ["right", 1 - fx];

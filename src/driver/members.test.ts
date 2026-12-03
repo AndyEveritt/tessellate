@@ -7,7 +7,7 @@
 
 import type { Window } from "kwin-api";
 import { describe, expect, it } from "vitest";
-import { type Command, type LayoutNode, type WorkspaceKey } from "../engine/index.js";
+import { findWindow, wsKey, type Command, type LayoutNode, type WorkspaceKey } from "../engine/index.js";
 import { scenario } from "../engine/notation.testing.js";
 import { FakeKWin } from "./fake-kwin.testing.js";
 import { Driver } from "./index.js";
@@ -141,6 +141,52 @@ describe("Driver: one member shown", () => {
         t.driver.restore();
         expect(t.minimised()).toEqual([]);
         expect(t.driver.hidden("a")).toBe(false);
+    });
+});
+
+describe("Driver: a member carried out of its stack by its tab", () => {
+    it("stays hidden in its stack's tile, the next member shown and focused first, out of the placeholder, until a layout holds it after the drag (carry)", () => {
+        const t = setup("row[a, stack[b, +c]]");
+        t.apply();
+        t.kwin.activate(t.window("c"));
+        const body = t.window("c").tile;
+        t.watch("b", "c");
+        // The drag's preview once c's zone, a's left side, takes effect: the stack without c, the placeholder c's.
+        const zone = { kind: "split" as const, target: findWindow(t.ws.root, "a")!.node.id, dir: "left" as const };
+        const preview = t.engine.dragPreview({ win: "c", activity: KEY.activity, closed: true, effect: { ws: KEY, zone } });
+        t.driver.carry("c");
+        t.apply(preview.layouts.get(wsKey(KEY)) ?? null);
+        t.driver.finish();
+        const placeholder = t.window("a").tile?.parent?.tiles[0];
+        expect([t.events, t.kwin.workspace.activeWindow, t.window("c").tile, placeholder?.windows]).toEqual([["show b", "hide c"], t.window("b"), body, []]);
+        expect([t.minimised(), t.driver.hidden("c")]).toEqual([["c"], true]);
+        // Applied again, it stays so.
+        t.apply(preview.layouts.get(wsKey(KEY)) ?? null);
+        t.driver.finish();
+        expect([t.events.length, t.minimised()]).toEqual([2, ["c"]]);
+        // Dropped: the drag is over, and the layout the drop gives puts it in the placeholder's tile, shown.
+        t.run({ kind: "drop", ws: KEY, win: "c", zone });
+        t.driver.carry(null);
+        t.apply();
+        expect([t.window("c").tile, t.minimised(), t.events.at(-1)]).toEqual([placeholder, [], "show c"]);
+    });
+
+    it("its stack's tile gone (a stack of one), hidden out of every tile", () => {
+        const t = setup("row[a, stack[+c]]");
+        t.apply();
+        const zone = { kind: "split" as const, target: findWindow(t.ws.root, "a")!.node.id, dir: "left" as const };
+        const preview = t.engine.dragPreview({ win: "c", activity: KEY.activity, closed: true, effect: { ws: KEY, zone } });
+        t.driver.carry("c");
+        t.apply(preview.layouts.get(wsKey(KEY)) ?? null);
+        t.driver.finish();
+        expect([t.window("c").tile, t.minimised(), t.driver.hidden("c")]).toEqual([null, ["c"], true]);
+        t.apply(preview.layouts.get(wsKey(KEY)) ?? null);
+        t.driver.finish();
+        expect(t.minimised()).toEqual(["c"]);
+        // Cancelled: back in its stack, shown.
+        t.driver.carry(null);
+        t.apply();
+        expect([t.window("c").tile?.parent?.tiles.length, t.minimised()]).toEqual([2, []]);
     });
 });
 

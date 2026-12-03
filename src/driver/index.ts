@@ -22,6 +22,8 @@ export { parseHeld, serialiseHeld, type Held } from "./held.js";
 
 /** Tessellate's gap in logical px when no other is given (PLAN.md, Visual integration). */
 export const DEFAULT_GAP = 8;
+/** A stack's tab-bar height in logical px when no other is given (spike S4). */
+export const DEFAULT_HEADER_HEIGHT = 32;
 
 export interface DriverOptions {
     /** The KWin window a WinRef names, or null if it has gone. The controller decides what a WinRef is. */
@@ -33,7 +35,7 @@ export interface DriverOptions {
      * between tiles (KWIN-NOTES.md 6). The controller enforces its minimum.
      */
     gap?: number;
-    /** A stack's tab-bar height in logical px (default 32, spike S4). */
+    /** A stack's tab-bar height in logical px (default DEFAULT_HEADER_HEIGHT). */
     headerHeight?: number;
     /**
      * The least size of a window, in logical px, that KWin's tiles keep
@@ -101,6 +103,10 @@ export class Driver {
     private readonly held = new Map<string, Held>();
     /** Roots already built whose padding the next write sets to a new gap (configure). */
     private readonly regap = new Set<string>();
+    /** The stack member dragged out by its tab, kept hidden out of the layouts (carry). */
+    private carried: WinRef | null = null;
+    /** The window KWin moves for a drag, out of its tile (lift), and the size last asked of it. */
+    private lifted: { window: Window; asked: Size } | null = null;
     private readonly options: DriverOptions;
 
     constructor(
@@ -134,6 +140,74 @@ export class Driver {
         this.options.minimumSize = settings.minimumSize;
     }
 
+    /**
+     * A stack member dragged out by its tab, which the layouts applied
+     * from now on take out of its stack (a drag's preview): unlike a window
+     * KWin moves, it isn't under the pointer (the tab bar's ghost stands
+     * for it there), so it stays in the tile it is in, hidden as a member
+     * its slot doesn't show (minimised, the slot's shown member activated
+     * first if it had focus), and isn't managed into any other tile (the
+     * placeholder the preview has for it stays empty). null: the drag is
+     * over, and the next layout applied places it as any window. Call it
+     * before applying.
+     */
+    carry(win: WinRef | null): void {
+        this.carried = win;
+    }
+
+    /**
+     * KWin starts moving window, tiled here, for a drag (call it in
+     * the interactiveMoveResizeStarted handler): it leaves its tile now,
+     * and keeps the frame it had there. KWin would untile it on the first
+     * motion and give it its pre-tile size, which can cover most of the
+     * screen; out of its tile in the same turn, with that frame written
+     * over the pre-tile one, its client gets one configure, at its tile's
+     * size, and never sees the pre-tile size (KWIN-NOTES.md 31, 184).
+     * Escape is still KWin's to cancel into the start tile. Given the
+     * window itself: the controller's window() leaves a moved one out of
+     * the layouts. null: the drag is over.
+     */
+    lift(window: Window | null): void {
+        this.lifted = null;
+        if (!window || this.applyingNow) return;
+        const f = rectOf(window.frameGeometry);
+        this.lifted = { window, asked: { width: f.width, height: f.height } };
+        const tile = window.tile;
+        if (!tile) return;
+        this.applyingNow = true;
+        try {
+            tile.unmanage(window);
+            window.frameGeometry = f;
+        } finally {
+            this.applyingNow = false;
+        }
+        const ref = this.options.ref?.(window);
+        if (ref) this.assigned.delete(ref);
+    }
+
+    /**
+     * Gives the lifted window (lift) size, where the pointer is at: KWin
+     * keeps the pointer at the same fraction of the frame whatever position
+     * is written, and places the frame from it (KWIN-NOTES.md 182, 183), so
+     * the frame is written round the pointer at that fraction. Only when
+     * the size changes, and never the size the client still has while it
+     * hasn't acked the one asked for last: KWin would apply that with no
+     * configure, and the ack give the window the other (113, 184); it is
+     * asked for once the client has acked (frameGeometryChanged). After the
+     * release, a floating drop's frame lands where written (186).
+     */
+    fitLifted(size: Size, at: { x: number; y: number }): void {
+        const lifted = this.lifted;
+        const w = lifted?.window;
+        if (!lifted || !w || this.applyingNow || nearSize(size, lifted.asked)) return;
+        const f = w.frameGeometry;
+        if (nearSize(size, f) && !nearSize(lifted.asked, f)) return;
+        const fx = f.width > 0 ? (at.x - f.x) / f.width : 0.5;
+        const fy = f.height > 0 ? (at.y - f.y) / f.height : 0.5;
+        lifted.asked = { width: size.width, height: size.height };
+        w.frameGeometry = { x: Math.round(at.x - fx * size.width), y: Math.round(at.y - fy * size.height), width: size.width, height: size.height };
+    }
+
     /** True while the driver writes; tile signals emitted meanwhile are its own. */
     get applying(): boolean {
         return this.applyingNow;
@@ -162,7 +236,7 @@ export class Driver {
             const built = this.prepare(ws, root);
             const area = root.absoluteGeometry;
             // The tiles' minimums come off before the first change and go back on after (minimums.ts).
-            new Reconciler(area.height > 0 ? (this.options.headerHeight ?? 32) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
+            new Reconciler(area.height > 0 ? (this.options.headerHeight ?? DEFAULT_HEADER_HEIGHT) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
             const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? area;
             this.assign(ws, rootKey(ws), built, output);
             const min = this.options.minimumSize;
@@ -173,12 +247,19 @@ export class Driver {
         if (tight) this.keepBuilt(ws, root);
     }
 
-    /** Keeps the tree just built in ws's root, as KWin will save it, unless it is the last one kept. */
+    /**
+     * Keeps the tree just built in ws's root, as KWin will save it, as the
+     * newest kept, once: a drag's preview builds a tree for each zone that
+     * takes effect, any of which KWin may save (KWIN-NOTES.md 160, 175), and
+     * often the same ones again, which then don't push older ones out.
+     */
     private keepBuilt(ws: WorkspaceKey, root: Tile): void {
         const h = this.held.get(rootKey(ws));
+        if (!h) return;
         const built = builtOf(root);
-        const last = h?.built[h.built.length - 1];
-        if (!h || (last && sameBuilt(last, built))) return;
+        const i = h.built.findIndex((b) => sameBuilt(b, built));
+        if (i >= 0 && i === h.built.length - 1) return;
+        if (i >= 0) h.built.splice(i, 1);
         h.built.push(built);
         if (h.built.length > BUILT_KEPT) h.built.shift();
     }
@@ -505,11 +586,11 @@ export class Driver {
      * after being hidden whose frame isn't its tile's is unmanaged and
      * managed again (51). A single-window slot shows its window too.
      */
-    private showMembers(key: string, slot: Slot, body: Tile, output: Rect): void {
+    private showMembers(key: string, slot: Slot, body: Tile, output: Rect, carried: WinRef | null): void {
         const shown = this.options.window(slot.visible);
         // Not in its tile (being dragged, or not on the tile's desktop): the members stay as they are.
         if (!shown || body.windows.indexOf(shown) < 0) return;
-        const hide = slot.windows.filter((ref) => ref !== slot.visible)
+        const hide = slot.windows.concat(carried === null ? [] : [carried]).filter((ref) => ref !== slot.visible)
             .map((ref) => ({ ref, w: this.options.window(ref) }))
             .filter((m): m is { ref: WinRef; w: Window } => !!m.w && body.windows.indexOf(m.w) >= 0);
         const minimised = shown.minimized;
@@ -642,15 +723,29 @@ export class Driver {
     /** Manages each slot's windows into its tile, then unmanages any other window in the root's tiles. */
     private assign(ws: WorkspaceKey, key: string, built: Built, output: Rect): void {
         const wanted = new Map<Window, Tile>();
-        const slots: { slot: Slot; tile: Tile }[] = [];
+        const slots: { slot: Slot; tile: Tile; carried: WinRef | null }[] = [];
+        // The member carried out of its stack (carry), if this root has it: in one of its tiles, or hidden from one.
+        const carried = this.carried;
+        const carriedWindow = carried === null ? null : this.options.window(carried);
+        const carriedHere = carried !== null && (this.assigned.get(carried)?.root === key || this.hiddenMembers.get(carried)?.root === key);
         this.assigned.forEach((a, ref) => {
             if (a.root === key) this.assigned.delete(ref);
         });
+        let kept: WinRef | null = null;
         forEachMirror(built.tree, (m) => {
             const slot = m.shape?.kind === "leaf" ? m.shape.slot : null;
             if (!slot) return;
-            slots.push({ slot, tile: m.tile });
+            // It stays in the slot's tile it is in, hidden as a member the slot doesn't show.
+            const keep = carriedHere && carriedWindow && slot.windows.indexOf(carried) < 0 && m.tile.windows.indexOf(carriedWindow) >= 0;
+            slots.push({ slot, tile: m.tile, carried: keep ? carried : null });
+            if (keep && carriedWindow) {
+                kept = carried;
+                wanted.set(carriedWindow, m.tile);
+                this.assigned.set(carried, { tile: m.tile, root: key });
+            }
             for (const ref of slot.windows) {
+                // Never into another tile, the placeholder included.
+                if (ref === carried) continue;
                 const win = this.options.window(ref);
                 // New in this layout: before the driver tiles it, it may be in a quick tile (resnap).
                 const snap = this.snaps.get(ref);
@@ -664,17 +759,23 @@ export class Driver {
                 this.assigned.set(ref, { tile: m.tile, root: key });
             }
         });
+        // Its slot's tile gone (a stack of one closed up): hidden out of every tile.
+        if (carriedHere && kept === null && carriedWindow) {
+            kept = carried;
+            if (!carriedWindow.minimized) carriedWindow.minimized = true;
+            this.hiddenMembers.set(carried, { root: key, minimised: true, left: false });
+        }
         forEachTile(built.root, (t) => unmanageWindows(t, (w) => wanted.get(w) === t));
-        slots.forEach((s) => this.showMembers(key, s.slot, s.tile, output));
+        slots.forEach((s) => this.showMembers(key, s.slot, s.tile, output, s.carried));
         // A member hidden here that left the root's layout is shown again when the batch ends (finish).
-        const kept = new Set<WinRef>();
-        slots.forEach((s) => s.slot.windows.forEach((ref) => kept.add(ref)));
+        const inLayout = new Set<WinRef>(kept === null ? [] : [kept]);
+        slots.forEach((s) => s.slot.windows.forEach((ref) => inLayout.add(ref)));
         this.hiddenMembers.forEach((h, ref) => {
-            if (h.root === key && !kept.has(ref)) h.left = true;
+            if (h.root === key && !inLayout.has(ref)) h.left = true;
         });
         // Not another activity's windows: they are in its layout, not this one, while this activity is shown.
         this.snaps.forEach((snap, ref) => {
-            if (snap.root === key && snap.activity === ws.activity && !kept.has(ref)) this.snaps.delete(ref);
+            if (snap.root === key && snap.activity === ws.activity && !inLayout.has(ref)) this.snaps.delete(ref);
         });
     }
 }
@@ -699,6 +800,16 @@ function sameRelative(a: QRect, b: QRect): boolean {
 /** A copy of a rectangle KWin gave. */
 function rectOf(r: QRect): QRect {
     return { x: r.x, y: r.y, width: r.width, height: r.height };
+}
+
+interface Size {
+    width: number;
+    height: number;
+}
+
+/** The same size, give or take a pixel of rounding (KWIN-NOTES.md 43). */
+function nearSize(a: Size, b: Size): boolean {
+    return Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
 }
 
 /** Equal, give or take a pixel of rounding (KWIN-NOTES.md 43). */

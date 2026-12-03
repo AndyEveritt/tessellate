@@ -575,8 +575,9 @@ def put_back_state(content: bytes | None) -> None:
 
 def ui_drag(c: Check) -> None:
     """Tessellate itself (the build in build/, loaded for this step unless it already runs)
-    with three windows: dragging them by the title bar rearranges the layout, previewed with
-    KWin's outline (PLAN.md, Mouse interaction)."""
+    with three windows: dragging them by the title bar rearranges the layout, the other
+    windows making room live, the dragged window taking the size of where it will land
+    (PLAN.md, Mouse interaction)."""
     run_tessellate(c)
     captions = [f"{PREFIX}-drag-{i}" for i in range(1, 4)]
     for i, caption in enumerate(captions):
@@ -584,23 +585,48 @@ def ui_drag(c: Check) -> None:
         wait_for(f"Tessellate to tile {caption}", partial(tiled, c, caption))
     c.ui.say(
         "Tessellate runs and has tiled three windows. Drag one by its title bar over the others,",
-        "slowly and fast: KWin's outline shows where it will land. The middle third of a window",
-        "makes a stack; nearer an edge it splits that window; a band about 32 px inside a group's",
-        "edge (or the screen's) inserts into or wraps the group. Over its own place nothing is",
-        "shown, and releasing there puts it back. Escape mid-drag cancels: the outline goes, the",
-        "window stays on the pointer until you release, then goes back (at a screen edge too).",
-        "Try the other screen too.",
+        "slowly and fast. It keeps its tile's size as it leaves it (never the size it had before",
+        "it was tiled), and no outline shows: once the other windows make room, it takes the",
+        "size of the space it will land in, the pointer staying at the same place on it. The",
+        "middle third of a window makes a stack (it takes a tab's size, below the tab bar);",
+        "nearer an edge it splits that window; a band about 32 px inside a group's edge (or the",
+        "screen's) inserts into or wraps the group. Over its own place it keeps its own size, and",
+        "releasing there puts it back. Escape mid-drag cancels: the window takes its own size",
+        "again and stays on the pointer until you release, then goes back (at a screen edge too).",
+        "Try the other screen too. Does the window's change of size feel right, or would an",
+        "outline read better? Does the title bar stay under the pointer after a large change?",
     )
-    c.ui.ask("ui-drag-outline", "Drag outline follows the pointer smoothly, with no flicker or lag")
+    c.ui.ask("ui-drag-fit", "The dragged window takes its new place's size cleanly, with no flicker or lag, and no outline is missed")
+    c.ui.say(
+        "Live reflow: half a second after the pointer leaves the window's own place, the other",
+        "windows close up and make room (an empty space) where it would land; after that each new",
+        "place takes effect 150 ms after the pointer reaches it, so crossing a place quickly",
+        "doesn't move the layout. A release always drops it where the pointer is, even before",
+        "the layout has made room there: drag quickly and release at once, onto this screen and",
+        "the other. Escape puts the layout back as it was. With Geometry Change enabled, nothing",
+        "glides while you drag (the effect animates nothing while a window is moved): the other",
+        "windows and the dragged one jump to their new sizes. Does the reflow feel calm, neither",
+        "jumpy nor sluggish? Are the jumps acceptable? Are the two delays right? Does a quick",
+        "drag land where released?",
+    )
+    c.ui.ask("ui-drag-reflow", "The other windows make room smoothly, the delays feel right, quick drags land where released")
+    c.ui.say(
+        "With a group of two windows beside a third, drag the third into the gap between the",
+        "two until the empty space opens there: it stays while the pointer is within about",
+        "80 px of that gap (over the gaps between windows only), so small wobbles don't flip it.",
+        "Is that band too wide, too narrow, or right?",
+    )
+    c.ui.ask("ui-drag-band", "The 80 px band around a group's gap holds the place as it should")
     c.ui.say(
         "Now hold Shift while dragging, and drag to the screen's left, right and top edges:",
-        "KWin has its own outlines there, which Tessellate's should replace. Look for the two",
-        "flickering in turn, and check the window lands where Tessellate's outline was.",
+        "KWin has its own outlines there, which Tessellate hides. Look for one flashing, and",
+        "check the window lands where it showed, at the size it had.",
     )
-    c.ui.ask("ui-drag-kwin-snaps", "With Shift and at screen edges, only Tessellate's outline shows and wins")
+    c.ui.ask("ui-drag-kwin-snaps", "With Shift and at screen edges, no KWin outline shows and Tessellate's place wins")
     c.ui.say(
-        "Press Meta+F (Tessellate: Float or Tile Window or Selection) mid-drag: the outline goes",
-        "and the window drops floating. Overall: does rearranging feel as you'd expect a tiler to?",
+        "Press Meta+F (Tessellate: Float or Tile Window or Selection) mid-drag: the window takes",
+        "the size it had floating at once, the other windows close up, and it drops floating at",
+        "that size. Overall: does rearranging feel as you'd expect a tiler to?",
     )
     c.ui.ask("ui-drag-feel", "Dragging to rearrange feels natural")
 
@@ -690,8 +716,8 @@ def ui_tab_bar(c: Check) -> None:
     c.ui.ask("ui-tab-bar-drag", "Dragging tabs to reorder them, and scrolling, feel right")
     c.ui.say(
         "Drag a tab down out of the bar: a small copy of the tab follows the pointer, and KWin's",
-        "outline shows where it will land, as when dragging a window by its title bar (middle of",
-        "a window: stack; near an edge: split; the other screen too). Release: the window leaves",
+        "outline shows where it will land, the zones as when dragging a window by its title bar",
+        "(middle of a window: stack; near an edge: split; the other screen too). Release: the window leaves",
         "the stack and lands there, with focus. Drag one out and back over the bar: no outline,",
         "and releasing reorders it. Drag one out and press Escape: the drag ends. If Float is",
         "bound, press it mid-drag: the window drops floating under the pointer.",

@@ -204,7 +204,10 @@ describe("dropTarget (rules doc §10, Z-1 to Z-4, with the bands carved out of t
     });
     it("predicts the rectangle, of the window as it will be", () => {
         // The tree closes up before x lands: a takes the whole screen, and the stack with it.
-        expect(dragTo("row[a, x]", [480, 540]).target).toEqual({ zone: expect.objectContaining({ kind: "stack" }), rect: { x: 0, y: 0, width: 1920, height: 1080 } });
+        // With the middle third of a's share (32-944 by 32-1048, the root's bands and half the gap carved out) that gave the stack zone.
+        expect(dragTo("row[a, x]", [480, 540]).target).toEqual({
+            zone: expect.objectContaining({ kind: "stack" }), rect: { x: 0, y: 0, width: 1920, height: 1080 }, area: { x: 336, y: 371, width: 304, height: 339 },
+        });
         expect(dragTo("row[a, b]", [1800, 540]).target?.rect).toEqual({ x: 1440, y: 0, width: 480, height: 1080 });
     });
     it("gives back the previous answer while the zone is the same, and a new one when it changes", () => {
@@ -285,8 +288,8 @@ describe("dragPreview (rules doc §10, Z-4 to Z-6)", () => {
         // row[row[x, a], b]: x 0-480, a 480-960; the new group's left band 32-64 px, the gap after it 944-976.
         const s = dragging("row[a, b]", true, "split a L");
         for (const [x, y] of [[240, 540], [480, 540], [48, 540], [960, 540]] as [number, number][]) expect(s.at(x, y)).toBe(s.preview.target);
-        // a's middle, as shown (its share 496-912): a zone on the tree, with the rectangle it will have.
-        expect(s.at(720, 540)).toEqual({ zone: s.zone("stack a"), rect: { x: 0, y: 0, width: 960, height: 1080 } });
+        // a's middle, as shown (its share 496-912 by 64-1016, inside both groups' bands): a zone on the tree, with the rectangle it will have and the middle third that gave it.
+        expect(s.at(720, 540)).toEqual({ zone: s.zone("stack a"), rect: { x: 0, y: 0, width: 960, height: 1080 }, area: { x: 635, y: 381, width: 139, height: 317 } });
         // The root's band, as on the tree.
         expect(s.at(1910, 540)?.zone).toEqual(s.zone("edge root R"));
     });

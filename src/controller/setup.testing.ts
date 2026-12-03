@@ -26,7 +26,11 @@ export function treeOf(root: Tile): string {
     return show(root);
 }
 
-/** A fake KWin (made and filled by `before`, so the controller adopts its windows), then a controller on it. */
+/**
+ * A fake KWin (made and filled by `before`, so the controller adopts its
+ * windows), then a controller on it, with a clock of its own that stands
+ * still until advanced (`advance`), as main.qml's Clock.qml would run.
+ */
 export function setup(opts: FakeKWinOptions = {}, before: (kwin: FakeKWin) => void = () => {}, options: Partial<ControllerOptions> = {}) {
     const kwin = new FakeKWin(opts);
     before(kwin);
@@ -35,7 +39,15 @@ export function setup(opts: FakeKWinOptions = {}, before: (kwin: FakeKWin) => vo
     const ticks: (() => void)[] = [];
     const log: string[] = [];
     const ui = new FakeUi();
-    const controller = new Controller(kwin.workspace, ui, { callLater: (f) => ticks.push(f), log: (m) => log.push(m), ...options });
+    let time = 0;
+    let wait: { at: number; f: () => void } | null = null;
+    const clock = {
+        now: () => time,
+        after: (ms: number, f: () => void) => {
+            wait = { at: time + ms, f };
+        },
+    };
+    const controller = new Controller(kwin.workspace, ui, { callLater: (f) => ticks.push(f), log: (m) => log.push(m), clock, ...options });
     /** Lets clients ack, and runs the pending ticks, until none is left. */
     const settle = (): void => {
         kwin.flush();
@@ -45,11 +57,19 @@ export function setup(opts: FakeKWinOptions = {}, before: (kwin: FakeKWin) => vo
             kwin.flush();
         }
     };
+    /** Lets ms pass: the clock's wait is called if it is due by then, and the ticks run. */
+    const advance = (ms: number): void => {
+        time += ms;
+        const due = wait && wait.at <= time ? wait : null;
+        if (due) wait = null;
+        due?.f();
+        settle();
+    };
     /** The tile tree of output o's root on desktop d (default: the first output, the current desktop). */
     const tree = (o = 0, d = kwin.currentDesktop): string => treeOf(kwin.rootTile(kwin.outputs[o]!, d));
     /** Opens a window, as a client would; KWin activates it first, as it does every new window by default. */
     const open = (caption: string, opts: Partial<FakeWindowOptions> = {}): Window =>
         kwin.addWindow({ caption, desktops: [kwin.currentDesktop], active: true, ...opts });
     settle();
-    return { kwin, controller, ui, ticks, log, settle, tree, open };
+    return { kwin, controller, ui, ticks, log, settle, advance, tree, open };
 }

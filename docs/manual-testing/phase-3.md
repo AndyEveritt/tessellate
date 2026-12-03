@@ -25,18 +25,18 @@ python3 test/hw-check/run.py --only ui-drag,ui-focus-frame
 
 ### Dragging to rearrange (no modifier key)
 
-- [ ] Drag a tiled window by its title bar: an outline previews where it will land and follows the pointer smoothly, with no flicker.
-- [ ] Over the middle third of another window the outline covers that window: releasing stacks them (all members stay visible until Phase 4).
-- [ ] Nearer an edge of another window the outline shows half of it: releasing splits it on that side.
+- [ ] Drag a tiled window by its title bar: it keeps its tile's size as it leaves it, the other windows make room where it will land and it takes that place's size, following the pointer smoothly, with no flicker and no outline.
+- [ ] Over the middle third of another window the dragged window takes that window's size, less a tab bar: releasing stacks them (all members stay visible until Phase 4).
+- [ ] Nearer an edge of another window that window makes room on that side and the dragged window takes the space's size: releasing splits it on that side.
 - [ ] Just inside the edge of a group (a row or column of windows), releasing inserts the window into the group (this is how you get three or more side by side), or across the group's direction wraps the whole group.
-- [ ] Over another monitor the outline appears there; releasing moves the window to that monitor's layout.
+- [ ] Over another monitor the space opens there; releasing moves the window to that monitor's layout.
 - [ ] Releasing over the window's own slot, or pressing Escape mid-drag, cancels: the window goes back where it was.
-- [ ] Pressing Meta+F (float) mid-drag hides the outline; releasing leaves the window floating there. Pressing it again mid-drag undoes it.
-- [ ] Dragging to a screen edge or holding Shift: KWin's own snap outline is replaced by Tessellate's, and the drop goes where Tessellate showed.
+- [ ] Pressing Meta+F (float) mid-drag gives the window its floating size; releasing leaves the window floating there, at that size. Pressing it again mid-drag undoes it.
+- [ ] Dragging to a screen edge or holding Shift: KWin's own snap outline is hidden, and the drop goes where the window showed.
 - [ ] Dragging to the top edge doesn't leave the window maximised.
 - [ ] A window opening while you drag doesn't break the drag.
 - [ ] Dragging a floating window behaves as plain KWin (no zones).
-- [ ] Overall: does it feel like COSMIC? COSMIC delays a zone change briefly (150 ms) before switching; Tessellate switches immediately. Note if the outline feels jumpy near zone boundaries.
+- [ ] Overall: does it feel like COSMIC? COSMIC delays a zone change briefly (150 ms) before switching, as Tessellate does (500 ms leaving the window's own place). Note if the layout feels jumpy near zone boundaries.
 
 ### Resizing
 
