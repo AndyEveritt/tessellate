@@ -23,6 +23,8 @@ export const EDITOR: DemoWindowOptions = { kind: "editor", title: "layout.ts —
 export const TERMINAL: DemoWindowOptions = { kind: "terminal", title: "~/tessellate — Terminal" };
 export const NOTES: DemoWindowOptions = { kind: "notes", title: "Release notes — Notes" };
 export const FILES: DemoWindowOptions = { kind: "files", title: "tessellate — Files" };
+/** A second terminal, for a fifth window. */
+const SECOND_TERMINAL: DemoWindowOptions = { kind: "terminal", title: "~/tessellate/src — Terminal" };
 
 /** Evdev KEY_SLASH: Meta+/ is Tessellate's Next. */
 const SLASH = 53;
@@ -88,6 +90,46 @@ export const SCENARIOS: Scenario[] = [
         },
     },
     {
+        name: "layouts",
+        takes: ["layouts"],
+        stage: { name: "layouts" },
+        async run(stage) {
+            // Each new window halves the active one: the Editor, the Terminal over the Notes and the Files; the Files active.
+            for (const w of [EDITOR, TERMINAL, NOTES, FILES]) await stage.open(w);
+            await stage.clip("layouts", stage.screen, async (clip) => {
+                await clip.hold(500);
+                // The Files out of its corner to the right edge: three side by side, the middle one a column.
+                await clip.press("Right", ["Meta", "Shift"], 600, { times: 2 });
+                // The Terminal across the top, over the other three side by side.
+                await clip.press("Left", ["Meta"]);
+                await stage.until((s) => s.activeWindow === windowByCaption(s, TERMINAL.title)?.id, "Meta+Left focused the Terminal");
+                await clip.press("Up", ["Meta", "Shift"]);
+                // A new window splits the Terminal: two over three.
+                await clip.cue({ text: "New window" });
+                await clip.act(() => stage.open(SECOND_TERMINAL), 1200);
+            });
+        },
+    },
+    {
+        name: "rotate",
+        takes: ["rotate"],
+        stage: { name: "rotate" },
+        async run(stage) {
+            await threeWindows(stage);
+            await stage.clip("rotate", stage.screen, async (clip) => {
+                await clip.hold(500);
+                // The Terminal and Notes column a quarter turn clockwise, twice: a row, then a column upside down.
+                await clip.press("O", ["Meta"]);
+                await clip.press("O", ["Meta"]);
+                // Counterclockwise twice turns it back.
+                await clip.press("O", ["Meta", "Shift"], 600, { times: 2 });
+                // With the column selected, the group around it turns: the Editor goes above it.
+                await clip.press("U", ["Meta"]);
+                await clip.press("O", ["Meta"], 1200);
+            });
+        },
+    },
+    {
         name: "drag-drop",
         takes: ["drag-drop"],
         stage: { name: "drag-drop" },
@@ -149,7 +191,11 @@ export const SCENARIOS: Scenario[] = [
             await threeWindows(stage);
             await stage.clip("selection", stage.screen, async (clip) => {
                 await clip.hold(500);
+                // The right column, then the next group up (the whole layout), then back down to the column.
                 await clip.press("U", ["Meta"]);
+                await clip.press("U", ["Meta"]);
+                await clip.press("U", ["Meta", "Shift"]);
+                // The column moves as one.
                 await clip.press("Left", ["Meta", "Shift"], 1200);
             });
         },
