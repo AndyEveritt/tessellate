@@ -131,9 +131,7 @@ QtObject {
         if (window.visible && moved && (!shown || !same)) {
             window.visible = false;
         }
-        // In one call: KWin takes a new position at once but a new size only with the frame
-        // drawn at that size, so separate writes would show it in between.
-        window.setGeometry(x, y, width, height);
+        stacking.place(window, x, y, width, height);
         if (!window.visible) {
             window.level = 0;
         }

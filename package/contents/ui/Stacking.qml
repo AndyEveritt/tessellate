@@ -17,6 +17,24 @@ QtObject {
         return out;
     }
 
+    /**
+     * Puts the internal window `window` (a QML Window) at x, y and that size,
+     * whole logical px, in one call: KWin takes a new position at once but a
+     * new size only with the frame drawn at that size, so separate writes
+     * would show it in between (KWIN-NOTES.md 144). A new size draws a frame
+     * at once, and Qt then draws another, which it doesn't show unless asked
+     * to; the frame drawn after that would go out in a buffer of the size
+     * before, if the size changes again before KWin composites (180). So a
+     * new size asks for that next frame to be shown.
+     */
+    function place(window, x, y, width, height) {
+        const resized = width !== window.width || height !== window.height;
+        window.setGeometry(x, y, width, height);
+        if (resized) {
+            window.update();
+        }
+    }
+
     /** The scale internal windows render at: the largest output scale (KWIN-NOTES.md 46). */
     function renderScale() {
         return Math.max(1, ...toArray(KWin.Workspace.screens).map(s => s.devicePixelRatio));
