@@ -5,7 +5,7 @@
 // (stage.ts), sets it up, and films stills and clips with real windows, key
 // presses and drags. A take's name is its file's in docs/images/.
 
-import { addToPanel, windowByCaption, type ProbeWindow, type Rect } from "../harness/index.js";
+import { addToPanel, windowByCaption, type Modifier, type ProbeWindow, type Rect } from "../harness/index.js";
 import { APPLET_ID } from "../harness/package.js";
 import { SETTINGS_PAGE } from "../../src/applet/main.js";
 import type { DemoWindowOptions } from "./demo.js";
@@ -68,7 +68,7 @@ export const SCENARIOS: Scenario[] = [
             await stage.clip("focus", stage.screen, async (clip) => {
                 await clip.hold(500);
                 // Meta+Right goes back to the Terminal, where the focus came from, not the Notes.
-                for (const key of ["Up", "Left", "Right", "Down"]) await clip.press(key, ["Meta"], 700);
+                for (const key of ["Up", "Left", "Right", "Down"]) await clip.press(key, ["Meta"]);
             });
         },
     },
@@ -81,7 +81,9 @@ export const SCENARIOS: Scenario[] = [
             await stage.clip("move", stage.screen, async (clip) => {
                 await clip.hold(500);
                 // Notes out of its column, past the Editor, then at the layout's edge the others regroup beside it.
-                for (const key of ["Left", "Left", "Left"]) await clip.press(key, ["Meta", "Shift"]);
+                await clip.press("Left", ["Meta", "Shift"]);
+                await clip.press("Left", ["Meta", "Shift"]);
+                await clip.press("Left", ["Meta", "Shift"], 1200);
             });
         },
     },
@@ -97,7 +99,7 @@ export const SCENARIOS: Scenario[] = [
                 const from = titleBar(stage.window(TERMINAL.title));
                 await clip.act(() => stage.glide(from), 0);
                 await clip.cue({ text: "Drag" });
-                await clip.act(() => stage.drag(from, [{ x: 100, y: 260 }], { release: false }), 900);
+                await clip.act(() => stage.drag(from, [{ x: 100, y: 260 }], { release: false }), 700);
                 await clip.cue({ text: "Drop" });
                 await clip.act(() => stage.input.button("left", false), 1200);
             }, { cursor: true });
@@ -170,16 +172,39 @@ export const SCENARIOS: Scenario[] = [
     },
     {
         name: "resize",
-        takes: ["resize"],
-        stage: { name: "resize" },
+        // Two clips: a step that resizes every window costs about 600 KiB of
+        // GIF (each frame of its animation changes the whole screen), so one
+        // clip with them all would be twice the size of the others.
+        takes: ["resize", "resize-drag"],
+        // Smaller minimum window sizes than the defaults (360x240): on this
+        // 832x520 screen those leave a window a step or two to grow, and the
+        // clip would show the resize stop almost at once.
+        stage: { name: "resize", kwinrc: ["[Script-tessellate]", "minimumWindowWidth=160", "minimumWindowHeight=100"] },
         async run(stage) {
             await threeWindows(stage);
             await stage.clickTitle(EDITOR.title);
             await stage.park();
+            const resize: Modifier[] = ["Meta", "Alt", "Shift"];
             await stage.clip("resize", stage.screen, async (clip) => {
                 await clip.hold(500);
-                for (const key of ["Right", "Right", "Left"]) await clip.press(key, ["Meta", "Alt", "Shift"], 700);
+                // The Editor wider, step by step; the opposite arrow takes the last step back.
+                await clip.press("Right", resize, 600, { times: 2 });
+                await clip.press("Left", resize);
+                // Over to the right column: from the full-height Editor, focus goes to the upper of
+                // the two (the tie goes up, docs/cosmic-tiling-rules.md §4), and the Terminal grows down.
+                await clip.press("Right", ["Meta"]);
+                await stage.until((s) => s.activeWindow === windowByCaption(s, TERMINAL.title)?.id, "Meta+Right focused the Terminal");
+                await clip.press("Down", resize, 1200);
             });
+            // The edge between the Editor and the right column, dragged with the mouse.
+            const [editor, right] = [stage.window(EDITOR.title).frame, stage.window(TERMINAL.title).frame];
+            const edge = { x: Math.round((editor.x + editor.width + right.x) / 2), y: Math.round(stage.screen.height * 0.4) };
+            await stage.clip("resize-drag", stage.screen, async (clip) => {
+                await clip.hold(500);
+                await clip.act(() => stage.glide(edge), 0);
+                await clip.cue({ text: "Drag" });
+                await clip.act(() => stage.drag(edge, [{ x: edge.x - 160, y: edge.y }], { steps: 20, stepMs: 40 }), 1200);
+            }, { cursor: true });
         },
     },
     {
@@ -197,13 +222,13 @@ export const SCENARIOS: Scenario[] = [
             await stage.clip("screens", stage.screen, async (clip) => {
                 await clip.hold(600);
                 // Past the layout's edge the focus goes on to the other screen, and back.
-                await clip.press("Right", ["Meta"], 1000);
-                await clip.press("Left", ["Meta"], 1000);
+                await clip.press("Right", ["Meta"]);
+                await clip.press("Left", ["Meta"]);
                 // The selected column over, keeping its shape; stacked there, and the stack back.
-                await clip.press("U", ["Meta"], 1000);
-                await clip.press("Right", ["Meta", "Ctrl", "Alt"], 1200);
-                await clip.press("S", ["Meta"], 1200);
-                await clip.press("Left", ["Meta", "Ctrl", "Alt"], 1800);
+                await clip.press("U", ["Meta"]);
+                await clip.press("Right", ["Meta", "Ctrl", "Alt"], 800);
+                await clip.press("S", ["Meta"], 800);
+                await clip.press("Left", ["Meta", "Ctrl", "Alt"], 1200);
             });
         },
     },
@@ -214,13 +239,13 @@ export const SCENARIOS: Scenario[] = [
         async run(stage) {
             await threeWindows(stage);
             await stage.clip("desktops", stage.screen, async (clip) => {
-                await clip.hold(800);
+                await clip.hold(700);
                 // Tessellate follows the window to desktop 2, where it fills the screen, and back.
-                await clip.press("Right", ["Meta", "Ctrl", "Shift"], 1500);
-                await clip.press("Left", ["Meta", "Ctrl", "Shift"], 1500);
+                await clip.press("Right", ["Meta", "Ctrl", "Shift"], 1000);
+                await clip.press("Left", ["Meta", "Ctrl", "Shift"], 1000);
                 // The selected column goes over, keeping its shape; the pager shows each desktop's windows.
-                await clip.press("U", ["Meta"], 1000);
-                await clip.press("Right", ["Meta", "Ctrl", "Shift"], 2000);
+                await clip.press("U", ["Meta"]);
+                await clip.press("Right", ["Meta", "Ctrl", "Shift"], 1500);
             });
         },
     },
@@ -238,9 +263,9 @@ export const SCENARIOS: Scenario[] = [
             await stage.startTessellate();
             await stage.settle();
             await stage.clip("toggle", stage.screen, async (clip) => {
-                await clip.hold(900);
-                await clip.press("Y", ["Meta"], 1300);
-                await clip.press("Y", ["Meta"], 1300);
+                await clip.hold(700);
+                await clip.press("Y", ["Meta"], 1000);
+                await clip.press("Y", ["Meta"], 1200);
             });
         },
     },
@@ -259,7 +284,7 @@ export const SCENARIOS: Scenario[] = [
             const tiled = (n: number) => stage.until((s) => s.windows.filter((w) => w.tile).length === n, `${n} windows tiled`);
             await stage.clip("applet", stage.screen, async (clip) => {
                 await clip.hold(800);
-                await clip.click(at, 1200);
+                await clip.click(at, 1000);
                 await tiled(0);
                 await clip.click(at, 1200);
                 await tiled(2);

@@ -28,12 +28,12 @@ export async function ffmpeg(args: string[]): Promise<void> {
 
 /** cue.qml's picture of a cue (made once, offscreen): its file and size. */
 export async function cueImage(cue: Cue): Promise<{ file: string; width: number; height: number }> {
-    const arg = "keys" in cue ? `--keys=${cue.keys}` : `--text=${cue.text}`;
-    const key = createHash("sha256").update(arg).update(readFileSync(CUE_QML)).digest("hex").slice(0, 16);
+    const args = "keys" in cue ? [`--keys=${cue.keys}`, ...(cue.times ? [`--times=${cue.times}`] : [])] : [`--text=${cue.text}`];
+    const key = createHash("sha256").update(args.join("\n")).update(readFileSync(CUE_QML)).digest("hex").slice(0, 16);
     const file = path.join(WORK_DIR, ".cues", `${key}.png`);
     if (!existsSync(file)) {
         mkdirSync(path.dirname(file), { recursive: true });
-        await execFileP(resolveQmlRuntime(), [CUE_QML, "--", arg, `--out=${file}`], {
+        await execFileP(resolveQmlRuntime(), [CUE_QML, "--", ...args, `--out=${file}`], {
             env: { ...process.env, QT_QPA_PLATFORM: "offscreen", QT_QUICK_BACKEND: "software" }, timeout: 20_000,
         });
     }
