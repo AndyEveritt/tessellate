@@ -34,8 +34,13 @@ export const SLOWDOWN = 3;
 const QUIET_MS = 800;
 /** How long a clip shows the input's cue before sending the input, in playback ms. */
 const CUE_MS = 450;
+/**
+ * How long a step's result shows before the next cue, unless the scenario
+ * says, in playback ms: with the next cue's CUE_MS, long enough to see it.
+ */
+const HOLD_MS = 600;
 /** How long a press repeated under one cue (Clip.press's `times`) shows each result before the next, in playback ms. */
-const BETWEEN_MS = 250;
+const BETWEEN_MS = 200;
 /** Evdev codes the cue names otherwise: KEY_SLASH. */
 const KEY_NAMES: Record<number, string> = { 53: "/" };
 
@@ -333,7 +338,7 @@ export class Clip {
      * times under the one cue (which shows the count), each result held
      * `betweenMs` before the next press.
      */
-    async press(key: string | number, modifiers: Modifier[] = [], holdMs = 900, opts: { times?: number; betweenMs?: number } = {}): Promise<void> {
+    async press(key: string | number, modifiers: Modifier[] = [], holdMs = HOLD_MS, opts: { times?: number; betweenMs?: number } = {}): Promise<void> {
         const name = typeof key === "number" ? (KEY_NAMES[key] ?? String(key)) : key;
         const times = opts.times ?? 1;
         await this.cue({ keys: [...modifiers, name].join("+"), ...(times > 1 ? { times } : {}) });
@@ -341,7 +346,7 @@ export class Clip {
     }
 
     /** The pointer glides to `at`, the cue says "Click", then the click, recorded until the screen settles. */
-    async click(at: Point, holdMs = 900): Promise<void> {
+    async click(at: Point, holdMs = HOLD_MS): Promise<void> {
         this.segments.push({ kind: "cue", cue: null });
         await this.act(() => this.stage.glide(at), 0);
         await this.cue({ text: "Click" });
@@ -361,7 +366,7 @@ export class Clip {
     }
 
     /** Records `action` and what follows until the screen has settled, then holds the result for `holdMs`. */
-    async act(action: () => Promise<void>, holdMs = 900): Promise<void> {
+    async act(action: () => Promise<void>, holdMs = HOLD_MS): Promise<void> {
         const recording = this.stage.recorder.record(this.area, this.dir, { cursor: this.cursor });
         try {
             await action();

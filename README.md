@@ -63,9 +63,13 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![Meta+F floats the Notes window; focus moves away and back; Meta+F tiles it again](docs/images/floating.gif)
 
-**Resizing** with Meta+Alt+Shift+arrows, in steps; the opposite arrow undoes the last step.
+**Resizing** with Meta+Alt+Shift+arrows, in steps, across or up and down; the opposite arrow undoes the last step.
 
-![Meta+Alt+Shift+Right twice widens the Editor; Meta+Alt+Shift+Left undoes one step](docs/images/resize.gif)
+![Meta+Alt+Shift+Right twice widens the Editor in two steps; Meta+Alt+Shift+Left undoes one; Meta+Right moves the focus to the Terminal, and Meta+Alt+Shift+Down makes it taller](docs/images/resize.gif)
+
+Or drag the edge between two windows with the mouse.
+
+![The edge between the Editor and the windows on its right dragged to the left: the Editor narrows and the Terminal and Notes widen](docs/images/resize-drag.gif)
 
 **Tiling off and on**: Meta+Y gives the desktop back its own arrangement, with the windows you had snapped snapped again; Meta+Y tiles it again.
 
