@@ -129,6 +129,15 @@ export class Drag {
     private previous: { key: string; target: DropTarget } | null = null;
     /** Where the tab bar last said the pointer is (a tab); null: KWin's cursor. */
     private point: Point | null = null;
+    /**
+     * A stack zone in effect, and the area that gave it (the middle third
+     * of its target on the layout shown when it was found, on workspace
+     * ws): while the pointer is in it the zone holds, though the target has
+     * grown over the closed slot and the same point is over another of its
+     * zones now. It goes with the zone: another zone in effect, none
+     * (Escape, Meta+F, another workspace), or a tree changed.
+     */
+    private held: { ws: string; area: Rect } | null = null;
     /** Where the pointer was when last located; null: not yet. */
     private located: Point | null = null;
     /** A tab back over its own bar: released there, it cancels. */
@@ -207,6 +216,7 @@ export class Drag {
         this.showing = true;
         this.preview = null;
         this.previous = null;
+        this.held = null;
     }
 
     /**
@@ -349,6 +359,9 @@ export class Drag {
         this.view = view;
         this.preview = null;
         this.showing = true;
+        // An answer found on the layout shown before: its stack area is that layout's.
+        this.previous = null;
+        if (!view.effect) this.held = null;
     }
 
     /**
@@ -387,8 +400,10 @@ export class Drag {
             return;
         }
         const preview = this.current();
-        const target = engine.dropTarget(key, { x: p.x, y: p.y }, preview, this.previous?.key === k ? this.previous.target : null);
-        this.previous = target && { key: k, target };
+        // Inside the area that gave the stack zone in effect, it holds, whatever the layout that made room says there.
+        const hold = this.held?.ws === k && inside(p, this.held.area) ? preview.target : null;
+        const target = hold ?? engine.dropTarget(key, { x: p.x, y: p.y }, preview, this.previous?.key === k ? this.previous.target : null);
+        if (!hold) this.previous = target && { key: k, target };
         const effect = this.view.effect;
         // The zone in effect (held, or the same zone found again), or none as before: nothing changes.
         const same = target === preview.target || (!!target && !!effect && JSON.stringify(target.zone) === JSON.stringify(effect.zone));
@@ -414,6 +429,7 @@ export class Drag {
         this.left = null;
         // A zone in effect closes the slot (Z-5).
         this.see({ ...this.view, closed: this.view.closed || !!target, effect: target && { ws: key, zone: target.zone } });
+        this.held = target?.zone.kind === "stack" && target.area ? { ws: wsKey(key), area: { ...target.area } } : null;
         return true;
     }
 

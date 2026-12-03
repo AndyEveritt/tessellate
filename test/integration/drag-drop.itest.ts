@@ -158,7 +158,7 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         expect((await probe.dump()).outline).toBeNull();
     });
 
-    it("stacks onto the middle third of a window: the dragged window takes a member's size, which it keeps as it lands", async () => {
+    it("stacks onto the middle third of a window: the dragged window takes a member's size, which it keeps as it lands; jitter within that third keeps the stack", async () => {
         await open("a", "b");
         const mark = probe.mark();
         await grab("b");
@@ -172,6 +172,13 @@ describeWithKWin("dragging tiled windows in a real KWin", () => {
         }, { description: "b at a stack member's size" });
         const member = windowByCaption(s, "b")!.frame;
         await screenshot(session, "2-stack-fit");
+        // A hand's jitter, within the middle third of a that gave the stack: a has grown under the pointer, which is now
+        // over its left part, but the stack holds, past the 150 ms another zone would take to take effect.
+        const jitter = probe.mark();
+        for (const p of [{ x: 404, y: 455 }, { x: 397, y: 446 }, { x: 402, y: 452 }]) await hover(p, 1);
+        const flipped = await probe.waitFor((x) => treeOf(x, "Virtual-0") !== "a", { since: jitter, timeoutMs: 700, description: "the layout changing" }).then(
+            (x) => treeOf(x, "Virtual-0"), () => null);
+        expect(flipped).toBeNull();
         await noOutline(mark);
         await release();
         // A header tile over the members; b, dropped, is the one shown, where its size already was.

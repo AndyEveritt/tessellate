@@ -138,6 +138,36 @@ describe("Controller: dragging a tiled window", () => {
         expect([t.tree(), t.a.minimized, t.b.minimized]).toEqual(["column[_, a+b]", true, false]);
     });
 
+    it("holds a stack zone in effect while the pointer stays in the middle third that gave it, though the target has grown and it is over its left part now", () => {
+        const t = two();
+        t.drag(t.b, [400, 450]);
+        t.advance(SLOT_DELAY);
+        expect([t.tree(), size(t.b)]).toEqual(["a", STACKED_WHOLE]);
+        // Jitter within a's old middle third, with a step: over the grown a's left part, the stack holds past 150 ms.
+        t.step(t.b, 410, 460);
+        t.advance(ZONE_DELAY * 2);
+        expect([t.tree(), size(t.b)]).toEqual(["a", STACKED_WHOLE]);
+        // And with no step, the window's frame changing as KWin catches up (KWIN-NOTES.md 189).
+        t.kwin.cursor = { x: 395, y: 445 };
+        const f = t.b.frameGeometry;
+        t.b.frameGeometry = { x: f.x - 15, y: f.y - 15, width: f.width, height: f.height };
+        t.settle();
+        t.advance(ZONE_DELAY * 2);
+        expect([t.tree(), size(t.b)]).toEqual(["a", STACKED_WHOLE]);
+        // Out of it, towards a's left edge: the split, 150 ms later.
+        t.step(t.b, 150, 450);
+        t.advance(ZONE_DELAY - 1);
+        expect(t.tree()).toBe("a");
+        t.advance(1);
+        expect([t.tree(), size(t.b)]).toEqual(["row[_, a]", HALF]);
+        // The area went with the zone: back in it, the pointer is over the placeholder, and the split holds.
+        t.step(t.b, 400, 450);
+        t.advance(ZONE_DELAY * 2);
+        expect([t.tree(), size(t.b)]).toEqual(["row[_, a]", HALF]);
+        t.drop(t.b);
+        expect(t.tree()).toBe("row[b, a]");
+    });
+
     it("released within 150 ms of a nudge within the stack after a stack zone took effect, it still stacks: a release inside the zone in effect lands there", () => {
         const t = two();
         t.drag(t.b, [400, 450]);
