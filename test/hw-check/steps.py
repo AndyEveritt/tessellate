@@ -723,6 +723,17 @@ def ui_tab_bar(c: Check) -> None:
         "bound, press it mid-drag: the window drops floating under the pointer.",
     )
     c.ui.ask("ui-tab-bar-drag-out", "Dragging a tab out of the bar previews and drops like a window drag")
+    # Geometry Change glided a ghost window moved on every motion, which left copies of it on a
+    # GPU output (KWIN-NOTES.md 190): only a real desktop shows them.
+    status = effect_status()
+    c.ui.say(
+        f"Now with layout animations as you have them ({status}; Geometry Change is where it showed):",
+        "drag a tab out and move it fast, in circles and across the screen, then onto the other",
+        "screen, and hold still. The copy of the tab stays right under the pointer, never lagging",
+        "or gliding after it, and leaves no copies of itself or smears behind, during the drag",
+        "or after the release or Escape.",
+    )
+    c.ui.ask("ui-tab-bar-ghost-trail", "The dragged tab's copy stays under the pointer and leaves no trail", auto=status)
     c.ui.say(
         "Hover a tab: a close button shows at its end, and the tab is tinted. Click it: that",
         "window closes. Middle-click another tab: it closes too. The pointer stays an arrow.",

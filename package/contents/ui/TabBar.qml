@@ -143,11 +143,7 @@ QtObject {
             const width = Math.min(grab.width, Kirigami.Units.gridUnit * 10);
             const rtl = Qt.application.layoutDirection === Qt.RightToLeft;
             const held = Math.min(rtl ? grab.width - grab.x : grab.x, Kirigami.Units.gridUnit * 2);
-            ghost.width = Math.round(width);
-            ghost.height = Math.round(grab.height);
-            ghost.x = Math.round(rtl ? x - width + held : x - held);
-            ghost.y = Math.round(y - grab.y);
-            ghost.visible = true;
+            ghost.carry(x, y, Math.round(rtl ? x - width + held : x - held), Math.round(y - grab.y), Math.round(width), Math.round(grab.height));
         } else if (ghost) {
             ghost.visible = false;
         }
