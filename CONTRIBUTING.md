@@ -54,8 +54,9 @@ To try a build on your own desktop with no logout, run `make package` in the con
 
 ## How work is organised
 
-- **Branches** are named `<type>/<description>`, from `master`: for example `feat/panel-applet`, `fix/unload-untiles-everything`, `docs/readme`, `test/environment-matrix`, `build/distro-packaging`, `perf/…`.
-- **Worktrees**: one per branch, so several changes can go on side by side and `master` stays clean. Give the folder a readable name and keep it inside the repository folder, so the devcontainer sees it; `.claude/` is ignored by git:
+- **Reuse before adding.** Before implementing a feature or fix, look for existing code that could be improved to do the job. A second way of doing what something already does is a maintenance burden and isn't accepted. Implementations are robust and maintainable.
+- **Branches** are named `<type>/<description>`, using conventional-commit types, from `master`: for example `feat/panel-applet`, `fix/unload-untiles-everything`, `docs/readme`, `test/environment-matrix`, `build/distro-packaging`, `perf/…`.
+- **Worktrees**: one per branch, so several changes can go on side by side and `master` stays clean. Give the folder the branch's readable description (never a generated name) and keep it inside the repository folder, so the devcontainer sees it; `.claude/` is ignored by git:
 
   ```sh
   git worktree add .claude/worktrees/panel-applet -b feat/panel-applet master
@@ -63,10 +64,10 @@ To try a build on your own desktop with no logout, run `make package` in the con
   ```
 
   Remove it (`git worktree remove`) and delete the branch once merged.
-- **Commits**: commit as you go, each one a step that passes `make test` and `make lint`. The subject names the area and what changed (`controller: …`, `driver: …`, `test(harness): …`, `docs(plan): …`); the body says why.
+- **Commits**: commit as you go, each one a step that passes `make test` and `make lint`. The subject names the area and what changed (`controller: …`, `driver: …`, `test(harness): …`, `docs(plan): …`); the body says why. Commits carry no `Co-Authored-By` or other attribution trailers.
 - **Pull requests** stay under about 400 changed lines and include their tests. Split anything bigger into PRs that each make sense alone. Attach screenshots of any visual change (the integration tests save them under `test-artifacts/`), and say what you tried on a real desktop.
 - **The README's screenshots and GIFs** (`docs/images/`) are generated: after any visual change, run `make media`, look at what changed, and commit it with the change ([AGENTS.md](AGENTS.md#the-docs-media) says how it works).
-- **Merging**: the branch is rebased onto `master`, then merged with one merge commit (`git merge --no-ff`): one merge per branch, never a branch merged in parts. The merge commit's message is a full pull-request description: the subject "Merge branch '<branch>': <what it brings>", then the reason for the change (the bug or request behind it), what changed, why this implementation was chosen over the alternatives, how it was tested, and anything left open (questions, limits, follow-ups). A single-commit branch may be fast-forwarded, its commit message then carrying the same. Merging needs green CI and a maintainer's review.
+- **Merging**: the branch is rebased onto `master`, `make test`, `make lint` and `make itest` run again on the result, and it is merged with one merge commit (`git merge --no-ff`): one merge per branch, never a branch merged in parts. The merge commit's message is a full pull-request description: the subject "Merge branch '<branch>': <what it brings>", then the reason for the change (the bug or request behind it), what changed, why this implementation was chosen over the alternatives, how it was tested, and anything left open (questions, limits, follow-ups). A single-commit branch may be fast-forwarded, its commit message then carrying the same. Merging needs green CI and a maintainer's review.
 
 When a change alters behaviour that a doc describes (README, AGENTS.md, PLAN.md, known issues), update the doc in the same PR.
 
@@ -79,7 +80,7 @@ When a change alters behaviour that a doc describes (README, AGENTS.md, PLAN.md,
 - **Tests assert on KWin**, through the probe, not on what our code thinks it did. No fixed sleeps: wait for the state.
 - **Licensing.** Every file starts with an SPDX header, `GPL-2.0-or-later` (files with no comments, such as JSON and images, are listed in `REUSE.toml`); `reuse lint` checks it. Code taken from another project keeps its copyright lines.
 - **Markdown** is never hard-wrapped: each paragraph and list item is one line. `make lint` checks it; `python3 tools/markdown_wrap.py fix FILE...` joins wrapped lines.
-- **Python** tools are strictly typed (`mypy --strict`, ruff); anything that runs on the host uses the standard library only.
+- **Python**, never shell scripts: tools are strictly typed (`mypy --strict`, ruff); anything that runs on the host uses the standard library only.
 - **Words.** User-facing text describes Tessellate itself: it never names COSMIC, whose rules the code and design docs cite.
 
 ## Questions and decisions

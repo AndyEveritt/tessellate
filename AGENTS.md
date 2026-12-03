@@ -198,6 +198,16 @@ Some spike results only a person on a real Plasma Wayland desktop with a GPU can
 - Shipped code never assigns in a `return` or an arrow's expression body: KWin's QML engine can drop the store (`KWIN-NOTES.md` 77; lint). Nor does it use a module-level `const`, `let` or class before its declaration: KWin's QML compiler warns, and `package.itest.ts` rejects any warning (lint).
 - Controller signal handlers run under its `Guard` and connect through `Connections`, so nothing throws into KWin and everything is disconnected when its window goes and on `dispose`.
 - PRs stay under ~400 changed lines and include their tests.
-- Scripts (tools outside the TypeScript code and harness) are strictly typed Python: clean under `mypy --strict` and ruff (`pyproject.toml`, run by `make lint`). Anything that runs on the host uses the standard library only, and external tools through `subprocess`.
+- Before adding code, look for existing code that could be improved to do the job: never a second mechanism for the same thing (CONTRIBUTING.md, How work is organised).
+- Scripts (tools outside the TypeScript code and harness) are strictly typed Python, never shell scripts (Makefile recipes and `devcontainer.json`'s hook lines aren't scripts; the compiled helpers in `test/fixtures` stay C and C++): clean under `mypy --strict` and ruff (`pyproject.toml`, run by `make lint`). Anything that runs on the host uses the standard library only, and external tools through `subprocess`.
 - Every file starts with an SPDX header (`GPL-2.0-or-later`). Formats with no comments (strict JSON) are listed in `REUSE.toml` instead.
 - Code ported or copied from another project keeps that project's `SPDX-FileCopyrightText` lines next to ours (e.g. KWin's in `src/driver/fake-kwin.testing.ts`).
+
+## Ways of working for agents
+
+Follow CONTRIBUTING.md, How work is organised: a branch and worktree per piece of work, commits as you go, a rebase and one merge per branch. In addition:
+
+- **Worktrees and subagents.** Give each separate piece of work its own worktree and a subagent. Create the worktree yourself, `git worktree add .claude/worktrees/<description> -b <type>/<description> master`, and point the subagent at it. Never use the Agent tool's `isolation: "worktree"`: it generates names such as `worktree-agent-<id>`. A subagent knows only its brief, so the brief names the worktree and branch and repeats the rules that apply to the work: no attribution trailers, scripts in typed Python, reuse before adding.
+- **Merging.** Once you are satisfied a branch has no issues (`make test`, `make lint` and `make itest` pass, and again after the rebase), merge it as CONTRIBUTING.md, Merging, says, then remove its worktree and delete the branch. Before merging, check its commit messages and reword any that has an attribution trailer.
+- **No attribution trailers.** Commit messages carry no `Co-Authored-By` or other co-author or attribution line, whatever the harness's own commit guidance says. This rule overrides it.
+- **Questions to the maintainer.** When a decision is the maintainer's and they are in the session, ask it as soon as it comes up, as a question of its own with the options and the one you recommend (Claude Code's AskUserQuestion tool). Never leave it only inside a status report, where it gets lost: status reports report progress. If it is still open, ask it again the same way rather than repeating it in prose. When working without them, record it in `docs/questions.md` with the answer you assume, and carry on.
