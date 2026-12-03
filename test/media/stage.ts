@@ -16,10 +16,10 @@
 import { renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
-    GEOMETRY_CHANGE, globalShortcuts, gvString, installGeometryChange, inputFor, KWinSession, Probe, recorderFor, REPO_ROOT, setShortcutKeys, sleep, tilesFilled, untilStill, windowByCaption,
-    type InputClient, type Modifier, type Point, type ProbeState, type Rect, type ScreenRecorder,
+    evaluatePlasmaScript, GEOMETRY_CHANGE, globalShortcuts, gvString, installGeometryChange, inputFor, KWinSession, Probe, recorderFor, REPO_ROOT, setShortcutKeys, sleep, startPlasmaShell, tilesFilled, untilStill, windowByCaption,
+    type InputClient, type Modifier, type OutputLayout, type Point, type ProbeState, type ProbeWindow, type Rect, type ScreenRecorder,
 } from "../harness/index.js";
-import { installPackage, run, STARTED, until } from "../harness/package.js";
+import { installApplet, installPackage, run, STARTED, until } from "../harness/package.js";
 import { SHORTCUTS } from "../../src/controller/shortcuts.js";
 import { installDemoApps, KDEGLOBALS, openDemoWindow, startWallpaper, type DemoWindowOptions } from "./demo.js";
 import { neededRate, tooSlow, type Cue, type Segment } from "./timeline.js";
@@ -60,6 +60,16 @@ export interface StageOptions {
     /** Logical size of the one output. Default 832x520: about as wide as GitHub shows a README image, so it shows 1:1, and small enough for small GIFs. */
     width?: number;
     height?: number;
+    /** Several outputs instead, each at its place and size (KWinSession's layout); the stage films them all. */
+    layout?: OutputLayout[];
+    /** Virtual desktops, in one row. Default 1. */
+    desktops?: number;
+    /**
+     * Run Plasma's shell with its default panel (task manager, pager), the
+     * clock taken off it (it would change every minute), and the plain
+     * wallpaper's colour, instead of wallpaper.qml. Default false.
+     */
+    plasma?: boolean;
     /** Load Tessellate. Default true. */
     tessellate?: boolean;
     /** Apply the tiling keys (Meta+arrows and so on). Default true. */
@@ -93,6 +103,8 @@ export interface Effect {
 
 export class Stage {
     readonly takes: Take[] = [];
+    /** Plasma's panel, on a `plasma` stage. */
+    panel?: Rect;
     private recordingClip = false;
     /** Where the pointer is. */
     private pointer: Point = { x: 0, y: 0 };
@@ -103,7 +115,10 @@ export class Stage {
         readonly probe: Probe,
         readonly input: InputClient,
         readonly recorder: ScreenRecorder,
+        /** The whole filmed area: the outputs' bounding box. */
         readonly screen: Rect,
+        /** Each output's geometry, in KWin's order (Virtual-0, Virtual-1, ...). */
+        readonly outputs: Rect[],
         private readonly mainQml: string,
         readonly slowdown: number,
     ) {}
@@ -122,10 +137,14 @@ export class Stage {
         const slowdown = o.slowdown ?? SLOWDOWN;
         if (effect.package) await run("kpackagetool6", ["--type=KWin/Effect", "--install", effect.package], { XDG_DATA_HOME: data });
         else if (effect.id === GEOMETRY_CHANGE.id) await installGeometryChange(data);
-        const screen = { x: 0, y: 0, width: o.width ?? 832, height: o.height ?? 520 };
+        const outputs = o.layout?.map(({ x, y, width, height }) => ({ x, y, width, height })) ?? [{ x: 0, y: 0, width: o.width ?? 832, height: o.height ?? 520 }];
+        const screen = boundingBox(outputs);
+        // KWin lays desktops out in two rows unless told (Rows; KWIN-NOTES.md 172).
+        const desktops = o.desktops ? ["[Desktops]", `Number=${o.desktops}`, "Rows=1", ""] : [];
         const session = await KWinSession.start({
-            name: `media-${o.name}`, outputs: 1, width: screen.width, height: screen.height, animations: slowdown,
-            kdeglobals: KDEGLOBALS, keyPresetDialog: o.keyPresetDialog, kwinrc: o.kwinrc,
+            name: `media-${o.name}`, animations: slowdown,
+            ...(o.layout ? { layout: o.layout } : { outputs: 1, width: screen.width, height: screen.height }),
+            kdeglobals: KDEGLOBALS, keyPresetDialog: o.keyPresetDialog, kwinrc: [...desktops, ...(o.kwinrc ?? [])],
             // Installed packages are listed when KWin starts (KWIN-NOTES.md 61): the effect must be there by then.
             extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}`, ...o.extraEnv },
         });
@@ -133,17 +152,17 @@ export class Stage {
             installDemoApps(session);
             const probe = await Probe.load(session);
             const input = await inputFor(session);
-            const stage = new Stage(o.name, session, probe, input, await recorderFor(session), screen, mainQml, slowdown);
+            const stage = new Stage(o.name, session, probe, input, await recorderFor(session), screen, outputs, mainQml, slowdown);
             if (effect.id !== "none") {
                 const [loaded] = await session.bus.call("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.loadEffect", [gvString(effect.id)]);
                 if (loaded !== true) throw new Error(`KWin didn't load the effect ${effect.id}: is it installed? (--effect ${effect.id}=<package>)`);
             }
-            if (o.wallpaper ?? true) await startWallpaper(session, probe);
-            // Out of the way: on the wallpaper's right edge, which has no action.
-            await stage.moveTo({ x: screen.width - 1, y: Math.round(screen.height / 2) });
+            if (!o.plasma && (o.wallpaper ?? true)) await startWallpaper(session, probe);
+            await stage.park();
             if (o.tessellate ?? true) await stage.startTessellate();
             // Once Tessellate has registered its actions.
             if ((o.tessellate ?? true) && (o.tilingKeys ?? true)) await applyTilingKeys(session);
+            if (o.plasma) stage.panel = await stage.startPlasma();
             return stage;
         } catch (err) {
             await session.stop();
@@ -155,6 +174,39 @@ export class Stage {
         const from = this.session.lines.length;
         await this.session.loadScript(this.mainQml, "tessellate");
         await until(this.session, "Tessellate started", () => this.session.lines.slice(from).some((l) => l.endsWith(STARTED)));
+    }
+
+    /**
+     * Plasma's shell with its default panel, the clock taken off it, and the
+     * plain wallpaper; resolves with the panel's frame once KWin has it (a
+     * while after plasmashell answers). The panel applet is installed, for
+     * a scenario to add (addToPanel).
+     */
+    private async startPlasma(): Promise<Rect> {
+        await installApplet(this.session);
+        await startPlasmaShell(this.session);
+        const isPanel = (w: ProbeWindow) => w.resourceClass === "plasmashell" && w.frame.y > this.screen.height / 2;
+        const panel = async (): Promise<Rect> => {
+            for (const deadline = Date.now() + 60_000; Date.now() < deadline; await sleep(500)) {
+                const found = (await this.probe.dump()).windows.find(isPanel);
+                if (found) return found.frame;
+            }
+            throw new Error(`plasmashell's panel didn't map\n${this.session.tail()}`);
+        };
+        // Changed only once plasmashell has shown its desktop and panel.
+        await panel();
+        await evaluatePlasmaScript(this.session, [
+            "panels()[0].widgets().forEach(function (w) { if (w.type === 'org.kde.plasma.digitalclock') w.remove(); });",
+            "desktops().forEach(function (d) { d.wallpaperPlugin = 'org.kde.color'; d.currentConfigGroup = ['Wallpaper', 'org.kde.color', 'General']; d.writeConfig('Color', '43,58,74'); });",
+        ].join("\n"));
+        await this.settle();
+        return panel();
+    }
+
+    /** Moves the pointer out of the way: onto the first output's right edge, which has no action, so new windows open there. */
+    async park(): Promise<void> {
+        const first = this.outputs[0]!;
+        await this.moveTo({ x: first.x + first.width - 1, y: first.y + Math.round(first.height / 2) });
     }
 
     async stop(): Promise<void> {
@@ -320,6 +372,13 @@ export class Clip {
         this.segments.push({ kind: "motion", frames: [...recording.frames] });
         if (holdMs > 0) await this.hold(holdMs);
     }
+}
+
+/** The smallest rectangle holding every one of `rects`. */
+function boundingBox(rects: Rect[]): Rect {
+    const x = Math.min(...rects.map((r) => r.x));
+    const y = Math.min(...rects.map((r) => r.y));
+    return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) - x, height: Math.max(...rects.map((r) => r.y + r.height)) - y };
 }
 
 /** Saves one frame of the area into `dir` as <hash>.ppm, as recordings name theirs; returns the hash. */
