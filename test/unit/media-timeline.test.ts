@@ -2,31 +2,39 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { alignedTimelines, fingerprint, neededRate, settledFrames, STEP_MS, timeline, timelineWithCues, tooSlow, type Segment } from "../media/timeline.js";
+import { alignedTimelines, fingerprint, neededRate, settledFrames, STEP_MS, TAIL_MS, timeline, timelineWithCues, tooSlow, type Segment } from "../media/timeline.js";
 
+/** How long a motion shows its last frame: TAIL_MS after its last change, in whole steps, sampled from a change. */
+const tail = (Math.floor(TAIL_MS / STEP_MS) + 1) * STEP_MS;
 const motion = (...frames: [number, string][]): Segment => ({ kind: "motion", frames: frames.map(([ms, hash]) => ({ ms, hash })) });
 
 describe("a clip's timeline", () => {
     it("plays recordings back at normal speed, a frame every STEP_MS, and merges repeats into holds", () => {
-        // Filmed 3 times slower: 0-90 ms real is 0-30 ms of playback.
+        // Filmed 3 times slower: 0-180 ms real is 0-60 ms of playback.
         const shown = timeline([
             { kind: "hold", hash: "a", ms: 500 },
             motion([0, "a"], [3 * STEP_MS, "b"], [6 * STEP_MS, "c"], [9 * STEP_MS, "c"]),
             { kind: "hold", hash: "c", ms: 700 },
         ], 3);
         expect(shown).toEqual([
-            { hash: "a", ms: 500 + STEP_MS },
+            { hash: "a", ms: 500 },
             { hash: "b", ms: STEP_MS },
-            { hash: "c", ms: 2 * STEP_MS + 700 },
+            { hash: "c", ms: tail + 700 },
         ]);
     });
 
     it("shows the last frame caught at each step, so frames between two steps are skipped", () => {
-        expect(timeline([motion([0, "a"], [10, "b"], [20, "c"], [STEP_MS, "d"])], 1)).toEqual([{ hash: "a", ms: STEP_MS }, { hash: "d", ms: STEP_MS }]);
+        expect(timeline([motion([0, "a"], [10, "b"], [20, "c"], [10 + STEP_MS, "d"])], 1)).toEqual([{ hash: "b", ms: STEP_MS }, { hash: "d", ms: tail }]);
     });
 
-    it("counts recordings from their first frame", () => {
-        expect(timeline([motion([1000, "a"], [1000 + STEP_MS, "b"])], 1)).toEqual([{ hash: "a", ms: STEP_MS }, { hash: "b", ms: STEP_MS }]);
+    it("plays recordings from their first change to TAIL_MS after their last: not the wait for input, nor the stillness that ends them", () => {
+        const still = Array.from({ length: 30 }, (_, i): [number, string] => [3000 + i * STEP_MS, "c"]);
+        expect(timeline([motion([1000, "a"], [1500, "a"], [2000, "b"], [2000 + STEP_MS, "c"], ...still)], 1))
+            .toEqual([{ hash: "b", ms: STEP_MS }, { hash: "c", ms: tail }]);
+    });
+
+    it("shows one step of a recording in which nothing changed", () => {
+        expect(timeline([motion([0, "a"], [500, "a"], [900, "a"])], 1)).toEqual([{ hash: "a", ms: STEP_MS }]);
     });
 });
 
@@ -66,10 +74,10 @@ describe("a clip's cues", () => {
             { kind: "hold", hash: "b", ms: 200 },
             { kind: "cue", cue: { text: "Drag" } },
         ], 1);
-        expect(frames).toEqual([{ hash: "a", ms: 900 + STEP_MS }, { hash: "b", ms: STEP_MS + 500 }]);
+        expect(frames).toEqual([{ hash: "a", ms: 900 }, { hash: "b", ms: tail + 500 }]);
         expect(cues).toEqual([
-            { cue: { keys: "Meta+M" }, start: 500, end: 900 + 2 * STEP_MS },
-            { cue: { text: "Click" }, start: 900 + 2 * STEP_MS, end: 1200 + 2 * STEP_MS },
+            { cue: { keys: "Meta+M" }, start: 500, end: 900 + tail },
+            { cue: { text: "Click" }, start: 900 + tail, end: 1200 + tail },
         ]);
     });
 });
@@ -102,14 +110,18 @@ describe("two clips side by side", () => {
         const a: Segment[] = [{ kind: "hold", hash: "a", ms: 500 }, { kind: "cue", cue: { text: "Click" } }, motion([0, "a"], [STEP_MS, "b"])];
         const b: Segment[] = [{ kind: "hold", hash: "x", ms: 500 }, { kind: "cue", cue: { text: "Click" } }, motion([0, "x"], [STEP_MS, "y"], [3 * STEP_MS, "z"])];
         const out = alignedTimelines(a, b, 1, 1);
-        expect(out.a).toEqual([{ hash: "a", ms: 500 }, { hash: "a", ms: STEP_MS }, { hash: "b", ms: 3 * STEP_MS }]);
-        expect(out.b.reduce((n, f) => n + f.ms, 0)).toBe(500 + 4 * STEP_MS);
-        expect(out.cues).toEqual([{ cue: { text: "Click" }, start: 500, end: 500 + 4 * STEP_MS }]);
+        // b's motion: from its first change to TAIL_MS after its last, 2 steps later.
+        const longer = 2 * STEP_MS + tail;
+        expect(out.a).toEqual([{ hash: "a", ms: 500 }, { hash: "b", ms: STEP_MS }, { hash: "b", ms: STEP_MS }, { hash: "b", ms: longer - 2 * STEP_MS }]);
+        expect(out.b.reduce((n, f) => n + f.ms, 0)).toBe(500 + longer);
+        expect(out.cues).toEqual([{ cue: { text: "Click" }, start: 500, end: 500 + longer }]);
     });
 
     it("replays recordings slower", () => {
-        const a: Segment[] = [motion([0, "a"], [STEP_MS, "b"])];
-        expect(alignedTimelines(a, a, 1, 1, 4).a).toHaveLength(5);
+        const a: Segment[] = [motion([0, "a"], [STEP_MS, "b"], [2 * STEP_MS, "c"])];
+        const length = (replay: number) => alignedTimelines(a, a, 1, 1, replay).a.reduce((n, f) => n + f.ms, 0);
+        // One step between the changes at normal speed, four replayed 4 times slower.
+        expect(length(4) - length(1)).toBe(3 * STEP_MS);
     });
 
     it("refuses clips whose steps differ", () => {

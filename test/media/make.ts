@@ -33,7 +33,7 @@ const execFileP = promisify(execFile);
 export const OUT_DIR = path.join(REPO_ROOT, "docs/images");
 const FINGERPRINTS = path.join(OUT_DIR, "fingerprints.json");
 /** Bump when the encoding changes, so every clip is made again. */
-const ENCODING = "gif-2";
+const ENCODING = "gif-3";
 
 /**
  * Files whose changes alter how things move between settled frames, or a

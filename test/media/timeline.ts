@@ -3,8 +3,8 @@
 //
 // A clip's segments (stage.ts) as frames to show and for how long: holds
 // as they are, recordings at normal speed (their real times divided by
-// the slowdown they were filmed at) sampled every STEP_MS, and runs of the
-// same frame merged. And the clip's fingerprint, which stays the same from
+// the slowdown they were filmed at) sampled every STEP_MS from their first
+// change to just after their last, and runs of the same frame merged. And the clip's fingerprint, which stays the same from
 // one run to the next while the UI does: what a recording catches between
 // two settled frames depends on timing, so only the settled frames (the
 // holds, and where each recording ends) and the clip's shape count, with
@@ -13,8 +13,8 @@
 import { createHash } from "node:crypto";
 import type { RecordedFrame } from "../harness/recorder.js";
 
-/** What a cue shows (cue.qml): keys as keycaps ("Meta+Shift+Left"), or words ("Click"). */
-export type Cue = { keys: string } | { text: string };
+/** What a cue shows (cue.qml): keys as keycaps ("Meta+Shift+Left"), pressed `times` times if more than once, or words ("Click"). */
+export type Cue = { keys: string; times?: number } | { text: string };
 
 /**
  * One part of a clip: a frame shown for `ms`, a recording played back at
@@ -30,6 +30,14 @@ export interface ShownCue { cue: Cue; start: number; end: number; }
 
 /** Playback frame interval during motion, ms: 25 frames a second (GIF delays are in hundredths), smooth enough while keeping GIFs to 1-2 MB. */
 export const STEP_MS = 40;
+
+/**
+ * How long a motion goes on after its last change, ms of playback: long
+ * enough for a step to show its final frame. The pause after it is the
+ * scenario's hold; the stillness a recording waits for before it stops
+ * (stage.ts) isn't played back, nor the time before anything changed.
+ */
+export const TAIL_MS = 100;
 
 export interface Shown { hash: string; ms: number; }
 
@@ -61,12 +69,7 @@ export function timelineWithCues(segments: Segment[], slowdown: number): { frame
             show(s.hash, s.ms);
             continue;
         }
-        const frames = s.frames.map((f) => ({ hash: f.hash, at: (f.ms - s.frames[0]!.ms) / slowdown }));
-        const end = frames.at(-1)?.at ?? 0;
-        for (let t = 0, i = 0; t <= end; t += STEP_MS) {
-            while (i + 1 < frames.length && frames[i + 1]!.at <= t) i++;
-            show(frames[i]!.hash, STEP_MS);
-        }
+        for (const f of motionFrames(s.frames, slowdown)) show(f.hash, f.ms);
     }
     if (open) open.end = now;
     return { frames: out.filter((f) => f.ms > 0), cues: cues.filter((c) => c.end > c.start) };
@@ -114,12 +117,18 @@ export function tooSlow(frames: RecordedFrame[], slowdown: number): number | nul
     return rate < neededRate(slowdown) ? rate : null;
 }
 
-/** A motion segment's frames at normal speed, a frame every STEP_MS (repeats not merged). */
+/**
+ * A motion segment's frames at normal speed, a frame every STEP_MS (repeats
+ * not merged), from its first change to TAIL_MS after its last; one frame
+ * if nothing changed.
+ */
 function motionFrames(frames: RecordedFrame[], slowdown: number): Shown[] {
     const at = frames.map((f) => ({ hash: f.hash, at: (f.ms - frames[0]!.ms) / slowdown }));
+    const changes = at.filter((f, i) => i > 0 && f.hash !== at[i - 1]!.hash);
+    const start = changes[0]?.at ?? 0;
+    const end = changes.length > 0 ? changes.at(-1)!.at + TAIL_MS : 0;
     const out: Shown[] = [];
-    const end = at.at(-1)?.at ?? 0;
-    for (let t = 0, i = 0; t <= end; t += STEP_MS) {
+    for (let t = start, i = 0; t <= end; t += STEP_MS) {
         while (i + 1 < at.length && at[i + 1]!.at <= t) i++;
         out.push({ hash: at[i]!.hash, ms: STEP_MS });
     }
