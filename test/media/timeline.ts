@@ -28,7 +28,7 @@ export type Segment =
 /** A cue over the clip from `start` to `end` ms of playback, which make.ts fades in and out within. */
 export interface ShownCue { cue: Cue; start: number; end: number; }
 
-/** Playback frame interval during motion, ms: 25 frames a second (GIF delays are in hundredths), smooth enough while keeping GIFs to 1-2 MB. */
+/** Playback frame interval during motion, ms: 25 frames a second (GIF delays are in hundredths), smooth enough while keeping GIFs small (AGENTS.md, The docs' media). */
 export const STEP_MS = 40;
 
 /**
