@@ -93,7 +93,9 @@ describe("tab bars: what the controller shows", () => {
         t.kwin.startMove(t.c);
         t.settle();
         expect(t.bars.bars.get(id)).toBeNull();
-        t.kwin.cancelMove(t.c);
+        // Escape, which Tessellate takes from KWin's move (KWIN-NOTES.md 178), then the release.
+        t.ui.cancelKey.press();
+        t.kwin.finishMove(t.c);
         t.settle();
         expect(t.shown()).toHaveLength(1);
         t.press("Tessellate Toggle Stack");

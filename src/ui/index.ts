@@ -93,7 +93,7 @@ export interface TabBarHandlers {
     /**
      * The tab dragged out is released at (x, y): dropped there if dropped,
      * else cancelled (released over its own bar, which reorders it as
-     * reorder says, or Escape).
+     * reorder says, or TabBars.cancelDrag).
      */
     dragEnd(window: Window, x: number, y: number, dropped: boolean): void;
 }
@@ -108,6 +108,30 @@ export interface TabBars {
     hide(id: string): void;
     /** Destroys it: its stack is gone. */
     remove(id: string): void;
+    /**
+     * Escape (CancelKey): the bar whose tab is dragged out, if any, ends
+     * that drag, reported as cancelled (dragEnd), and the rest of the press
+     * does nothing.
+     */
+    cancelDrag(): void;
+}
+
+/**
+ * Escape while a drag lasts (CancelKey.qml): a global shortcut, so it would
+ * take every Escape press from every application (KWIN-NOTES.md 86), there
+ * only while held (117). During KWin's move of a window it takes the key
+ * from the move, which KWin then never cancels: it goes on until the
+ * release (178).
+ */
+export interface CancelKey {
+    /**
+     * What a press of Escape calls, at once (not on the next tick, so as
+     * little later input as can be comes first); it must not make the UI
+     * give the key back then. The controller calls it once, when it starts.
+     */
+    bind(cancel: () => void): void;
+    /** Takes Escape (true), or gives it back to KWin and the applications (false). */
+    hold(on: boolean): void;
 }
 
 /**
@@ -141,6 +165,8 @@ export interface Ui {
     readonly tabBars: TabBars;
     /** On-screen messages for the keyboard actions whose result isn't plain to see. */
     readonly osd: Osd;
+    /** Escape, taken while a drag lasts. */
+    readonly cancelKey: CancelKey;
 }
 
 function noHighlight(): Highlight {
@@ -148,4 +174,11 @@ function noHighlight(): Highlight {
 }
 
 /** A UI that draws nothing, for a controller constructed without one. */
-export const NO_UI: Ui = { focus: noHighlight(), selection: noHighlight(), destination: { flash() {}, hide() {} }, tabBars: { bind() {}, show() {}, hide() {}, remove() {} }, osd: { show() {} } };
+export const NO_UI: Ui = {
+    focus: noHighlight(),
+    selection: noHighlight(),
+    destination: { flash() {}, hide() {} },
+    tabBars: { bind() {}, show() {}, hide() {}, remove() {}, cancelDrag() {} },
+    osd: { show() {} },
+    cancelKey: { bind() {}, hold() {} },
+};

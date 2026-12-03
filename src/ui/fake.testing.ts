@@ -4,10 +4,10 @@
 // A Ui for unit tests: it records what the controller last asked each
 // highlight and tab bar to show and the move indicator to flash, as
 // FocusFrame.qml and TabBar.qml would draw them, and the OSD messages, and
-// plays the user's input on a bar.
+// plays the user's input on a bar and Escape.
 
 import type { VirtualDesktop, Window } from "kwin-api";
-import type { Flash, Highlight, Osd, OsdMessage, Rect, TabBarHandlers, TabBars, TabBarView, Ui } from "./index.js";
+import type { CancelKey, Flash, Highlight, Osd, OsdMessage, Rect, TabBarHandlers, TabBars, TabBarView, Ui } from "./index.js";
 
 export interface Shown {
     rect: Rect;
@@ -78,6 +78,10 @@ export class FakeTabBars implements TabBars {
         this.calls.push(`remove ${id}`);
     }
 
+    cancelDrag(): void {
+        this.calls.push("cancelDrag");
+    }
+
     /** The bars shown now. */
     shown(): TabBarView[] {
         return [...this.bars.values()].filter((v): v is TabBarView => v !== null);
@@ -93,12 +97,32 @@ export class FakeOsd implements Osd {
     }
 }
 
+export class FakeCancelKey implements CancelKey {
+    /** Whether Escape is taken now. */
+    held = false;
+    private cancel: (() => void) | null = null;
+
+    bind(cancel: () => void): void {
+        this.cancel = cancel;
+    }
+
+    hold(on: boolean): void {
+        this.held = on;
+    }
+
+    /** Escape is pressed: the controller hears of it only while it is held. */
+    press(): void {
+        if (this.held) this.cancel?.();
+    }
+}
+
 export class FakeUi implements Ui {
     readonly focus: FakeHighlight;
     readonly selection: FakeHighlight;
     readonly destination = new FakeFlash();
     readonly tabBars = new FakeTabBars();
     readonly osd = new FakeOsd();
+    readonly cancelKey = new FakeCancelKey();
 
     constructor(borderWidth = 3) {
         this.focus = new FakeHighlight(borderWidth);

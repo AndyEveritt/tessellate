@@ -88,10 +88,13 @@ describe("Controller: dragging a tab out of its stack's bar", () => {
         expect(t.kwin.outline).toBeNull();
         t.end(t.b, 900, 20, false);
         expect([t.tree(), t.b.minimized, t.kwin.workspace.activeWindow]).toEqual(["row[a, column[_, b+c]]", true, t.c]);
-        // Escape: the bar reports a release that doesn't drop.
+        // Escape, taken while the drag lasts: the drag is cancelled, and the bar told, which reports a release that doesn't drop.
         t.out(t.b, 100, 450);
+        expect(t.ui.cancelKey.held).toBe(true);
+        t.ui.cancelKey.press();
+        expect([t.kwin.outline, t.bars.calls.at(-1)]).toEqual([null, "cancelDrag"]);
         t.end(t.b, 0, 0, false);
-        expect([t.tree(), t.b.minimized, t.kwin.outline]).toEqual(["row[a, column[_, b+c]]", true, null]);
+        expect([t.tree(), t.b.minimized, t.kwin.outline, t.ui.cancelKey.held]).toEqual(["row[a, column[_, b+c]]", true, null, false]);
         // Later reports start a new drag.
         t.out(t.b, 100, 450);
         expect(t.kwin.outline).toEqual(LEFT_QUARTER);

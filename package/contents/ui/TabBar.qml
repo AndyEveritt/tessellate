@@ -13,8 +13,8 @@
 // A tab dragged out of the bar is carried by a ghost (TabGhost.qml) while
 // the bar keeps the pointer (KWIN-NOTES.md 115) and tells the controller
 // where it is, which drops it where window drags drop (drag.ts); released
-// back over the bar it cancels and reorders, and Escape cancels it (a
-// global shortcut only while the drag lasts, KWIN-NOTES.md 117).
+// back over the bar it cancels and reorders, and Escape cancels it (taken
+// by CancelKey.qml while any drag lasts; the controller calls cancelDrag).
 // The window is made as spikes S4 and S7 found works (KWIN-NOTES.md 38-42,
 // 46, 64, 65, 74), as FocusFrame.qml's is:
 //   - frameless and placed exactly (BypassWindowManagerHint), never
@@ -38,7 +38,6 @@
 //     which is how the bar finds its KWin window (118).
 
 import QtQuick
-import QtQml.Models
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PlasmaComponents3
@@ -279,22 +278,6 @@ QtObject {
 
     readonly property Component ghostComponent: Component {
         TabGhost {}
-    }
-
-    // Escape cancels a tab dragged out: a global shortcut, so it would take
-    // every Escape press from every application, made only while the drag
-    // lasts (KWIN-NOTES.md 86, 117). Cancelled on the next tick, not inside
-    // the handler that the cancel destroys.
-    readonly property Instantiator escapeKey: Instantiator {
-        active: tabBar.dragged !== null
-
-        delegate: KWin.ShortcutHandler {
-            // A session shortcut (the prefix): KGlobalAccel unregisters it when the drag ends, rather than keep it inactive (KWIN-NOTES.md 117).
-            name: "_k_session:Tessellate Cancel Tab Drag"
-            text: i18nd("tessellate", "Cancel Dragging a Tab")
-            sequence: "Escape"
-            onActivated: Qt.callLater(tabBar.cancelDrag)
-        }
     }
 
     // Windows made with createObject(null) outlive the script (KWIN-NOTES.md 63).

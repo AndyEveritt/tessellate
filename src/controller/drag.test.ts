@@ -88,17 +88,24 @@ describe("Controller: dragging a tiled window", () => {
         expect(t.tree()).toBe("row[column[_, a+c], b]");
     });
 
-    it("cancels over its own slot and on Escape: back in its slot, not floating", () => {
+    it("cancels over its own slot and on Escape, which it takes while the drag lasts: back in its slot on release, not floating", () => {
         const t = two();
         const slot = t.b.tile;
         t.drag(t.b, [1200, 450]);
         t.drop(t.b);
         expect([t.tree(), t.b.tile, t.b.frameGeometry]).toEqual(["row[a, b]", slot, RIGHT]);
+        expect(t.ui.cancelKey.held).toBe(false);
         t.drag(t.b, [100, 450]);
         t.settle();
-        t.kwin.cancelMove(t.b);
+        expect([t.ui.cancelKey.held, t.kwin.outline]).toEqual([true, LEFT]);
+        // KWin never sees the key (KWIN-NOTES.md 178): its move goes on till the release, with nothing shown.
+        t.ui.cancelKey.press();
+        expect(t.kwin.outline).toBeNull();
+        t.kwin.stepMove(t.b, { x: 110, y: 450 });
         t.settle();
-        expect([t.tree(), t.b.tile, t.kwin.outline]).toEqual(["row[a, b]", slot, null]);
+        expect([t.tree(), t.kwin.outline]).toEqual(["row[a, _]", null]);
+        t.drop(t.b);
+        expect([t.tree(), t.b.tile, t.kwin.outline, t.ui.cancelKey.held]).toEqual(["row[a, b]", slot, null, false]);
         // Still tiled for Toggle Float: it floats.
         t.controller.trigger("Tessellate Toggle Float");
         t.settle();
@@ -157,12 +164,17 @@ describe("Controller: dragging a tiled window", () => {
         expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
     });
 
-    it("drops into the zone even when KWin's Shift snap tiled it elsewhere on release", () => {
+    it("drops into the zone even when KWin's Shift snap tiled it elsewhere on release; snapped into its own tile, it was over its own slot: cancelled", () => {
         const t = two();
         t.drag(t.b, [100, 450]);
         t.kwin.dropInTile(t.a.tile!, t.b);
         t.drop(t.b);
         expect(t.tree()).toBe("row[b, a]");
+        const slot = t.a.tile!;
+        t.drag(t.a, [1200, 450]);
+        t.kwin.dropInTile(slot, t.a);
+        t.drop(t.a);
+        expect([t.tree(), t.a.tile]).toEqual(["row[b, a]", slot]);
     });
 
     it("undoes KWin's maximise at the top edge, unless dropped floating", () => {
@@ -249,7 +261,8 @@ describe("Controller: dragging a tiled window", () => {
         t.kwin.startMove(f, { x: 150, y: 110 });
         t.kwin.stepMove(f, { x: 100, y: 450 });
         t.settle();
-        expect(t.kwin.outline).toBeNull();
+        // Nor is Escape taken: KWin cancels the move itself.
+        expect([t.kwin.outline, t.ui.cancelKey.held]).toEqual([null, false]);
         f.frameGeometry = { x: 2200, y: 300, width: 400, height: 300 };
         t.kwin.flush();
         t.drop(f);
