@@ -34,6 +34,8 @@ export const SLOWDOWN = 3;
 const QUIET_MS = 800;
 /** How long a clip shows the input's cue before sending the input, in playback ms. */
 const CUE_MS = 450;
+/** How long a press repeated under one cue (Clip.press's `times`) shows each result before the next, in playback ms. */
+const BETWEEN_MS = 250;
 /** Evdev codes the cue names otherwise: KEY_SLASH. */
 const KEY_NAMES: Record<number, string> = { 53: "/" };
 
@@ -327,12 +329,15 @@ export class Clip {
     /**
      * Presses a key with modifiers as a person would: the cue shows the
      * keys first, then the press is recorded until the screen settles, and
-     * the result held for `holdMs`.
+     * the result held for `holdMs`. With `times`, it is pressed that many
+     * times under the one cue (which shows the count), each result held
+     * `betweenMs` before the next press.
      */
-    async press(key: string | number, modifiers: Modifier[] = [], holdMs = 900): Promise<void> {
+    async press(key: string | number, modifiers: Modifier[] = [], holdMs = 900, opts: { times?: number; betweenMs?: number } = {}): Promise<void> {
         const name = typeof key === "number" ? (KEY_NAMES[key] ?? String(key)) : key;
-        await this.cue({ keys: [...modifiers, name].join("+") });
-        await this.act(() => this.stage.key(key, modifiers), holdMs);
+        const times = opts.times ?? 1;
+        await this.cue({ keys: [...modifiers, name].join("+"), ...(times > 1 ? { times } : {}) });
+        for (let i = 1; i <= times; i++) await this.act(() => this.stage.key(key, modifiers), i < times ? (opts.betweenMs ?? BETWEEN_MS) : holdMs);
     }
 
     /** The pointer glides to `at`, the cue says "Click", then the click, recorded until the screen settles. */

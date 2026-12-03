@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // What the docs' media show of what causes each change: the keys pressed
-// (--keys=Meta+Shift+Left, as keycaps), or in words (--text=Click, "New
-// window"), as screencast key displays do. Rendered once per cue into a
+// (--keys=Meta+Shift+Left, as keycaps; --times=4 after them for keys pressed
+// four times), or in words (--text=Click, "New window"), as screencast key
+// displays do. Rendered once per cue into a
 // PNG with transparency (--out=FILE), with Qt's qml runtime and
 // QT_QPA_PLATFORM=offscreen; make.ts lays it over a clip's frames at the
 // bottom of the screen, fading it in and out by playback time, so a clip
@@ -18,6 +19,7 @@ Window {
 
     readonly property var keys: argument("keys").split("+").filter((k) => k !== "")
     readonly property string words: argument("text")
+    readonly property string times: argument("times")
     readonly property var glyphs: ({ Left: "←", Right: "→", Up: "↑", Down: "↓" })
     property bool saving: false
 
@@ -94,6 +96,17 @@ Window {
                         }
                     }
                 }
+            }
+            Text {
+                visible: cue.times !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                text: "×" + cue.times
+                font.family: "Noto Sans"
+                font.pixelSize: 18
+                font.bold: true
+                color: "#fcfcfc"
+                leftPadding: 2
+                rightPadding: 4
             }
         }
     }
