@@ -106,7 +106,9 @@ export const SCENARIOS: Scenario[] = [
                 await clip.press("Up", ["Meta", "Shift"]);
                 // A new window splits the Terminal: two over three.
                 await clip.cue({ text: "New window" });
-                await clip.act(() => stage.open(SECOND_TERMINAL), 1200);
+                await clip.act(() => stage.open(SECOND_TERMINAL));
+                // The new window swaps with the one below it, each tile keeping its size.
+                await clip.press("Down", ["Meta", "Ctrl", "Alt", "Shift"], 1200);
             });
         },
     },
@@ -125,7 +127,9 @@ export const SCENARIOS: Scenario[] = [
                 await clip.press("O", ["Meta", "Shift"], 600, { times: 2 });
                 // With the column selected, the group around it turns: the Editor goes above it.
                 await clip.press("U", ["Meta"]);
-                await clip.press("O", ["Meta"], 1200);
+                await clip.press("O", ["Meta"]);
+                // And back.
+                await clip.press("O", ["Meta", "Shift"], 1200);
             });
         },
     },

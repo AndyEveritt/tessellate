@@ -37,11 +37,11 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 **Layouts** go well beyond halving: moves fork windows into nested groups, rows and columns hold three windows or more, and Meta+Ctrl+Alt+Shift+arrows swap a window with its neighbour, each keeping its tile.
 
-![Four windows: Meta+Shift+Right twice moves the Files to the right edge, three side by side with a column in the middle; Meta+Left focuses the Terminal and Meta+Shift+Up moves it across the top, over the other three; a new window splits the Terminal, two windows over three](docs/images/layouts.gif)
+![Four windows: Meta+Shift+Right twice moves the Files to the right edge, three side by side with a column in the middle; Meta+Left focuses the Terminal and Meta+Shift+Up moves it across the top, over the other three; a new window splits the Terminal, two windows over three; Meta+Ctrl+Alt+Shift+Down swaps the new window with the Files below it, the tiles keeping their sizes](docs/images/layouts.gif)
 
 **Rotating**: Meta+O turns the active window's group a quarter turn clockwise, so a column becomes a row and four turns come back round; Meta+Shift+O turns it back. With a selection, the group around it turns.
 
-![Meta+O twice turns the Terminal and Notes column into a row and then a column upside down; Meta+Shift+O twice turns it back; Meta+U selects the column and Meta+O turns the layout around it, the Editor above it](docs/images/rotate.gif)
+![Meta+O twice turns the Terminal and Notes column into a row and then a column upside down; Meta+Shift+O twice turns it back; Meta+U selects the column and Meta+O turns the layout around it, the Editor above it, and Meta+Shift+O turns it back](docs/images/rotate.gif)
 
 **Between screens**: past the layout's edge, Meta+arrows go on to the next screen. Meta+Ctrl+Alt+arrows move a window, a selection or a stack there, keeping its layout.
 
