@@ -22,6 +22,8 @@ export { parseHeld, serialiseHeld, type Held } from "./held.js";
 
 /** Tessellate's gap in logical px when no other is given (PLAN.md, Visual integration). */
 export const DEFAULT_GAP = 8;
+/** A stack's tab-bar height in logical px when no other is given (spike S4). */
+export const DEFAULT_HEADER_HEIGHT = 32;
 
 export interface DriverOptions {
     /** The KWin window a WinRef names, or null if it has gone. The controller decides what a WinRef is. */
@@ -33,7 +35,7 @@ export interface DriverOptions {
      * between tiles (KWIN-NOTES.md 6). The controller enforces its minimum.
      */
     gap?: number;
-    /** A stack's tab-bar height in logical px (default 32, spike S4). */
+    /** A stack's tab-bar height in logical px (default DEFAULT_HEADER_HEIGHT). */
     headerHeight?: number;
     /**
      * The least size of a window, in logical px, that KWin's tiles keep
@@ -103,6 +105,8 @@ export class Driver {
     private readonly regap = new Set<string>();
     /** The stack member dragged out by its tab, kept hidden out of the layouts (carry). */
     private carried: WinRef | null = null;
+    /** The window KWin moves for a drag, out of its tile (lift), and the size last asked of it. */
+    private lifted: { window: Window; asked: Size } | null = null;
     private readonly options: DriverOptions;
 
     constructor(
@@ -151,6 +155,59 @@ export class Driver {
         this.carried = win;
     }
 
+    /**
+     * KWin starts moving window, tiled here, for a drag (call it in
+     * the interactiveMoveResizeStarted handler): it leaves its tile now,
+     * and keeps the frame it had there. KWin would untile it on the first
+     * motion and give it its pre-tile size, which can cover most of the
+     * screen; out of its tile in the same turn, with that frame written
+     * over the pre-tile one, its client gets one configure, at its tile's
+     * size, and never sees the pre-tile size (KWIN-NOTES.md 31, 184).
+     * Escape is still KWin's to cancel into the start tile. Given the
+     * window itself: the controller's window() leaves a moved one out of
+     * the layouts. null: the drag is over.
+     */
+    lift(window: Window | null): void {
+        this.lifted = null;
+        if (!window || this.applyingNow) return;
+        const f = rectOf(window.frameGeometry);
+        this.lifted = { window, asked: { width: f.width, height: f.height } };
+        const tile = window.tile;
+        if (!tile) return;
+        this.applyingNow = true;
+        try {
+            tile.unmanage(window);
+            window.frameGeometry = f;
+        } finally {
+            this.applyingNow = false;
+        }
+        const ref = this.options.ref?.(window);
+        if (ref) this.assigned.delete(ref);
+    }
+
+    /**
+     * Gives the lifted window (lift) size, where the pointer is at: KWin
+     * keeps the pointer at the same fraction of the frame whatever position
+     * is written, and places the frame from it (KWIN-NOTES.md 182, 183), so
+     * the frame is written round the pointer at that fraction. Only when
+     * the size changes, and never the size the client still has while it
+     * hasn't acked the one asked for last: KWin would apply that with no
+     * configure, and the ack give the window the other (113, 184); it is
+     * asked for once the client has acked (frameGeometryChanged). After the
+     * release, a floating drop's frame lands where written (186).
+     */
+    fitLifted(size: Size, at: { x: number; y: number }): void {
+        const lifted = this.lifted;
+        const w = lifted?.window;
+        if (!lifted || !w || this.applyingNow || nearSize(size, lifted.asked)) return;
+        const f = w.frameGeometry;
+        if (nearSize(size, f) && !nearSize(lifted.asked, f)) return;
+        const fx = f.width > 0 ? (at.x - f.x) / f.width : 0.5;
+        const fy = f.height > 0 ? (at.y - f.y) / f.height : 0.5;
+        lifted.asked = { width: size.width, height: size.height };
+        w.frameGeometry = { x: Math.round(at.x - fx * size.width), y: Math.round(at.y - fy * size.height), width: size.width, height: size.height };
+    }
+
     /** True while the driver writes; tile signals emitted meanwhile are its own. */
     get applying(): boolean {
         return this.applyingNow;
@@ -179,7 +236,7 @@ export class Driver {
             const built = this.prepare(ws, root);
             const area = root.absoluteGeometry;
             // The tiles' minimums come off before the first change and go back on after (minimums.ts).
-            new Reconciler(area.height > 0 ? (this.options.headerHeight ?? 32) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
+            new Reconciler(area.height > 0 ? (this.options.headerHeight ?? DEFAULT_HEADER_HEIGHT) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
             const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? area;
             this.assign(ws, rootKey(ws), built, output);
             const min = this.options.minimumSize;
@@ -743,6 +800,16 @@ function sameRelative(a: QRect, b: QRect): boolean {
 /** A copy of a rectangle KWin gave. */
 function rectOf(r: QRect): QRect {
     return { x: r.x, y: r.y, width: r.width, height: r.height };
+}
+
+interface Size {
+    width: number;
+    height: number;
+}
+
+/** The same size, give or take a pixel of rounding (KWIN-NOTES.md 43). */
+function nearSize(a: Size, b: Size): boolean {
+    return Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
 }
 
 /** Equal, give or take a pixel of rounding (KWIN-NOTES.md 43). */

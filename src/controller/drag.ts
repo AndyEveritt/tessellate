@@ -5,10 +5,13 @@
 // interaction; docs/cosmic-tiling-rules.md §10), by its title bar or by its
 // tab in a stack's tab bar: one state machine for both (DragSource).
 // - A move: one Drag lives from the window's interactiveMoveResizeStarted
-//   to its Finished. KWin untiles the window on the first motion
-//   (KWIN-NOTES.md 31), which is part of the drag, not the user floating
-//   it; the driver leaves it out of every tile until it lands (176). The
-//   pointer is KWin's cursor.
+//   to its Finished. The driver takes the window out of its tile in the
+//   Started handler, at its tile's size (Driver.lift, KWIN-NOTES.md 184),
+//   which is part of the drag, not the user floating it, and leaves it out
+//   of every tile until it lands (176). The pointer is KWin's cursor. The
+//   window itself shows where it will land: on each tick it is given the
+//   size it will have there (size(); Driver.fitLifted, 182, 183), in place
+//   of an outline.
 //   Escape doesn't reach KWin's move: Tessellate takes it while any drag
 //   lasts (CancelKey), so the move goes on until the release (KWIN-NOTES.md
 //   178), which then lands the window back in its slot. KWin's own cancel
@@ -32,8 +35,9 @@
 // controller marks the drag moved; its next tick works out the zone under
 // the pointer (dropTarget, once per tick however many steps came, with no
 // new prediction while the zone stays the same) before it applies the
-// workspaces, then shows the zone in effect with KWin's outline, after the
-// writes (KWIN-NOTES.md 34, 175): KWin hides it after every step of a move.
+// workspaces; then the moved window gets the size it will land at, and a
+// tab's zone in effect shows with KWin's outline, after the writes
+// (KWIN-NOTES.md 34, 175).
 // The release gives the outcome the controller carries out: the zone under
 // the pointer, at once if its delay hasn't passed (unlike COSMIC's Z22), so
 // the delays only keep the layout still while the pointer moves.
@@ -55,6 +59,10 @@ export interface DragHost {
     readonly places: Places;
     /** The padding the windows of key's root have, or will have once the driver has applied it. */
     padding(key: WorkspaceKey): number;
+    /** A stack's tab-bar height in logical px, above its members' frames. */
+    readonly header: number;
+    /** The moved window's size floating (from before it was tiled); null: none known, it keeps the size it has. */
+    floatSize(): Size | null;
     /** The time in ms (the controller's clock). */
     now(): number;
     /** Calls recheck() in ms, and its tick after, replacing any earlier wait: the pointer may not move again. */
@@ -236,26 +244,58 @@ export class Drag {
     }
 
     /**
-     * On the controller's tick, after it has applied the workspaces: shows
-     * the zone in effect with KWin's outline (the next tick after a step,
-     * so KWin doesn't hide it at once: KWIN-NOTES.md 34, 175), the stack's
-     * rectangle for a stack zone, else the placeholder's. With none in
-     * effect there is nothing to show, and the outline KWin may show for
-     * an edge snap or Shift is hidden, as the drop will undo those.
-     * Dropping floating, or over a workspace with tiling off, KWin's own
-     * outlines stand during a move; a tab has none, and KWin hides nothing
-     * during it (KWIN-NOTES.md 119), so ours is hidden.
+     * On the controller's tick, after it has applied the workspaces. A
+     * moved window shows where it lands itself (size), so KWin's outline is
+     * hidden, the one it may show for an edge snap or Shift included, as
+     * the drop will undo those (on the tick after a step: KWIN-NOTES.md
+     * 34); dropping floating, or over a workspace with tiling off, KWin's
+     * own outlines stand. A tab dragged out has no window under the
+     * pointer (the bar's ghost stands for it), so its zone in effect shows
+     * with KWin's outline, which KWin never hides during it (119): the
+     * stack's rectangle for a stack zone, else the placeholder's
+     * (docs/questions.md Q29).
      */
     show(): void {
         if (!this.showing) return;
         this.showing = false;
         const { workspace } = this.host;
         const landing = this.landing;
-        if (this.cancelled) workspace.hideOutline();
-        else if (this.floating || landing.kind === "loose") {
-            if (this.source.kind === "tab") workspace.hideOutline();
-        } else if (landing.kind === "zone") workspace.showOutline(this.outline(landing.key, landing.target.rect));
+        if (this.source.kind === "move") {
+            if (this.cancelled || !(this.floating || landing.kind === "loose")) workspace.hideOutline();
+        } else if (!this.cancelled && !this.floating && landing.kind === "zone") workspace.showOutline(this.outline(landing.key, landing.target.rect));
         else workspace.hideOutline();
+    }
+
+    /**
+     * The size a moved window is given now, to show where it lands (null:
+     * as it is; a tab's window is hidden): its frame in the zone in effect
+     * (the placeholder's, or a stack member's below the tab bar for a
+     * stack zone); in its own slot while that is open with nothing in
+     * effect, and after Escape; its floating size when it will drop
+     * floating (Toggle Float, or over a workspace with tiling off). With
+     * the slot closed and nothing in effect yet, it keeps its size.
+     */
+    size(): Size | null {
+        if (this.source.kind !== "move") return null;
+        const landing = this.landing;
+        if (this.cancelled) return this.ownFrame();
+        if (this.floating || landing.kind === "loose") return this.host.floatSize();
+        if (landing.kind === "zone") return this.frameIn(landing.key, landing.target.rect, landing.target.zone.kind === "stack");
+        return this.view.closed ? null : this.ownFrame();
+    }
+
+    /** The window's frame in its own slot, as the engine has it (a stack's member's, below the tab bar); null if it isn't tiled there. */
+    private ownFrame(): Size | null {
+        const { engine } = this.host;
+        const r = engine.rects(this.origin).get(this.ref);
+        return r ? this.frameIn(this.origin, r, slotOf(engine.layout(this.origin), this.ref)?.header ?? false) : null;
+    }
+
+    /** The size of a window's frame in a slot at r (the engine's rectangle) on key: below the tab bar if it is a stack's. */
+    private frameIn(key: WorkspaceKey, r: Rect, stacked: boolean): Size {
+        const h = stacked ? Math.min(this.host.header, r.height / 2) : 0;
+        const f = this.outline(key, { x: r.x, y: r.y + h, width: r.width, height: r.height - h });
+        return { width: f.width, height: f.height };
     }
 
     /**
@@ -266,8 +306,8 @@ export class Drag {
      * cancels, and so does a tab released over its own bar. The zone under
      * the pointer counts, whether its delay has passed or not, so a quick
      * drag lands where it is released (unlike COSMIC's Z22: PLAN.md
-     * decisions log, Q27). But a release inside the outline lands what the
-     * outline shows: with the pointer inside the zone in effect's rectangle
+     * decisions log, Q27). But a release inside the zone in effect lands
+     * there, as the window shows it: with the pointer inside its rectangle
      * (the placeholder's, or the stack's for a stack zone; the engine's,
      * so the gaps round it count too), the zone in effect wins over one
      * still waiting. A stack zone shows the stack's window larger, so the
@@ -376,6 +416,23 @@ export class Drag {
         const y = top + inset(top, area.y);
         return { x, y, width: right - inset(right, area.x + area.width) - x, height: bottom - inset(bottom, area.y + area.height) - y };
     }
+}
+
+/** A window's size. */
+export interface Size {
+    width: number;
+    height: number;
+}
+
+/** The slot of layout holding win; null if none does. */
+function slotOf(layout: LayoutNode | null, win: WinRef): Extract<LayoutNode, { kind: "slot" }> | null {
+    if (!layout) return null;
+    if (layout.kind === "slot") return layout.windows.indexOf(win) >= 0 ? layout : null;
+    for (const child of layout.children) {
+        const found = slotOf(child, win);
+        if (found) return found;
+    }
+    return null;
 }
 
 /** Whether r holds p. */

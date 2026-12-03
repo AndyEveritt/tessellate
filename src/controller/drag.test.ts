@@ -3,7 +3,7 @@
 //
 // Dragging tiled windows against the fake KWin (drag.ts): COSMIC's delays
 // before a zone takes effect, the layouts the drag shows meanwhile (live
-// reflow) and the outline on the tick after each step, drops into zones on
+// reflow) and the size the dragged window takes there, drops into zones on
 // this and the other output, cancelling, dropping floating, and what can
 // happen mid-drag.
 
@@ -22,6 +22,14 @@ const LEFT = { x: 8, y: 8, width: 788, height: 884 };
 const RIGHT = { x: 804, y: 8, width: 788, height: 884 };
 const WHOLE = { x: 8, y: 8, width: 1584, height: 884 };
 const OTHER = { x: 1608, y: 8, width: 1584, height: 884 };
+/** The dragged window's sizes: in half or the whole of an output, as a stack's member there (below its 32 px tab bar), and floating (as the fake opens windows). */
+const HALF = { width: 788, height: 884 };
+const FULL = { width: 1584, height: 884 };
+const STACKED_HALF = { width: 788, height: 856 };
+const STACKED_WHOLE = { width: 1584, height: 856 };
+const FLOAT = { width: 300, height: 200 };
+/** A window's frame size. */
+const size = (w: Window) => ({ width: w.frameGeometry.width, height: w.frameGeometry.height });
 
 /** row[a, b] on Virtual-0; drag(w, ...points) starts dragging w's title bar, steps through the points, and runs the tick after. */
 function two() {
@@ -48,7 +56,7 @@ function two() {
 }
 
 describe("Controller: dragging a tiled window", () => {
-    it("keeps the slot for 500 ms, then closes it up and opens the placeholder where the window will land, outlined; drops it there", () => {
+    it("keeps the slot for 500 ms, then closes it up and opens the placeholder where the window will land; drops it there", () => {
         const t = two();
         const slot = t.b.tile;
         t.drag(t.b, [100, 450]);
@@ -59,12 +67,10 @@ describe("Controller: dragging a tiled window", () => {
         expect([t.tree(), t.kwin.outline]).toEqual(["row[a, _]", null]);
         // The pointer hasn't moved: the clock's wait takes it there.
         t.advance(1);
-        expect([t.tree(), t.a.frameGeometry, t.kwin.outline]).toEqual(["row[_, a]", RIGHT, LEFT]);
-        // KWin hides the outline after a step; the tick shows it again.
-        t.kwin.stepMove(t.b, { x: 110, y: 450 });
-        expect(t.kwin.outline).toBeNull();
-        t.settle();
-        expect(t.kwin.outline).toEqual(LEFT);
+        expect([t.tree(), t.a.frameGeometry, size(t.b), t.kwin.outline]).toEqual(["row[_, a]", RIGHT, HALF, null]);
+        // The window shows where it lands, so KWin's outline never does.
+        t.step(t.b, 110, 450);
+        expect([size(t.b), t.kwin.outline]).toEqual([HALF, null]);
         // The drop writes nothing but the window into the placeholder's tile.
         t.kwin.writes.length = 0;
         t.drop(t.b);
@@ -93,18 +99,18 @@ describe("Controller: dragging a tiled window", () => {
         t.step(t.b, 300, 200);
         t.step(t.b, 800, 450);
         t.advance(1000);
-        expect([t.tree(), t.kwin.outline]).toEqual(["row[_, a]", LEFT]);
+        expect([t.tree(), size(t.b)]).toEqual(["row[_, a]", HALF]);
         // a's right part, as a now is: a split to its right, once 150 ms have passed.
         t.step(t.b, 1500, 450);
         t.advance(ZONE_DELAY - 1);
-        expect([t.tree(), t.kwin.outline]).toEqual(["row[_, a]", LEFT]);
+        expect([t.tree(), size(t.b)]).toEqual(["row[_, a]", HALF]);
         t.advance(1);
-        expect([t.tree(), t.a.frameGeometry, t.kwin.outline]).toEqual(["row[a, _]", LEFT, RIGHT]);
+        expect([t.tree(), t.a.frameGeometry, size(t.b)]).toEqual(["row[a, _]", LEFT, HALF]);
         // Back to a's left part, now on the left, and released within 150 ms: it lands there, where it was released
         // (unlike COSMIC's Z22, PLAN.md decisions log, Q27), not where the outline showed.
         t.step(t.b, 100, 450);
         t.advance(ZONE_DELAY - 1);
-        expect([t.tree(), t.kwin.outline]).toEqual(["row[a, _]", RIGHT]);
+        expect([t.tree(), size(t.b)]).toEqual(["row[a, _]", HALF]);
         t.drop(t.b);
         expect([t.tree(), t.b.frameGeometry, t.a.frameGeometry]).toEqual(["row[b, a]", LEFT, RIGHT]);
     });
@@ -113,7 +119,7 @@ describe("Controller: dragging a tiled window", () => {
         const t = two();
         t.drag(t.b, [100, 450]);
         t.advance(SLOT_DELAY - 1);
-        expect([t.tree(), t.kwin.outline]).toEqual(["row[a, _]", null]);
+        expect([t.tree(), size(t.b), t.kwin.outline]).toEqual(["row[a, _]", HALF, null]);
         t.drop(t.b);
         expect([t.tree(), t.b.frameGeometry, t.a.frameGeometry, t.kwin.outline]).toEqual(["row[b, a]", LEFT, RIGHT, null]);
         expect(t.log).toEqual([]);
@@ -124,20 +130,20 @@ describe("Controller: dragging a tiled window", () => {
         t.drag(t.b, [400, 450]);
         t.advance(SLOT_DELAY);
         // a fills the screen, the outline marks the stack; the pointer is now over a's left part.
-        expect([t.tree(), t.kwin.outline]).toEqual(["a", WHOLE]);
+        expect([t.tree(), size(t.b), t.kwin.outline]).toEqual(["a", STACKED_WHOLE, null]);
         t.drop(t.b);
         expect([t.tree(), t.a.minimized, t.b.minimized]).toEqual(["column[_, a+b]", true, false]);
     });
 
-    it("released within 150 ms of a nudge within the stack after a stack zone took effect, it still stacks: a release inside the outline lands what it shows", () => {
+    it("released within 150 ms of a nudge within the stack after a stack zone took effect, it still stacks: a release inside the zone in effect lands there", () => {
         const t = two();
         t.drag(t.b, [400, 450]);
         t.advance(SLOT_DELAY);
-        expect([t.tree(), t.kwin.outline]).toEqual(["a", WHOLE]);
+        expect([t.tree(), size(t.b), t.kwin.outline]).toEqual(["a", STACKED_WHOLE, null]);
         // Nudged: over a's left part of the grown a, which waits its 150 ms.
         t.step(t.b, 401, 451);
         t.advance(ZONE_DELAY - 1);
-        expect([t.tree(), t.kwin.outline]).toEqual(["a", WHOLE]);
+        expect([t.tree(), size(t.b), t.kwin.outline]).toEqual(["a", STACKED_WHOLE, null]);
         t.drop(t.b);
         expect([t.tree(), t.a.minimized, t.b.minimized]).toEqual(["column[_, a+b]", true, false]);
     });
@@ -149,11 +155,11 @@ describe("Controller: dragging a tiled window", () => {
         expect(t.tree()).toBe("row[a, column[b, c]]");
         t.drag(c, [400, 450]);
         t.advance(SLOT_DELAY);
-        expect([t.tree(), t.kwin.outline]).toEqual(["row[a, b]", LEFT]);
+        expect([t.tree(), size(c)]).toEqual(["row[a, b]", STACKED_HALF]);
         // Over b's left part, outside a's rectangle, released before its 150 ms: b's split, not the stack.
         t.step(c, 1000, 450);
         t.advance(ZONE_DELAY - 1);
-        expect(t.kwin.outline).toEqual(LEFT);
+        expect(size(c)).toEqual(STACKED_HALF);
         t.drop(c);
         expect(t.tree()).toBe("row[a, row[c, b]]");
     });
@@ -193,16 +199,16 @@ describe("Controller: dragging a tiled window", () => {
         // c onto a's middle third: a stack; the layout shows the tree without c, and the outline the stack.
         t.drag(c, [400, 450]);
         t.advance(SLOT_DELAY);
-        expect([t.tree(), t.kwin.outline]).toEqual(["row[a, b]", LEFT]);
+        expect([t.tree(), size(c)]).toEqual(["row[a, b]", STACKED_HALF]);
         // Out to b's middle, back over a's, and out to b's again after 100 ms: b's takes effect 150 ms after the first leave.
         t.step(c, 1200, 450);
         t.advance(50);
         t.step(c, 400, 450);
         t.advance(50);
         t.step(c, 1200, 450);
-        expect(t.kwin.outline).toEqual(LEFT);
+        expect([t.tree(), size(c)]).toEqual(["row[a, b]", STACKED_HALF]);
         t.advance(ZONE_DELAY - 100);
-        expect(t.kwin.outline).toEqual(RIGHT);
+        expect([t.tree(), size(c)]).toEqual(["row[a, b]", STACKED_HALF]);
         t.drop(c);
         expect(t.tree()).toBe("row[a, column[_, b+c]]");
     });
@@ -220,7 +226,7 @@ describe("Controller: dragging a tiled window", () => {
         // a's middle third: a stack (a header tile over its members).
         t.drag(c, [400, 450]);
         t.advance(SLOT_DELAY);
-        expect(t.kwin.outline).toEqual(LEFT);
+        expect([size(c), t.kwin.outline]).toEqual([STACKED_HALF, null]);
         t.drop(c);
         expect(t.tree()).toBe("row[column[_, a+c], b]");
     });
@@ -237,7 +243,7 @@ describe("Controller: dragging a tiled window", () => {
         expect(t.ui.cancelKey.held).toBe(false);
         t.drag(t.b, [100, 450]);
         t.advance(SLOT_DELAY);
-        expect([t.ui.cancelKey.held, t.tree(), t.kwin.outline]).toEqual([true, "row[_, a]", LEFT]);
+        expect([t.ui.cancelKey.held, t.tree(), size(t.b)]).toEqual([true, "row[_, a]", HALF]);
         // KWin never sees the key (KWIN-NOTES.md 178): its move goes on till the release, with nothing shown and the slot open again.
         t.ui.cancelKey.press();
         expect(t.kwin.outline).toBeNull();
@@ -265,9 +271,10 @@ describe("Controller: dragging a tiled window", () => {
         expect([t.tree(), t.a.frameGeometry]).toEqual(["a", WHOLE]);
         t.step(t.b, 1500, 450);
         t.advance(1000);
-        expect([t.tree(), t.kwin.outline]).toEqual(["a", null]);
+        expect([t.tree(), size(t.b), t.kwin.outline]).toEqual(["a", FLOAT, null]);
+        // Dropped floating: at its floating size, where it was dropped.
         t.drop(t.b);
-        expect([t.tree(), t.b.tile]).toEqual(["a", null]);
+        expect([t.tree(), t.b.tile, size(t.b)]).toEqual(["a", null, FLOAT]);
         // A second press tiles it again (the user floated it).
         t.kwin.activate(t.b);
         t.controller.trigger("Tessellate Toggle Float");
@@ -277,10 +284,10 @@ describe("Controller: dragging a tiled window", () => {
         t.controller.trigger("Tessellate Toggle Float");
         t.controller.trigger("Tessellate Toggle Float");
         t.settle();
-        expect([t.tree(), t.kwin.outline]).toEqual(["a", null]);
+        expect([t.tree(), size(t.b)]).toEqual(["a", HALF]);
         // The slot closed: the next zone takes effect after 150 ms.
         t.advance(ZONE_DELAY);
-        expect([t.tree(), t.kwin.outline]).toEqual(["row[_, a]", LEFT]);
+        expect([t.tree(), size(t.b)]).toEqual(["row[_, a]", HALF]);
         t.drop(t.b);
         expect(t.tree()).toBe("row[b, a]");
     });
@@ -289,9 +296,9 @@ describe("Controller: dragging a tiled window", () => {
         const t = two();
         t.drag(t.b, [2400, 450]);
         t.settle();
-        expect([t.tree(0), t.tree(1), t.a.frameGeometry, t.kwin.outline]).toEqual(["a", "empty", WHOLE, null]);
+        expect([t.tree(0), t.tree(1), t.a.frameGeometry, size(t.b), t.kwin.outline]).toEqual(["a", "empty", WHOLE, HALF, null]);
         t.advance(ZONE_DELAY);
-        expect([t.tree(0), t.tree(1), t.kwin.outline]).toEqual(["a", "_", OTHER]);
+        expect([t.tree(0), t.tree(1), size(t.b)]).toEqual(["a", "_", FULL]);
         t.kwin.writes.length = 0;
         t.drop(t.b);
         expect([t.tree(0), t.tree(1), t.b.frameGeometry]).toEqual(["a", "b", OTHER]);
@@ -301,7 +308,7 @@ describe("Controller: dragging a tiled window", () => {
         t.b.frameGeometry = { x: 600, y: 300, width: 400, height: 300 };
         t.kwin.flush();
         t.advance(ZONE_DELAY);
-        expect([t.tree(0), t.tree(1), t.kwin.outline]).toEqual(["a", "empty", WHOLE]);
+        expect([t.tree(0), t.tree(1), size(t.b)]).toEqual(["a", "empty", STACKED_WHOLE]);
         t.drop(t.b);
         expect([t.tree(0), t.tree(1)]).toEqual(["column[_, a+b]", "empty"]);
     });
@@ -361,11 +368,11 @@ describe("Controller: dragging a tiled window", () => {
         expect(c.frameGeometry).toEqual({ x: 804, y: 454, width: 788, height: 438 });
         // b leaves its slot first, so c takes the right half: a's left part splits a.
         t.advance(SLOT_DELAY);
-        expect([t.tree(), t.kwin.outline]).toEqual(["row[row[_, a], c]", { x: 8, y: 8, width: 388, height: 884 }]);
+        expect([t.tree(), size(t.b)]).toEqual(["row[row[_, a], c]", { width: 388, height: 884 }]);
         // c closes: the preview is worked out again, the zone still in effect.
         t.kwin.closeWindow(c);
         t.settle();
-        expect([t.tree(), t.kwin.outline]).toEqual(["row[_, a]", LEFT]);
+        expect([t.tree(), size(t.b)]).toEqual(["row[_, a]", HALF]);
         t.drop(t.b);
         expect([t.tree(), t.log]).toEqual(["row[b, a]", []]);
     });
@@ -439,7 +446,7 @@ describe("Controller: dragging a tiled window", () => {
         t.controller.engine.apply([{ kind: "toggleTiling", ws: { ...KEY, output: "Virtual-1" } }]);
         t.drag(t.b, [2400, 450]);
         t.advance(1000);
-        expect([t.tree(0), t.kwin.outline]).toEqual(["a", null]);
+        expect([t.tree(0), size(t.b)]).toEqual(["a", FLOAT]);
         t.b.frameGeometry = { x: 2200, y: 300, width: 400, height: 300 };
         t.kwin.flush();
         t.drop(t.b);
@@ -470,5 +477,76 @@ describe("Controller: dragging a tiled window", () => {
         t.kwin.flush();
         t.drop(f);
         expect([t.tree(0), t.tree(1), f.tile]).toEqual(["row[a, b]", "empty", null]);
+    });
+});
+
+describe("Controller: a dragged window takes the size it will land at", () => {
+    /** row[a, column[b, c]]: c's own slot is the screen's bottom right quarter. */
+    function three() {
+        const t = two();
+        const c = t.open("c");
+        t.settle();
+        expect(t.tree()).toBe("row[a, column[b, c]]");
+        return { ...t, c };
+    }
+    const QUARTER = { width: 788, height: 438 };
+    const SPLIT = { width: 388, height: 884 };
+
+    it("leaves its tile at its tile's size as KWin's move starts, in the same turn: one configure, and never the pre-tile size", () => {
+        const t = three();
+        const before = t.kwin.configures(t.c).length;
+        const showOutline = vi.spyOn(t.kwin.workspace, "showOutline");
+        t.kwin.startMove(t.c, { x: 1000, y: 470 });
+        // Out of its tile in the Started handler, before KWin's first motion untiles it to its pre-tile size.
+        expect(t.c.tile).toBeNull();
+        t.kwin.stepMove(t.c, { x: 1000, y: 480 });
+        t.settle();
+        expect([t.tree(), size(t.c), t.kwin.configures(t.c).slice(before)]).toEqual(["row[a, column[b, _]]", QUARTER, [QUARTER]]);
+        t.advance(SLOT_DELAY);
+        t.kwin.finishMove(t.c);
+        t.settle();
+        expect([t.tree(), size(t.c), showOutline.mock.calls]).toEqual(["row[a, column[b, c]]", QUARTER, []]);
+    });
+
+    it("takes the size of each zone that takes effect, once, in the same turn as the layout; Escape gives it its own slot's again", () => {
+        const t = three();
+        const showOutline = vi.spyOn(t.kwin.workspace, "showOutline");
+        t.drag(t.c, [100, 450]);
+        const before = t.kwin.configures(t.c).length;
+        t.advance(SLOT_DELAY);
+        // a's left part: a split, the placeholder a quarter of the screen wide.
+        expect([t.tree(), size(t.c)]).toEqual(["row[row[_, a], b]", SPLIT]);
+        // Over the placeholder, however long: nothing more is asked of it.
+        t.step(t.c, 120, 400);
+        t.advance(1000);
+        expect(t.kwin.configures(t.c).slice(before)).toEqual([SPLIT]);
+        // b's middle: a stack, its member's frame below the tab bar.
+        t.step(t.c, 1200, 450);
+        t.advance(ZONE_DELAY);
+        expect([t.tree(), size(t.c), t.kwin.configures(t.c).slice(before)]).toEqual(["row[a, b]", STACKED_HALF, [SPLIT, STACKED_HALF]]);
+        t.ui.cancelKey.press();
+        t.settle();
+        expect([t.tree(), size(t.c), showOutline.mock.calls]).toEqual(["row[a, column[b, _]]", QUARTER, []]);
+        t.kwin.finishMove(t.c);
+        t.settle();
+        expect([t.tree(), size(t.c)]).toEqual(["row[a, column[b, c]]", QUARTER]);
+    });
+
+    it("never asks for the size its client still has while it hasn't acked another: once it has (KWIN-NOTES.md 113)", () => {
+        const t = three();
+        t.drag(t.c, [100, 450]);
+        // A slow client: KWin sends the zone's size, which it doesn't ack yet.
+        t.kwin.stall(t.c, true);
+        t.advance(SLOT_DELAY);
+        expect([t.tree(), size(t.c), t.kwin.configures(t.c).at(-1)]).toEqual(["row[row[_, a], b]", QUARTER, SPLIT]);
+        // Escape: its own slot's size is the one it still has, which KWin would apply with no configure, and the ack undo.
+        const before = t.kwin.configures(t.c).length;
+        t.ui.cancelKey.press();
+        t.settle();
+        expect([t.tree(), size(t.c), t.kwin.configures(t.c).length]).toEqual(["row[a, column[b, _]]", QUARTER, before]);
+        // It acks the zone's size, and then is asked for its own slot's.
+        t.kwin.stall(t.c, false);
+        t.settle();
+        expect([size(t.c), t.kwin.configures(t.c).slice(before)]).toEqual([QUARTER, [QUARTER]]);
     });
 });

@@ -10,7 +10,7 @@ import type { Output, Tile, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
 import { Engine, wsKey, type Command, type EngineOptions, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
-import { Driver, parseHeld, serialiseHeld } from "../driver/index.js";
+import { DEFAULT_HEADER_HEIGHT, Driver, parseHeld, serialiseHeld } from "../driver/index.js";
 import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
 import { Drag, outputAt, type DragHost } from "./drag.js";
@@ -553,9 +553,13 @@ export class Controller {
             t.placing = false;
             if (t.moving === "resize") this.driver.resizing(ref, this.workspace.cursorPos);
             if (t.moving !== "move") return;
-            // Still tiled here; KWin untiles it right after (KWIN-NOTES.md 31). A floating window moves as KWin moves it.
+            // Still tiled here: out of its tile now, at its tile's size, before KWin untiles it to its pre-tile
+            // size on the first motion (KWIN-NOTES.md 31, 184). A floating window moves as KWin moves it.
             const ws = this.tiledOn(t.ref);
-            if (ws) this.drag = new Drag(this.dragHost(), t.ref, ws.key, { kind: "move" });
+            if (ws) {
+                this.drag = new Drag(this.dragHost(), t.ref, ws.key, { kind: "move" });
+                this.driver.lift(w);
+            }
             this.showHighlights();
         });
         on(w.interactiveMoveResizeStepped, "interactiveMoveResizeStepped", () => {
@@ -663,6 +667,7 @@ export class Controller {
         if (drag) {
             this.endDrag();
             this.dropped(t, drag);
+            this.driver.lift(null);
         } else if (was === "move") {
             this.place(t);
             this.suspects.add(t.ref);
@@ -730,6 +735,10 @@ export class Controller {
                 const root = this.roots.get(rootKey(key));
                 return root ? root.tile.padding : this.settings.gap;
             },
+            header: DEFAULT_HEADER_HEIGHT,
+            // Its size from before it was tiled, which KWin can't tell (KWIN-NOTES.md 184): a window tiled since it
+            // was tracked has none, and keeps the size it has (docs/questions.md Q30).
+            floatSize: () => (this.drag && this.tracked.get(this.drag.ref)?.own) ?? null,
             now: () => this.clock.now(),
             // A wait outlives no drag: a later one is just located again.
             wake: (ms) => this.clock.after(ms, this.guard.wrap("drag delay", () => {
@@ -797,6 +806,8 @@ export class Controller {
             // it on a tiled output (most of it still over that one), it floats there.
             const on = this.places.keysOf(t.window).some((k) => wsKey(k) === wsKey(outcome.kind === "loose" ? outcome.key : drag.origin));
             if (outcome.kind === "float" || !on) t.floated = true;
+            // At its floating size, where it was dropped: the move is over, so the frame lands where written (KWIN-NOTES.md 186).
+            if (t.own && !drag.maximised) this.driver.fitLifted(t.own, this.workspace.cursorPos);
             this.place(t);
             if (drag.maximised) this.reason(t, "maximised", true);
         }
@@ -828,7 +839,10 @@ export class Controller {
         this.forgetInvisible(refOf(w));
         const t = this.tracked.get(refOf(w));
         if (!t) return;
-        if (this.drag?.ref === t.ref) this.endDrag();
+        if (this.drag?.ref === t.ref) {
+            this.endDrag();
+            this.driver.lift(null);
+        }
         this.leaving(t);
         t.connections.disconnectAll();
         this.tracked.delete(t.ref);
@@ -1003,6 +1017,11 @@ export class Controller {
                 this.stale.delete(k);
                 this.guard.run(`applying ${k}`, () => this.apply(ws));
             }
+        });
+        // The moved window takes the size it will land at, in the same turn as the layouts it lands in.
+        if (this.drag) this.guard.run("drag size", () => {
+            const size = this.drag?.size();
+            if (size) this.driver.fitLifted(size, this.workspace.cursorPos);
         });
         this.fit(resizing);
         this.guard.run("showing members that left their stack", () => this.driver.finish());
