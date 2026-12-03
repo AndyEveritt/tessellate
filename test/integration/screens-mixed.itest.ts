@@ -137,10 +137,9 @@ describeWithKWin("Tessellate on screens at scales 1, 1.5 and 2, one of them vert
         const a = windowByCaption(s, "a")!.frame;
         await input.drag({ x: Math.round(e.x + e.width / 2), y: Math.round(e.y + 12) }, { x: Math.round(a.x + a.width * 0.9), y: Math.round(a.y + a.height / 2) }, { steps: 6 });
         await probe.waitFor((x) => windowByCaption(x, "e")?.output === ONE, { description: "e dropped on the first screen" });
-        // Released at once over a's right edge, before any zone there has taken effect (it waits 150 ms, and with no step
-        // never comes): e is placed on that screen as a new window is, splitting a along its longer
-        // side (COSMIC's initial placement, docs/questions.md Q27).
-        await settled(probe, open, { trees: `${ONE}: row[column[a, e], b] | ${HALF}: row[c, d] | ${TWO}: f` });
+        // Onto a's right edge: a and e split a's slot, though released before that zone's delay had passed (the release
+        // takes the zone under the pointer at once, PLAN.md decisions log, Q27).
+        await settled(probe, open, { trees: `${ONE}: row[row[a, e], b] | ${HALF}: row[c, d] | ${TWO}: f` });
     });
 
     it("splitting a tile of the portrait screen in KWin's editor, its window active, crashes nothing; Tessellate lays it out again (#154)", async () => {
