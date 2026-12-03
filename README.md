@@ -12,10 +12,10 @@ Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin 
 ## Features
 
 - **Tiling on by default.** Every desktop and screen tiles as soon as Tessellate is enabled. A new window splits the active one along its longer side. Meta+Y turns tiling off and on for the current desktop on the current screen; turned off, the desktop gets back the custom-tile layout you had, and windows you had snapped are snapped again.
-- **Keyboard and mouse.** Move focus, move windows within a screen, to another screen or to another desktop, swap them, resize them and flip a group between rows and columns. Drag a window by its title bar onto another to rearrange the layout, with no key held: KWin's outline shows where it will land. Drag a window's edge to resize it.
+- **Keyboard and mouse.** Move focus, move windows within a screen, to another screen or to another desktop, swap them, resize them, and rotate a group a quarter turn either way, so a row becomes a column and four turns come back round. Drag a window by its title bar onto another to rearrange the layout, with no key held: KWin's outline shows where it will land. Drag a window's edge to resize it.
 - **Stacks.** Meta+S turns a window into a stack of tabs, and dropping a window on the middle of another stacks them. Each stack has a tab bar in your colour scheme: click a tab to show it, middle-click to close it, scroll to switch, drag to reorder or drag it out to put it elsewhere. New windows join the active stack (a setting).
 - **Monocle.** Meta+M shows one window at a time, filling the screen; Meta+/ and Meta+Shift+/ go through the others. The layout is kept.
-- **Selection.** Meta+U selects the group around the active window, again for the next group up; Meta+Shift+U selects less. Moves, swaps, stacking, floating, flipping and resizing then act on the whole selection.
+- **Selection.** Meta+U selects the group around the active window, again for the next group up; Meta+Shift+U selects less. Moves, swaps, stacking, floating and resizing then act on the whole selection, and rotating turns the group around it.
 - **Floating windows.** Meta+F floats a tiled window and tiles it again. Dialogs, utility windows, splash screens and fixed-size windows always float, as do apps you list in the settings. Invisible windows, such as the one Xwayland Video Bridge keeps open for screen sharing, are left alone until they show. Floating windows stay above the tiled ones, and the focus keys reach them too.
 - **The opposite arrow goes back.** After Meta+Left, Meta+Right returns to the window you came from, not its neighbour. The same goes for moves, swaps and resizes: the opposite key undoes them, step by step.
 - **Layouts remembered.** Tiling off, monocle, and each desktop's arrangement of windows (sizes and stacks included) are kept across logins. An arrangement comes back when the same apps' windows are open on that desktop and screen again.
@@ -158,7 +158,7 @@ Rebind any of them under System Settings → Shortcuts → KWin, where they are 
 | Meta+/ / Meta+Shift+/ | Next / previous tab, or window in monocle |
 | Meta+M | Toggle monocle on this screen |
 | Meta+F | Float or tile the window or selection |
-| Meta+O | Flip the group between a row and a column |
+| Meta+O / Meta+Shift+O | Rotate the group a quarter turn clockwise / counterclockwise, as a picture turns: windows side by side end up one above the other, and the left one on top clockwise, at the bottom counterclockwise |
 
 \* Only with the [tiling keys](#the-tiling-keys) applied. Until then these actions have no key; you can give them your own.
 

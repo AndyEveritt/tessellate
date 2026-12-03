@@ -5,11 +5,12 @@
 // assigns windows, index.test.ts).
 
 import { describe, expect, it } from "vitest";
-import type { LayoutNode } from "../engine/index.js";
+import type { LayoutNode, Rotation } from "../engine/index.js";
 import { scenario } from "../engine/notation.testing.js";
+import type { QRect } from "kwin-api/qt";
 import { FakeKWin } from "./fake-kwin.testing.js";
 import { layoutMismatches } from "./layout-check.testing.js";
-import { fresh, MINIMUM_SIZE, Reconciler } from "./reconcile.js";
+import { forEachTile, fresh, MINIMUM_SIZE, Reconciler } from "./reconcile.js";
 import { rootShape } from "./shape.js";
 
 /** The layout of a tree in the notation; ids count from n1 in every tree, so they collide between trees, as between activities. */
@@ -68,6 +69,50 @@ describe("Reconciler", () => {
         const { build } = setup();
         build(layout("row[a:0.3, b]"));
         expect(build(layout("column[a:0.3, b]"))).toEqual(["[] layoutDirection", "[0] relativeGeometry", "[1] relativeGeometry"]);
+    });
+
+    it("rotates a group (D18): reversed leaves are relabelled, written once each; a group that changes side is rebuilt beside a leaf", () => {
+        const { root, build } = setup();
+        const s = scenario("row[x:0.4, column[a:0.3, b:0.7]:0.6]");
+        const rotate = (win: string, dir: Rotation) => {
+            s.engine.apply([{ kind: "focus", win }, { kind: "rotate", ws: s.key, dir }]);
+            return build(s.engine.layout(s.key));
+        };
+        build(s.engine.layout(s.key));
+        const column = root.tiles[1];
+        // The column turns into row[b, a]: its two leaves stay, b in the first.
+        expect(rotate("a", "clockwise")).toEqual(["[1] layoutDirection", "[1,0] relativeGeometry", "[1,1] relativeGeometry"]);
+        expect(layoutMismatches(root, s.engine.layout(s.key))).toEqual([]);
+        expect(rotate("a", "counterclockwise")).toEqual(["[1] layoutDirection", "[1,0] relativeGeometry", "[1,1] relativeGeometry"]);
+        expect(root.tiles[1]).toBe(column);
+        // The root turns into column[column[a, b], x]: the column is made again from x's tile, which splits, and the old one goes.
+        expect(rotate("x", "counterclockwise")).toEqual([
+            "[] layoutDirection", "[0] relativeGeometry", "[1] relativeGeometry", "[0] split", "[2] remove",
+            "[0] split", "[0] layoutDirection", "[0,0] relativeGeometry", "[0,1] relativeGeometry", "[0] relativeGeometry", "[0,0] relativeGeometry",
+        ]);
+        expect(layoutMismatches(root, s.engine.layout(s.key))).toEqual([]);
+        expect(rotate("x", "clockwise")).toEqual(["[] layoutDirection", "[0] relativeGeometry", "[1] relativeGeometry", "[1] split", "[0] remove", "[1] split", "[0] relativeGeometry", "[1] relativeGeometry", "[1,0] relativeGeometry"]);
+        expect(layoutMismatches(root, s.engine.layout(s.key))).toEqual([]);
+    });
+
+    const ROTATIONS: Rotation[] = ["clockwise", "clockwise", "clockwise", "clockwise", "clockwise", "counterclockwise", "counterclockwise", "clockwise"];
+    it.each(["row[x*:0.2, stack[a, +b]:0.3, c:0.5]", "column[row[a, b]:0.6, x*:0.4]", "row[x*:0.3, column[a, row[b, c]]]"])("rotates %s round and back, holding each layout, its tiles exactly at the output's edges", (text) => {
+        const { root, build } = setup();
+        const s = scenario(text);
+        build(s.engine.layout(s.key));
+        for (const dir of ROTATIONS) {
+            s.engine.apply([{ kind: "rotate", ws: s.key, dir }]);
+            build(s.engine.layout(s.key));
+            expect(layoutMismatches(root, s.engine.layout(s.key))).toEqual([]);
+            // KWin pads a window fully only at an edge its tile reaches exactly (KWIN-NOTES.md 6); its own
+            // edge moves can leave a tile a rounding error short (0.3 + 0.6999999999999997), which the driver corrects.
+            const short: QRect[] = [];
+            forEachTile(root, (t) => {
+                const r = t.relativeGeometry;
+                if ([r.x + r.width, r.y + r.height].some((e) => e < 1 && e > 1 - 1e-9)) short.push(r);
+            });
+            expect(short).toEqual([]);
+        }
     });
 
     it("turns a leaf into a group and a group into a leaf in place, splitting before it removes", () => {

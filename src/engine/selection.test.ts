@@ -2,20 +2,26 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { describe, expect, it } from "vitest";
 import type { Command } from "./commands.js";
-import { checkInvariants, wsKey } from "./index.js";
+import { checkInvariants, wsKey, type WorkspaceKey } from "./index.js";
 import { canonMarked, scenario } from "./notation.testing.js";
 import { findWindow } from "./tree.js";
 
 const key = { activity: "a", output: "o", desktop: "1" }; // scenario()'s workspace
 
-type Step = "Out" | "In" | "Flip";
-const kinds = { Out: "selectOut", In: "selectIn", Flip: "flip" } as const;
+/** The doc's actions; Flip is COSMIC's, which Meta+O's clockwise turn matches from a row (D18), CCW is Meta+Shift+O. */
+type Step = "Out" | "In" | "Flip" | "CCW";
+const commands: { [S in Step]: (ws: WorkspaceKey) => Command } = {
+    Out: (ws) => ({ kind: "selectOut", ws }),
+    In: (ws) => ({ kind: "selectIn", ws }),
+    Flip: (ws) => ({ kind: "rotate", ws, dir: "clockwise" }),
+    CCW: (ws) => ({ kind: "rotate", ws, dir: "counterclockwise" }),
+};
 
 /** Runs the doc's actions on before; returns the marked tree and the wsKeys each step changed. */
 function run(before: string, steps: Step[]) {
     const s = scenario(before);
     const changed = steps.map((step) => {
-        const out = [...s.engine.apply([{ kind: kinds[step], ws: s.key }])];
+        const out = [...s.engine.apply([commands[step](s.key)])];
         expect(checkInvariants(s.engine.state)).toEqual([]);
         return out;
     });
@@ -23,7 +29,8 @@ function run(before: string, steps: Step[]) {
 }
 
 // docs/cosmic-tiling-rules.md §7 and §5: [id, before, actions, after]. Later
-// cases that start from an earlier one repeat its actions.
+// cases that start from an earlier one repeat its actions. O2 and O5 turn a
+// column, where Tessellate differs (D18, below).
 const cases: [string, string, Step[], string][] = [
     ["U1", "row[a, column[b*, c]]", ["Out"], "row[a, column[b, c]*]"],
     ["U2", "row[a, column[b*, c]]", ["Out", "Out"], "row[a, column[b, c]]*"],
@@ -37,13 +44,31 @@ const cases: [string, string, Step[], string][] = [
     ["U10", "row[a, stack[b*, c]]", ["Out", "Out", "In", "In"], "row[a, stack[b*, c]]"],
     ["U11", "a*", ["In"], "a*"],
     ["O1", "row[a*:0.3, b:0.7]", ["Flip"], "column[a*:0.3, b:0.7]"],
-    ["O2", "row[x, column[a*, b]]", ["Flip"], "row[x, row[a*, b]]"],
     ["O3", "a*", ["Flip"], "a*"],
     ["O4", "row[column[a, b]*, c]", ["Flip"], "column[column[a, b]*, c]"],
-    ["O5", "row[x, column[a*, b]]", ["Flip", "Flip"], "row[x, column[a*, b]]"],
 ];
 
-describe("selection and flip (rules doc §7, §5)", () => {
+// D18: [id, before, actions, after].
+const rotations: [string, string, Step[], string][] = [
+    // Clockwise, a column turns into a row in reverse, each child with its weight; a nested group stays as it was.
+    ["O2", "row[x, column[a*:0.3, b:0.7]]", ["Flip"], "row[x, row[b:0.7, a*:0.3]]"],
+    ["O5", "row[x, column[a*:0.3, b:0.7]]", ["Flip", "Flip"], "row[x, column[b:0.7, a*:0.3]]"],
+    ["R1", "row[a*:0.3, b:0.7]", ["Flip", "Flip"], "row[b:0.7, a*:0.3]"],
+    ["R2", "row[a*:0.3, b:0.7]", ["Flip", "Flip", "Flip", "Flip"], "row[a*:0.3, b:0.7]"],
+    ["R3", "row[a*:0.2, b:0.3, c:0.5]", ["Flip", "Flip"], "row[c:0.5, b:0.3, a*:0.2]"],
+    ["R4", "row[x*:0.4, column[a:0.3, b:0.7]:0.6]", ["Flip", "Flip"], "row[column[a:0.3, b:0.7]:0.6, x*:0.4]"],
+    // Counterclockwise is the other way round: a row turns into a column in reverse.
+    ["R5", "row[a*:0.3, b:0.7]", ["CCW"], "column[b:0.7, a*:0.3]"],
+    ["R6", "row[a*:0.3, b:0.7]", ["CCW", "CCW"], "row[b:0.7, a*:0.3]"],
+    ["R7", "row[x, column[a*:0.3, b:0.7]]", ["CCW"], "row[x, row[a*:0.3, b:0.7]]"],
+    ["R8", "row[a*:0.2, column[b, c]:0.3, d:0.5]", ["Flip", "CCW"], "row[a*:0.2, column[b, c]:0.3, d:0.5]"],
+    ["R9", "row[a*:0.2, column[b, c]:0.3, d:0.5]", ["CCW", "Flip"], "row[a*:0.2, column[b, c]:0.3, d:0.5]"],
+    // A selected group stays selected; its parent turns (O4).
+    ["R10", "row[column[a, b]*, c]", ["Flip", "Flip"], "row[c, column[a, b]*]"],
+    ["R11", "row[a, stack[b, c]*]", ["CCW"], "column[stack[b, c]*, a]"],
+];
+
+describe("selection and rotation (rules doc §7, §5)", () => {
     it.each(cases)("%s: %s", (_id, before, steps, after) => {
         expect(run(before, steps).marked()).toBe(canonMarked(after));
     });
@@ -53,13 +78,19 @@ describe("selection and flip (rules doc §7, §5)", () => {
         expect(engine.state.selection).toEqual({ ws: wsKey(ws.key), focus: b?.node.id, path: [b?.node.id, b?.parent?.id] });
         expect(changed.flat()).toEqual([]);
     });
-    it("flip reports the layout change, and flipping a selected root does nothing", () => {
-        const { key, changed } = run("row[a*, b]", ["Flip", "Out", "Flip"]);
-        expect(changed).toEqual([[wsKey(key)], [], []]);
+    it("rotation reports the layout change, and rotating a selected root does nothing", () => {
+        const { key, changed } = run("row[a*, b]", ["Flip", "Out", "Flip", "CCW"]);
+        expect(changed).toEqual([[wsKey(key)], [], [], []]);
     });
     it("steps out of a stack at the root, and does nothing with no focus", () => {
         expect(run("stack[a*, b]", ["Out", "Flip"]).marked()).toBe(canonMarked("stack[a, b]*"));
         expect(run("row[a, b]", ["Out", "In", "Flip"]).marked()).toBe(canonMarked("row[a, b]"));
+    });
+});
+
+describe("D18: Meta+O turns the group clockwise, Meta+Shift+O counterclockwise", () => {
+    it.each(rotations)("%s: %s", (_id, before, steps, after) => {
+        expect(run(before, steps).marked()).toBe(canonMarked(after));
     });
 });
 

@@ -140,8 +140,11 @@ export class Reconciler {
         const direction = DIRECTION[shape.axis];
         if (shape.children.length > 1 && tile.layoutDirection !== direction) {
             // The children keep their old rectangles until rewritten (KWIN-NOTES.md 4), here
-            // with the shares they had the other way, which is what the engine's flip keeps.
-            const shares = m.children.map((c) => extent(c.tile, ACROSS[shape.axis]));
+            // with the weights wanted if there are as many (a rotation keeps them, reversed or
+            // not, D18: the leaves are then relabelled in place), else with the shares they had
+            // the other way.
+            const wanted = shape.sizes.kind === "weights" && shape.sizes.weights.length === m.children.length ? shape.sizes.weights : null;
+            const shares = wanted ?? m.children.map((c) => extent(c.tile, ACROSS[shape.axis]));
             const total = shares.reduce((a, b) => a + b, 0);
             const usable = total > 0 && shares.every((s) => s > 0 && Number.isFinite(s));
             this.unlock();
@@ -281,8 +284,16 @@ function extent(t: Tile, axis: Axis): number {
     return axis === "row" ? t.relativeGeometry.width : t.relativeGeometry.height;
 }
 
+/**
+ * Whether a tile at a is where b wants it: a far-below-a-pixel difference
+ * counts as none, unless it moves an edge onto or off the output's edge,
+ * where KWin pads the window fully, by exact comparison (KWIN-NOTES.md 6).
+ * KWin's moves of a neighbour's edge can leave one a rounding error short
+ * of it (0.44 + 0.5599999999999998).
+ */
 function near(a: QRect, b: QRect): boolean {
-    return Math.abs(a.x - b.x) <= EPSILON && Math.abs(a.y - b.y) <= EPSILON && Math.abs(a.width - b.width) <= EPSILON && Math.abs(a.height - b.height) <= EPSILON;
+    const close = Math.abs(a.x - b.x) <= EPSILON && Math.abs(a.y - b.y) <= EPSILON && Math.abs(a.width - b.width) <= EPSILON && Math.abs(a.height - b.height) <= EPSILON;
+    return close && a.x > 0 === b.x > 0 && a.y > 0 === b.y > 0 && a.x + a.width < 1 === b.x + b.width < 1 && a.y + a.height < 1 === b.y + b.height < 1;
 }
 
 /** r divided along axis by weights; the outer edges are r's exactly. */

@@ -8,12 +8,13 @@
 // its name. Names are KGlobalAccel action ids: users' bindings are saved
 // under them, so they never change.
 
-import type { CycleDirection, Direction } from "../engine/index.js";
+import type { CycleDirection, Direction, Rotation } from "../engine/index.js";
 
 /** What a shortcut does; Controller.trigger runs it (actions.ts). */
 export type Action =
-    | { kind: "toggleTiling" | "grow" | "shrink" | "monocle" | "float" | "stack" | "flip" }
+    | { kind: "toggleTiling" | "grow" | "shrink" | "monocle" | "float" | "stack" }
     | { kind: Directional; dir: Direction }
+    | { kind: "rotate"; dir: Rotation }
     | { kind: "cycle"; dir: CycleDirection };
 
 export interface Shortcut {
@@ -82,5 +83,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     { name: "Tessellate Previous", text: "Tessellate: Previous Tab or Monocle Window", key: "Meta+?", action: { kind: "cycle", dir: "previous" } },
     { name: "Tessellate Toggle Float", text: "Tessellate: Float or Tile Window or Selection", key: "Meta+F", action: { kind: "float" } },
     { name: "Tessellate Toggle Stack", text: "Tessellate: Stack or Unstack Window or Selection", key: "Meta+S", action: { kind: "stack" } },
-    { name: "Tessellate Toggle Orientation", text: "Tessellate: Toggle Orientation", key: "Meta+O", action: { kind: "flip" } },
+    // Named for what Meta+O did before it turned the group (PLAN.md D18): the id stays.
+    { name: "Tessellate Toggle Orientation", text: "Tessellate: Rotate Group Clockwise", key: "Meta+O", action: { kind: "rotate", dir: "clockwise" } },
+    { name: "Tessellate Rotate Counterclockwise", text: "Tessellate: Rotate Group Counterclockwise", key: "Meta+Shift+O", action: { kind: "rotate", dir: "counterclockwise" } },
 ];

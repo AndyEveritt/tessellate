@@ -14,7 +14,7 @@ import { addWindow } from "./placement.js";
 import { removeWindow } from "./removal.js";
 import { resize, resized } from "./resize.js";
 import { restoreLayout, type Shape } from "./restore.js";
-import { flip, repairSelection, selectIn, selectOut } from "./selection.js";
+import { repairSelection, rotate, selectIn, selectOut } from "./selection.js";
 import { retracing, stepOf, undo, undoes } from "./retrace.js";
 import { reorderTab, toggleStack } from "./stacks.js";
 import { swap } from "./swap.js";
@@ -92,10 +92,14 @@ export interface ClearSelectionCommand {
     kind: "clearSelection";
 }
 
-/** Meta+O: flip the parent group of the selected node on the active workspace ws (rules doc §5). */
-export interface FlipCommand {
-    kind: "flip";
+/** Which way a group turns: a row turns into a column, and back, as a picture turns a quarter that way. */
+export type Rotation = "clockwise" | "counterclockwise";
+
+/** Meta+O, Meta+Shift+O: turn the parent group of the selected node on the active workspace ws a quarter (rules doc §5; PLAN.md D18). */
+export interface RotateCommand {
+    kind: "rotate";
     ws: WorkspaceKey;
+    dir: Rotation;
 }
 
 /**
@@ -268,7 +272,7 @@ export type Command =
     | SelectOutCommand
     | SelectInCommand
     | ClearSelectionCommand
-    | FlipCommand
+    | RotateCommand
     | ToggleStackCommand
     | ReorderTabCommand
     | ToggleMonocleCommand
@@ -301,7 +305,7 @@ const handlers: Handlers = {
         state.selection = null;
         return [];
     },
-    flip,
+    rotate,
     toggleStack,
     reorderTab,
     toggleMonocle: (state, cmd) => {

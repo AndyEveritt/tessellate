@@ -12,12 +12,12 @@ describe("SHORTCUTS", () => {
         const names = SHORTCUTS.map((s) => s.name);
         expect(new Set(names).size).toBe(names.length);
         expect(SHORTCUTS.every((s) => s.name.startsWith("Tessellate ") && s.text.startsWith("Tessellate: "))).toBe(true);
-        expect(SHORTCUTS.length).toBe(1 + 6 * 4 + 8);
+        expect(SHORTCUTS.length).toBe(1 + 6 * 4 + 9);
     });
 
     it("binds only the keys no Plasma 6.8 default uses (docs/plasma-shortcuts.md), and leaves the colliding ones unbound", () => {
         const arrows = (mods: string) => ["Left", "Right", "Up", "Down"].map((k) => `${mods}+${k}`);
-        const free = ["Meta+Y", "Meta+F", ...arrows("Meta+Ctrl+Alt"), ...arrows("Meta+Alt+Shift"), ...arrows("Meta+Ctrl+Alt+Shift"), "Meta+U", "Meta+Shift+U", "Meta+M", "Meta+/", "Meta+?", "Meta+S", "Meta+O"];
+        const free = ["Meta+Y", "Meta+F", ...arrows("Meta+Ctrl+Alt"), ...arrows("Meta+Alt+Shift"), ...arrows("Meta+Ctrl+Alt+Shift"), "Meta+U", "Meta+Shift+U", "Meta+M", "Meta+/", "Meta+?", "Meta+S", "Meta+O", "Meta+Shift+O"];
         expect(SHORTCUTS.map((s) => s.key).filter((k) => k !== "").sort()).toEqual(free.sort());
         const unbound = SHORTCUTS.filter((s) => s.key === "").map((s) => s.action.kind);
         expect([...new Set(unbound)].sort()).toEqual(["focus", "move", "moveToDesktop"]);

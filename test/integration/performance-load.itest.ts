@@ -123,14 +123,16 @@ describeWithKWin("20 tiled windows on two screens, in a real KWin", () => {
         await session?.stop();
     });
 
-    it("focus moves, flips, resizes and moves: each changed window configured once, the other windows not at all", async () => {
+    it("focus moves, rotations, resizes and moves: each changed window configured once, the other windows not at all", async () => {
         await activate(biggest(probe.latest(), "Virtual-0")!.caption);
         for (let i = 0; i < 2; i++) {
             await op("Focus Right", "Focus Right");
             await op("Focus Left", "Focus Left");
         }
-        await op("Meta+O (flip)", "Toggle Orientation");
-        await op("Meta+O (flip back)", "Toggle Orientation");
+        await op("Meta+O (rotate)", "Toggle Orientation");
+        await op("Meta+O (rotate again, reversing)", "Toggle Orientation");
+        await op("Meta+Shift+O (rotate back)", "Rotate Counterclockwise");
+        await op("Meta+Shift+O (rotate back to the start)", "Rotate Counterclockwise");
         await op("Meta+Alt+Shift+Right (resize)", "Resize Right");
         await op("Meta+Alt+Shift+Left (resize back)", "Resize Left");
         await op("Meta+Shift+Left (move)", "Move Left");

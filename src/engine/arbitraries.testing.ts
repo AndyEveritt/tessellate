@@ -6,7 +6,7 @@
 // the driver's fuzz test, so both explore the layouts the engine can reach.
 
 import fc from "fast-check";
-import type { Command } from "./commands.js";
+import type { Command, Rotation } from "./commands.js";
 import type { Shape } from "./restore.js";
 import type { Direction, WinRef, WorkspaceKey } from "./types.js";
 
@@ -19,6 +19,7 @@ export const wsArb: fc.Arbitrary<WorkspaceKey> = fc.record({
 /** 8 windows. */
 export const winArb: fc.Arbitrary<WinRef> = fc.constantFrom("w0", "w1", "w2", "w3", "w4", "w5", "w6", "w7");
 export const dirArb = fc.constantFrom<Direction>("left", "right", "up", "down");
+export const rotationArb = fc.constantFrom<Rotation>("clockwise", "counterclockwise");
 const areaArb = fc.record({
     x: fc.integer({ min: -2000, max: 2000 }),
     y: fc.integer({ min: 0, max: 100 }),
@@ -52,7 +53,8 @@ export function commandArb({ ws = wsArb, win = winArb, garbageResized = true }: 
         { weight: 2, arbitrary: fc.record({ kind: fc.constant("remove" as const), win }) },
         { weight: 3, arbitrary: fc.record({ kind: fc.constant("focus" as const), win }) },
         { weight: 1, arbitrary: fc.record({ kind: fc.constant("setArea" as const), ws, area: areaArb, output: areaArb }) },
-        { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const, "toggleMonocle" as const, "toggleTiling" as const), ws }) },
+        { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("selectOut" as const, "selectIn" as const, "toggleStack" as const, "toggleMonocle" as const, "toggleTiling" as const), ws }) },
+        { weight: 1, arbitrary: fc.record({ kind: fc.constant("rotate" as const), ws, dir: rotationArb }) },
         { weight: 1, arbitrary: fc.constant({ kind: "clearSelection" as const }) },
         { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("park" as const, "unpark" as const), win, reason: reasonArb }) },
         {

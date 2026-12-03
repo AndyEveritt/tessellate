@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Selection (docs/cosmic-tiling-rules.md §7, cases U1-U11) and the one rule
-// for what a command acts on: selectedNode. Flip (§5) is here because it is
-// the first such command.
+// for what a command acts on: selectedNode. Rotate (§5, PLAN.md D18) is here
+// because it is the first such command.
 
-import type { FlipCommand, SelectInCommand, SelectOutCommand } from "./commands.js";
+import type { RotateCommand, SelectInCommand, SelectOutCommand } from "./commands.js";
 import { focusWindow } from "./focus.js";
 import { rects } from "./geometry.js";
 import { findNode, findWindow, forEachNode, nodeWindows, type Location } from "./tree.js";
@@ -57,11 +57,22 @@ export function selectIn(state: EngineState, cmd: SelectInCommand): string[] {
     return focusWindow(state, { kind: "focus", win: node.kind === "leaf" ? node.window : (node.windows[node.active] as WinRef) });
 }
 
-/** Meta+O: flips the selected node's parent, keeping weights (O1-O5); a root (window or selection) has none: nothing. */
-export function flip(state: EngineState, cmd: FlipCommand): string[] {
+/**
+ * Meta+O, Meta+Shift+O: turns the selected node's parent a quarter (D18).
+ * It changes axis as COSMIC's flip does (O1-O5), and turning clockwise a
+ * column becomes a row in reverse (`row[a, b]` → `column[a, b]` →
+ * `row[b, a]`); counterclockwise the reverse of that, so each undoes the
+ * other. Each child keeps its weight; nested groups are as they were. A
+ * root (window or selection) has no parent: nothing.
+ */
+export function rotate(state: EngineState, cmd: RotateCommand): string[] {
     const ws = state.workspaces.get(wsKey(cmd.ws));
     const parent = ws && selectedNode(state, ws)?.parent;
     if (!parent) return [];
+    if ((parent.axis === "column") === (cmd.dir === "clockwise")) {
+        parent.children.reverse();
+        parent.weights.reverse();
+    }
     parent.axis = parent.axis === "row" ? "column" : "row";
     return [wsKey(cmd.ws)];
 }

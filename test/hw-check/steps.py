@@ -760,8 +760,8 @@ def effect_status() -> str:
     return "Geometry Change not loaded"
 
 
-def flips(c: Check, n: int) -> None:
-    """Flips the active window's group n times, a second or so apart (Meta+O)."""
+def rotations(c: Check, n: int) -> None:
+    """Rotates the active window's group n times clockwise, a second or so apart (Meta+O)."""
     for _ in range(n):
         kwin_shortcut("Tessellate Toggle Orientation")
         time.sleep(c.ui.delay)
@@ -788,12 +788,13 @@ def ui_animations(c: Check) -> None:
     captions = [f"{PREFIX}-anim-{i}" for i in range(1, 7)]
     open_tiled(c, captions[:3])
     c.ui.say(
-        f"Tessellate runs with three windows ({status}). Watch: the layout flips (Meta+O) four",
-        "times. Each window should glide and stretch from its old place to its new one, all",
-        "ending together, smoothly at your screen's refresh rate. The focus frame glides with",
-        "its window (its band may thicken or thin for a moment while the window grows or shrinks).",
+        f"Tessellate runs with three windows ({status}). Watch: the group rotates (Meta+O) four",
+        "times, round to the start. Each window should glide and stretch from its old place to",
+        "its new one, all ending together, smoothly at your screen's refresh rate. The focus frame",
+        "glides with its window (its band may thicken or thin for a moment while the window grows",
+        "or shrinks).",
     )
-    flips(c, 4)
+    rotations(c, 4)
     c.ui.ask("ui-animations-smooth", "Layout changes glide smoothly to the new place, no stutter, flicker or jump", auto=status)
     c.ui.say(
         "In System Settings, General Behavior, move Animation speed a few notches slower, then",
@@ -807,8 +808,8 @@ def ui_animations(c: Check) -> None:
         "down too), and close one window: everything that moves animates. A second change mid-glide",
         "starts a new glide from the frame the first was going to, so it may jump.",
     )
-    flips(c, 2)
-    c.ui.ask("ui-animations-many", "With six windows, flips, resizes and a close still animate without stutter")
+    rotations(c, 2)
+    c.ui.ask("ui-animations-many", "With six windows, rotations, resizes and a close still animate without stutter")
     c.ui.say(
         "Drag a window by its title bar over another and drop it; drag the edge between two",
         "windows. Nothing should animate while you drag: the windows follow the pointer at once.",

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { commandArb, dirArb, winArb } from "./arbitraries.testing.js";
+import { commandArb, dirArb, rotationArb, winArb } from "./arbitraries.testing.js";
 import { checkInvariants, Engine, wsKey, type Command, type Direction } from "./index.js";
 import { canonMarked, scenario } from "./notation.testing.js";
 import { selectedNode } from "./selection.js";
@@ -81,7 +81,8 @@ const shaped: fc.Arbitrary<Command[]> = fc.array(
     fc.oneof(
         { weight: 4, arbitrary: fc.tuple(winArb, fc.option(dirArb, { nil: undefined })).map(([win, side]): Command[] => [{ kind: "add", ws: ws1, win, side }, { kind: "focus", win }]) },
         { weight: 3, arbitrary: winArb.map((win): Command[] => [{ kind: "focus", win }]) },
-        { weight: 2, arbitrary: fc.constantFrom("selectOut" as const, "selectIn" as const, "flip" as const, "toggleStack" as const).map((kind): Command[] => [{ kind, ws: ws1 }]) },
+        { weight: 2, arbitrary: fc.constantFrom("selectOut" as const, "selectIn" as const, "toggleStack" as const).map((kind): Command[] => [{ kind, ws: ws1 }]) },
+        { weight: 1, arbitrary: rotationArb.map((dir): Command[] => [{ kind: "rotate", ws: ws1, dir }]) },
         { weight: 2, arbitrary: fc.tuple(fc.constantFrom("move" as const, "resize" as const, "swap" as const), dirArb).map(([kind, dir]): Command[] => [{ kind, ws: ws1, dir }]) },
         { weight: 1, arbitrary: winArb.map((win): Command[] => [{ kind: "remove", win }]) },
     ),

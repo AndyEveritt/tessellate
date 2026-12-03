@@ -182,9 +182,9 @@ describe("shortcuts: moving", () => {
         // Two children: the edge. Nothing moves, and no Plasma action runs.
         t.press("Tessellate Move Right");
         expect([t.tree(), t.tree(1), b!.output.name, t.active(), t.kwin.plasma]).toEqual(["row[a, b]", "x", "Virtual-0", "b", []]);
-        // row[a, b, c] (c opens beside b, flips into a row, a enters it: M4a).
+        // row[a, b, c] (c opens below b, the column turns counterclockwise into a row, a enters it: M4a).
         t.openAll(["c"]);
-        t.press("Tessellate Toggle Orientation");
+        t.press("Tessellate Rotate Counterclockwise");
         t.kwin.activate(a!);
         t.press("Tessellate Move Right");
         expect(t.tree()).toBe("row[a, b, c]");
@@ -384,7 +384,7 @@ describe("shortcuts: moving", () => {
     });
 });
 
-describe("shortcuts: selection, flip, resize, stack, float", () => {
+describe("shortcuts: selection, rotation, resize, stack, float", () => {
     it("grows and shrinks the selection, highlighting it instead of the focused window; focus elsewhere ends it", () => {
         const t = keys();
         const [a, b, c] = t.openAll(["a", "b", "c"]);
@@ -402,14 +402,20 @@ describe("shortcuts: selection, flip, resize, stack, float", () => {
         expect(t.ui.selection.shown).toBe(null);
     });
 
-    it("flips the parent of the focused window or the selection", () => {
+    it("rotates the parent of the focused window or the selection, clockwise and back (D18)", () => {
         const t = keys();
         t.openAll(["a", "b", "c"]);
         t.press("Tessellate Toggle Orientation");
-        expect(t.tree()).toBe("row[a, row[b, c]]");
+        expect(t.tree()).toBe("row[a, row[c, b]]");
+        t.press("Tessellate Rotate Counterclockwise");
+        expect(t.tree()).toBe("row[a, column[b, c]]");
         t.press("Tessellate Grow Selection");
         t.press("Tessellate Toggle Orientation");
-        expect(t.tree()).toBe("column[a, row[b, c]]");
+        expect(t.tree()).toBe("column[a, column[b, c]]");
+        t.press("Tessellate Toggle Orientation");
+        expect(t.tree()).toBe("row[column[b, c], a]");
+        t.press("Tessellate Rotate Counterclockwise");
+        expect(t.tree()).toBe("column[a, column[b, c]]");
     });
 
     it("resizes by 48 px a step", () => {

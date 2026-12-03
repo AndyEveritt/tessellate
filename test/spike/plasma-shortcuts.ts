@@ -57,7 +57,9 @@ export const PLAN_BINDINGS: PlanBinding[] = [
     free("Meta+?", "Previous (pressed as Meta+Shift+/ on US layouts)"),
     free("Meta+F", "Float / tile"),
     free("Meta+S", "Toggle stack"),
-    free("Meta+O", "Toggle orientation"),
+    free("Meta+O", "Rotate group clockwise"),
+    // Only the Minimize All script's Minimize All Other Windows, off by default.
+    free("Meta+Shift+O", "Rotate group counterclockwise"),
     ...arrows("Meta+Ctrl+Alt+Shift", "Swap with the window in that direction"),
 ];
 

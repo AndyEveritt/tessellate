@@ -136,8 +136,16 @@ describeWithKWin("configures per operation, in a real KWin", () => {
 
     it("rearranging with the keyboard: one each for the windows that move, none for the others", async () => {
         await activate("c");
-        await step("Meta+O (flip)", () => key("Toggle Orientation"), { b: 1, c: 1 }, "row[a, row[b, c]] | e");
-        await step("Meta+O again", () => key("Toggle Orientation"), { b: 1, c: 1 }, "row[a, column[b, c]] | e");
+        // A rotation (D18) that reverses the children reassigns their windows: still one each.
+        await step("Meta+O (rotate)", () => key("Toggle Orientation"), { b: 1, c: 1 }, "row[a, row[c, b]] | e");
+        await step("Meta+Shift+O (rotate back)", () => key("Rotate Counterclockwise"), { b: 1, c: 1 }, "row[a, column[b, c]] | e");
+        // The root, with the column in it: the column moves to the other side and back, its tiles made again.
+        await step("Meta+U (grow the selection)", () => key("Grow Selection"), {}, "row[a, column[b, c]] | e");
+        await step("Meta+O (the selection's parent)", () => key("Toggle Orientation"), { a: 1, b: 1, c: 1 }, "column[a, column[b, c]] | e");
+        await step("Meta+O again", () => key("Toggle Orientation"), { a: 1, b: 1, c: 1 }, "row[column[b, c], a] | e");
+        await step("Meta+Shift+O", () => key("Rotate Counterclockwise"), { a: 1, b: 1, c: 1 }, "column[a, column[b, c]] | e");
+        await step("Meta+Shift+O again", () => key("Rotate Counterclockwise"), { a: 1, b: 1, c: 1 }, "row[a, column[b, c]] | e");
+        await step("Meta+Shift+U (shrink)", () => key("Shrink Selection"), {}, "row[a, column[b, c]] | e");
         await step("Meta+Alt+Shift+Right (resize)", () => key("Resize Right"), { a: 1, b: 1, c: 1 }, "row[a, column[b, c]] | e");
         await step("Meta+Alt+Shift+Left (D16 back)", () => key("Resize Left"), { a: 1, b: 1, c: 1 }, "row[a, column[b, c]] | e");
         await step("Meta+Shift+Left", () => key("Move Left"), { b: 1, c: 1 }, "row[a, row[c, b]] | e");
