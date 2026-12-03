@@ -88,8 +88,8 @@ describeWithKWin("Tessellate on screens at scales 1, 1.5 and 2, one of them vert
     it("a window dragged across screens of other scales lands in the tree it is dropped on (#56, #177)", async () => {
         /**
          * Drags caption by its title bar to `to` as a hand does: press,
-         * move until KWin has untiled it and its client has redrawn at its
-         * own size (a client at scale 2 takes a moment), then on in steps
+         * move until it is out of its tile and its client has redrawn (a
+         * client at scale 2 takes a moment), then on in steps
          * that each wait for KWin's move, hold until the other windows have
          * made room (the zone has taken effect: `preview`, the trees then),
          * and release.
@@ -100,10 +100,11 @@ describeWithKWin("Tessellate on screens at scales 1, 1.5 and 2, one of them vert
             await input.move(from);
             await input.button("left", true);
             await input.move({ x: from.x + 40, y: from.y + 40 });
+            // Out of its tile at its tile's size (Tessellate's, as the move starts: KWIN-NOTES.md 184).
             await probe.waitFor((s) => {
                 const w = windowByCaption(s, caption)!;
-                return !w.tiled && w.frame.width < f.width;
-            }, { description: `${caption} untiled by the move, at its own size` });
+                return !w.tiled && w.frame.width === f.width && w.frame.height === f.height;
+            }, { description: `${caption} untiled by the move, at its tile's size` });
             const target = to(probe.latest());
             for (let i = 1; i <= 8; i++) {
                 const p = { x: Math.round(from.x + ((target.x - from.x) * i) / 8), y: Math.round(from.y + ((target.y - from.y) * i) / 8) };
