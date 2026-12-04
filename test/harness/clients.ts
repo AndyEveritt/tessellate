@@ -25,6 +25,8 @@ export interface TestWindowOptions {
     fixed?: boolean;
     /** Never smaller than minWidth x minHeight, even when KWin asks for less (as some toolkits behave). */
     stubborn?: boolean;
+    /** Never smaller than minWidth x minHeight, taken with the configure that asks for less (as GTK does): KWin keeps the frame's top-left. */
+    firm?: boolean;
     /**
      * Client-side decorations, as GTK and Chromium apps have: the client
      * doesn't ask KWin for a title bar and draws its own, with shadows
@@ -79,6 +81,7 @@ export function testWindowArgs(o: TestWindowOptions): string[] {
     if (o.minHeight !== undefined) args.push(`--tw-min-height=${o.minHeight}`);
     if (o.fixed) args.push("--tw-fixed");
     if (o.stubborn) args.push("--tw-stubborn");
+    if (o.firm) args.push("--tw-firm");
     if (o.slow) args.push(`--tw-slow=${o.slow}`);
     if (o.dialog) args.push("--tw-dialog");
     if (o.color) args.push(`--tw-color=${o.color}`);

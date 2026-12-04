@@ -152,6 +152,47 @@ describe("the pointer following keyboard focus", () => {
         expect(t.calls.length).toBe(2);
     });
 
+    it("goes to a window that keeps a size of its own in its tile, smaller (a terminal's cell grid) or taller (its minimum, under a title bar)", () => {
+        const t = keys();
+        const cells = (n: number) => (s: { width: number; height: number }) => ({ width: s.width - (s.width % n), height: s.height - (s.height % n) });
+        t.openAll(["a"]);
+        const b = t.open("b", { keeps: cells(100) });
+        t.settle();
+        const c = t.open("c", { titleBar: 30, type: { minSize: { width: 150, height: 600 } }, keeps: (s) => ({ width: s.width, height: Math.max(s.height, 600) }) });
+        t.settle();
+        expect([t.tree(), b.frameGeometry, c.frameGeometry]).toEqual([
+            "row[a, column[b, c]]", { x: 804, y: 8, width: 700, height: 400 }, { x: 804, y: 454, width: 788, height: 630 },
+        ]);
+        const centre = (w: Window) => ({ x: w.frameGeometry.x + w.frameGeometry.width / 2, y: w.frameGeometry.y + w.frameGeometry.height / 2 });
+        t.press("Tessellate Focus Up");
+        t.press("Tessellate Focus Down");
+        expect([t.kwin.workspace.activeWindow?.caption, t.calls]).toEqual(["c", [centre(b), centre(c)]]);
+    });
+
+    it("waits for a window that keeps a size of its own to take it where a move put it", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        const b = t.open("b", { keeps: (s) => ({ width: s.width - (s.width % 100), height: s.height - (s.height % 100) }) });
+        t.settle();
+        t.kwin.stall(b, true);
+        t.press("Tessellate Swap Left");
+        expect([t.tree(), t.calls]).toEqual(["row[b, a]", []]);
+        t.kwin.stall(b, false);
+        t.settle();
+        expect([b.frameGeometry, t.calls]).toEqual([{ x: 8, y: 8, width: 700, height: 800 }, [{ x: 358, y: 408 }]]);
+    });
+
+    it("drops a follow still waiting for its window at the next key, so it never moves the pointer later", () => {
+        const t = keys();
+        const [, b] = t.openAll(["a", "b"]);
+        t.kwin.stall(b!, true);
+        t.press("Tessellate Move to Screen Right");
+        t.press("Tessellate Resize Left");
+        t.kwin.stall(b!, false);
+        t.settle();
+        expect(t.calls).toEqual([]);
+    });
+
     it("logs once when KWin's action can't be called, and carries on", () => {
         const t = keys({ fail: true });
         t.openAll(["a", "b"]);
