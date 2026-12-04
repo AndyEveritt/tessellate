@@ -346,6 +346,25 @@ export class Driver {
     }
 
     /**
+     * Whether win's window is in the tile the driver managed it into with
+     * that tile's frame: what fit() asks for, at the size the window's
+     * limits allow (KWin keeps the frame's top-left, KWIN-NOTES.md 168). A
+     * frame merely inside the tile can be the one from before a move (a
+     * move is applied at once, a resize only with the client's ack, 113).
+     */
+    placed(win: WinRef): boolean {
+        const assigned = this.assigned.get(win);
+        const w = this.options.window(win);
+        if (!assigned || !w || w.tile !== assigned.tile) return false;
+        const [name] = JSON.parse(assigned.root) as [string, string];
+        const output = this.workspace.screens.find((o) => o.name === name);
+        if (!output) return false;
+        const want = windowGeometry(assigned.tile, output.geometry);
+        const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+        return sameRect(w.frameGeometry, { ...want, width: clamp(want.width, w.minSize.width, w.maxSize.width), height: clamp(want.height, w.minSize.height, w.maxSize.height) });
+    }
+
+    /**
      * For a window still in the tile the driver managed it into
      * (Window.tile is the tile asked for, KWIN-NOTES.md 93): the name of
      * that tile's output; null for any other window. KWin reports a window

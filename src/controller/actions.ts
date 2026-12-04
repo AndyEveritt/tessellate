@@ -86,6 +86,8 @@ export interface ActionHost {
     osd(message: OsdMessage): void;
     /** windows (Engine.moving's answer) moved by keyboard within or onto ws: the move indicator points out where (indicator.ts). */
     moved(ws: WorkspaceKey, windows: readonly WinRef[]): void;
+    /** The action focused the active window or moved it: the pointer follows it there if the setting says so (pointer.ts). */
+    follow(): void;
 }
 
 /** Where the keys act: the workspace, its engine state, the active window, and whether it (or a selection) is tiled there. */
@@ -167,7 +169,7 @@ export class Actions {
                 this.host.run({ kind: "toggleStack", ws: c.key });
                 return;
             case "rotate":
-                this.host.run({ kind: "rotate", ws: c.key, dir: action.dir });
+                if (this.host.run({ kind: "rotate", ws: c.key, dir: action.dir })) this.host.follow();
                 return;
             case "swap":
                 return this.carry(c.key, "swap", { kind: "swap", ws: c.key, dir: action.dir });
@@ -184,6 +186,15 @@ export class Actions {
     /** The layouts of these workspaces (wsKeys) changed: no going back through them (D17). */
     changed(keys: ReadonlySet<string>): void {
         this.trail.changed(keys);
+    }
+
+    /** Whether a floating window's frame has caught up with the last one asked for it (or the client chose another): not still on its way. */
+    settled(ref: WinRef): boolean {
+        const asked = this.asked.get(ref);
+        const w = this.host.window(ref);
+        if (!asked || !w) return true;
+        const now = rect(w.frameGeometry);
+        return sameRect(asked.to, now) || !asked.trail.some((r) => sameRect(r, now));
     }
 
     /** The window closed (or is no longer managed): forget the frame last asked for it. */
@@ -391,7 +402,9 @@ export class Actions {
     /** A move or swap of key's selected node; if it changed the tree, the move indicator shows where the node went. */
     private carry(key: WorkspaceKey, command: "move" | "swap", cmd: Command): void {
         const windows = this.host.engine.moving(key, command);
-        if (this.host.run(cmd)) this.host.moved(key, windows);
+        if (!this.host.run(cmd)) return;
+        this.host.moved(key, windows);
+        this.host.follow();
     }
 
     /**
@@ -411,7 +424,8 @@ export class Actions {
         const all = treeWindows(engine.state.workspaces.get(wsKey(from))?.root ?? null);
         const before = all.filter((ref) => ref !== last).concat(all.filter((ref) => ref === last));
         const moving = engine.moving(from, "moveTo");
-        if (this.host.run({ kind: "moveTo", from, to, side: OPPOSITE[dir] }) && where.output) this.host.moved(to, moving);
+        const changed = this.host.run({ kind: "moveTo", from, to, side: OPPOSITE[dir] });
+        if (changed && where.output) this.host.moved(to, moving);
         for (const ref of before) {
             const w = this.host.window(ref);
             if (!w || !engine.state.windows.get(ref)?.some((m) => m.ws === wsKey(to))) continue;
@@ -419,6 +433,7 @@ export class Actions {
             if (where.output) workspace.sendClientToScreen(w, where.output);
             if (where.desktop) w.desktops = [where.desktop];
         }
+        if (changed) this.host.follow();
     }
 
     /**
@@ -433,7 +448,7 @@ export class Actions {
     /** Meta+Shift+arrow on a floating window: resizeStep() px that way, never past its work area's edge (nor back from beyond it). */
     private nudge(w: Window, dir: Direction): void {
         const r = this.frame(w);
-        if (this.unstep(w, "nudge", dir, r)) return;
+        if (this.unstep(w, "nudge", dir, r)) return this.host.follow();
         const area = this.workArea(w);
         const to = { ...r };
         const step = this.host.resizeStep();
@@ -442,6 +457,7 @@ export class Actions {
         else if (dir === "down") to.y = Math.max(r.y, Math.min(r.y + step, area.y + area.height - r.height));
         else to.y = Math.min(r.y, Math.max(r.y - step, area.y));
         this.stepped(w, "nudge", dir, r, to);
+        if (!sameRect(r, to)) this.host.follow();
     }
 
     /**
@@ -535,6 +551,7 @@ export class Actions {
         const w = this.host.window(ref);
         if (!w) return;
         this.host.workspace.activeWindow = w;
+        this.host.follow();
         if (key && this.host.engine.state.workspaces.get(wsKey(key))?.monocle) this.host.osd(this.monocle(key, ref));
     }
 

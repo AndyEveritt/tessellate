@@ -20,6 +20,7 @@ import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
 import { HELD_KEY, Memory, type MemoryFile } from "./memory.js";
 import { Places } from "./places.js";
+import { PointerFollow, type PointerWarp } from "./pointer.js";
 import { classify, factsOf, FLOATING_CLASS, INVISIBLE, LOCK_SCREEN, type Verdict } from "./rules.js";
 import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
 import { SHORTCUTS } from "./shortcuts.js";
@@ -72,6 +73,8 @@ export interface ControllerOptions {
      * only on a step of the pointer after its delay (drag.ts).
      */
     clock?: Clock;
+    /** KWin's MoveMouseToFocus (main.qml's Pointer.qml), through which the pointer follows keyboard focus (pointer.ts); without it, it never moves. */
+    pointer?: PointerWarp;
 }
 
 /** The time, and a wait that wakes the controller (a drag's zone delays, drag.ts). */
@@ -131,6 +134,7 @@ export class Controller {
     private readonly actions: Actions;
     private readonly tabBars: TabBarSync;
     private readonly indicator: MoveIndicator;
+    private readonly pointer: PointerFollow;
     private readonly layer: FloatingLayer;
     private readonly connections = new Connections();
     private readonly tracked = new Map<WinRef, Tracked>();
@@ -257,6 +261,7 @@ export class Controller {
             keepingFocus: (f) => this.keepingFocus(f),
             osd: (message) => this.guard.run("osd", () => ui.osd.show(message)),
             moved: (key, windows) => this.indicator.moved(key, windows),
+            follow: () => this.pointer.follow(),
         });
         this.layer = new FloatingLayer({
             engine: this.engine,
@@ -271,6 +276,15 @@ export class Controller {
             flash: ui.destination,
             gap: () => this.settings.gap,
             window: (ref) => this.tracked.get(ref)?.window ?? null,
+        });
+        const warp = options.pointer;
+        this.pointer = new PointerFollow({
+            workspace,
+            enabled: () => this.settings.pointerFollowsFocus,
+            ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
+            placed: (ref) => this.placed(ref),
+            warp: warp ? { centre: (done) => warp.centre(this.guard.wrap("moving the pointer", done)) } : null,
+            log,
         });
         this.tabBars = new TabBarSync({
             engine: this.engine,
@@ -985,6 +999,21 @@ export class Controller {
     }
 
     /**
+     * Whether ref has the frame Tessellate gave it last, where the pointer
+     * can follow it (pointer.ts): tiled on a workspace on screen, it has
+     * its tile's frame; floating on one, no frame Tessellate gave it
+     * (Meta+F's, a nudge's) is still on its way; and it isn't minimised or
+     * being moved.
+     */
+    private placed(ref: WinRef): boolean {
+        const t = this.tracked.get(ref);
+        if (!t || t.moving || t.window.minimized) return false;
+        const tiled = this.tiledOn(ref);
+        if (tiled) return this.places.visible(tiled.key) && this.driver.placed(ref);
+        return !!this.floatingOn(ref) && !t.refit && !t.placing && !this.driver.assignedTile(ref) && this.actions.settled(ref);
+    }
+
+    /**
      * Whether a window Tessellate moved has caught up in KWin: it is in the
      * tile the driver gave it and its frame (what the client has acked)
      * lies in that tile. Clients ack configures in order, so no report from
@@ -1066,6 +1095,7 @@ export class Controller {
         this.guard.run("floating windows above tiled ones", () => this.layer.update());
         this.showHighlights();
         this.guard.run("move indicator", () => this.indicator.show());
+        this.guard.run("pointer", () => this.pointer.update());
         if (this.drag) this.guard.run("drag outlines", () => this.drag?.show());
         if (this.escapeHeld !== (this.drag !== null)) {
             this.escapeHeld = this.drag !== null;
