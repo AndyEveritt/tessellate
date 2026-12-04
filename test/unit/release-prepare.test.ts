@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// tools/release.py's signers, prepare and next, which the maintainer runs to
+// tools/release.py's signers and prepare, which the maintainer runs to
 // cut a release (docs/publishing.md): in a scratch repository with a bare one
 // as its origin, a throwaway SSH key to sign with, the real npm, and
 // test/fixtures/gh.py as gh.
@@ -42,7 +42,7 @@ const FILES = (version: string) => ({
     "package-lock.json": { name: "tessellate", version, lockfileVersion: 3, requires: true, packages: { "": { name: "tessellate", version } } },
 });
 
-/** Released 1.1.0 (tag v1.1.0), then a merge, two commits and master set to 1.2.0, all pushed to the bare origin. */
+/** Released 1.1.0 (tag v1.1.0, package.json's version), then a merge and two commits, all pushed to the bare origin. */
 function scratch() {
     const dir = mkdtempSync(path.join(tmpdir(), "tessellate-prepare-"));
     const repo = path.join(dir, "repo");
@@ -51,10 +51,7 @@ function scratch() {
     git(dir, "init", "-q", repo);
     mkdirSync(path.join(repo, "packaging/rpm"), { recursive: true });
     writeFileSync(path.join(repo, SPEC), "Name: kwin-tessellate\n\n%changelog\n* Wed Dec 02 2026 Maintainer - 1.1.0-1\n- First\n");
-    const write = (version: string) => {
-        for (const [file, value] of Object.entries(FILES(version))) writeFileSync(path.join(repo, file), JSON.stringify(value, null, 2) + "\n");
-    };
-    write("1.1.0");
+    for (const [file, value] of Object.entries(FILES("1.1.0"))) writeFileSync(path.join(repo, file), JSON.stringify(value, null, 2) + "\n");
     git(repo, "add", ".");
     git(repo, "commit", "-q", "-m", "release: 1.1.0");
     git(repo, "tag", "-a", "v1.1.0", "-m", "Tessellate 1.1.0");
@@ -64,8 +61,6 @@ function scratch() {
     git(repo, "merge", "-q", "--no-ff", "-m", "Merge branch 'feat/stacks': stacks keep their order across restarts", "feat/stacks");
     git(repo, "commit", "-q", "--allow-empty", "-m", "fix(drag)!: a dropped window lands where it was dropped");
     git(repo, "commit", "-q", "--allow-empty", "-m", "docs: 100% of the README");
-    write("1.2.0");
-    git(repo, "commit", "-q", "-am", "chore: 1.2.0 in development");
     git(repo, "remote", "add", "origin", origin);
     git(repo, "push", "-q", "origin", "master", "v1.1.0");
     const log = path.join(dir, "gh.log");
@@ -80,12 +75,13 @@ function scratch() {
 const SIGNED = () => ({ RELEASE_ALLOWED_SIGNERS: signer("maintainer") });
 
 describe("release.py prepare", () => {
-    it("sets the version, writes the changelog entry, commits, tags, verifies and pushes both", () => {
+    it("bumps the version, writes the changelog entry, commits, tags, verifies and pushes both", () => {
         const { dir, repo, origin, release } = scratch();
         const notes = path.join(dir, "notes");
         writeFileSync(notes, "# dropped\n- Stacks keep their order\n    across restarts\n\n- 100% of the windows tile\n");
-        const run = release(["prepare", "1.2.0", "--notes", notes, "--yes"], SIGNED());
+        const run = release(["prepare", "minor", "--notes", notes, "--yes"], SIGNED());
         expect(run.status).toBe(0);
+        expect(run.stdout).toContain("minor bumps package.json's version, 1.1.0, to 1.2.0.");
         expect(run.stdout).toContain("gh release download v1.2.0 -D build/release");
         expect(JSON.parse(readFileSync(path.join(repo, "package-lock.json"), "utf8"))).toMatchObject({ version: "1.2.0", packages: { "": { version: "1.2.0" } } });
         const header = `* ${new Date().toDateString()} Maintainer <maintainer@example.com> - 1.2.0-1`;
@@ -126,12 +122,13 @@ describe("release.py prepare", () => {
         };
         refused("1.2.0-nightly.1", "1.2.0-nightly.1 isn't a release's version");
         refused("1.2", "1.2 isn't a release's version");
-        refused("1.1.0", "1.1.0 isn't greater than the latest release, v1.1.0");
-        refused("1.1.1", "1.1.1 is behind package.json's version, 1.2.0");
+        expect(refused("1.1.0", "1.1.0 isn't greater than package.json's version, 1.1.0")).toContain("1.1.0 isn't greater than the latest release, v1.1.0");
+        refused("1.0.9", "1.0.9 isn't greater than package.json's version, 1.1.0");
+        refused("Minor", "Minor isn't a release's version: X.Y.Z, or a pre-release's X.Y.Z-alpha.N, -beta.N or -rc.N (or major, minor or patch)");
         writeFileSync(path.join(repo, SPEC), "* Fri Dec 04 2026 Maintainer - 1.2.0-1\n- Tagged before\n", { flag: "a" });
         git(repo, "commit", "-q", "-am", "an entry for 1.2.0");
         git(repo, "push", "-q", "origin", "master");
-        refused("1.2.0", "has an entry for 1.2.0 already: to tag again, tag and push by hand");
+        refused("minor", "has an entry for 1.2.0 already: to tag again, tag and push by hand");
         refused("1.2.0", "TESSELLATE_VERSION is set", { ...SIGNED(), TESSELLATE_VERSION: "1.2.0" });
         refused("1.2.0", "RELEASE_ALLOWED_SIGNERS isn't set: run `python3 tools/release.py signers`", {});
         // alpha < beta < rc < the release, and pre-release numbers by value.
@@ -181,19 +178,28 @@ describe("release.py prepare", () => {
         expect(run.status).toBe(1);
         expect(git(repo, "status", "--porcelain")).toBe("");
     });
-});
 
-describe("release.py next", () => {
-    it("sets a greater version on clean master, commits it and pushes it", () => {
-        const { repo, origin, release } = scratch();
-        expect(release(["next", "1.2.0"]).stderr).toContain("1.2.0 isn't greater than package.json's version, 1.2.0");
-        const run = release(["next", "1.3.0-rc.1", "--yes"]);
-        expect(run.status).toBe(0);
-        expect(JSON.parse(readFileSync(path.join(repo, "package.json"), "utf8")).version).toBe("1.3.0-rc.1");
-        expect(git(repo, "log", "-1", "--format=%s")).toBe("chore: 1.3.0-rc.1 in development");
-        expect(git(origin, "rev-parse", "master")).toBe(git(repo, "rev-parse", "HEAD"));
-        writeFileSync(path.join(repo, SPEC), "\n", { flag: "a" });
-        expect(release(["next", "1.4.0"]).stderr).toContain("The working tree has uncommitted changes");
+    it("bumps as npm does, finishing a pre-release, and checks the result as a version given", () => {
+        const { repo, release } = scratch();
+        const bumps: [string, string, string][] = [
+            ["0.0.0", "minor", "0.1.0"],
+            ["1.1.0", "patch", "1.1.1"],
+            ["1.1.0", "major", "2.0.0"],
+            ["1.2.0-rc.1", "patch", "1.2.0"],
+            ["1.2.0-rc.1", "minor", "1.2.0"],
+            ["1.2.0-rc.1", "major", "2.0.0"],
+            ["2.0.0-beta.2", "major", "2.0.0"],
+        ];
+        for (const [from, bump, to] of bumps) {
+            writeFileSync(path.join(repo, "package.json"), JSON.stringify({ name: "tessellate", version: from }));
+            const run = release(["prepare", bump, "--yes"], SIGNED());
+            expect(run.stdout, `${from} ${bump}`).toContain(`${bump} bumps package.json's version, ${from}, to ${to}.`);
+            expect(run.stderr).toContain(`Can't prepare the release ${to}:\nThe working tree has uncommitted changes`);
+        }
+        // Behind a tag made by hand: the bump is checked as a version given is, and nothing changes.
+        writeFileSync(path.join(repo, "package.json"), JSON.stringify({ name: "tessellate", version: "1.0.0" }));
+        expect(release(["prepare", "patch"], SIGNED()).stderr).toContain("1.0.1 isn't greater than the latest release, v1.1.0");
+        expect(JSON.parse(readFileSync(path.join(repo, "package.json"), "utf8")).version).toBe("1.0.0");
     });
 });
 
