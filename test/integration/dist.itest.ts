@@ -11,6 +11,7 @@
 // with TESSELLATE_VERSION (tools/kwinscript.py nightly-version), which
 // everything the build makes carries.
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -77,7 +78,7 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
         expect(names.every((n) => n === `${top}/` || n.startsWith(`${top}/`))).toBe(true);
         expect(listing.every((l) => l.split(/\s+/)[1] === "0/0")).toBe(true);
         for (const file of ["README.md", "src/main.ts", "package/metadata.json", "LICENSES/GPL-2.0-or-later.txt", "packaging/arch/PKGBUILD",
-            "packaging/rpm/kwin-tessellate.spec", "tools/dist.py", "build/tessellate/contents/code/main.mjs",
+            "packaging/arch-git/PKGBUILD", "packaging/rpm/kwin-tessellate.spec", "tools/dist.py", "build/tessellate/contents/code/main.mjs",
             "build/tessellate/metadata.json",
             "build/tessellate-toggle/contents/code/applet.mjs", "build/tessellate-toggle/contents/ui/main.qml"]) {
             expect(names).toContain(`${top}/${file}`);
@@ -102,6 +103,14 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
         const spec = readFileSync(path.join(work, "a/kwin-tessellate.spec"), "utf8");
         expect(spec).toMatch(new RegExp(`\\nVersion: +${version.replace(/-/g, "~")}\\n`));
         expect(spec).toContain(`\n%global upstream_version ${version}\n`);
+    });
+
+    it("has an AUR -git recipe makepkg reads, in place of kwin-tessellate", () => {
+        // Building it needs the network (npm ci): packaging/arch-git/PKGBUILD says how to try it.
+        const srcinfo = execFileSync("makepkg", ["--printsrcinfo"], { cwd: path.join(REPO_ROOT, "packaging/arch-git"), encoding: "utf8" });
+        for (const line of ["pkgname = kwin-tessellate-git", "provides = kwin-tessellate", "conflicts = kwin-tessellate", "depends = kwin>=6.8"]) {
+            expect(srcinfo).toContain(line);
+        }
     });
 
     it("installs the packages where KWin and Plasma find system-wide ones", async () => {
