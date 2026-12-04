@@ -5,9 +5,9 @@
 tag before it publishes the release (docs/publishing.md).
 
   verify TAG       fails, saying why, unless TAG is v<version> (package.json's
-                   version) in a release's form, vX.Y.Z or a pre-release's
-                   vX.Y.Z-alpha.N, -beta.N or -rc.N (RELEASE_TAG, the
-                   workflow's tag filters), an annotated tag of HEAD, signed by a key in
+                   version) in a release's form, vX.Y.Z or a release
+                   candidate's vX.Y.Z-rc.N (RELEASE_TAG, the workflow's tag
+                   filters), an annotated tag of HEAD, signed by a key in
                    RELEASE_ALLOWED_SIGNERS (the repository variable: an ssh
                    allowed_signers file's lines), and the RPM spec's
                    %changelog has an entry for the version; and unless
@@ -61,12 +61,13 @@ from pathlib import Path
 from typing import NoReturn
 
 import dist
-from kwinscript import VERSION_ENV, VERSION_FORMAT, package_version
+from kwinscript import VERSION_ENV, package_version
 
 SIGNERS = "RELEASE_ALLOWED_SIGNERS"
-# The tags a release is made from, as release.yml's tag filters have them: alpha, beta and rc sort in that
-# order before the release, in RPM's form (`~`) and Arch's (`-` dropped) alike.
-RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?")
+# The tags a release is made from, as release.yml's tag filters have them: a release, or a release candidate,
+# which sorts before it in RPM's form (`~`) and Arch's (`-` dropped) alike. No alpha or beta: the next patch's
+# would sort before the nightlies of the release before it (kwinscript.py nightly_version).
+RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+(-rc\.\d+)?")
 # What prepare takes in place of a version: npm's bumps of package.json's (`npm version`).
 BUMPS = ("major", "minor", "patch")
 SPEC = dist.SPEC.relative_to(dist.REPO)
@@ -144,7 +145,7 @@ def verify(tag: str) -> None:
     if os.environ.get(VERSION_ENV):
         problems.append(f"{VERSION_ENV} is set: a release is stamped with package.json's version, so unset it.")
     if not RELEASE_TAG.fullmatch(tag):
-        problems.append(f"{tag} isn't a release tag: vX.Y.Z, or a pre-release's vX.Y.Z-alpha.N, -beta.N or -rc.N.")
+        problems.append(f"{tag} isn't a release tag: vX.Y.Z, or a release candidate's vX.Y.Z-rc.N.")
     if tag != f"v{ver}":
         problems.append(f"The tag is {tag}, but package.json's version is {ver}: the tag is v<version>.")
     if not changelog_items(root / SPEC, f"{dist.rpm_version(ver)}-1"):
@@ -353,17 +354,17 @@ NOTES_HELP = """\
 """
 
 
-def version_key(ver: str) -> tuple[tuple[int, ...], bool, tuple[tuple[int, int, str], ...]]:
-    """Semver's precedence for a VERSION_FORMAT version: a pre-release before its release, its identifiers
-    compared in turn, numbers by value and before words, which compare as text (alpha < beta < rc)."""
-    core, _, pre = ver.partition("-")
-    ids = tuple((0, int(i), "") if i.isdigit() else (1, 0, i) for i in pre.split(".")) if pre else ()
-    return tuple(int(n) for n in core.split(".")), not pre, ids
+def version_key(ver: str) -> tuple[int, int, int, int]:
+    """A release's precedence (RELEASE_TAG's form, without the `v`): by MAJOR.MINOR.PATCH, a release candidate
+    X.Y.Z-rc.N before X.Y.Z, and release candidates by number."""
+    core, _, rc = ver.partition("-rc.")
+    major, minor, patch = (int(n) for n in core.split("."))
+    return major, minor, patch, int(rc) if rc else sys.maxsize
 
 
 def newer_problem(ver: str, than: str, what: str) -> str | None:
-    if not VERSION_FORMAT.fullmatch(than):
-        return f"{what}, {than!r}, isn't a version (MAJOR.MINOR.PATCH[-pre-release])."
+    if not RELEASE_TAG.fullmatch(f"v{than}"):
+        return f"{what}, {than!r}, isn't a release's version (X.Y.Z or X.Y.Z-rc.N)."
     return None if version_key(ver) > version_key(than) else f"{ver} isn't greater than {what}, {than}."
 
 
@@ -404,9 +405,7 @@ def release_problems(root: Path, ver: str) -> tuple[list[str], str]:
     if os.environ.get(VERSION_ENV):
         problems.append(f"{VERSION_ENV} is set: a release is stamped with package.json's version, so unset it.")
     if not RELEASE_TAG.fullmatch(tag):
-        problems.append(
-            f"{ver} isn't a release's version: X.Y.Z, or a pre-release's X.Y.Z-alpha.N, -beta.N or -rc.N (or major, minor or patch)."
-        )
+        problems.append(f"{ver} isn't a release's version: X.Y.Z, or a release candidate's X.Y.Z-rc.N (or major, minor or patch).")
     else:
         # package.json holds the last release (docs/publishing.md); a tag may be ahead of it, made by hand.
         problems += filter(None, [newer_problem(ver, current, "package.json's version")])
@@ -611,7 +610,7 @@ def main() -> None:
     keys = commands.add_parser("signers", help=f"add your signing key to the repository variable {SIGNERS}")
     keys.set_defaults(run=lambda args: signers(args.yes))
     cut = commands.add_parser("prepare", help="set the version, write its changelog entry, commit, tag, verify and push")
-    what = "package.json's version bumped, or the version: X.Y.Z or X.Y.Z-alpha.N, -beta.N, -rc.N"
+    what = "package.json's version bumped, or the version: X.Y.Z, or X.Y.Z-rc.N for a release candidate"
     cut.add_argument("version", metavar="major|minor|patch|VERSION", help=what)
     cut.add_argument("--notes", type=Path, help="the release notes' `- ` items, instead of editing a draft")
     cut.set_defaults(run=lambda args: prepare(args.version, args.notes, args.yes, args.push))

@@ -124,18 +124,19 @@ describe("release.py prepare", () => {
         refused("1.2", "1.2 isn't a release's version");
         expect(refused("1.1.0", "1.1.0 isn't greater than package.json's version, 1.1.0")).toContain("1.1.0 isn't greater than the latest release, v1.1.0");
         refused("1.0.9", "1.0.9 isn't greater than package.json's version, 1.1.0");
-        refused("Minor", "Minor isn't a release's version: X.Y.Z, or a pre-release's X.Y.Z-alpha.N, -beta.N or -rc.N (or major, minor or patch)");
+        refused("Minor", "Minor isn't a release's version: X.Y.Z, or a release candidate's X.Y.Z-rc.N (or major, minor or patch)");
         writeFileSync(path.join(repo, SPEC), "* Fri Dec 04 2026 Maintainer - 1.2.0-1\n- Tagged before\n", { flag: "a" });
         git(repo, "commit", "-q", "-am", "an entry for 1.2.0");
         git(repo, "push", "-q", "origin", "master");
         refused("minor", "has an entry for 1.2.0 already: to tag again, tag and push by hand");
         refused("1.2.0", "TESSELLATE_VERSION is set", { ...SIGNED(), TESSELLATE_VERSION: "1.2.0" });
         refused("1.2.0", "RELEASE_ALLOWED_SIGNERS isn't set: run `python3 tools/release.py signers`", {});
-        // alpha < beta < rc < the release, and pre-release numbers by value.
-        git(repo, "tag", "v1.2.0-beta.9");
-        for (const version of ["1.2.0-alpha.10", "1.2.0-beta.8"]) refused(version, `${version} isn't greater than the latest release, v1.2.0-beta.9`);
-        expect(refused("1.2.0-beta.9", "The tag v1.2.0-beta.9 exists already")).toContain("isn't greater");
-        for (const version of ["1.2.0-beta.10", "1.2.0-rc.1", "1.2.0"]) expect(refused(version, "RELEASE_ALLOWED_SIGNERS isn't set", {})).not.toContain("greater");
+        // Release candidates by number, before the release; no alpha or beta.
+        for (const version of ["1.2.0-alpha.1", "1.2.0-beta.1"]) refused(version, `${version} isn't a release's version`);
+        git(repo, "tag", "v1.2.0-rc.9");
+        refused("1.2.0-rc.8", "1.2.0-rc.8 isn't greater than the latest release, v1.2.0-rc.9");
+        expect(refused("1.2.0-rc.9", "The tag v1.2.0-rc.9 exists already")).toContain("isn't greater");
+        for (const version of ["1.2.0-rc.10", "1.2.0"]) expect(refused(version, "RELEASE_ALLOWED_SIGNERS isn't set", {})).not.toContain("greater");
         writeFileSync(path.join(repo, SPEC), "\n", { flag: "a" });
         refused("1.2.0", "The working tree has uncommitted changes");
         git(repo, "checkout", "-q", "--", ".");
@@ -188,7 +189,7 @@ describe("release.py prepare", () => {
             ["1.2.0-rc.1", "patch", "1.2.0"],
             ["1.2.0-rc.1", "minor", "1.2.0"],
             ["1.2.0-rc.1", "major", "2.0.0"],
-            ["2.0.0-beta.2", "major", "2.0.0"],
+            ["2.0.0-rc.2", "major", "2.0.0"],
         ];
         for (const [from, bump, to] of bumps) {
             writeFileSync(path.join(repo, "package.json"), JSON.stringify({ name: "tessellate", version: from }));

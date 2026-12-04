@@ -197,15 +197,14 @@ def version() -> str:
 def nightly_version(repo: Path = REPO) -> str:
     """A nightly build's version for HEAD (of `repo`), after package.json's, which is the last release's (docs/publishing.md):
     of a release X.Y.Z, `X.Y.<Z+1>-nightly.<YYYYMMDD>.g<7 hex digits>`, the next patch's pre-release; of a
-    pre-release X.Y.Z-rc.N (or alpha, beta), `X.Y.Z-rc.N.nightly.<YYYYMMDD>.g<7 hex digits>`. The date is HEAD's
+    release candidate X.Y.Z-rc.N, `X.Y.Z-rc.N.nightly.<YYYYMMDD>.g<7 hex digits>`. The date is HEAD's
     committer date in UTC, so the same commit always gives the same version (and dist.py's tarball, which takes
     the commit's time, the same bytes). RPM (`-` as `~`) and Arch's vercmp (`-` dropped) both sort, checked with
-    each: 0.1.0 < 0.1.1-nightly.<date> < 0.1.1 < 0.2.0 < 1.0.0; 0.1.1-nightly.<date> < 0.2.0-alpha.1;
-    0.2.0-rc.1 < 0.2.0-rc.1.nightly.<date> < 0.2.0-rc.2 < 0.2.0; 0.2.0-alpha.1.nightly.<date> < 0.2.0-beta.1;
-    nightlies of the same release by date. So dnf and pacman upgrade from a release to the nightlies after it
-    and from those to the next release or pre-release, with one exception: the next patch's alpha or beta
-    (0.1.1-alpha.1) sorts before 0.1.1-nightly (`alpha` < `beta` < `nightly` < `rc`), so make a patch's
-    pre-release an rc."""
+    each: 0.1.0 < 0.1.1-nightly.<date> < 0.1.1-rc.1 < 0.1.1 < 0.2.0 < 1.0.0; 0.1.1-nightly.<date> < 0.2.0-rc.1;
+    0.2.0-rc.1 < 0.2.0-rc.1.nightly.<date> < 0.2.0-rc.2 < 0.2.0; nightlies of the same release by date. So dnf
+    and pacman upgrade from a release to the nightlies after it and from those to the next release or release
+    candidate. (An alpha or beta of the next patch would sort before its nightlies, `alpha` < `beta` <
+    `nightly` < `rc`: so releases have no alpha or beta, release.py RELEASE_TAG.)"""
     commit_time, commit = subprocess.run(
         ["git", "log", "-1", "--format=%ct %H"], cwd=repo, capture_output=True, text=True, check=True
     ).stdout.split()

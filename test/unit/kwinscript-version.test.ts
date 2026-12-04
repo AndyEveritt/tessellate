@@ -64,7 +64,7 @@ describe("nightly-version", () => {
     });
 
     it("follows a pre-release's own number after one", () => {
-        for (const released of ["0.2.0-alpha.1", "1.0.0-rc.2"]) {
+        for (const released of ["0.2.0-rc.1", "1.0.0-rc.12"]) {
             const { version, date, commit } = nightly(released);
             expect(version).toBe(`${released}.nightly.${date}.g${commit}`);
         }
