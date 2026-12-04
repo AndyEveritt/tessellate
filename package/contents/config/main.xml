@@ -59,6 +59,10 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <label>Moving a window past the edge of the layout moves it to the next screen</label>
             <default>false</default>
         </entry>
+        <entry name="pointerFollowsFocus" type="Bool">
+            <label>Move the pointer to the window focused with the keyboard</label>
+            <default>false</default>
+        </entry>
         <entry name="floatingClasses" type="String">
             <label>Window classes that default to floating, one per line or separated by commas</label>
             <default></default>

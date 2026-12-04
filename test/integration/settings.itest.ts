@@ -73,7 +73,7 @@ describeWithKWin("the settings page", () => {
         const values = Object.fromEntries(Object.entries(loaded.widgets).map(([k, w]) => [k, w.value]));
         expect(values).toEqual({
             gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1,
-            joinActiveStack: true, moveCrossesScreens: false, floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360,
+            joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360,
             minimumWindowHeight: 240, debug: false,
         });
         // The colour field is off while the accent colour is used (config.ui's connection).

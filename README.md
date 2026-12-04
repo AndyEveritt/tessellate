@@ -233,6 +233,7 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 | Smallest tiled window, 100 to 2000 px each way | `minimumWindowWidth`, `minimumWindowHeight` | 360, 240 |
 | New windows join the active stack | `joinActiveStack` | `true` |
 | Moving a window past the layout's edge moves it to the next screen | `moveCrossesScreens` | `false` |
+| Move the pointer to the window focused with the keyboard: after Tessellate's keys focus another window or move the focused one, the pointer goes to its centre, unless it is over it already (clicks and Alt+Tab never move it) | `pointerFollowsFocus` | `false` |
 | Highlight: border round the active window, dim the other windows (KWin's Dim Inactive effect, which dims every desktop), both, or none | `highlight`: `Border`, `DimInactive`, `Both`, `Off` | `Border` |
 | Border width, 1 to 16 px (the selection's is twice it) | `borderWidth` | 3 |
 | Border colour: the accent colour, or your own | `useAccentColor`; `borderColor` (`#rrggbb`) | `true`; `#3daee9` |

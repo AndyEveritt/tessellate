@@ -25,6 +25,8 @@ export interface Settings {
     joinActiveStack: boolean;
     /** Meta+Shift+arrow at the edge of the layout goes on to the screen that way (PLAN.md D8). */
     moveCrossesScreens: boolean;
+    /** After a keyboard action focuses a window or moves the focused one, the pointer goes to its centre (pointer.ts). */
+    pointerFollowsFocus: boolean;
     /** Window classes (Wayland app ids) or resource names that float by default (Meta+F tiles them), in lower case. */
     floatingClasses: string[];
     /** Meta+Alt+arrow (and Meta+Shift+arrow on a floating window) step, in logical px. */
@@ -37,7 +39,7 @@ export interface Settings {
 }
 
 type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight";
-type BoolKey = "useAccentColor" | "joinActiveStack" | "moveCrossesScreens" | "debug";
+type BoolKey = "useAccentColor" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "debug";
 
 /** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
 export const SETTINGS = {
@@ -51,6 +53,7 @@ export const SETTINGS = {
     borderRadius: { type: "Int", default: -1, min: -1, max: 32 },
     joinActiveStack: { type: "Bool", default: true },
     moveCrossesScreens: { type: "Bool", default: false },
+    pointerFollowsFocus: { type: "Bool", default: false },
     floatingClasses: { type: "String", default: "" },
     keyboardResizeStep: { type: "Int", default: 48, min: 8, max: 400 },
     minimumWindowWidth: { type: "Int", default: 360, min: 100, max: 2000 },
@@ -117,6 +120,7 @@ export function readSettings(read: (key: string) => unknown): Settings {
         borderRadius: int("borderRadius", read("borderRadius")),
         joinActiveStack: bool("joinActiveStack", read("joinActiveStack")),
         moveCrossesScreens: bool("moveCrossesScreens", read("moveCrossesScreens")),
+        pointerFollowsFocus: bool("pointerFollowsFocus", read("pointerFollowsFocus")),
         floatingClasses: classesFor(read("floatingClasses")),
         keyboardResizeStep: int("keyboardResizeStep", read("keyboardResizeStep")),
         minimumWindowWidth: int("minimumWindowWidth", read("minimumWindowWidth")),

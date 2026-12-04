@@ -21,6 +21,8 @@
 // QML below take each change at once (src/controller/settings.ts; PLAN.md,
 // Settings).
 // KeyPreset.qml offers the opt-in key preset, once, and on request.
+// Pointer.qml moves the pointer after keyboard focus, when the
+// pointerFollowsFocus setting asks for it (src/controller/pointer.ts).
 // What Tessellate remembers across logouts (tiling off, monocle, trees by
 // app id) is in a state file of its own (StateFile.qml, stateFile below).
 
@@ -118,6 +120,10 @@ Item {
         id: clock
     }
 
+    Pointer {
+        id: pointer
+    }
+
     StateFile {
         id: stateFile
         standardLocation: StandardPaths.GenericStateLocation
@@ -136,6 +142,7 @@ Item {
             effects: effects,
             screenLock: screenLock,
             clock: clock,
+            pointer: pointer,
             store: stateFile,
             wrapDesktops: () => KWinComponents.Options.rollOverDesktops
         });

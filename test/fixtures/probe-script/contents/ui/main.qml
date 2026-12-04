@@ -950,6 +950,7 @@ Item {
         function onCurrentActivityChanged() { root.schedule("currentActivityChanged"); }
         function onActivitiesChanged() { root.schedule("activitiesChanged"); }
         function onScreensChanged() { root.schedule("screensChanged"); }
+        function onCursorPosChanged() { root.schedule("cursor"); }
     }
 
     KWin.ShortcutHandler {
