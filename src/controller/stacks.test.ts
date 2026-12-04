@@ -169,7 +169,7 @@ describe("stacks: one member shown", () => {
         expect([members(0), t.tree(1)]).toEqual(["row[x, column[_, a+b+c]]", "empty"]);
     });
 
-    it("only the members the driver hid stay put: a shown window KWin reports on another screen, still in its tile, goes there", () => {
+    it("a window KWin reports on another screen while still in its tile stays put, a hidden member or a shown window", () => {
         const t = harness(TWO_OUTPUTS);
         for (const c of ["x", "a", "b", "c"]) {
             t.open(c);
@@ -178,11 +178,11 @@ describe("stacks: one member shown", () => {
         }
         expect([t.tree(0), t.shown()]).toEqual(["row[x, column[_, a+b+c]]", ["c", "x"]]);
         // As after an output comes back: KWin re-reads each window's output from its frame, which a client on a
-        // locked screen hasn't redrawn in its tile (KWIN-NOTES.md 168). A hidden member stays; x goes.
+        // locked screen hasn't redrawn in its tile (KWIN-NOTES.md 168). Neither moves: KWin's own moves untile.
         t.kwin.setOutput(t.win("a"), t.kwin.outputs[1]!);
         t.kwin.setOutput(t.win("x"), t.kwin.outputs[1]!);
         t.settle();
-        expect([t.tree(0), t.tree(1)]).toEqual(["column[_, a+b+c]", "x"]);
+        expect([t.tree(0), t.tree(1)]).toEqual(["row[x, column[_, a+b+c]]", "empty"]);
     });
 });
 

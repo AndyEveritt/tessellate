@@ -161,47 +161,76 @@ describe("Controller: parking", () => {
         expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
     });
 
-    it("follows KWin's report of a tiled window on another screen once, not its slow client's late acks back and forth (KWIN-NOTES.md 100, 168)", () => {
+    it("keeps a window in the tile it was given on that tile's screen, whatever screen KWin reports it on from its frame (KWIN-NOTES.md 100, 168, 191)", () => {
         const t = two();
         const tick = () => t.ticks.splice(0).forEach((f) => f());
         // Not the active window, which KWin's own moves take to the active screen (inTransit).
         t.kwin.activate(t.a);
         t.settle();
-        // KWin reports b on the other screen, still in its tile: Tessellate follows it there.
+        // A late ack (after unlocking, of a configure from before the lock) or an old-size frame: b, still in its tile, is reported on the other screen, and back.
         t.kwin.setOutput(t.b, t.kwin.outputs[1]!);
         tick();
-        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
-        // Its client acks a configure from before, from its old tile, which it is no longer in: reported back there.
+        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "empty"]);
         t.kwin.setOutput(t.b, t.kwin.outputs[0]!);
-        tick();
-        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
-        // It catches up, filling its tile on the other screen.
-        t.settle();
-        expect([t.tree(0), t.tree(1), t.b.output]).toEqual(["a", "b", t.kwin.outputs[1]]);
-        // Arrived, KWin's next report of it elsewhere is followed again.
-        t.kwin.setOutput(t.b, t.kwin.outputs[0]!);
+        t.kwin.setOutput(t.b, t.kwin.outputs[1]!);
         t.settle();
         expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "empty"]);
+        // Its client catches up, at its tile.
+        t.kwin.setOutput(t.b, t.kwin.outputs[0]!);
+        t.settle();
+        // KWin's own Window to Screen untiles it: that is a move, followed.
+        t.kwin.sendToOutput(t.b, t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "b"]);
     });
 
-    it("follows KWin's report after an output change of a window it followed and that hasn't caught up, as under the lock screen (docs/questions.md Q20)", () => {
+    it("sends a monitor's windows back when it comes back, also those KWin already reports there from their frames (docs/questions.md Q20, KWIN-NOTES.md 168)", () => {
         const t = two();
         const tick = () => t.ticks.splice(0).forEach((f) => f());
-        t.open("c", { output: t.kwin.outputs[1]! });
-        t.open("d", { output: t.kwin.outputs[1]! });
+        const right = t.kwin.outputs[1]!;
+        const c = t.open("c", { output: right });
         t.kwin.activate(t.a);
         t.settle();
-        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "row[c, d]"]);
+        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "c"]);
         t.kwin.lock();
-        t.kwin.setOutput(t.b, t.kwin.outputs[1]!);
+        t.kwin.unplug(right);
         t.settle();
-        // b isn't drawn, so it keeps its half of Virtual-0 at its third of Virtual-1's corner: it hasn't arrived.
-        expect([t.tree(0), t.tree(1)]).toEqual(["a", "row[c, column[d, b]]"]);
-        // The monitors change; KWin sets every window's output again from its frame (168): say b's is on Virtual-0.
-        t.kwin.setOutput(t.b, t.kwin.outputs[0]!);
-        t.kwin.signals.screensChanged.emit();
+        expect(t.tree(0)).toBe("row[column[a, c], b]");
+        // It comes back while locked; c's frame isn't drawn at its tile there, and KWin reports it on the returning monitor from it.
+        t.kwin.plug(right);
+        t.kwin.setOutput(c, right);
         tick();
-        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "row[c, d]"]);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "c"]);
+        // Again, KWin putting c back in a tile there itself, its client not acking it (no tileChanged): it is sent back all the same.
+        t.kwin.unplug(right);
+        t.settle();
+        t.kwin.stall(c, true);
+        t.kwin.plug(right);
+        t.kwin.setOutput(c, right);
+        const root = t.kwin.rootTile(right, t.kwin.currentDesktop) as unknown as { tiles: { take(w: unknown): void }[] };
+        root.tiles[0]!.take(t.kwin.impl(c));
+        tick();
+        t.kwin.stall(c, false);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "c"]);
+    });
+
+    it("follows a window KWin tiles on another screen that it already reported there, with no output change (its put-back, KWIN-NOTES.md 163)", () => {
+        const t = two();
+        const right = t.kwin.outputs[1]!;
+        t.open("c", { output: right });
+        t.kwin.activate(t.a);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "c"]);
+        // Reported there from its frame first, which moves nothing; then KWin tiles it there itself.
+        t.kwin.setOutput(t.b, right);
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["row[a, b]", "c"]);
+        const root = t.kwin.rootTile(right, t.kwin.currentDesktop) as unknown as { tiles: { take(w: unknown): void }[] };
+        root.tiles[0]!.take(t.kwin.impl(t.b));
+        t.settle();
+        expect([t.tree(0), t.tree(1)]).toEqual(["a", "row[c, b]"]);
     });
 
     it("fits every window to its tile again once the screen unlocks: a client under the lock screen doesn't take a new size (KWIN-NOTES.md 164, 168)", () => {
