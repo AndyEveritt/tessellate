@@ -34,7 +34,7 @@ Then set up the release workflow and create the projects:
 
 1. **GitHub:** sign tags with your SSH key, if git doesn't already: `git config --global gpg.format ssh` and `git config --global user.signingkey ~/.ssh/<key>.pub`. The workflow publishes a tag only if its signature verifies against the repository variable `RELEASE_ALLOWED_SIGNERS`: one line per key allowed to sign releases, in ssh's allowed_signers format. Set it to yours:
    ```sh
-   echo "<email> namespaces=\"git\" $(cat ~/.ssh/<key>.pub)" | gh variable set RELEASE_ALLOWED_SIGNERS
+   echo "$(git config user.email) namespaces=\"git\" $(git config user.signingkey)" | gh variable set RELEASE_ALLOWED_SIGNERS
    ```
 
    For several maintainers, put each one's line in a file and `gh variable set RELEASE_ALLOWED_SIGNERS < file`. The list is a variable, not a file in the repository, on purpose: whoever can push a tag could add their key to a file in the tagged commit, while only the repository's admins can change a variable.
