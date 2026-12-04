@@ -50,6 +50,12 @@ describeWithKWin("the key preset with Plasma's real shortcuts", () => {
     const changedSince = (now: Bindings) => [...before].filter(([id, keys]) => JSON.stringify(now.get(id) ?? []) !== JSON.stringify(keys)).map(([id]) => id).sort();
     const record = () => tessellateState(probe, "KeyPreset", "record");
     const shortcutsrc = () => readFileSync(path.join(session.dirs.config, "kglobalshortcutsrc"), "utf8");
+    /**
+     * Waits until kglobalshortcutsrc has every line. KGlobalAccel saves it 500 ms after a change, so on a slow machine
+     * a save can fall between an apply's or a restore's D-Bus calls and hold only some of their changes.
+     */
+    const saved = (...lines: RegExp[]) =>
+        eventually(`kglobalshortcutsrc saved with ${lines.join(", ")}`, async () => { const text = shortcutsrc(); return lines.every((l) => l.test(text)); });
     const press = (key: string, modifiers: Modifier[]) => input.keyPress(key, modifiers);
     const active = (caption: string) => probe.waitFor((s) => windowByCaption(s, caption)?.id === s.activeWindow, { description: `${caption} active` });
 
@@ -111,9 +117,10 @@ describeWithKWin("the key preset with Plasma's real shortcuts", () => {
         const r = recordFromText(await record())!;
         expect(r.changes).toHaveLength(TAKEN_FROM.length + PRESET.length);
         // Saved as System Settings saves a shortcut (KGlobalAccel writes kglobalshortcutsrc within 500 ms).
-        await eventually("kglobalshortcutsrc saved", async () => shortcutsrc().includes("\nWindow Quick Tile Left=Meta+Alt+J,Meta+Left,"));
-        expect(shortcutsrc()).toMatch(/\nTessellate Focus Right=Meta\+Right,none,/);
-        expect(shortcutsrc()).toMatch(/\nWindow Quick Tile Right=none,Meta\+Right,/);
+        await saved(
+            /\nWindow Quick Tile Left=Meta\+Alt\+J,Meta\+Left,/, /\nWindow to Next Screen=Meta\+Alt\+N,Meta\+Shift\+Right,/,
+            /\nTessellate Focus Right=Meta\+Right,none,/, /\nWindow Quick Tile Right=none,Meta\+Right,/,
+        );
     });
 
     it("then the keys work as real key presses: focus, move and float", { timeout: 60_000 }, async () => {
@@ -150,8 +157,7 @@ describeWithKWin("the key preset with Plasma's real shortcuts", () => {
     it("restores every binding as it was, the user's customisations included, and saves it", { timeout: 60_000 }, async () => {
         await restore();
         expect(changedSince(await bindings())).toEqual([]);
-        await eventually("kglobalshortcutsrc saved", async () => /\nWindow Quick Tile Right=Meta\+Right,Meta\+Right,/.test(shortcutsrc()));
-        expect(shortcutsrc()).toMatch(/\nTessellate Focus Right=none,none,/);
+        await saved(/\nWindow Quick Tile Right=Meta\+Right,Meta\+Right,/, /\nTessellate Focus Right=none,none,/);
     });
 
     it("restores exactly after an apply interrupted half way", { timeout: 60_000 }, async () => {
