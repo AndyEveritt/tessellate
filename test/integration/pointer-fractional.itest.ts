@@ -67,7 +67,10 @@ describeWithKWin("the pointer following keyboard focus between tiles off whole p
         await active(to);
         await pointerIn(to);
     }
+    /** Focuses caption from outside, with the pointer on its screen first, as a click leaves it: focus coming from another screen brings the pointer too. */
     async function activate(caption: string): Promise<void> {
+        const c = centre(frame(probe.latest(), caption));
+        await place({ x: Math.round(c.x), y: Math.round(c.y) });
         await probe.invoke("activate", { caption });
         await active(caption);
     }

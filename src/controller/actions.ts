@@ -88,6 +88,8 @@ export interface ActionHost {
     moved(ws: WorkspaceKey, windows: readonly WinRef[]): void;
     /** The action focused the active window or moved it: the pointer follows it there if the setting says so (pointer.ts). */
     follow(): void;
+    /** The action made another screen active with nothing of ours to focus there: the pointer goes to its centre if the setting says so (pointer.ts). */
+    followScreen(): void;
 }
 
 /** Where the keys act: the workspace, its engine state, the active window, and whether it (or a selection) is tiled there. */
@@ -326,12 +328,15 @@ export class Actions {
      * KWin's active screen, the one under the pointer once it has moved
      * (KWIN-NOTES.md 94), not the active window's, so this calls whichever
      * of them goes from there to `output`, `dir`'s first; none does, nothing.
+     * The pointer follows to that screen's centre.
      */
     private switchTo(output: Output, dir: Direction): void {
         const { workspace } = this.host;
         const from = workspace.activeScreen;
         const way = [dir, ...DIRECTIONS].find((d) => from && outputInDirection(workspace.screens, from, d, true) === output);
-        if (way) this.plasma(SWITCH_SCREEN[way]);
+        if (!way) return;
+        this.plasma(SWITCH_SCREEN[way]);
+        this.host.followScreen();
     }
 
     /**
