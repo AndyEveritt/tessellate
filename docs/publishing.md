@@ -40,7 +40,7 @@ Then set up the release workflow and create the projects:
    For several maintainers by hand, put each one's line in a file and `gh variable set RELEASE_ALLOWED_SIGNERS < file`. The list is a variable, not a file in the repository, on purpose: whoever can push a tag could add their key to a file in the tagged commit, while only the repository's admins can change a variable.
 
    Also restrict who may create `v*` tags: Settings → Rules → Rulesets → New tag ruleset, targeting `v*`, with Restrict creations, Restrict updates and Restrict deletions on, and the maintainers (Repository admin) in its bypass list.
-2. **COPR:** create a project, for example `tessellate`, with the chroots `fedora-44-x86_64`, `fedora-45-x86_64` and `fedora-rawhide-x86_64`. The package is noarch, so one architecture per release is enough. Fedora 43 and older have KWin 6.7, which Tessellate doesn't support.
+2. **COPR:** create the project `tessellate`, owned by the FAS account `tessellate` (copr.fedorainfracloud.org/coprs/tessellate/tessellate), with the chroots `fedora-44-x86_64`, `fedora-45-x86_64` and `fedora-rawhide-x86_64`. The package is noarch, so one architecture per release is enough. Fedora 43 and older have KWin 6.7, which Tessellate doesn't support.
 3. **OBS:** in your home project (`home:<user>`), add the repository *openSUSE Tumbleweed* (Repositories → Add from a distribution), then create the package (Create Package, or with `osc`, which asks for the account on its first run):
    ```sh
    osc checkout home:<user>
@@ -109,7 +109,7 @@ Users then get it from System Settings → Window Management → KWin Scripts �
 `tools/release.py copr` builds the source RPM from `build/kwin-tessellate.spec` and the tarball (`rpmbuild -bs`), submits it to the project `tessellate` (`copr-cli build`), and waits for it: a failed build in any chroot fails the job. Users install with:
 
 ```sh
-sudo dnf copr enable <user>/tessellate
+sudo dnf copr enable tessellate/tessellate
 sudo dnf install kwin-tessellate
 ```
 
