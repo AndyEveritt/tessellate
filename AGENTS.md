@@ -81,7 +81,7 @@ rpmbuild -bb --define "_topdir $PWD" --define "_sourcedir $PWD" ~-/build/kwin-te
 
 namcap's warnings that `org.kde.kwin` isn't installed and that `kwin` and `kconfig` may not be needed are wrong: KWin provides that module itself, to its scripts, and the applet runs `kwriteconfig6`, from `kconfig`. rpmlint isn't packaged for Arch (`pip install rpmlint` in a venv made with `--system-site-packages`, for rpm's bindings); expected from it: no signature or packager (COPR and OBS add them), no group (Fedora has none), the FSF's old address in the GPL's text (SPDX's copy), and the licence file in each package's `LICENSES/` as well as in `%license`.
 
-To publish a release (the KDE Store, a GitHub release, the AUR, COPR and OBS), follow `docs/publishing.md`.
+A signed tag `v<version>` publishes a release, with no approval step: the workflow `release` (`.github/workflows/release.yml`) runs `tools/release.py verify` (the tag is annotated, at HEAD, `v` and package.json's version, signed by a key in the repository variable `RELEASE_ALLOWED_SIGNERS`, never a file in the tree, and the spec's `%changelog` has the version's entry, a pre-release's version written with `~`, and `TESSELLATE_VERSION` isn't set), then `make ci` and `make dist` in the devcontainer's image, and creates the GitHub release with the tarball, the script and the applet, its notes that entry's `- ` lines (`tools/release.py notes`). The KDE Store, AUR, COPR and OBS follow by hand: the whole checklist is `docs/publishing.md`.
 
 ### Settings
 
