@@ -366,11 +366,12 @@ describe("Controller: the focus frame", () => {
         expect(t.ui.focus.shown).toEqual({ rect: c.frameGeometry, desktops: c.desktops, above: [c] });
     });
 
-    it("is hidden in monocle", () => {
+    it("goes round the monocle window too, once it fills the one tile (with several screens, it shows which has focus)", () => {
         const t = two();
         t.controller.engine.apply([{ kind: "toggleMonocle", ws: KEY }]);
         t.kwin.activate(t.a);
         t.settle();
-        expect(t.ui.focus.shown).toBe(null);
+        expect(t.a.frameGeometry).toEqual({ x: 8, y: 8, width: 1584, height: 884 });
+        expect(t.ui.focus.shown).toEqual({ rect: t.a.frameGeometry, desktops: t.a.desktops, above: [t.a] });
     });
 });

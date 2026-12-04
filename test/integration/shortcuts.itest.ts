@@ -215,13 +215,23 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await tree("row[a, column[b, column[_, c]]]");
         await press("S", ["Meta"]);
         await tree("row[a, column[b, c]]");
+        /** The focus frame 3 px (its default width) round caption, the window monocle shows: with two screens, it shows which has focus. */
+        const framed = (caption: string) => probe.waitFor((x) => {
+            const w = windowByCaption(x, caption);
+            const f = windowByCaption(x, "Tessellate focus frame")?.frame;
+            return !!w && !!f && w.id === x.activeWindow && w.frame.width > 1500
+                && f.x === w.frame.x - 3 && f.y === w.frame.y - 3 && f.width === w.frame.width + 6 && f.height === w.frame.height + 6;
+        }, { description: `the focus frame round ${caption}, filling Virtual-0` });
         await press("M", ["Meta"]);
         await tree("a+b+c");
+        await framed("c");
         await screenshot(session, "3-monocle");
         await press(SLASH, ["Meta"]);
         await active("a");
+        await framed("a");
         await press(SLASH, ["Meta", "Shift"]);
         await active("c");
+        await framed("c");
         await press("M", ["Meta"]);
         await tree("row[a, column[b, c]]");
     });

@@ -131,17 +131,24 @@ describe("Controller: the focus frame round a floating window", () => {
         expect(t.frame()).toEqual(t.around(t.b));
     });
 
-    it("in monocle goes round a floating window over the monocle window, but not round the monocle window", () => {
+    it("in monocle goes round the window shown, filling its tile, following the cycle, and round a floating window over it", () => {
         const t = floating();
         t.kwin.activate(t.b);
         t.press("Tessellate Toggle Monocle");
-        expect(t.frame()).toBe(null);
+        // The one tile, less the gap the band goes in.
+        const full = { x: 8, y: 8, width: 1584, height: 884 };
+        expect([t.b.frameGeometry, t.frame()]).toEqual([full, t.around(t.b)]);
+        t.press("Tessellate Next");
+        expect([t.a.frameGeometry, t.frame()]).toEqual([full, t.around(t.a)]);
         t.kwin.activate(t.d);
         t.settle();
         expect(t.frame()).toEqual(t.around(t.d, DIALOG));
-        t.kwin.activate(t.b);
+        t.kwin.activate(t.a);
         t.settle();
-        expect(t.frame()).toBe(null);
+        expect(t.frame()).toEqual(t.around(t.a));
+        // Leaving monocle: round a in its own tile again.
+        t.press("Tessellate Toggle Monocle");
+        expect([t.a.frameGeometry.width < 1584, t.frame()]).toEqual([true, t.around(t.a)]);
     });
 
     it("follows it: a nudge, a keyboard resize, a move or resize by the app, each at once", () => {
