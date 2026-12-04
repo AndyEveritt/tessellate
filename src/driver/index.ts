@@ -373,23 +373,33 @@ export class Driver {
         return this.assigned.get(win)?.tile ?? null;
     }
 
+    /** The frame win's window has in the tile the driver last managed it into (what fit() asks for); null for a window in no tile of the driver's. */
+    want(win: WinRef): Rect | null {
+        const assigned = this.assigned.get(win);
+        if (!assigned) return null;
+        const [name] = JSON.parse(assigned.root) as [string, string];
+        const output = this.workspace.screens.find((o) => o.name === name);
+        return output ? windowGeometry(assigned.tile, output.geometry) : null;
+    }
+
     /**
      * Whether win's window is in the tile the driver managed it into with
      * that tile's frame: what fit() asks for, at the size the window's
-     * limits allow (KWin keeps the frame's top-left, KWIN-NOTES.md 168). A
-     * frame merely inside the tile can be the one from before a move (a
-     * move is applied at once, a resize only with the client's ack, 113).
+     * limits allow (KWin keeps the frame's top-left, KWIN-NOTES.md 168).
+     * The limits are the client's (Window.minSize and maxSize leave out
+     * the title bar KWin draws, 197). A frame merely inside the tile can be
+     * the one from before a move (a move is applied at once, a resize only
+     * with the client's ack, 113).
      */
     placed(win: WinRef): boolean {
-        const assigned = this.assigned.get(win);
         const w = this.options.window(win);
-        if (!assigned || !w || w.tile !== assigned.tile) return false;
-        const [name] = JSON.parse(assigned.root) as [string, string];
-        const output = this.workspace.screens.find((o) => o.name === name);
-        if (!output) return false;
-        const want = windowGeometry(assigned.tile, output.geometry);
-        const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
-        return sameRect(w.frameGeometry, { ...want, width: clamp(want.width, w.minSize.width, w.maxSize.width), height: clamp(want.height, w.minSize.height, w.maxSize.height) });
+        const want = this.want(win);
+        if (!w || !want || w.tile !== this.assignedTile(win)) return false;
+        const f = w.frameGeometry;
+        const c = w.clientGeometry;
+        const clamp = (v: number, lo: number, hi: number, border: number) => Math.min(Math.max(v, lo + border), hi + border);
+        const width = clamp(want.width, w.minSize.width, w.maxSize.width, f.width - c.width);
+        return sameRect(f, { ...want, width, height: clamp(want.height, w.minSize.height, w.maxSize.height, f.height - c.height) });
     }
 
     /**

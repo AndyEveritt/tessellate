@@ -28,6 +28,7 @@ Window {
     readonly property int initialHeight: Number(opts["height"] || 480)
     readonly property bool fixed: opts["fixed"] !== undefined
     readonly property bool stubborn: opts["stubborn"] !== undefined
+    readonly property bool firm: opts["firm"] !== undefined
     readonly property int slow: Number(opts["slow"] || 0)
     readonly property string app: opts["app"] || ""
 
@@ -61,10 +62,12 @@ Window {
     }
     onWidthChanged: {
         if (stubborn && width < minimumWidth) Qt.callLater(() => { width = minimumWidth; });
+        if (firm && width < minimumWidth) width = minimumWidth;
         busy();
     }
     onHeightChanged: {
         if (stubborn && height < minimumHeight) Qt.callLater(() => { height = minimumHeight; });
+        if (firm && height < minimumHeight) height = minimumHeight;
         busy();
     }
 
