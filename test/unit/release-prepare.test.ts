@@ -113,7 +113,7 @@ describe("release.py prepare", () => {
     });
 
     it("refuses, changing nothing, unless master is clean, at origin, the version a new release's, and the signers known", () => {
-        const { dir, repo, origin, release, state } = scratch();
+        const { dir, repo, release, state } = scratch();
         const notes = path.join(dir, "notes");
         writeFileSync(notes, "- A change\n");
         const refused = (version: string, message: string, vars: Record<string, string> = SIGNED()) => {
@@ -128,6 +128,10 @@ describe("release.py prepare", () => {
         refused("1.2", "1.2 isn't a release's version");
         refused("1.1.0", "1.1.0 isn't greater than the latest release, v1.1.0");
         refused("1.1.1", "1.1.1 is behind package.json's version, 1.2.0");
+        writeFileSync(path.join(repo, SPEC), "* Fri Dec 04 2026 Maintainer - 1.2.0-1\n- Tagged before\n", { flag: "a" });
+        git(repo, "commit", "-q", "-am", "an entry for 1.2.0");
+        git(repo, "push", "-q", "origin", "master");
+        refused("1.2.0", "has an entry for 1.2.0 already: to tag again, tag and push by hand");
         refused("1.2.0", "TESSELLATE_VERSION is set", { ...SIGNED(), TESSELLATE_VERSION: "1.2.0" });
         refused("1.2.0", "RELEASE_ALLOWED_SIGNERS isn't set: run `python3 tools/release.py signers`", {});
         // alpha < beta < rc < the release, and pre-release numbers by value.

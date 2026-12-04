@@ -409,6 +409,8 @@ def release_problems(root: Path, ver: str) -> tuple[list[str], str]:
             problems.append(f"{ver} is behind package.json's version, {current}.")
     if not CHANGELOG.search((root / SPEC).read_text()):
         problems.append(f"{SPEC} has no %changelog line to add the entry under.")
+    elif changelog_items(root / SPEC, f"{dist.rpm_version(ver)}-1"):
+        problems.append(f"{SPEC} has an entry for {ver} already: to tag again, tag and push by hand (docs/publishing.md, step 2).")
     if git(root, "rev-parse", "-q", "--verify", f"refs/tags/{tag}").returncode == 0:
         problems.append(f"The tag {tag} exists already.")
     remote = git(root, "ls-remote", "--tags", "origin", f"refs/tags/{tag}")
