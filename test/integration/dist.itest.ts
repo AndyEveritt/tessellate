@@ -7,7 +7,9 @@
 // script and the panel applet under a fake /usr/share with no Node, and a
 // KWin with that folder on XDG_DATA_DIRS runs the script as a system-wide
 // package: it starts at login when enabled in kwinrc (KWIN-NOTES.md 147);
-// Plasma's package loader finds the applet there.
+// Plasma's package loader finds the applet there. Built as a nightly is,
+// with TESSELLATE_VERSION (tools/kwinscript.py nightly-version), which
+// everything the build makes carries.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -19,8 +21,10 @@ import { describeWithKWin } from "../harness/require-kwin.js";
 
 describeWithKWin("the release tarball and the distro packages' install step", () => {
     const work = path.join(REPO_ROOT, "test-artifacts/.build/dist");
-    const version = (JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as { version: string }).version;
-    const top = `tessellate-${version}`;
+    let version: string;
+    let top: string;
+    /** What dist.py tarball says to a build stamped with another version than its own. */
+    let mismatch: string;
     const tarball = (run: string) => path.join(work, run, `${top}.tar.gz`);
     /** The fake prefix's /usr/share. */
     const datadir = path.join(work, "root/usr/share");
@@ -28,11 +32,22 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
 
     beforeAll(async () => {
         rmSync(work, { recursive: true, force: true });
+        version = (await run("python3", ["tools/kwinscript.py", "nightly-version"])).trim();
+        top = `tessellate-${version}`;
         await withPackageLock(async () => {
+            const held = { TESSELLATE_PACKAGE_LOCK: "" };
+            const dist = (out: string, stamp: string) =>
+                run("python3", ["tools/dist.py", "tarball", "--allow-dirty", "--out", path.join(work, out)], { ...held, TESSELLATE_VERSION: stamp });
             await packageIfStale();
-            // Uncommitted changes are fine here: the test checks the tool, not a release.
-            for (const out of ["a", "b"]) {
-                await run("python3", ["tools/dist.py", "tarball", "--allow-dirty", "--out", path.join(work, out)], { TESSELLATE_PACKAGE_LOCK: "" });
+            try {
+                // build/'s bundles are fresh: this stamps them as `make package` would.
+                await run("python3", ["tools/kwinscript.py", "package"], { ...held, TESSELLATE_VERSION: version });
+                // Uncommitted changes are fine here: the test checks the tool, not a release.
+                for (const out of ["a", "b"]) await dist(out, version);
+                mismatch = await dist("c", "").then(() => "", (e: Error) => e.message);
+            } finally {
+                // As the other test files expect build/'s package: package.json's version.
+                await run("python3", ["tools/kwinscript.py", "package"], { ...held, TESSELLATE_VERSION: "" });
             }
         });
         mkdirSync(path.join(work, "unpacked"));
@@ -73,6 +88,11 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
         expect(names.filter((n) => n.startsWith(`${top}/docs/images`))).toEqual([]);
     });
 
+    it("is refused for a build stamped with another version", () => {
+        expect(mismatch).toContain(`build/tessellate was built as version ${version}, not `);
+        expect(existsSync(path.join(work, "c"))).toBe(false);
+    });
+
     it("writes the recipes with the version and the tarball's checksum", () => {
         const sum = createHash("sha256").update(readFileSync(tarball("a"))).digest("hex");
         const pkgbuild = readFileSync(path.join(work, "a/PKGBUILD"), "utf8");
@@ -95,6 +115,9 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
         // KPackage, which plasmashell finds applets with, lists it among the system-wide ones.
         const applets = await run("kpackagetool6", ["--type=Plasma/Applet", "--list", "--global"], { XDG_DATA_DIRS: datadir, XDG_DATA_HOME: session.dirs.data });
         expect(applets).toContain("org.tessellate.toggle");
+        for (const metadata of ["kwin/scripts/tessellate/metadata.json", "plasma/plasmoids/org.tessellate.toggle/metadata.json"]) {
+            expect((JSON.parse(readFileSync(path.join(datadir, metadata), "utf8")) as { KPlugin: { Version: string } }).KPlugin.Version).toBe(version);
+        }
     });
 
     it("starts with KWin when enabled, from the system-wide package", async () => {

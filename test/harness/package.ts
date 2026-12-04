@@ -152,10 +152,14 @@ export async function packageIfStale(): Promise<void> {
     if (!packageIsFresh()) await run("make", ["--no-print-directory", "package"], { TESSELLATE_PACKAGE_LOCK: "" });
 }
 
+/** Whether build/'s package is newer than every source and has package.json's version (not a nightly's, say). */
 function packageIsFresh(): boolean {
     let built: number;
     try {
         built = statSync(PACKAGE_ARCHIVE).mtimeMs;
+        const json = (file: string): unknown => JSON.parse(readFileSync(path.join(REPO_ROOT, file), "utf8"));
+        const stamped = (json("build/tessellate/metadata.json") as { KPlugin: { Version: string } }).KPlugin.Version;
+        if (stamped !== (json("package.json") as { version: string }).version) return false;
     } catch {
         return false;
     }

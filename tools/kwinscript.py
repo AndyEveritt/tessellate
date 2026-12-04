@@ -8,8 +8,7 @@ script into a running KWin.
            (the same, zipped, for kpackagetool6 and the KDE Store), from package/
            and the bundle build/main.mjs (`make build`); and the panel applet's,
            build/tessellate-toggle/ and build/tessellate-toggle.plasmoid, from
-           applet/ and build/applet.mjs. KPlugin.Version comes from
-           package.json.
+           applet/ and build/applet.mjs. KPlugin.Version is version().
   load     loads the built script into the KWin of this session (your desktop:
            no logout needed), in place of any Tessellate running there.
   unload   unloads Tessellate from this session and removes the loaded copies.
@@ -18,6 +17,12 @@ script into a running KWin.
   applet   shows the built panel applet in a window of its own (plasmawindowed),
            from a fresh copy, until the window is closed. An applet goes in a
            panel only as the user adds it, so `load` doesn't load it.
+  nightly-version
+           prints a nightly build's version for HEAD (nightly_version), to pass
+           as TESSELLATE_VERSION.
+
+A build's version, stamped into both packages and the release tarball
+(tools/dist.py), is package.json's, or TESSELLATE_VERSION's if set (version()).
 
 KWin runs every copy under the id `tessellate`, the installed one's, so its
 settings apply and KWin never runs two (KWIN-NOTES.md 72). Whenever KWin
@@ -32,6 +37,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +45,7 @@ import tempfile
 import time
 import zipfile
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 REPO = Path(__file__).absolute().parents[1]
@@ -62,6 +69,11 @@ APPLET_STAGE = BUILD / APPLET
 APPLET_ARCHIVE = BUILD / f"{APPLET}.plasmoid"
 APPLET_ID = "org.tessellate.toggle"
 APPLET_COPY_PREFIX = "tessellate-applet-dev-"
+# Overrides package.json's version for a build (version()).
+VERSION_ENV = "TESSELLATE_VERSION"
+# MAJOR.MINOR.PATCH and an optional pre-release, as semver writes it but with no build metadata (`+`): the
+# tarball's name and the recipes take it (RPM with `-` as `~`, Arch with `-` dropped), and both take only these.
+VERSION_FORMAT = re.compile(r"\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?")
 
 # test/hw-check isn't a package (its name has a hyphen), so its modules are
 # imported from its directory, as .devcontainer/post_create.py does.
@@ -163,6 +175,40 @@ def package() -> None:
     print(f"Packaged {archives} (version {version})")
 
 
+def package_version() -> str:
+    value: str = json.loads((REPO / "package.json").read_text())["version"]
+    return value
+
+
+def version() -> str:
+    """The version a build stamps: TESSELLATE_VERSION if set and not empty, else package.json's. Exits if it
+    isn't MAJOR.MINOR.PATCH with an optional `-<pre-release>` (VERSION_FORMAT)."""
+    override = os.environ.get(VERSION_ENV, "")
+    value = override or package_version()
+    if not VERSION_FORMAT.fullmatch(value):
+        source = VERSION_ENV if override else "package.json's version"
+        sys.exit(
+            f"{source} is {value!r}: a version is MAJOR.MINOR.PATCH, optionally followed by `-` and dot-separated"
+            " identifiers of letters, digits and `-` (e.g. 1.2.0-rc.1), with no `+` or spaces."
+        )
+    return value
+
+
+def nightly_version() -> str:
+    """`<package.json's version>-nightly.<YYYYMMDD>.g<7 hex digits>` for HEAD: the date is its committer date
+    in UTC, so the same commit always gives the same version (and dist.py's tarball, which takes the commit's
+    time, the same bytes). package.json holds the next release, V (docs/publishing.md), so RPM (`-` as `~`)
+    and Arch's vercmp (`-` dropped) sort a nightly of V after the release before V and before V itself, and
+    nightlies by date. For a pre-release V, 0.2.0-rc.2-nightly.<date>.g<commit> sorts after 0.2.0-rc.1 and
+    before 0.2.0-rc.2. A nightly of 0.2.0 sorts before 0.2.0-rc.1 too (`nightly` < `rc`), so once a
+    pre-release is out, master holds the next pre-release."""
+    commit_time, commit = subprocess.run(
+        ["git", "log", "-1", "--format=%ct %H"], cwd=REPO, capture_output=True, text=True, check=True
+    ).stdout.split()
+    date = datetime.fromtimestamp(int(commit_time), UTC).strftime("%Y%m%d")
+    return f"{package_version()}-nightly.{date}.g{commit[:7]}"
+
+
 def stage_package(source: Path, bundle: bytes, name: str, folder: Path) -> str:
     """The package folder at `folder`, from `source` and the bundle as contents/code/<name>; returns its version."""
     shutil.copytree(source, folder)
@@ -170,10 +216,10 @@ def stage_package(source: Path, bundle: bytes, name: str, folder: Path) -> str:
     (folder / "contents/code" / name).write_bytes(bundle)
     shutil.copytree(REPO / "LICENSES", folder / "LICENSES")
     metadata = json.loads((folder / "metadata.json").read_text())
-    version: str = json.loads((REPO / "package.json").read_text())["version"]
-    metadata["KPlugin"]["Version"] = version
+    stamped = version()
+    metadata["KPlugin"]["Version"] = stamped
     (folder / "metadata.json").write_text(json.dumps(metadata, indent=4, ensure_ascii=False) + "\n")
-    return version
+    return stamped
 
 
 def write_archive(folder: Path, path: Path) -> None:
@@ -291,11 +337,19 @@ def dev(session_file: Path) -> None:
     print(f"Reloaded Tessellate in the session ({time.strftime('%H:%M:%S')}).{note} KWin log: {log}")
 
 
-def check_built() -> None:
-    """Exits unless build/ has a package newer than every source file."""
+def check_built(stamped: str | None = None) -> None:
+    """Exits unless build/ has a package newer than every source file; given a version, unless both packages
+    carry it too (a copy to load runs the same whatever its version)."""
     archives = (ARCHIVE, APPLET_ARCHIVE)
     if not all(a.is_file() for a in archives) or not (STAGE / "contents/code/main.mjs").is_file():
         sys.exit("No package in build/: run `make package` in the devcontainer first.")
+    for folder in (STAGE, APPLET_STAGE) if stamped else ():
+        built_as = json.loads((folder / "metadata.json").read_text())["KPlugin"].get("Version")
+        if built_as != stamped:
+            sys.exit(
+                f"{folder.relative_to(REPO)} was built as version {built_as}, not {stamped}: run `make package` with the"
+                f" same {VERSION_ENV} (set or not)."
+            )
     built = min(a.stat().st_mtime for a in archives)
     for name in SOURCES:
         path = REPO / name
@@ -413,6 +467,7 @@ def main() -> None:
     commands.add_parser("load", help="load the built package into this session's KWin")
     commands.add_parser("unload", help="unload Tessellate from this session's KWin")
     commands.add_parser("applet", help="show the built panel applet in a window, until it is closed")
+    commands.add_parser("nightly-version", help=f"print a nightly build's version for HEAD, for {VERSION_ENV}")
     dev_parser = commands.add_parser("dev", help="package and reload into a running `make session`")
     dev_parser.add_argument("--session", type=Path, default=REPO / "test-artifacts/manual/session.json", help="written by `make session`")
     args = parser.parse_args()
@@ -426,6 +481,8 @@ def main() -> None:
                 unload()
             case "applet":
                 try_applet()
+            case "nightly-version":
+                print(nightly_version())
             case _:
                 dev(args.session)
     except ProbeError as error:
