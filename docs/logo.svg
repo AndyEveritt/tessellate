@@ -7,6 +7,9 @@ Tessellate's logo: windows tiled as Tessellate tiles them, each new one
 splitting the newest along its longer side, lighter the newer it is, in
 Breeze's blues on a Breeze Dark plate. The panel applet's tiling-on icon
 (applet/contents/icons/tiling-on.svg) is the same layout, symbolic.
+
+docs/logo.png is this at 512 px; after a change, render it again:
+rsvg-convert -w 512 -h 512 docs/logo.svg -o docs/logo.png
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <title>Tessellate</title>

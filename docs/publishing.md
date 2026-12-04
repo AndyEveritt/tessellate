@@ -96,7 +96,7 @@ Two products, created on the first release and updated after that (there is no a
 - **Tessellate**, in category *KWin Scripts*: upload the release's `tessellate.kwinscript`.
 - **Tessellate Tiling**, the panel applet, in category *Plasma 6 Extensions* (Plasma's widgets: the category Add Widgets → Get New Widgets lists, `plasmoids.knsrc`): upload the release's `tessellate-toggle.plasmoid`. Its description should say that it needs Tessellate, installed and enabled, and that the user adds it to a panel (right-click the panel → Add or Manage Widgets…). Never name COSMIC in the store's text.
 
-Both products' logo is `docs/logo.svg`, rendered at 256 px: `rsvg-convert -w 256 docs/logo.svg -o logo.png`.
+Both products' logo is `docs/logo.png` (`docs/logo.svg` at 512 px).
 
 On each release:
 
