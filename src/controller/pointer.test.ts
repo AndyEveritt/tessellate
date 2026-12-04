@@ -21,7 +21,7 @@ const OTHER = { x: 2400, y: 450 };
 /**
  * A controller with the setting on (or `on: false`), whose MoveMouseToFocus
  * does what KWin's does: the pointer to the active window's centre
- * (KWIN-NOTES.md 180). `fail`: the call fails instead.
+ * (KWIN-NOTES.md 192). `fail`: the call fails instead.
  */
 function keys(opts: { on?: boolean; fail?: boolean; desktops?: number } = {}) {
     const calls: { x: number; y: number }[] = [];

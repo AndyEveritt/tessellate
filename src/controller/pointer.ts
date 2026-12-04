@@ -9,7 +9,7 @@
 // acks later, KWIN-NOTES.md 26), unless it is over the window already.
 // Scripts can't move the pointer, so KWin's own "Center Pointer in Focused
 // Window" action (MoveMouseToFocus) does it, through KGlobalAccel's
-// invokeShortcut (KWIN-NOTES.md 180; main.qml's Pointer.qml). Only after
+// invokeShortcut (KWIN-NOTES.md 192; main.qml's Pointer.qml). Only after
 // Tessellate's keys: KWin's activation doesn't say what caused it, and a
 // click or Alt+Tab never moves the pointer.
 

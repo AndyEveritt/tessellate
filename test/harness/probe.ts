@@ -79,7 +79,7 @@ export interface ProbeState {
     currentActivity: string;
     activities: string[];
     activeWindow: string | null;
-    /** Pointer position, global logical coordinates. Only reported, not watched: use dump(). */
+    /** Pointer position, global logical coordinates (watched: a report follows each move, debounced as the others are). */
     cursor: { x: number; y: number };
     windows: ProbeWindow[];
     /** Window ids, bottom to top. */

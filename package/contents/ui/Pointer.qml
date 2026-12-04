@@ -4,7 +4,7 @@
 // Moving the pointer, for the pointerFollowsFocus setting
 // (src/controller/pointer.ts): a script can't, so this triggers KWin's own
 // "Center Pointer in Focused Window" action, MoveMouseToFocus, with
-// KGlobalAccel's invokeShortcut, keys or none (KWIN-NOTES.md 180, 155),
+// KGlobalAccel's invokeShortcut, keys or none (KWIN-NOTES.md 192, 155),
 // one DBusCall per call, as Effects.qml calls KWin's effects.
 
 import QtQuick
