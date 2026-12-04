@@ -21,6 +21,8 @@ export interface Settings {
     borderColor: string;
     /** The frames' corner radius in logical px, or -1: as round as the windows' corners (corners.ts). */
     borderRadius: number;
+    /** Tiled windows lose their title bars (Window.noBorder; Driver, title bars). */
+    hideTitleBars: boolean;
     /** New windows join the active stack (PLAN.md D4). */
     joinActiveStack: boolean;
     /** Meta+Shift+arrow at the edge of the layout goes on to the screen that way (PLAN.md D8). */
@@ -39,7 +41,7 @@ export interface Settings {
 }
 
 type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight";
-type BoolKey = "useAccentColor" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "debug";
+type BoolKey = "useAccentColor" | "hideTitleBars" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "debug";
 
 /** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
 export const SETTINGS = {
@@ -51,6 +53,7 @@ export const SETTINGS = {
     borderColor: { type: "String", default: "#3daee9" },
     // -1: match the windows.
     borderRadius: { type: "Int", default: -1, min: -1, max: 32 },
+    hideTitleBars: { type: "Bool", default: false },
     joinActiveStack: { type: "Bool", default: true },
     moveCrossesScreens: { type: "Bool", default: false },
     pointerFollowsFocus: { type: "Bool", default: false },
@@ -118,6 +121,7 @@ export function readSettings(read: (key: string) => unknown): Settings {
         useAccentColor: bool("useAccentColor", read("useAccentColor")),
         borderColor: colorFor(read("borderColor")),
         borderRadius: int("borderRadius", read("borderRadius")),
+        hideTitleBars: bool("hideTitleBars", read("hideTitleBars")),
         joinActiveStack: bool("joinActiveStack", read("joinActiveStack")),
         moveCrossesScreens: bool("moveCrossesScreens", read("moveCrossesScreens")),
         pointerFollowsFocus: bool("pointerFollowsFocus", read("pointerFollowsFocus")),

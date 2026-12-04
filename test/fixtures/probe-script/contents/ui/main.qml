@@ -104,6 +104,8 @@ Item {
             activities: toArray(w.activities),
             frame: rect(w.frameGeometry),
             buffer: rect(w.bufferGeometry),
+            client: rect(w.clientGeometry),
+            noBorder: w.noBorder,
             tiled: !!w.tile,
             tile: pathOf(w.tile),
             quickTile: quickTileOf(w.tile),
@@ -172,6 +174,8 @@ Item {
         w.fullScreenChanged.connect(() => schedule("fullScreen"));
         w.keepAboveChanged.connect(() => schedule("keepAbove"));
         w.captionChanged.connect(() => schedule("caption"));
+        w.clientGeometryChanged.connect(() => schedule("client"));
+        w.decorationPolicyChanged.connect(() => schedule("decoration"));
         w.stackingOrderChanged.connect(() => schedule("stacking"));
         w.interactiveMoveResizeStarted.connect(() => onMove("start", w));
         w.interactiveMoveResizeStepped.connect(() => onMove("step", w));

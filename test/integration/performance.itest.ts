@@ -233,4 +233,17 @@ describeWithKWin("configures per operation, in a real KWin", () => {
         // Before live reflow the drop moved a and c too (a: 1, b: 1, c: 1): now the layout is already there, and only b moves, into the placeholder.
         await step("drop b on a's left half", () => input.button("left", false), { b: 1 }, "row[row[b, a], c] | e");
     });
+
+    it("hidden title bars: one each as they go or come back, and in the same configure as the tile that comes with it", async () => {
+        const bare = (captions: string[], hidden: boolean) => (s: ProbeState) => captions.every((c) => windowByCaption(s, c)?.noBorder === hidden);
+        const all = ["a", "b", "c", "e"];
+        await step("hideTitleBars true", () => setting("hideTitleBars", true), { a: 1, b: 1, c: 1, e: 1 }, "row[row[b, a], c] | e", bare(all, true));
+        await activate("c");
+        await step("open f (splits c)", () => open("f"), { c: [1, 2], f: [2, 3] }, "row[row[b, a], column[c, f]] | e", bare(["f"], true));
+        await step("Meta+F (float f)", () => key("Toggle Float"), { c: 1, f: 1 }, "row[row[b, a], c] | e", bare(["f"], false));
+        await step("Meta+F (tile f)", () => key("Toggle Float"), { c: 1, f: 1 }, "row[row[b, a], column[c, f]] | e", bare(["f"], true));
+        await step("Meta+Y (tiling off)", () => key("Toggle Tiling"), { a: 1, b: 1, c: 1, f: 1 }, "empty | e", bare(["a", "b", "c", "f"], false));
+        await step("Meta+Y (tiling on)", () => key("Toggle Tiling"), { a: 1, b: 1, c: 1, f: 1 }, "row[row[b, a], column[c, f]] | e", bare(["a", "b", "c", "f"], true));
+        await step("hideTitleBars false", () => setting("hideTitleBars", false), { a: 1, b: 1, c: 1, e: 1, f: 1 }, "row[row[b, a], column[c, f]] | e", bare([...all, "f"], false));
+    });
 });

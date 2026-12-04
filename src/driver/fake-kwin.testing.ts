@@ -180,6 +180,12 @@ class FakeWindow {
     readonly keepBelowChanged = new FakeSignal<(keepBelow: boolean) => void>();
     readonly transientChanged = new FakeSignal<() => void>();
     readonly opacityChanged = new FakeSignal<(window: Window, oldOpacity: number) => void>();
+    readonly decorationPolicyChanged = new FakeSignal<() => void>();
+    /** The height of the title bar KWin draws for it (FakeWindowOptions.titleBar); 0: none (it draws its own, or none). */
+    titleBar = 0;
+    /** Decoration policy None (Window.noBorder), and whether the decoration the client last acked has a title bar. */
+    private noBorderValue = false;
+    private decorated = false;
     /** The window it is a transient of (FakeWindowOptions.transientFor). */
     transientFor: Window | null = null;
     private keepAboveValue = false;
@@ -263,6 +269,33 @@ class FakeWindow {
     }
 
     get frameGeometry(): QRect { return this.frame.toQRect(); }
+
+    /** The frame less the title bar, while KWin decorates it (fullscreen: never, XdgToplevelWindow::preferredDecorationMode). */
+    get clientGeometry(): QRect {
+        const f = this.frame.toQRect();
+        const top = this.decorated && !this.fullScreenValue ? this.titleBar : 0;
+        return { x: f.x, y: f.y + top, width: f.width, height: f.height - top };
+    }
+
+    /**
+     * Window::setNoBorder: the policy changes at once, the decoration with
+     * the configure it schedules (XdgToplevelWindow::configureDecoration),
+     * when the client acks it; the frame stays and the client area takes
+     * the title bar's room (sendRoleConfigure).
+     */
+    /** KWin decorates it with a title bar this high from the start, its first configure (FakeWindowOptions.titleBar). */
+    decorate(titleBar: number): void {
+        this.titleBar = titleBar;
+        this.decorated = titleBar > 0 && !this.noBorderValue;
+    }
+
+    get noBorder(): boolean { return this.noBorderValue; }
+    set noBorder(b: boolean) {
+        if (b === this.noBorderValue) return;
+        this.noBorderValue = b;
+        this.configuring = true;
+        this.decorationPolicyChanged.emit();
+    }
     /** Applied once acked, until the tile's next layout (KWIN-NOTES.md 44). */
     set frameGeometry(r: QRect) { this.moveResize(RectF.of(r)); }
 
@@ -395,6 +428,7 @@ class FakeWindow {
             this.fullScreenValue = this.requestedFullScreen;
             this.fullScreenChanged.emit();
         }
+        this.decorated = this.titleBar > 0 && !this.noBorderValue;
     }
 }
 
@@ -893,6 +927,8 @@ export interface FakeWindowOptions {
      * windowAdded (workspace.cpp addWaylandWindow).
      */
     active?: boolean;
+    /** The height of the title bar KWin draws for it (clientGeometry, noBorder); default 0: none, as for a window that draws its own. */
+    titleBar?: number;
     /** Default 1; 0 for a window mapped invisible (KWin reads an X11 client's opacity before windowAdded, KWIN-NOTES.md 171). */
     opacity?: number;
 }
@@ -1212,6 +1248,7 @@ export class FakeKWin {
             (w as unknown as { transient: boolean }).transient = true;
         }
         if (opts.opacity !== undefined) w.opacity = opts.opacity;
+        if (opts.titleBar) w.decorate(opts.titleBar);
         if (opts.active) this.activate(w.api);
         this.signals.windowAdded.emit(w.api);
         return w.api;
