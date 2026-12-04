@@ -36,8 +36,8 @@ Each of these is a KWin script: you install it in System Settings → Window Man
 | Floating windows | Meta+F; dialogs and fixed-size windows float by default; float apps by class; move and resize with keys | Toggle per window; float by class or title, with regular expressions | Toggle per window or all; float by class, title or role; float size and placement options | Toggle per window; window rules |
 | Several screens | Yes; focus and windows cross screens | Yes | Yes; windows that don't fit can overflow to another screen or desktop | No: one screen at a time |
 | Focus highlight | Its own border, in your accent colour with Breeze's corners, or dim the other windows, or both | No | No | Off-screen windows can be dimmed |
-| Hiding title bars | No | Yes, by tiled, active or floating windows | Yes, for tiled windows | No |
-| Mouse follows focus | No | Yes | Yes | Yes |
+| Hiding title bars | Yes, for tiled windows (tabs included); each gets its title bar back as it floats, when tiling goes off and when Tessellate stops | Yes, by tiled, active or floating windows | Yes, for tiled windows | No |
+| Mouse follows focus | Yes, after its keys focus or move a window, unless the pointer is already over it | Yes | Yes | Yes |
 | Layouts kept across logins | Yes, with stacks and sizes, per desktop and screen | With its D-Bus saver, an option | Not documented | Not documented |
 | Panel applet | Yes: shows and toggles tiling, quick settings, every shortcut with its key | No | No | No |
 | Other on-screen UI | Messages on Plasma's on-screen display | A settings popup per desktop and screen (Meta+\\) | A layout chooser and notifications | Notifications |
@@ -61,8 +61,6 @@ Each of these is a KWin script: you install it in System Settings → Window Man
 
 - A choice of ready-made layouts, switched with a key: Polonium and Krohnkite.
 - Scrollable tiling, for ultrawide screens or many windows: Karousel.
-- Hiding title bars on tiled windows: Polonium and Krohnkite.
-- The mouse pointer following the focus: Polonium, Krohnkite and Karousel.
 - Floating windows by title, or with regular expressions: Polonium and Krohnkite.
 - Plasma before 6.8: Polonium from 6.4, Krohnkite and Karousel on any Plasma 6.
 
