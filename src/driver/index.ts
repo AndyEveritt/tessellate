@@ -51,7 +51,7 @@ export interface DriverOptions {
      * layout to put back; the others are dropped.
      */
     held?: Held[];
-    /** Every window in the layouts loses its title bar (titleBars): the hideTitleBars setting. Default false. */
+    /** Every window in the layouts loses its title bar (hideTitleBar): the hideTitleBars setting. Default false. */
     hideTitleBars?: boolean;
     /**
      * Whether KWin hides win's title bar itself: it is maximised and KWin's
@@ -119,7 +119,11 @@ export class Driver {
     private readonly borderless = new Map<WinRef, Window>();
     /** Windows given their title bar back by someone else while in the layouts (the window menu, a rule): theirs till they leave. */
     private readonly keptTitleBar = new Set<WinRef>();
-    /** Windows the driver has hidden the title bar of: given back just now, one has none until its client acks (KWIN-NOTES.md 192). */
+    /**
+     * Windows the driver has hidden the title bar of, so KWin decorates
+     * them: given back just now, one has no title bar until its client acks
+     * (KWIN-NOTES.md 193), which mustn't pass for one drawing its own.
+     */
     private readonly decorated = new Set<WinRef>();
     private readonly options: DriverOptions;
 
@@ -255,7 +259,8 @@ export class Driver {
             // The tiles' minimums come off before the first change and go back on after (minimums.ts).
             new Reconciler(area.height > 0 ? (this.options.headerHeight ?? DEFAULT_HEADER_HEIGHT) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
             const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? area;
-            this.assign(ws, rootKey(ws), built, output);
+            // The user's own layout put back (tight false) keeps its windows' title bars.
+            this.assign(ws, rootKey(ws), built, output, tight);
             const min = this.options.minimumSize;
             if (tight && min && area.width > 0 && area.height > 0) tighten(built.tree, { width: min.width / area.width, height: min.height / area.height });
         } finally {
@@ -820,7 +825,7 @@ export class Driver {
     }
 
     /** Manages each slot's windows into its tile, then unmanages any other window in the root's tiles. */
-    private assign(ws: WorkspaceKey, key: string, built: Built, output: Rect): void {
+    private assign(ws: WorkspaceKey, key: string, built: Built, output: Rect, hide: boolean): void {
         const wanted = new Map<Window, Tile>();
         const slots: { slot: Slot; tile: Tile; carried: WinRef | null }[] = [];
         // The member carried out of its stack (carry), if this root has it: in one of its tiles, or hidden from one.
@@ -852,7 +857,7 @@ export class Driver {
                     const tile = this.quickTile(win, ws);
                     this.snaps.set(ref, { root: key, activity: ws.activity, tile, rel: tile && rectOf(tile.relativeGeometry) });
                 }
-                if (win) this.hideTitleBar(ref, win);
+                if (win && hide) this.hideTitleBar(ref, win);
                 // manage() refuses a window that isn't on the tile's desktop (KWIN-NOTES.md 1).
                 if (!win || (m.tile.windows.indexOf(win) < 0 && !m.tile.manage(win))) continue;
                 wanted.set(win, m.tile);

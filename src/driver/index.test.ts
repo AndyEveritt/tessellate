@@ -332,3 +332,24 @@ describe("minimum sizes (KWIN-NOTES.md 102, 103)", () => {
         expect(mins(t.root)).toEqual(before);
     });
 });
+
+describe("Driver: title bars", () => {
+    it("hides them on the windows it tiles only, and restore() gives them back, never hiding those of the user's own tiles", () => {
+        const kwin = new FakeKWin();
+        const windows = new Map(["a", "b", "u"].map((c) => [c, kwin.addWindow({ caption: c, titleBar: 30 })]));
+        const root = kwin.rootTile(kwin.outputs[0]!, kwin.currentDesktop);
+        // The user's own layout: u in the first of two tiles (the Meta+T editor's).
+        root.split(1 as never);
+        root.tiles[0]!.manage(windows.get("u")!);
+        kwin.flush();
+        const driver = new Driver(kwin.workspace, { window: (ref) => windows.get(ref) ?? null, ref: (w) => w.caption, hideTitleBars: true });
+        const bars = () => [...windows.values()].map((w) => `${w.caption}:${w.noBorder ? "hidden" : "shown"}`);
+        driver.apply(KEY, split("g", "row", [slot("1", "a"), slot("2", "b")]));
+        driver.finish();
+        kwin.flush();
+        expect(bars()).toEqual(["a:hidden", "b:hidden", "u:shown"]);
+        driver.restore();
+        kwin.flush();
+        expect([bars(), root.tiles[0]!.windows.map((w) => w.caption)]).toEqual([["a:shown", "b:shown", "u:shown"], ["u"]]);
+    });
+});
