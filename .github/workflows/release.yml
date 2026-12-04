@@ -16,7 +16,13 @@ name: release
 
 on:
   push:
-    tags: ["v*"]
+    # A release vX.Y.Z or a pre-release vX.Y.Z-alpha.N, -beta.N, -rc.N, as
+    # tools/release.py's RELEASE_TAG ([0-9]+ is one or more digits; `.` is literal).
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"
 
 # One release at a time; a second tag waits rather than cancelling the first.
 concurrency:

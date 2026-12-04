@@ -123,6 +123,19 @@ describe("release.py verify", () => {
         }
     });
 
+    it("passes alpha and beta pre-releases, and refuses a version in any other form", () => {
+        for (const version of ["1.0.0-alpha.2", "1.0.0-beta.1"]) {
+            const dir = repo(version, `* Fri Dec 04 2026 Maintainer - ${version.replace("-", "~")}-1\n- A change\n`);
+            tag(dir, `v${version}`, "signed");
+            expect(release(dir, ["verify", `v${version}`]).status).toBe(0);
+        }
+        for (const version of ["1.0.0-pre.1", "1.0.0-rc1", "1.0", "1.0.0-rc.1.nightly.20261204.gabc1234"]) {
+            const dir = repo(version);
+            tag(dir, `v${version}`, "signed");
+            expectRefused(release(dir, ["verify", `v${version}`]), `v${version} isn't a release tag`);
+        }
+    });
+
     it("refuses a tag that isn't v<package.json's version>, or isn't there", () => {
         const dir = repo("1.2.0");
         tag(dir, "v1.2.1", "signed");

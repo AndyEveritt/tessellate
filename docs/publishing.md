@@ -14,7 +14,7 @@ This is the maintainer's checklist for releasing Tessellate. One release goes ou
 
 Every channel ships the same build. The KDE Store takes `tessellate.kwinscript` and the panel applet's `.plasmoid`. The distro packages build from the release tarball on GitHub. How the tarball and recipes are made is in `AGENTS.md`, "Distro packages".
 
-Pushing a signed tag `v<version>` publishes the GitHub release, with those three files, automatically: the workflow `release` (`.github/workflows/release.yml`) checks the tag, runs `make ci`, builds the files and creates the release, with no approval step. Its second job then publishes the tarball and its recipes to the AUR, COPR and OBS (`tools/release.py aur`, `copr`, `obs`). Only the KDE Store is still updated by hand, from the release's files.
+Pushing a signed tag `v<version>`, in the form `vX.Y.Z` or, for a pre-release, `vX.Y.Z-alpha.N`, `vX.Y.Z-beta.N` or `vX.Y.Z-rc.N` (the workflow ignores other tags, and `verify` refuses them), publishes the GitHub release, with those three files, automatically: the workflow `release` (`.github/workflows/release.yml`) checks the tag, runs `make ci`, builds the files and creates the release, with no approval step. Its second job then publishes the tarball and its recipes to the AUR, COPR and OBS (`tools/release.py aur`, `copr`, `obs`). Only the KDE Store is still updated by hand, from the release's files.
 
 Commands run from the repository root unless a step says otherwise. Steps marked *(devcontainer)* need its tools: Node for the build, and `makepkg`, `rpmbuild`, `copr-cli` and `osc` for publishing to the distros by hand. The others run anywhere with `git` and `gh`.
 
@@ -67,7 +67,7 @@ Then set up the release workflow and create the projects:
 
 ### 2. Set the version and tag it
 
-1. In `package.json`, set `"version"` to the release's version, for example `0.1.0`, or `0.1.0-rc.1` for a pre-release. Nothing else holds the version: `make package` writes it into the three metadata.json files, and `make dist` writes it into the recipes.
+1. In `package.json`, set `"version"` to the release's version, for example `0.1.0`, or for a pre-release `0.1.0-alpha.1`, `0.1.0-beta.1` or `0.1.0-rc.1` (no other forms: the tag must match it, and the workflow runs only for these; RPM and Arch sort alpha, beta and rc in that order, before the release). Nothing else holds the version: `make package` writes it into the three metadata.json files, and `make dist` writes it into the recipes.
 2. Add an entry at the top of `%changelog` in `packaging/rpm/kwin-tessellate.spec`, in the format of the entries below it: `* Wed Dec 02 2026 Your Name <you@example.com> - <version>-1`, then one `- ` line per change. The email is optional. A pre-release's version is written there as RPM writes it, with `~` for `-` (`- 0.1.0~rc.1-1`), as the spec's `Version:` has it. The `- ` lines are also the GitHub release's notes (`python3 tools/release.py notes` prints them), so write them for users.
 3. Commit both, then make a signed tag of the commit and push them:
    ```sh
