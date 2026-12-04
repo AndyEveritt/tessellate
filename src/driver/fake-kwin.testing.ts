@@ -416,7 +416,7 @@ class FakeWindow {
      * configure's top-left (BottomRight gravity), past its tile if the tile
      * moved right or down, and keeps once it is shown again (KWIN-NOTES.md
      * 51, 168). A client that keeps a size of its own (keeps) gets it at
-     * the configure's top-left too, the title bar added (196).
+     * the configure's top-left too, the title bar added (197).
      */
     ack(): void {
         this.send();

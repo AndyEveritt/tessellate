@@ -269,7 +269,7 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 
 ## Q33. When the pointer gives up following a moved window
 
-**Context:** with `pointerFollowsFocus` on, the pointer follows a window a key moved only once the window has arrived (`src/controller/index.ts`, `placed`): with its tile's frame, or with a frame of its own inside its tile that differs from the one it had before. A window that ends up elsewhere (one that grows past its tile in a resize of its own, `KWIN-NOTES.md` 196) or with exactly its old frame never arrives, so the follow waits, and could move the pointer much later. A follow already lapses when focus changes or the pointer moves.
+**Context:** with `pointerFollowsFocus` on, the pointer follows a window a key moved only once the window has arrived (`src/controller/index.ts`, `placed`): with its tile's frame, or with a frame of its own inside its tile that differs from the one it had before. A window that ends up elsewhere (one that grows past its tile in a resize of its own, `KWIN-NOTES.md` 197) or with exactly its old frame never arrives, so the follow waits, and could move the pointer much later. A follow already lapses when focus changes or the pointer moves.
 
 **Options:**
 - A. A waiting follow also lapses at the next Tessellate key, whatever it does; the pointer then stays where it was (`docs/known-issues.md`). Difficulty: low (built). Fragility: low.
