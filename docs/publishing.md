@@ -32,12 +32,12 @@ Set up each account once, before the first release:
 
 Then set up the release workflow and create the projects:
 
-1. **GitHub:** sign tags with your SSH key, if git doesn't already: `git config --global gpg.format ssh` and `git config --global user.signingkey ~/.ssh/<key>.pub`. The workflow publishes a tag only if its signature verifies against the repository variable `RELEASE_ALLOWED_SIGNERS`: one line per key allowed to sign releases, in ssh's allowed_signers format. Set it to yours:
+1. **GitHub:** sign tags with your SSH key, if git doesn't already: `git config --global gpg.format ssh` and `git config --global user.signingkey ~/.ssh/<key>.pub`. The workflow publishes a tag only if its signature verifies against the repository variable `RELEASE_ALLOWED_SIGNERS`: one line per key allowed to sign releases, in ssh's allowed_signers format. Add yours with `python3 tools/release.py signers`, which shows your key's line and the variable's lines and asks before adding it to them. By hand, which replaces them:
    ```sh
    echo "$(git config user.email) namespaces=\"git\" $(git config user.signingkey)" | gh variable set RELEASE_ALLOWED_SIGNERS
    ```
 
-   For several maintainers, put each one's line in a file and `gh variable set RELEASE_ALLOWED_SIGNERS < file`. The list is a variable, not a file in the repository, on purpose: whoever can push a tag could add their key to a file in the tagged commit, while only the repository's admins can change a variable.
+   For several maintainers by hand, put each one's line in a file and `gh variable set RELEASE_ALLOWED_SIGNERS < file`. The list is a variable, not a file in the repository, on purpose: whoever can push a tag could add their key to a file in the tagged commit, while only the repository's admins can change a variable.
 
    Also restrict who may create `v*` tags: Settings → Rules → Rulesets → New tag ruleset, targeting `v*`, with Restrict creations, Restrict updates and Restrict deletions on, and the maintainers (Repository admin) in its bypass list.
 2. **COPR:** create a project, for example `tessellate`, with the chroots `fedora-44-x86_64`, `fedora-45-x86_64` and `fedora-rawhide-x86_64`. The package is noarch, so one architecture per release is enough. Fedora 43 and older have KWin 6.7, which Tessellate doesn't support.
@@ -67,15 +67,9 @@ Then set up the release workflow and create the projects:
 
 ### 2. Set the version and tag it
 
-1. In `package.json`, set `"version"` to the release's version, for example `0.1.0`, or for a pre-release `0.1.0-alpha.1`, `0.1.0-beta.1` or `0.1.0-rc.1` (no other forms: the tag must match it, and the workflow runs only for these; RPM and Arch sort alpha, beta and rc in that order, before the release). Nothing else holds the version: `make package` writes it into the three metadata.json files, and `make dist` writes it into the recipes.
-2. Add an entry at the top of `%changelog` in `packaging/rpm/kwin-tessellate.spec`, in the format of the entries below it: `* Wed Dec 02 2026 Your Name <you@example.com> - <version>-1`, then one `- ` line per change. The email is optional. A pre-release's version is written there as RPM writes it, with `~` for `-` (`- 0.1.0~rc.1-1`), as the spec's `Version:` has it. The `- ` lines are also the GitHub release's notes (`python3 tools/release.py notes` prints them), so write them for users.
-3. Commit both, then make a signed tag of the commit and push them:
-   ```sh
-   git commit -am "release: <version>"
-   git tag -s v<version> -m "Tessellate <version>"
-   git push origin master v<version>
-   ```
-   To check the tag as the workflow will before pushing it: `RELEASE_ALLOWED_SIGNERS="$(gh variable get RELEASE_ALLOWED_SIGNERS)" python3 tools/release.py verify v<version>`.
+On an up-to-date, clean `master`, in the devcontainer, run `python3 tools/release.py prepare <version>`, for example `0.1.0`, or for a pre-release `0.1.0-alpha.1`, `0.1.0-beta.1` or `0.1.0-rc.1` (no other forms: the workflow runs only for these; RPM and Arch sort alpha, beta and rc in that order, before the release). It checks everything first, the version ahead of the last release's, then opens a draft of the release notes in git's editor: a line per change merged since the last release. Keep the ones users care about, reworded for them: they become the spec's `%changelog` entry and the GitHub release's notes. It then sets the version in `package.json` (nothing else holds it: `make package` and `make dist` write it where it goes), adds the entry, shows the diff and asks before it commits `release: <version>` and makes the signed tag `v<version>`, which it checks as the workflow will (`tools/release.py verify`), undoing both if that fails. Last, it asks before it pushes `master` and the tag.
+
+By hand, it is: the version in `package.json`; an entry at the top of `%changelog` in `packaging/rpm/kwin-tessellate.spec`, `* Wed Dec 02 2026 Your Name <you@example.com> - <version>-1` (a pre-release's version with `~` for `-`, `0.1.0~rc.1`) and a `- ` line per change; `git commit -am "release: <version>"`; `git tag -s v<version> -m "Tessellate <version>"`; `git push --atomic origin master v<version>`.
 
 ### 3. The GitHub release and the distro packages (automatic)
 
@@ -133,11 +127,11 @@ sudo zypper install kwin-tessellate
 ### 8. After the release
 
 - Install from at least one channel on a real desktop, and check that the journal says `Tessellate started` (`journalctl --user -b -g Tessellate`), and that "Tessellate Tiling" is in Add Widgets and its icon follows Meta+Y once it is in a panel. A copy installed with `kpackagetool6` in `~/.local/share` hides a distro package's, so remove it first (`kpackagetool6 --type=KWin/Script --remove tessellate`).
-- Set `package.json`'s version on master to the next one, so development builds can't be mistaken for the release.
+- Set `package.json`'s version on master to the next one, so development builds can't be mistaken for the release: `python3 tools/release.py next <version>` (for example `0.2.0`, or `0.2.0-rc.2` after `0.2.0-rc.1`, so nightlies sort between the two) commits `chore: <version> in development` and asks before it pushes it.
 
 ## If something goes wrong
 
-- **The release workflow fails:** its log, and the test artifacts it uploads, say why. A failure in its last step that the next attempt won't repeat (GitHub's side, the network) needs only Re-run jobs. Otherwise, while there is no GitHub release with files for the tag, fix the cause on `master`, delete the tag on GitHub and locally, and tag again (step 2.3):
+- **The release workflow fails:** its log, and the test artifacts it uploads, say why. A failure in its last step that the next attempt won't repeat (GitHub's side, the network) needs only Re-run jobs. Otherwise, while there is no GitHub release with files for the tag, fix the cause on `master`, delete the tag on GitHub and locally, and tag again, by hand, as the version and its entry are there already (step 2's last paragraph, from `git tag -s`):
   ```sh
   git push --delete origin v<version>
   git tag -d v<version>
