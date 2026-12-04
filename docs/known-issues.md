@@ -25,7 +25,7 @@ When you fix one, or find a new one, update this file in the same change.
 
 - **Hidden tabs are minimised.** A stack's other tabs and monocle's other windows are minimised windows: the task manager shows them as minimised, and Plasma's minimise animation plays on every tab switch. Clicking the shown tab's task-manager entry minimises it, and the stack shows its next tab. Overview, Alt+Tab and the task manager do list every window with its content. *Workaround:* turn off the minimise animation (System Settings → Desktop Effects, Squash or Magic Lamp). *Status:* accepted (`PLAN.md`, Window stacks; `KWIN-NOTES.md` 55).
 - **Orca doesn't read the tab bar.** Tab switches are spoken, as the window that becomes active. *Status:* accepted for v1 (`PLAN.md`, Tab-bar accessibility).
-- **Title bars stay in stacks.** Each tab's window keeps its own title bar under the tab bar. *Status:* accepted: title bars are always kept (`PLAN.md`, Decisions log).
+- **Title bars stay in stacks by default.** Each tab's window keeps its own title bar under the tab bar. *Workaround:* turn on "Hide the title bars of tiled windows" in Tessellate's settings: tiled windows, every tab included, lose theirs, and the tab bar is the stack's only header. *Status:* accepted: title bars are kept by default (`PLAN.md`, Decisions log).
 - **No floating stacks, no stacks across screens.** Only tiled windows stack, and a stack is on one screen. *Status:* not built; floating stacks are planned for v1.1.
 
 ## Keyboard
@@ -48,6 +48,7 @@ When you fix one, or find a new one, update this file in the same change.
 
 - **A window bigger than its tile sticks out.** An app that won't shrink below its own minimum size (some toolkits) is centred on its tile and overlaps its neighbours. *Workaround:* float it (Meta+F, or list its class under "Windows that default to floating"). *Status:* KWin and the app (`KWIN-NOTES.md` 62).
 - **Saved layouts need the same windows.** An arrangement comes back only once exactly the same apps' windows (as many of each) are on that desktop and screen; any other mix is placed as usual, and a window with no app id can't be matched. *Status:* accepted (`PLAN.md`, Saved state).
+- **A window can come back without its title bar.** With "Hide the title bars of tiled windows" on, a window can open later still without the title bar Tessellate hid: an X11 app that Plasma restores at login, as KWin saves its title bar's state for the session at logout, and a Wayland app that uses Wayland's session-management protocol to remember its windows, as KWin saves it when the window closes. Tessellate can't tell that from a title bar you hid, so it leaves the window so, floating too. *Workaround:* Alt+F3 (the window menu) → More Actions → No Titlebar and Frame gives it its title bar back. *Status:* KWin (`KWIN-NOTES.md` 195), question Q32.
 - **Tiling is chosen per desktop at runtime only.** There is no setting to tile only some desktops or screens, and the applet has no "tile all desktops". *Workaround:* Meta+Y (or the applet) on each; it is remembered across logins. *Status:* not built.
 
 ## Highlight and animations

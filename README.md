@@ -20,7 +20,7 @@ Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin 
 - **Selection.** Meta+U selects the group around the active window, again for the next group up; Meta+Shift+U selects less. Moves, swaps, stacking, floating and resizing then act on the whole selection, and rotating turns the group around it.
 - **Floating windows.** Meta+F floats a tiled window and tiles it again. Dialogs, utility windows, splash screens and fixed-size windows always float. Apps you list in the settings open floating by default. Floating windows stay above the tiled ones, and can be focused, moved, and resized with mouse and keyboard.
 - **Layouts remembered.** Tiling off, monocle, and each desktop's arrangement of windows (sizes and stacks included) are kept across logins.
-- **Looks like Plasma.** A border in your accent colour round the active window, with corners matching Breeze's (or Plasma's Dim Inactive effect, or both, or neither); messages on Plasma's on-screen display ("Tiling off", "Monocle 2 of 5", "3 windows selected").
+- **Looks like Plasma.** A border in your accent colour round the active window, with corners matching Breeze's (or Plasma's Dim Inactive effect, or both, or neither); messages on Plasma's on-screen display ("Tiling off", "Monocle 2 of 5", "3 windows selected"). Tiled windows keep their title bars, or lose them if you'd rather (a setting): Meta+drag still moves them, and floating windows keep theirs.
 - **Animations.** With the [Geometry Change](#animations) effect installed, windows slide to their new places when the layout changes, at Plasma's animation speed.
 - **Panel applet.** "Tessellate Tiling" shows whether the desktop tiles; click it to toggle tiling. Its popup has quick settings, the tiling keys and a list of every shortcut with its current key.
 
@@ -234,6 +234,7 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 | New windows join the active stack | `joinActiveStack` | `true` |
 | Moving a window past the layout's edge moves it to the next screen | `moveCrossesScreens` | `false` |
 | Move the pointer to the window focused with the keyboard: after Tessellate's keys focus another window or move the focused one, the pointer goes to its centre, unless it is over it already (clicks and Alt+Tab never move it) | `pointerFollowsFocus` | `false` |
+| Hide the title bars of tiled windows (floating windows, and windows on desktops with tiling off, keep theirs; Meta+drag still moves a window, and the border shows the active one) | `hideTitleBars` | `false` |
 | Highlight: border round the active window, dim the other windows (KWin's Dim Inactive effect, which dims every desktop), both, or none | `highlight`: `Border`, `DimInactive`, `Both`, `Off` | `Border` |
 | Border width, 1 to 16 px (the selection's is twice it) | `borderWidth` | 3 |
 | Border colour: the accent colour, or your own | `useAccentColor`; `borderColor` (`#rrggbb`) | `true`; `#3daee9` |
@@ -256,6 +257,7 @@ The main ones; [docs/known-issues.md](docs/known-issues.md) has the full list, w
 - Escape doesn't end a selection, and there is no hold-to-swap mode: a script can't take Escape or see a key being released.
 - The tiling keys' dialog works with the mouse only.
 - Windows on a desktop you aren't looking at when Tessellate stops may keep their tile's size.
+- With title bars hidden, an app restored at login can come back without its title bar: Alt+F3 → More Actions → No Titlebar and Frame gives it back.
 - Stacks of floating windows aren't supported yet.
 - No translations yet.
 
