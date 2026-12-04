@@ -70,8 +70,8 @@ export interface ActionHost {
     window(ref: WinRef): Window | null;
     /** The WinRef of a window the controller manages; null for any other. */
     ref(w: Window): WinRef | null;
-    /** Whether the user floated the window (Meta+F). */
-    floated(ref: WinRef): boolean;
+    /** Whether Meta+F tiles the floating window: the user floated it, or only its floating class (the setting) floats it. */
+    tileable(ref: WinRef): boolean;
     /** The user floats the window, or tiles it again. */
     setFloated(ref: WinRef, floated: boolean): void;
     /** Whether a move to the next desktop past the grid's edge wraps around (KWin's rollOverDesktops). */
@@ -371,14 +371,14 @@ export class Actions {
      * Meta+F: floats every window of the selection, or the active tiled
      * window, raised over the tiles (KWin gives each its pre-tile frame back
      * as the driver lets go of it, and the controller its own size if KWin
-     * kept a tile's); tiles again a window the user floated.
-     * A window the rules float stays floating.
+     * kept a tile's); tiles a window the user floated, or one only its
+     * floating class floats. A window the other rules float stays floating.
      */
     private float(c: Context): void {
         if (!c.ws?.tiling) return;
         const selected = this.host.engine.selection(c.key)?.windows;
         if (!selected && c.ref !== null && !c.tiled) {
-            if (this.host.floated(c.ref)) this.host.setFloated(c.ref, false);
+            if (this.host.tileable(c.ref)) this.host.setFloated(c.ref, false);
             return;
         }
         for (const ref of selected ?? (c.ref !== null ? [c.ref] : [])) {

@@ -25,7 +25,7 @@ export interface Settings {
     joinActiveStack: boolean;
     /** Meta+Shift+arrow at the edge of the layout goes on to the screen that way (PLAN.md D8). */
     moveCrossesScreens: boolean;
-    /** Window classes (Wayland app ids) or resource names that always float, in lower case. */
+    /** Window classes (Wayland app ids) or resource names that float by default (Meta+F tiles them), in lower case. */
     floatingClasses: string[];
     /** Meta+Alt+arrow (and Meta+Shift+arrow on a floating window) step, in logical px. */
     keyboardResizeStep: number;

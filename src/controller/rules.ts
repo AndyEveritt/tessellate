@@ -63,10 +63,18 @@ export const INVISIBLE: Verdict = { kind: "ignore", why: "invisible (opacity 0),
 export const LOCK_SCREEN: Verdict = { kind: "ignore", why: "a client KWin started itself: the lock screen" };
 
 /**
+ * A window that would tile but for the floatingClasses setting: it floats
+ * by default, and Meta+F can tile it (Controller.floats).
+ */
+export const FLOATING_CLASS: Verdict = { kind: "float", why: "a floating class (settings)" };
+
+/**
  * The rules, first match wins. Ignored windows get no commands at all: they
  * are not windows a user arranges. Floating ones are managed (focus history,
- * moves) but never tiled. `floatingClasses` (the setting, in lower case)
- * floats a window whose class or resource name is one of them, in any case.
+ * moves) but not tiled. `floatingClasses` (the setting, in lower case)
+ * floats a window whose class or resource name is one of them, in any case,
+ * if no other rule floats it: FLOATING_CLASS, the one verdict the user can
+ * override.
  */
 export function classify(f: WindowFacts, floatingClasses: readonly string[] = []): Verdict {
     if (!f.managed || f.deleted) return { kind: "ignore", why: "not a managed client" };
@@ -78,9 +86,6 @@ export function classify(f: WindowFacts, floatingClasses: readonly string[] = []
     if (f.pid >= 0 && f.resourceName === KWIN_OWN_CLIENT) return LOCK_SCREEN;
     if (!f.moveable && !f.moveableAcrossScreens && !f.resizeable) return { kind: "ignore", why: "placed by the session, not the user: a layer-shell surface (the logout screen, a full-screen overlay)" };
     if (f.opacity === 0) return INVISIBLE;
-    if (floatingClasses.length > 0 && (floatingClasses.indexOf(f.resourceClass.toLowerCase()) >= 0 || floatingClasses.indexOf(f.resourceName.toLowerCase()) >= 0)) {
-        return { kind: "float", why: "a floating class (settings)" };
-    }
     if (f.specialWindow) return { kind: "float", why: "a special window (splash, toolbar, notification, OSD, ...)" };
     if (f.popupWindow) return { kind: "float", why: "a popup" };
     if (f.dialog) return { kind: "float", why: "a dialog" };
@@ -90,6 +95,7 @@ export function classify(f: WindowFacts, floatingClasses: readonly string[] = []
     if (isFixedSize(f)) return { kind: "float", why: "fixed size" };
     // The engine keeps a window in one tree per activity (PLAN.md, Activities).
     if (f.desktops !== 1) return { kind: "float", why: "on several desktops" };
+    if (floatingClasses.length > 0 && (floatingClasses.indexOf(f.resourceClass.toLowerCase()) >= 0 || floatingClasses.indexOf(f.resourceName.toLowerCase()) >= 0)) return FLOATING_CLASS;
     return { kind: "tile", why: "a normal window" };
 }
 

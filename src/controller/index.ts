@@ -20,7 +20,7 @@ import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
 import { HELD_KEY, Memory, type MemoryFile } from "./memory.js";
 import { Places } from "./places.js";
-import { classify, factsOf, INVISIBLE, LOCK_SCREEN } from "./rules.js";
+import { classify, factsOf, FLOATING_CLASS, INVISIBLE, LOCK_SCREEN, type Verdict } from "./rules.js";
 import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
 import { SHORTCUTS } from "./shortcuts.js";
 import { forEachStack, TabBarSync } from "./tabbars.js";
@@ -103,8 +103,12 @@ interface Tracked {
     parked: ParkReason[];
     /** An interactive move or resize in progress (KWIN-NOTES.md 30). */
     moving: "move" | "resize" | null;
-    /** The user floated it (Meta+F): it floats whatever the rules say. */
-    floated: boolean;
+    /**
+     * The user floated it (true) or tiled it (false), with Meta+F or a drop:
+     * it floats whatever the rules say, or tiles if only its floating class
+     * floats it (floats). null: as the rules say.
+     */
+    floated: boolean | null;
     /** Its own size: its frame while untiled and floating, not maximised or fullscreen. */
     own: { width: number; height: number } | null;
     /** Floated by Meta+F: once the driver has let go of it, it gets its own size back (refit). */
@@ -236,7 +240,10 @@ export class Controller {
             floatingFrames: (key) => this.floatingFrames(key),
             window: (ref) => this.tracked.get(ref)?.window ?? null,
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
-            floated: (ref) => this.tracked.get(ref)?.floated ?? false,
+            tileable: (ref) => {
+                const t = this.tracked.get(ref);
+                return !!t && this.floats(t) && (t.floated === true || this.verdict(t) === FLOATING_CLASS);
+            },
             setFloated: (ref, floated) => {
                 const t = this.tracked.get(ref);
                 if (!t) return;
@@ -486,7 +493,7 @@ export class Controller {
         if (verdict === INVISIBLE) this.watchInvisible(w);
         if (verdict === LOCK_SCREEN) this.greeters.add(ref);
         if (verdict.kind === "ignore") return;
-        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: false, own: null, refit: false, placing: false };
+        const t: Tracked = { window: w, ref, place: "", activities: [], connections: new Connections(), parked: [], moving: null, floated: null, own: null, refit: false, placing: false };
         this.noteOwnSize(t);
         this.tracked.set(ref, t);
         const on = <A extends unknown[]>(signal: { connect(f: (...a: A) => void): void; disconnect(f: (...a: A) => void): void }, context: string, f: (...a: A) => void) =>
@@ -891,6 +898,23 @@ export class Controller {
         return output === null ? keys : keys.map((k) => ({ ...k, output }));
     }
 
+    /** What the rules say of the window. Visible as far as they go: a window faded out keeps floating or tiling as it was (watchInvisible). */
+    private verdict(t: Tracked): Verdict {
+        return classify({ ...factsOf(t.window), opacity: 1 }, this.settings.floatingClasses);
+    }
+
+    /**
+     * Whether the window floats: as the rules say, unless the user floated
+     * it, or tiled one that only its floating class floats (the setting is
+     * a default, PLAN.md, Floating exceptions).
+     */
+    private floats(t: Tracked): boolean {
+        const verdict = this.verdict(t);
+        if (t.floated === true) return true;
+        if (t.floated === false && verdict === FLOATING_CLASS) return false;
+        return verdict.kind !== "tile";
+    }
+
     /**
      * Sends the window to its workspaces if they or its floating state
      * changed: KWin or the user moved it to another output, desktop or
@@ -899,8 +923,7 @@ export class Controller {
      * and added again, since remove takes it out of every activity.
      */
     private place(t: Tracked): void {
-        // Visible as far as the rules go: a window faded out keeps floating or tiling as it was (watchInvisible).
-        const floating = t.floated || classify({ ...factsOf(t.window), opacity: 1 }, this.settings.floatingClasses).kind !== "tile";
+        const floating = this.floats(t);
         const keys = this.keysOf(t);
         const place = JSON.stringify([keys.map(wsKey), floating]);
         // Moved to another screen by Tessellate, a window gets there in KWin

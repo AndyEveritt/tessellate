@@ -16,7 +16,7 @@ Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin 
 - **Stacks.** Meta+S turns a window, or a selected group, into a stack of tabs, and dropping a window on the middle of another stacks them. Meta+Shift+arrows move a window into a stack beside it and a tab back out. Each stack has a tab bar in your colour scheme: click a tab to show it, middle-click to close it, scroll to switch, drag to reorder or drag it out to put it elsewhere. New windows join the active stack (a setting).
 - **Monocle.** Meta+M shows one window at a time, filling the screen; Meta+/ and Meta+Shift+/ go through the others. The layout is kept.
 - **Selection.** Meta+U selects the group around the active window, again for the next group up; Meta+Shift+U selects less. Moves, swaps, stacking, floating and resizing then act on the whole selection, and rotating turns the group around it.
-- **Floating windows.** Meta+F floats a tiled window and tiles it again. Dialogs, utility windows, splash screens and fixed-size windows always float, as do apps you list in the settings. Invisible windows, such as the one Xwayland Video Bridge keeps open for screen sharing, are left alone until they show. Floating windows stay above the tiled ones, the focus keys reach them too, and the move and resize keys move and resize them.
+- **Floating windows.** Meta+F floats a tiled window and tiles it again. Dialogs, utility windows, splash screens and fixed-size windows always float. Apps you list in the settings open floating, and Meta+F tiles one. Invisible windows, such as the one Xwayland Video Bridge keeps open for screen sharing, are left alone until they show. Floating windows stay above the tiled ones, the focus keys reach them too, and the move and resize keys move and resize them.
 - **The opposite arrow goes back.** After Meta+Left, Meta+Right returns to the window you came from, not its neighbour. The same goes for moves, swaps and resizes: the opposite key undoes them, step by step.
 - **Layouts remembered.** Tiling off, monocle, and each desktop's arrangement of windows (sizes and stacks included) are kept across logins. An arrangement comes back when the same apps' windows are open on that desktop and screen again.
 - **Looks like Plasma.** A border in your accent colour round the active window, with corners matching Breeze's (or Plasma's Dim Inactive effect, or both, or neither); messages on Plasma's on-screen display ("Tiling off", "Monocle 2 of 5", "3 windows selected").
@@ -225,7 +225,7 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 | Border width, 1 to 16 px (the selection's is twice it) | `borderWidth` | 3 |
 | Border colour: the accent colour, or your own | `useAccentColor`; `borderColor` (`#rrggbb`) | `true`; `#3daee9` |
 | Corner radius: match the windows (-1), or 0 to 32 px | `borderRadius` | -1 |
-| Windows that always float: window classes, such as `org.kde.kcalc` (Window Rules → Detect Window Properties shows a window's), one per line or comma-separated | `floatingClasses` | none |
+| Windows that default to floating (Meta+F tiles one): window classes, such as `org.kde.kcalc` (Window Rules → Detect Window Properties shows a window's), one per line or comma-separated | `floatingClasses` | none |
 | Log every layout change, for bug reports | `debug` | `false` |
 
 The settings are kept in `~/.config/kwinrc`, group `[Script-tessellate]`. You can also change them from a terminal, and Tessellate applies them within a second; `--delete` instead of a value restores the default:

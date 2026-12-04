@@ -46,7 +46,7 @@ When you fix one, or find a new one, update this file in the same change.
 
 ## Windows and layouts
 
-- **A window bigger than its tile sticks out.** An app that won't shrink below its own minimum size (some toolkits) is centred on its tile and overlaps its neighbours. *Workaround:* float it (Meta+F, or list its class under "Windows that always float"). *Status:* KWin and the app (`KWIN-NOTES.md` 62).
+- **A window bigger than its tile sticks out.** An app that won't shrink below its own minimum size (some toolkits) is centred on its tile and overlaps its neighbours. *Workaround:* float it (Meta+F, or list its class under "Windows that default to floating"). *Status:* KWin and the app (`KWIN-NOTES.md` 62).
 - **Saved layouts need the same windows.** An arrangement comes back only once exactly the same apps' windows (as many of each) are on that desktop and screen; any other mix is placed as usual, and a window with no app id can't be matched. *Status:* accepted (`PLAN.md`, Saved state).
 - **Tiling is chosen per desktop at runtime only.** There is no setting to tile only some desktops or screens, and the applet has no "tile all desktops". *Workaround:* Meta+Y (or the applet) on each; it is remembered across logins. *Status:* not built.
 

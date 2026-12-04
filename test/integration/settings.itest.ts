@@ -121,11 +121,15 @@ describeWithKWin("the settings page", () => {
         await page({ borderColor: "#3daee9" });
     });
 
-    it("floats the windows of a class put in the list, and tiles them again when it is taken out", async () => {
+    it("floats the windows of a class put in the list, Meta+F tiling one, and tiles them again when it is taken out", async () => {
         const cls = windowByCaption(probe.latest(), "st-a")!.resourceClass;
         await page({ floatingClasses: `steam\\n${cls.toUpperCase()}` });
         await probe.waitFor((s) => !windowByCaption(s, "st-a")!.tiled && !windowByCaption(s, "st-b")!.tiled, { description: "both floating" });
         expect((await page()).loaded.widgets.floatingClasses?.value).toBe(`steam\n${cls.toUpperCase()}`);
+        // They float by default only: Meta+F tiles one.
+        await probe.invoke("activate", { caption: "st-a" });
+        await session.invokeShortcut("Tessellate Toggle Float");
+        await probe.waitFor((s) => !!windowByCaption(s, "st-a")!.tiled && !windowByCaption(s, "st-b")!.tiled, { description: "st-a tiled, st-b floating" });
         await page({ floatingClasses: "steam" });
         await tiled(8);
         expect([count(STARTED), count(STOPPED)]).toEqual([1, 0]);
