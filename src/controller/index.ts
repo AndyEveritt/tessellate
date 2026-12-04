@@ -6,7 +6,7 @@
 // screen (PLAN.md, Architecture). It reads KWin but never writes tiles
 // (enforced by eslint.config.js).
 
-import type { Output, Tile, Window } from "kwin-api";
+import type { Output, Tile, VirtualDesktop, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
 import { Engine, wsKey, type Command, type EngineOptions, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
@@ -79,7 +79,7 @@ export interface ControllerOptions {
      * only on a step of the pointer after its delay (drag.ts).
      */
     clock?: Clock;
-    /** KWin's MoveMouseToFocus (main.qml's Pointer.qml), through which the pointer follows keyboard focus (pointer.ts); without it, it never moves. */
+    /** KWin's MoveMouseToFocus and MoveMouseToCenter (main.qml's Pointer.qml), through which the pointer follows focus (pointer.ts); without them, it never moves. */
     pointer?: PointerWarp;
 }
 
@@ -280,6 +280,7 @@ export class Controller {
             osd: (message) => this.guard.run("osd", () => ui.osd.show(message)),
             moved: (key, windows) => this.indicator.moved(key, windows),
             follow: () => this.pointer.follow(),
+            followScreen: () => this.pointer.screen(),
         });
         this.layer = new FloatingLayer({
             engine: this.engine,
@@ -302,7 +303,10 @@ export class Controller {
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
             want: (ref) => this.driver.want(ref),
             placed: (ref, since) => this.placed(ref, since),
-            warp: warp ? { centre: (done) => warp.centre(this.guard.wrap("moving the pointer", done)) } : null,
+            warp: warp ? {
+                centre: (done) => warp.centre(this.guard.wrap("moving the pointer", done)),
+                screen: (done) => warp.screen(this.guard.wrap("moving the pointer", done)),
+            } : null,
             log,
         });
         this.tabBars = new TabBarSync({
@@ -478,11 +482,15 @@ export class Controller {
         });
         on(ws.windowActivated, "windowActivated", (w: Window | null) => {
             if (this.focusKept) return;
+            this.pointer.activated(w);
             const t = w && this.tracked.get(refOf(w));
             this.actions.activated(t ? t.ref : null);
             if (t) this.queue.push({ kind: "focus", win: t.ref });
         });
-        on(ws.currentDesktopChanged, "currentDesktopChanged", () => this.dirty(true, true));
+        on(ws.currentDesktopChanged, "currentDesktopChanged", (_previous: VirtualDesktop, _current: VirtualDesktop, output: Output | null) => {
+            if (!this.focusKept) this.pointer.switched(output);
+            this.dirty(true, true);
+        });
         on(ws.currentActivityChanged, "currentActivityChanged", () => this.dirty(true, true));
         on(ws.desktopsChanged, "desktopsChanged", () => this.dirty(false, true));
         on(ws.activitiesChanged, "activitiesChanged", () => this.dirty(false, true));

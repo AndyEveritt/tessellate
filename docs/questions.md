@@ -248,10 +248,10 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 
 ## Q31. Which keyboard actions move the pointer (pointerFollowsFocus)
 
-**Context:** with the setting on, the pointer follows a Tessellate keyboard action that focuses another window or moves the focused one (`src/controller/actions.ts` calls `follow()`). Some actions only change the focused window's shape or state: resize (Meta+Alt+Shift+arrows), Meta+F, Meta+S, monocle (Meta+M) and growing or shrinking the selection. After those the window may end up away from the pointer (a window floated with Meta+F gets its own size back elsewhere; monocle off shrinks it).
+**Context:** with the setting on, the pointer follows a Tessellate keyboard action that focuses another window or moves the focused one (`src/controller/actions.ts` calls `follow()`), and, whatever caused them, every desktop switch and focus going to a window on another screen than the pointer's (PLAN.md, decisions log, 4 Dec 2026; this question is only about the keys). Some actions only change the focused window's shape or state: resize (Meta+Alt+Shift+arrows), Meta+F, Meta+S, monocle (Meta+M) and growing or shrinking the selection. After those the window may end up away from the pointer (a window floated with Meta+F gets its own size back elsewhere; monocle off shrinks it).
 
 **Options:**
-- A. Follow only focus changes and moves: focus (Meta+arrows, and onto another screen), the next or previous tab or monocle window, move within the layout, to another screen or desktop, swap, rotate, and a floating window's nudge. Not resize, float, stack, monocle or the selection, and never Plasma's own action that a key falls back to.
+- A. Follow only focus changes and moves: focus (Meta+arrows, and onto another screen: its window, or with none its centre), the next or previous tab or monocle window, move within the layout, to another screen or desktop, swap, rotate, and a floating window's nudge. Not resize, float, stack, monocle or the selection, and never Plasma's own action that a key falls back to, unless that switches the desktop or sends focus to another screen, which the pointer follows whatever caused it.
 - B. As A, and also after Meta+F and monocle, whenever the focused window no longer holds the pointer.
 
 **Assumed for now:** A.
@@ -277,3 +277,23 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - C. Never lapse at a key: only focus or the pointer moving end it. Difficulty: low. Fragility: medium: a later tick where the window happens to arrive (another key's relayout) moves the pointer with no key of its own.
 
 **Answered:** A, the maintainer's choice on 4 Dec 2026 (built: `PointerFollow.lapse`, `src/controller/pointer.ts`; `PLAN.md`, decisions log).
+
+## Q34. The pointer after a switch to an empty desktop
+
+**Context:** with `pointerFollowsFocus` on, after a desktop switch the pointer goes to the window focused on the new desktop, unless it is over it already; on a desktop with nothing to focus, to the centre of the screen focus was on (KWin's "Center Pointer in Screen", `KWIN-NOTES.md` 199). Usually the pointer is on that screen already (KWin's active screen follows the pointer), so it jumps to the centre of the screen it is on: after a click on the pager, from the panel to the middle of the screen.
+
+**Options:**
+- A. Always to the screen's centre, as the maintainer's rule says ("the pointer goes to the centre of that screen"). Difficulty: none (built). Fragility: low.
+- B. Only when the pointer is on another screen, as "unless it is over it already" for a window: the empty desktop's desktop window covers the screen. Difficulty: low (one check in `src/controller/pointer.ts`, `update`). Fragility: low.
+
+**Answered:** B, the maintainer's choice on 4 Dec 2026 (built: `stay` in `src/controller/pointer.ts`).
+
+## Q35. Which screen counts as "another screen" for focus
+
+**Context:** with `pointerFollowsFocus` on, the pointer follows focus to a window on another screen than the pointer's, whatever moved focus there (Alt+Tab, Switch to Screen, a new window). That includes focus moving within a screen the pointer had already left: the pointer resting on the left screen while you type on the right one, closing the focused window there (KWin focuses the next one on the right screen) or Alt+Tab to another window on the right screen brings the pointer over.
+
+**Options:**
+- A. Compare with the pointer's screen only, as the rule says ("a window on a different screen from the one the pointer is on"). Difficulty: none (built). Fragility: low.
+- B. Follow only when focus also changed screens: the newly focused window's screen differs from both the pointer's and the previously focused window's. Difficulty: low (the controller keeps the previous active window, `activeAtTick`). Fragility: medium: a window just moved to another screen, by a slow client still reported on the one it left (`KWIN-NOTES.md` 93), makes "the previous screen" unreliable.
+
+**Answered:** A, the maintainer's choice on 4 Dec 2026 (as built).

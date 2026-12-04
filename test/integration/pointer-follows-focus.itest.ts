@@ -4,8 +4,9 @@
 // The pointerFollowsFocus setting (src/controller/pointer.ts) in a real
 // KWin: KWin's MoveMouseToFocus, with no key, triggered over D-Bus
 // (KWIN-NOTES.md 192), and the pointer after Tessellate's keyboard
-// actions, a click, and with the setting off. Every assertion is on the
-// pointer and focus as the probe reports them.
+// actions, KWin's Switch to Screen and desktop switches, a click, and with
+// the setting off. Every assertion is on the pointer and focus as the
+// probe reports them.
 
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -21,7 +22,7 @@ type Point = { x: number; y: number };
 const centre = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 const near = (a: Point, b: Point) => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
 
-describeWithKWin("the pointer following keyboard focus in a real KWin", () => {
+describeWithKWin("the pointer following focus in a real KWin", () => {
     let session: KWinSession;
     let probe: Probe;
     let input: InputClient;
@@ -116,6 +117,67 @@ describeWithKWin("the pointer following keyboard focus in a real KWin", () => {
         await input.click(at);
         await active("b");
         expect(await strayedSince(m, [at])).toBe(false);
+    });
+
+    it("follows focus onto another screen: KWin's Switch to Screen, and an activation from outside, as Alt+Tab's", async () => {
+        // The pointer over b on Virtual-0, b focused (the click above); a is alone on Virtual-1.
+        await session.invokeShortcut("Switch to Screen to the Right");
+        await active("a");
+        await pointerIn("a");
+        await probe.invoke("activate", { caption: "b" });
+        await active("b");
+        await pointerIn("b");
+    });
+
+    it("follows KWin's desktop switches to the window focused there, unless it is over it already; an empty screen's centre, but an empty desktop leaves it on its screen", async () => {
+        const first = probe.latest().currentDesktop!;
+        const two = String(await probe.invoke("createDesktop", { name: "Two" }));
+        const three = String(await probe.invoke("createDesktop", { name: "Three" }));
+        await openTestWindow(session, { title: "d", width: 400, height: 300 }, probe);
+        await active("d");
+        await probe.invoke("setWindowDesktops", { caption: "d", desktops: [two] });
+        await probe.waitFor((s) => tilesFilled(s) && frame(s, "b").width > 1000, { description: "b alone on Virtual-0" });
+        // In the gap at the screen's corner: over no window, on Virtual-0.
+        await place({ x: 2, y: 2 });
+        await session.invokeShortcut("Switch One Desktop to the Right");
+        await probe.waitFor((s) => s.currentDesktop === two, { description: "desktop Two" });
+        await active("d");
+        await pointerIn("d");
+        await screenshot(session, "3-followed-desktop-switch");
+
+        // Back to the first desktop with the pointer over b's place: b gets focus, and the pointer stays.
+        const over = { x: 200, y: 200 };
+        await place(over);
+        let m = probe.mark();
+        await session.invokeShortcut("Switch One Desktop to the Left");
+        await probe.waitFor((s) => s.currentDesktop === first, { description: "the first desktop" });
+        await active("b");
+        expect(await strayedSince(m, [over])).toBe(false);
+
+        // Any switch, here a script's as a pager's: the empty desktop has nothing to focus, and the pointer is on
+        // the screen KWin would centre it in already (a pointer motion makes its screen active), so it stays (Q34).
+        const here = { x: 100, y: 100 };
+        await place(here);
+        m = probe.mark();
+        await probe.invoke("setDesktop", { desktop: three });
+        await probe.waitFor((s) => s.currentDesktop === three && s.activeWindow === null, { description: "desktop Three, nothing focused" });
+        expect(await strayedSince(m, [here])).toBe(false);
+
+        // On Two, d gets focus with the pointer over it already, so it stays.
+        m = probe.mark();
+        await probe.invoke("setDesktop", { desktop: two });
+        await active("d");
+        expect(await strayedSince(m, [here])).toBe(false);
+        // Virtual-1 is empty there: Meta+Right from d focuses that screen, and the pointer goes to its centre.
+        await session.invokeShortcut("Tessellate Focus Right");
+        await pointerAt({ x: 2400, y: 450 });
+
+        await place(over);
+        m = probe.mark();
+        await probe.invoke("setDesktop", { desktop: first });
+        await probe.waitFor((s) => s.currentDesktop === first, { description: "the first desktop again" });
+        await active("b");
+        expect(await strayedSince(m, [over])).toBe(false);
     });
 
     it("never moves with the setting off", async () => {

@@ -3,9 +3,10 @@
 //
 // Moving the pointer, for the pointerFollowsFocus setting
 // (src/controller/pointer.ts): a script can't, so this triggers KWin's own
-// "Center Pointer in Focused Window" action, MoveMouseToFocus, with
-// KGlobalAccel's invokeShortcut, keys or none (KWIN-NOTES.md 192, 155),
-// one DBusCall per call, as Effects.qml calls KWin's effects.
+// "Center Pointer in Focused Window" (MoveMouseToFocus) or "Center Pointer
+// in Screen" (MoveMouseToCenter) action with KGlobalAccel's invokeShortcut,
+// keys or none (KWIN-NOTES.md 192, 199, 155), one DBusCall per call, as
+// Effects.qml calls KWin's effects.
 
 import QtQuick
 import org.kde.kwin as KWinComponents
@@ -15,7 +16,16 @@ QtObject {
 
     /** Centres the pointer in the active window; done(false) if the call failed. */
     function centre(done) {
-        const c = callComponent.createObject(pointer);
+        invoke("MoveMouseToFocus", done);
+    }
+
+    /** Centres the pointer in the active screen; done(false) if the call failed. */
+    function screen(done) {
+        invoke("MoveMouseToCenter", done);
+    }
+
+    function invoke(action, done) {
+        const c = callComponent.createObject(pointer, { arguments: [action] });
         c.finished.connect(() => {
             c.destroy();
             done(true);
@@ -33,7 +43,6 @@ QtObject {
             path: "/component/kwin"
             dbusInterface: "org.kde.kglobalaccel.Component"
             method: "invokeShortcut"
-            arguments: ["MoveMouseToFocus"]
         }
     }
 }

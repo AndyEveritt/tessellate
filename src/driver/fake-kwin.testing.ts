@@ -1102,12 +1102,43 @@ export class FakeKWin {
         return this.current;
     }
 
-    /** Switches every output to desktop d: no tile changes, so no window moves (tilemanager.cpp, currentChanged). */
+    /**
+     * Switches every output to desktop d: no tile changes, so no window
+     * moves (tilemanager.cpp, currentChanged). currentDesktopChanged comes
+     * once per output, after KWin's own handler, which on the active output
+     * activates the first window of d's focus chain shown there, else its
+     * desktop window, else none (KWIN-NOTES.md 114, 200).
+     */
     setCurrentDesktop(d: VirtualDesktop): void {
         const previous = this.current;
         if (previous === d) return;
         this.current = d;
-        this.signals.currentDesktopChanged.emit(previous, d, null);
+        const active = this.workspace.activeScreen;
+        for (const output of this.outputs) {
+            if (output === active) {
+                const next = this.focusChain.slice().reverse().find((x) => this.shownOn(x, output)) ?? this.windows.find((x) => x.desktopWindow && this.shownOn(x, output)) ?? null;
+                if (next !== this.active) this.activate(next);
+            }
+            this.signals.currentDesktopChanged.emit(previous, d, output);
+        }
+    }
+
+    /**
+     * KWin's Switch to Screen (Workspace::switchToOutput): activates the
+     * first window of the focus chain shown on output, else its desktop
+     * window, unless that is active already or there is neither, then makes
+     * output the active output (KWIN-NOTES.md 94, 199).
+     */
+    switchToOutput(output: Output): void {
+        const next = this.focusChain.slice().reverse().find((x) => this.shownOn(x, output)) ?? this.windows.find((x) => x.desktopWindow && this.shownOn(x, output));
+        if (next && next !== this.active) this.activate(next);
+        this.activeOutput = output;
+    }
+
+    /** Whether window shows on output, on the current desktop: what KWin's focus chain can activate there (FocusChain::getForActivation). */
+    private shownOn(window: Window, output: Output): boolean {
+        const w = this.impls.get(window);
+        return !!w && this.fakeWindows.indexOf(w) >= 0 && !w.minimized && w.isOnDesktop(this.current) && window.output === output;
     }
 
     /** Switches activity: root tiles are shared by all activities, so nothing else changes (KWIN-NOTES.md 27). */

@@ -20,11 +20,13 @@ const OTHER = { x: 2400, y: 450 };
 
 /**
  * A controller with the setting on (or `on: false`), whose MoveMouseToFocus
- * does what KWin's does: the pointer to the active window's centre
- * (KWIN-NOTES.md 192). `fail`: the call fails instead.
+ * and MoveMouseToCenter do what KWin's do: the pointer to the active
+ * window's centre, or to the active screen's (KWIN-NOTES.md 192, 199),
+ * each call listed where it left the pointer (`screen`: MoveMouseToCenter).
+ * `fail`: the call fails instead.
  */
 function keys(opts: { on?: boolean; fail?: boolean; desktops?: number } = {}) {
-    const calls: { x: number; y: number }[] = [];
+    const calls: { x: number; y: number; screen?: string }[] = [];
     const t = setup({ outputs: OUTPUTS, desktops: opts.desktops ?? 1 }, () => {}, {
         settings: { pointerFollowsFocus: opts.on ?? true },
         pointer: {
@@ -32,6 +34,12 @@ function keys(opts: { on?: boolean; fail?: boolean; desktops?: number } = {}) {
                 const f = t.kwin.workspace.activeWindow?.frameGeometry;
                 if (!opts.fail && f) t.kwin.cursor = { x: f.x + f.width / 2, y: f.y + f.height / 2 };
                 calls.push({ ...t.kwin.cursor });
+                done(!opts.fail);
+            },
+            screen: (done) => {
+                const o = t.kwin.workspace.activeScreen;
+                if (!opts.fail) t.kwin.cursor = { x: o.geometry.x + o.geometry.width / 2, y: o.geometry.y + o.geometry.height / 2 };
+                calls.push({ ...t.kwin.cursor, screen: o.name });
                 done(!opts.fail);
             },
         },
@@ -78,7 +86,7 @@ describe("the pointer following keyboard focus", () => {
         expect(t.calls).toEqual([LEFT]);
     });
 
-    it("never moves for focus that isn't a Tessellate key's: a click, Alt+Tab", () => {
+    it("never moves for focus that isn't a Tessellate key's on the pointer's screen: a click, Alt+Tab", () => {
         const t = keys();
         const [a, b] = t.openAll(["a", "b"]);
         t.kwin.activate(a!);
@@ -200,5 +208,134 @@ describe("the pointer following keyboard focus", () => {
         expect(t.calls.length).toBe(1);
         t.press("Tessellate Focus Right");
         expect([t.calls.length, t.log.filter((m) => m.includes("pointer")).length]).toEqual([2, 1]);
+    });
+});
+
+describe("the pointer following focus to another desktop or screen", () => {
+    const [D1, D2] = ["Virtual-0", "Virtual-1"];
+
+    it("goes to the window focused after a desktop switch, whatever switched it, unless it is over it already", () => {
+        const t = keys({ desktops: 2 });
+        const [, two] = t.kwin.desktops;
+        t.openAll(["a", "b"]);
+        t.kwin.setCurrentDesktop(two!);
+        t.settle();
+        t.openAll(["c"]);
+        t.calls.length = 0;
+        t.kwin.cursor = { x: 100, y: 800 };
+        t.kwin.setCurrentDesktop(t.kwin.desktops[0]!);
+        t.settle();
+        expect([t.kwin.workspace.activeWindow?.caption, t.calls]).toEqual(["b", [RIGHT]]);
+        t.kwin.setCurrentDesktop(two!);
+        t.settle();
+        expect([t.kwin.workspace.activeWindow?.caption, t.calls]).toEqual(["c", [RIGHT]]);
+    });
+
+    it("after a switch to an empty desktop, goes to the centre of the screen focus was on, unless it is on that screen already (Q34)", () => {
+        const t = keys({ desktops: 2 });
+        t.openAll(["a"]);
+        const [one, two] = t.kwin.desktops;
+        t.kwin.cursor = { x: 10, y: 10 };
+        t.kwin.setCurrentDesktop(two!);
+        t.settle();
+        expect([t.kwin.workspace.activeWindow, t.calls]).toEqual([null, []]);
+        t.kwin.setCurrentDesktop(one!);
+        t.settle();
+        t.calls.length = 0;
+        // In KWin a pointer motion makes its screen the active one (KWIN-NOTES.md 199), so this arises only when
+        // focus went to Virtual-0 without the pointer (the setting off then); the fake moves no active screen.
+        t.kwin.cursor = { x: 2000, y: 10 };
+        t.kwin.setCurrentDesktop(two!);
+        t.settle();
+        expect([t.kwin.workspace.activeWindow, t.calls]).toEqual([null, [{ x: 800, y: 450, screen: D1 }]]);
+    });
+
+    it("waits after a desktop switch until the window focused there has arrived in its tile", () => {
+        const t = keys({ desktops: 2 });
+        const [, b] = t.openAll(["a", "b"]);
+        b!.desktops = [t.kwin.desktops[1]!];
+        t.settle();
+        t.kwin.cursor = { x: 2, y: 2 };
+        t.kwin.stall(b!, true);
+        t.kwin.setCurrentDesktop(t.kwin.desktops[1]!);
+        t.settle();
+        expect([t.kwin.workspace.activeWindow?.caption, t.calls]).toEqual(["b", []]);
+        t.kwin.stall(b!, false);
+        t.settle();
+        expect(t.calls).toEqual([{ x: 800, y: 450 }]);
+    });
+
+    it("follows the window that ends up focused after a desktop switch, not one activated on the way", () => {
+        const t = keys({ desktops: 2 });
+        const [, two] = t.kwin.desktops;
+        t.openAll(["a"]);
+        t.kwin.setCurrentDesktop(two!);
+        t.settle();
+        const [b] = t.openAll(["b", "c"]);
+        t.kwin.setCurrentDesktop(t.kwin.desktops[0]!);
+        t.settle();
+        t.calls.length = 0;
+        // KWin activates c, the front of the desktop's focus chain; then b is activated before the turn ends.
+        t.kwin.signals.currentDesktopChanged.connect((_p, d) => {
+            if (d === two && t.kwin.workspace.activeWindow !== b) t.kwin.activate(b!);
+        });
+        t.kwin.cursor = { x: 800, y: 450 };
+        t.kwin.setCurrentDesktop(two!);
+        t.settle();
+        expect([t.kwin.workspace.activeWindow?.caption, t.calls]).toEqual(["b", [LEFT]]);
+    });
+
+    it("follows focus onto another screen: a new window there, Alt+Tab, KWin's Switch to Screen", () => {
+        const t = keys();
+        const [a] = t.openAll(["a"]);
+        const [c] = t.openAll(["c"], 1);
+        expect(t.calls).toEqual([OTHER]);
+        t.kwin.activate(a!);
+        t.settle();
+        expect(t.calls).toEqual([OTHER, { x: 800, y: 450 }]);
+        t.kwin.switchToOutput(t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.kwin.workspace.activeWindow, t.calls]).toEqual([c, [OTHER, { x: 800, y: 450 }, OTHER]]);
+    });
+
+    it("goes to the centre of a screen focused with only its desktop window, by KWin's Switch to Screen or Tessellate's focus past the edge", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        t.kwin.addWindow({ caption: "desktop", output: t.kwin.outputs[1], frame: OUTPUTS[1]!.geometry, type: { desktopWindow: true, normalWindow: false } });
+        t.settle();
+        t.kwin.switchToOutput(t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.kwin.workspace.activeWindow?.caption, t.calls]).toEqual(["desktop", [{ x: 2400, y: 450, screen: D2 }]]);
+        t.kwin.activate(t.kwin.windows.find((w) => w.caption === "a")!);
+        t.settle();
+        t.calls.length = 0;
+        t.kwin.cursor = { x: 10, y: 10 };
+        t.press("Tessellate Focus Right");
+        expect([t.kwin.plasma, t.calls.map((c) => !!c.screen)]).toEqual([["slotSwitchToRightScreen"], [true]]);
+    });
+
+    it("never moves for a click, which leaves the pointer on the clicked window's screen", () => {
+        const t = keys();
+        const [a] = t.openAll(["a"]);
+        const [c] = t.openAll(["c"], 1);
+        t.calls.length = 0;
+        t.kwin.cursor = { x: 100, y: 100 };
+        t.kwin.activate(a!);
+        t.settle();
+        t.kwin.cursor = { x: 2000, y: 100 };
+        t.kwin.activate(c!);
+        t.settle();
+        expect(t.calls).toEqual([]);
+    });
+
+    it("never moves with the setting off", () => {
+        const t = keys({ on: false, desktops: 2 });
+        const [a] = t.openAll(["a"]);
+        t.openAll(["c"], 1);
+        t.kwin.activate(a!);
+        t.kwin.switchToOutput(t.kwin.outputs[1]!);
+        t.kwin.setCurrentDesktop(t.kwin.desktops[1]!);
+        t.settle();
+        expect(t.calls).toEqual([]);
     });
 });
