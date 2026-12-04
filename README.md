@@ -105,7 +105,7 @@ Install it one way only. A copy from the KDE Store or from a downloaded file goe
 | Distribution | Command |
 | --- | --- |
 | Arch (AUR) | `yay -S kwin-tessellate` (or any AUR helper) |
-| Fedora 44 and later (COPR) | `sudo dnf copr enable andyeveritt/tessellate && sudo dnf install kwin-tessellate` |
+| Fedora 44 and later (COPR) | `sudo dnf copr enable tessellate/tessellate && sudo dnf install kwin-tessellate` |
 | openSUSE Tumbleweed (OBS) | `sudo zypper addrepo https://download.opensuse.org/repositories/home:andyeveritt/openSUSE_Tumbleweed/home:andyeveritt.repo && sudo zypper install kwin-tessellate` |
 
 **From a downloaded file:** download `tessellate.kwinscript`, and `tessellate-toggle.plasmoid` for the panel applet, from the [latest release](https://github.com/AndyEveritt/tessellate/releases/latest). Then, in a terminal, in the folder you saved them to:
@@ -179,10 +179,10 @@ The applet's icon shows outlined tiles while Tessellate isn't running. In a term
 Nightly builds have Tessellate's latest changes, built automatically each night something changed. Nobody has tried them by hand: expect bugs, and please [report them](#reporting-bugs). Install one way only, as for a release:
 
 - **Downloaded files:** `tessellate.kwinscript` and `tessellate-toggle.plasmoid` from the [nightly pre-release](https://github.com/AndyEveritt/tessellate/releases/tag/nightly), installed as a downloaded file (above).
-- **Fedora (COPR):** `sudo dnf copr enable andyeveritt/tessellate-nightly && sudo dnf install kwin-tessellate`, in place of the `tessellate` project. `sudo dnf upgrade` takes each new nightly.
+- **Fedora (COPR):** `sudo dnf copr enable tessellate/tessellate-nightly && sudo dnf install kwin-tessellate`, in place of the `tessellate` project. `sudo dnf upgrade` takes each new nightly.
 - **Arch (AUR):** `yay -S kwin-tessellate-git`, which builds the latest changes in place of `kwin-tessellate`. Update it with `yay -Syu --devel`.
 
-To go back to releases: remove the downloaded files ([Uninstalling](#uninstalling), step 4) and install a release's; on Fedora, `sudo dnf copr disable andyeveritt/tessellate-nightly`, enable `andyeveritt/tessellate`, and `sudo dnf distro-sync kwin-tessellate`; on Arch, `yay -S kwin-tessellate`, which replaces `kwin-tessellate-git`.
+To go back to releases: remove the downloaded files ([Uninstalling](#uninstalling), step 4) and install a release's; on Fedora, `sudo dnf copr disable tessellate/tessellate-nightly`, enable `tessellate/tessellate`, and `sudo dnf distro-sync kwin-tessellate`; on Arch, `yay -S kwin-tessellate`, which replaces `kwin-tessellate-git`.
 
 ## Updating
 

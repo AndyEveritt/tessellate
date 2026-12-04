@@ -174,14 +174,14 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 
 **Assumed for now:** A: the configure is a state change the client handles cheaply, and the tick's batching is what keeps every other operation at one configure.
 
-## Q16. The COPR and OBS project names in the README
+## Q16. The OBS project name in the README
 
-**Context:** the README tells users how to install the distro packages, and COPR and OBS addresses carry the maintainer's account name (`dnf copr enable <user>/tessellate`, `home:<user>` on OBS; `docs/publishing.md` leaves `<user>` open). The README uses the GitHub account's name, lower-cased, as Fedora and openSUSE account names are.
+**Context:** the README tells users how to install the distro packages, and the OBS address carries the account name (`home:<user>`; `docs/publishing.md` leaves `<user>` open). COPR's is decided: `tessellate/tessellate` (PLAN.md's decisions log, COPR project). The README uses the GitHub account's name, lower-cased, as openSUSE account names are.
 
 **Options:**
-- A. `andyeveritt/tessellate` on COPR and `home:andyeveritt` on OBS.
-- B. Other account names: say which, and the README changes.
-- C. Leave the distro commands out of the README until the first release is built on each service.
+- A. `home:andyeveritt` on OBS.
+- B. Another account name (`home:tessellate`, as on COPR?): say which, and the README changes.
+- C. Leave the openSUSE command out of the README until the first release is built there.
 
 **Assumed for now:** A.
 
