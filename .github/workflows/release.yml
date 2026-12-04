@@ -7,7 +7,10 @@
 # variable RELEASE_ALLOWED_SIGNERS, at HEAD, package.json's version, with its
 # %changelog entry), then `make ci` and `make dist` build and test exactly
 # what is released. On the runner, the GitHub release gets the tarball, the
-# script and the applet, with the changelog entry as its notes.
+# script and the applet, with the changelog entry as its notes. Then the
+# distros job publishes that tarball and its recipes to the AUR, COPR and OBS:
+# a job of its own, so "Re-run failed jobs" publishes again without
+# releasing again.
 
 name: release
 
@@ -60,6 +63,15 @@ jobs:
           --title "Tessellate ${TAG#v}" --notes-file build/release-notes.md
           "build/tessellate-${TAG#v}.tar.gz" build/tessellate.kwinscript build/tessellate-toggle.plasmoid
 
+      - name: Keep the tarball and its recipes for the distros job
+        uses: actions/upload-artifact@v4
+        with:
+          name: distro-files
+          path: |
+            build/tessellate-*.tar.gz
+            build/PKGBUILD
+            build/kwin-tessellate.spec
+
       - name: Upload test artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -67,3 +79,43 @@ jobs:
           name: test-artifacts
           path: test-artifacts/
           if-no-files-found: ignore
+
+  distros:
+    needs: github
+    runs-on: ubuntu-latest
+    # COPR's build is waited for, queue included.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: distro-files
+          path: build
+
+      # Each channel skips, with a warning, while its secret is unset. All
+      # three run, and the step fails at the end if any of them failed.
+      - name: Publish to the AUR, COPR and OBS in the devcontainer image
+        uses: devcontainers/ci@v0.3
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+          AUR_MAINTAINER: ${{ vars.AUR_MAINTAINER }}
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          COPR_OWNER: ${{ vars.COPR_OWNER }}
+          OBS_USER: ${{ vars.OBS_USER }}
+          OBS_PASSWORD: ${{ secrets.OBS_PASSWORD }}
+          OBS_EMAIL: ${{ vars.OBS_EMAIL }}
+        with:
+          runCmd: >-
+            failed=0; for channel in aur obs copr; do python3 tools/release.py "$channel" || failed=1; done; exit "$failed"
+          push: never
+          env: |
+            AUR_SSH_KEY
+            AUR_MAINTAINER
+            COPR_CONFIG
+            COPR_OWNER
+            OBS_USER
+            OBS_PASSWORD
+            OBS_EMAIL

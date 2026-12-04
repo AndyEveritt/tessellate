@@ -65,6 +65,9 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 #                      which need Python 3.14
 #   mypy, ruff       - `make lint` checks the Python scripts: mypy --strict
 #                      and ruff, settings in pyproject.toml
+# Publishing (tools/release.py, docs/publishing.md); makepkg is base-devel's:
+#   rpm-tools        - rpmbuild, for the source RPM COPR builds
+#   copr-cli         - submits it to COPR
 RUN pacman -Syu --noconfirm --needed \
         kwin breeze \
         qt6-wayland qt6-declarative qt6-tools \
@@ -75,8 +78,14 @@ RUN pacman -Syu --noconfirm --needed \
         plasma-workspace plasma-desktop plasma-pa powerdevil kscreen \
         plasma-systemmonitor konsole dolphin kdeplasma-addons \
         nodejs npm git openssh github-cli make sudo reuse python mypy ruff \
+        rpm-tools copr-cli \
     && pacman -Scc --noconfirm \
     && setcap -r /usr/bin/kwin_wayland
+
+# osc, OBS's client, isn't packaged for Arch: PyPI's, pinned, in a venv of its own.
+RUN python -m venv /opt/osc \
+    && /opt/osc/bin/pip install --no-cache-dir osc==1.28.0 \
+    && ln -s /opt/osc/bin/osc /usr/local/bin/osc
 
 # kwin_wayland ships with the file capability cap_sys_nice=ep (for realtime
 # scheduling). Docker's default bounding set lacks CAP_SYS_NICE, and the

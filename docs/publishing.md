@@ -14,9 +14,9 @@ This is the maintainer's checklist for releasing Tessellate. One release goes ou
 
 Every channel ships the same build. The KDE Store takes `tessellate.kwinscript` and the panel applet's `.plasmoid`. The distro packages build from the release tarball on GitHub. How the tarball and recipes are made is in `AGENTS.md`, "Distro packages".
 
-Pushing a signed tag `v<version>` publishes the GitHub release, with those three files, automatically: the workflow `release` (`.github/workflows/release.yml`) checks the tag, runs `make ci`, builds the files and creates the release, with no approval step. The KDE Store, the AUR, COPR and OBS are still updated by hand, from the release's files.
+Pushing a signed tag `v<version>` publishes the GitHub release, with those three files, automatically: the workflow `release` (`.github/workflows/release.yml`) checks the tag, runs `make ci`, builds the files and creates the release, with no approval step. Its second job then publishes the tarball and its recipes to the AUR, COPR and OBS (`tools/release.py aur`, `copr`, `obs`). Only the KDE Store is still updated by hand, from the release's files.
 
-Commands run from the repository root unless a step says otherwise. Steps marked *(devcontainer)* need its tools: Node for the build, `rpm-tools` for the source RPM (`sudo pacman -S rpm-tools`). The others run anywhere with `git`, plus each service's own command-line tool.
+Commands run from the repository root unless a step says otherwise. Steps marked *(devcontainer)* need its tools: Node for the build, and `makepkg`, `rpmbuild`, `copr-cli` and `osc` for publishing to the distros by hand. The others run anywhere with `git` and `gh`.
 
 ## One-time setup
 
@@ -26,9 +26,9 @@ Set up each account once, before the first release:
 | --- | --- | --- |
 | GitHub releases | push access to the repository, an SSH key to sign tags with, and `gh` logged in (`gh auth login`) | github.com |
 | KDE Store | a KDE Store account (the store runs on Pling/OpenDesktop) | store.kde.org |
-| AUR | an AUR account with your SSH public key added to it | aur.archlinux.org → My Account |
-| COPR | a Fedora account (FAS), `copr-cli`, and its API token in `~/.config/copr` | copr.fedorainfracloud.org → API |
-| OBS | an openSUSE account, and `osc` configured (`osc` asks on its first run) | build.opensuse.org |
+| AUR | an AUR account | aur.archlinux.org → My Account |
+| COPR | a Fedora account (FAS) | copr.fedorainfracloud.org |
+| OBS | an openSUSE account | build.opensuse.org |
 
 Then set up the release workflow and create the projects:
 
@@ -41,12 +41,21 @@ Then set up the release workflow and create the projects:
 
    Also restrict who may create `v*` tags: Settings → Rules → Rulesets → New tag ruleset, targeting `v*`, with Restrict creations, Restrict updates and Restrict deletions on, and the maintainers (Repository admin) in its bypass list.
 2. **COPR:** create a project, for example `tessellate`, with the chroots `fedora-44-x86_64`, `fedora-45-x86_64` and `fedora-rawhide-x86_64`. The package is noarch, so one architecture per release is enough. Fedora 43 and older have KWin 6.7, which Tessellate doesn't support.
-3. **OBS:** in your home project (`home:<user>`), add the repository *openSUSE Tumbleweed* (Repositories → Add from a distribution), then create the package:
+3. **OBS:** in your home project (`home:<user>`), add the repository *openSUSE Tumbleweed* (Repositories → Add from a distribution), then create the package (Create Package, or with `osc`, which asks for the account on its first run):
    ```sh
    osc checkout home:<user>
    cd home:<user> && osc mkpac kwin-tessellate && osc commit -m "kwin-tessellate"
    ```
 4. **AUR:** nothing to create in advance. The first push in step 5 creates the package `kwin-tessellate`.
+5. **The distros job's secrets and variables**, set with `gh secret set NAME` and `gh variable set NAME`, which ask for the value or read it from standard input (`gh secret set AUR_SSH_KEY < aur-release`), so it isn't in your shell's history. A channel whose secret is unset is skipped with a warning, so the others and the GitHub release still go out:
+
+   | Channel | Secrets | Variables |
+   | --- | --- | --- |
+   | AUR | `AUR_SSH_KEY`: the private half of an ed25519 key made for this alone (`ssh-keygen -t ed25519 -N '' -f aur-release`), its public half added to the AUR account (My Account → SSH Public Key) | `AUR_MAINTAINER`: the PKGBUILD's `# Maintainer:` line, in the AUR's style (`Name <user at example dot com>`); also the commit's author |
+   | COPR | `COPR_CONFIG`: the whole text copr.fedorainfracloud.org → API gives for `~/.config/copr` | `COPR_OWNER`, only if the project isn't the token's user's |
+   | OBS | `OBS_PASSWORD`: the account's password (osc has no token that can commit) | `OBS_USER`, and `OBS_EMAIL` for `.changes` entries |
+
+   COPR's token expires after 180 days: the job warns in the month before, and fails after. Renew it on the API page and set `COPR_CONFIG` again; a calendar reminder helps.
 
 ## Each release
 
@@ -68,7 +77,7 @@ Then set up the release workflow and create the projects:
    ```
    To check the tag as the workflow will before pushing it: `RELEASE_ALLOWED_SIGNERS="$(gh variable get RELEASE_ALLOWED_SIGNERS)" python3 tools/release.py verify v<version>`.
 
-### 3. The GitHub release (automatic)
+### 3. The GitHub release and the distro packages (automatic)
 
 The tag starts the workflow `release` (the repository's Actions tab, or `gh run watch`). In the devcontainer image, as CI, it:
 
@@ -76,9 +85,9 @@ The tag starts the workflow `release` (the repository's Actions tab, or `gh run 
 2. runs `make ci`, then `make dist`, which builds `tessellate-<version>.tar.gz` (the sources and the built script and panel applet; the same commit always gives the same bytes), `tessellate.kwinscript` and `tessellate-toggle.plasmoid`;
 3. creates the GitHub release `v<version>`, titled "Tessellate <version>", with those three files and the changelog entry as its notes, marked a pre-release for a version with a `-`.
 
-The recipes download the tarball from this release (`…/releases/download/v<version>/`), so it must exist before the distro builds in steps 5–7. Don't change the tarball once it's published: the recipes check its checksum.
+Then its job `distros` publishes the tarball and the recipes `make dist` filled in to the AUR, COPR and OBS (steps 5–7). The recipes download the tarball from the GitHub release (`…/releases/download/v<version>/`), which is why they go out after it. Don't change the tarball once it's published: the recipes check its checksum.
 
-The steps below take the files from the release: `gh release download v<version> -D build/release`. The distro recipes, with the version and the tarball's checksum filled in, aren't in it: run `make dist` *(devcontainer)* with the tag checked out, which writes them to `build/` (`PKGBUILD` and `kwin-tessellate.spec`) with the same tarball, byte for byte. Check that `sha256sum build/tessellate-<version>.tar.gz build/release/tessellate-<version>.tar.gz` agree before using them.
+The KDE Store step takes the files from the release: `gh release download v<version> -D build/release`. To publish to a distro by hand, run `make dist` *(devcontainer)* with the tag checked out, which writes the recipes to `build/` (`PKGBUILD` and `kwin-tessellate.spec`) with the same tarball, byte for byte, and check that `sha256sum build/tessellate-<version>.tar.gz build/release/tessellate-<version>.tar.gz` agree.
 
 ### 4. KDE Store
 
@@ -95,57 +104,29 @@ On each release:
 
 Users then get it from System Settings → Window Management → KWin Scripts → Get New, and the applet from a panel's Add or Manage Widgets… → Get New Widgets. Tessellate's store description should say that layout animations come from the Geometry Change effect (Desktop Effects → Get New).
 
-### 5. AUR
+### 5. AUR (automatic)
 
-```sh
-git clone ssh://aur@aur.archlinux.org/kwin-tessellate.git aur-kwin-tessellate
-cp build/PKGBUILD aur-kwin-tessellate/
-cd aur-kwin-tessellate
-```
+`tools/release.py aur` clones the AUR's `kwin-tessellate`, puts in `build/PKGBUILD` with its `# Maintainer:` line set to `AUR_MAINTAINER` (or the line the AUR's copy has, if the variable is unset), writes `.SRCINFO` (`makepkg --printsrcinfo`), and commits `Update to <pkgver>-<pkgrel>` and pushes, if anything changed. The AUR's builds download the tarball from the GitHub release, so they fail while the repository is private. Users install with an AUR helper (`yay -S kwin-tessellate`) or `makepkg -si`.
 
-Set the `# Maintainer:` line at the top of `PKGBUILD` to your name and email, written in the AUR's style (`Name <user at example dot com>`). Then check, build, and push:
+### 6. COPR (Fedora) (automatic)
 
-```sh
-makepkg --printsrcinfo > .SRCINFO
-makepkg -f && namcap PKGBUILD *.pkg.tar.zst   # optional check; namcap's two known false warnings are in AGENTS.md
-git add PKGBUILD .SRCINFO && git commit -m "Update to <version>" && git push
-```
-
-`build/PKGBUILD` gets a fresh `# Maintainer:` placeholder each time, so keep your line when you copy it over on later releases. Users install with an AUR helper (`yay -S kwin-tessellate`) or `makepkg -si`.
-
-### 6. COPR (Fedora) *(source RPM in the devcontainer)*
-
-```sh
-rpmbuild -bs --define "_sourcedir $PWD/build" --define "_srcrpmdir $PWD/build" build/kwin-tessellate.spec
-copr-cli build tessellate build/kwin-tessellate-<version>-1.src.rpm
-```
-
-`copr-cli` can run on the host if it isn't in the devcontainer; it only needs the `.src.rpm`. Watch the build at the URL it prints. Users install with:
+`tools/release.py copr` builds the source RPM from `build/kwin-tessellate.spec` and the tarball (`rpmbuild -bs`), submits it to the project `tessellate` (`copr-cli build`), and waits for it: a failed build in any chroot fails the job. Users install with:
 
 ```sh
 sudo dnf copr enable <user>/tessellate
 sudo dnf install kwin-tessellate
 ```
 
-### 7. OBS (openSUSE)
+### 7. OBS (openSUSE) (automatic)
 
-```sh
-cd home:<user>/kwin-tessellate
-osc up
-cp <repo>/build/kwin-tessellate.spec <repo>/build/tessellate-<version>.tar.gz .
-osc rm tessellate-<previous version>.tar.gz   # not on the first release
-osc vc -m "Update to <version>"               # adds the entry to kwin-tessellate.changes, which openSUSE requires
-osc add tessellate-<version>.tar.gz kwin-tessellate.changes
-osc commit -m "Update to <version>"
-osc results                                   # until the Tumbleweed build shows "succeeded"
-```
-
-The same spec serves Fedora and openSUSE. On openSUSE it requires `kwin6` instead of `kwin`. Users install with:
+`tools/release.py obs` checks out `home:<user>/kwin-tessellate`, puts in the spec and the tarball in place of the previous one, adds a `kwin-tessellate.changes` entry (which openSUSE requires) made from the version's `%changelog` entry, and commits `Update to <version>-<release>`, if the spec or tarball changed. It doesn't wait for OBS's build: `osc results home:<user> kwin-tessellate` shows it, until the Tumbleweed build says "succeeded". The same spec serves Fedora and openSUSE; on openSUSE it requires `kwin6` instead of `kwin`. Users install with:
 
 ```sh
 sudo zypper addrepo https://download.opensuse.org/repositories/home:<user>/openSUSE_Tumbleweed/home:<user>.repo
 sudo zypper install kwin-tessellate
 ```
+
+**By hand**, for any of the three: in the devcontainer, with `build/` from `make dist` at the tag (step 3), set the channel's secret and variables in the environment (step 5 of One-time setup) and run `python3 tools/release.py aur` (or `copr`, `obs`). `--dry-run` does everything but the push, build or commit, and says where to look at the result. Read a secret from a file rather than typing it, e.g. `AUR_SSH_KEY="$(cat aur-release)"`.
 
 ### 8. After the release
 
@@ -162,6 +143,7 @@ sudo zypper install kwin-tessellate
   If `gh release create` failed after creating the release, delete the release, keeping the tag (`gh release delete v<version> --yes`), and re-run the workflow.
 
   Never move or re-make a tag once its GitHub release with files is published: anyone may have its tarball, and the recipes its checksum. Make a new version instead.
-- **A recipe needs fixing, but the release doesn't:** raise only the recipe's release number. That is `pkgrel` in the PKGBUILD, or `Release:` in the spec, plus a `%changelog` or `.changes` entry. Rebuild on that channel, and keep the same tarball.
+- **A distro channel fails:** fix the cause (a secret, the project), then Re-run failed jobs on the workflow's run, which runs only the `distros` job again, with the same files. A channel that already has the release does nothing on the AUR and OBS, while COPR builds it again. A channel skipped for want of its secret left the job green: publish it by hand (step 7, By hand).
+- **A recipe needs fixing, but the release doesn't:** raise only the recipe's release number, keeping the same tarball. Run `make dist` at the tag (step 3), fix the recipe in `build/` and raise `pkgrel` in `PKGBUILD`, or `Release:` in `kwin-tessellate.spec` with a `%changelog` entry ending in `- <version>-<release>` (the OBS `.changes` entry is made from it), and publish that channel by hand. Make the fix in `packaging/` on `master` too, for the next release.
 - **The release itself is broken:** make a new version. Never replace a published tarball: every recipe checks its checksum.
 - **Pulling a release:** mark it as a pre-release or delete it on GitHub, and hide the product version on the KDE Store. Distro users keep the version they have until a newer one is built.
