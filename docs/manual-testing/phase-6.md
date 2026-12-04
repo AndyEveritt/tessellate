@@ -80,7 +80,7 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 - [ ] In `row[a, column[b, c*]]`: Meta+Left gives a, then Meta+Right gives c again, not b.
 - [ ] Several presses, then the opposite key as many times: back step by step. A click starts afresh.
 - [ ] Meta+Shift+Right then Meta+Shift+Left: the window is back exactly where it was, sizes included. Likewise for Meta+Alt+Shift (resize) and the swap keys.
-- [ ] Across screens, including onto an empty screen and back.
+- [ ] Across screens it doesn't go back: Meta+Right onto the next screen, then Meta+Left walks that screen's layout; from its left edge, or from an empty screen, it goes back to the window you left (if the screen to the left is the one you came from).
 
 ### Empty screens
 
