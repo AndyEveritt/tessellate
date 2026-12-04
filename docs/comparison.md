@@ -37,7 +37,7 @@ Each of these is a KWin script: you install it in System Settings → Window Man
 | Several screens | Yes; focus and windows cross screens | Yes | Yes; windows that don't fit can overflow to another screen or desktop | No: one screen at a time |
 | Focus highlight | Its own border, in your accent colour with Breeze's corners, or dim the other windows, or both | No | No | Off-screen windows can be dimmed |
 | Hiding title bars | Yes, for tiled windows (tabs included); each gets its title bar back as it floats, when tiling goes off and when Tessellate stops | Yes, by tiled, active or floating windows | Yes, for tiled windows | No |
-| Mouse follows focus | Yes, after its keys focus or move a window, unless the pointer is already over it | Yes | Yes | Yes |
+| Mouse follows focus | Yes, after its keys focus or move a window, after a desktop switch, and when focus goes to another screen, unless the pointer is already over the window | Yes | Yes | Yes |
 | Layouts kept across logins | Yes, with stacks and sizes, per desktop and screen | With its D-Bus saver, an option | Not documented | Not documented |
 | Panel applet | Yes: shows and toggles tiling, quick settings, every shortcut with its key | No | No | No |
 | Other on-screen UI | Messages on Plasma's on-screen display | A settings popup per desktop and screen (Meta+\\) | A layout chooser and notifications | Notifications |

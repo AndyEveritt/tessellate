@@ -64,7 +64,7 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <default>false</default>
         </entry>
         <entry name="pointerFollowsFocus" type="Bool">
-            <label>Move the pointer to the window focused with the keyboard</label>
+            <label>Move the pointer to the focused window</label>
             <default>false</default>
         </entry>
         <entry name="floatingClasses" type="String">
