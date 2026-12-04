@@ -5,7 +5,9 @@
 tag before it publishes the release (docs/publishing.md).
 
   verify TAG       fails, saying why, unless TAG is v<version> (package.json's
-                   version), an annotated tag of HEAD, signed by a key in
+                   version) in a release's form, vX.Y.Z or a pre-release's
+                   vX.Y.Z-alpha.N, -beta.N or -rc.N (RELEASE_TAG, the
+                   workflow's tag filters), an annotated tag of HEAD, signed by a key in
                    RELEASE_ALLOWED_SIGNERS (the repository variable: an ssh
                    allowed_signers file's lines), and the RPM spec's
                    %changelog has an entry for the version; and unless
@@ -46,6 +48,9 @@ import dist
 from kwinscript import VERSION_ENV, package_version
 
 SIGNERS = "RELEASE_ALLOWED_SIGNERS"
+# The tags a release is made from, as release.yml's tag filters have them: alpha, beta and rc sort in that
+# order before the release, in RPM's form (`~`) and Arch's (`-` dropped) alike.
+RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?")
 SPEC = dist.SPEC.relative_to(dist.REPO)
 # A %changelog entry's header: `* Wed Dec 02 2026 Name <email> - 1.0.0-1`.
 HEADER = re.compile(r"^\*\s.*\s-\s(?P<evr>\S+)\s*$")
@@ -120,6 +125,8 @@ def verify(tag: str) -> None:
     problems: list[str] = []
     if os.environ.get(VERSION_ENV):
         problems.append(f"{VERSION_ENV} is set: a release is stamped with package.json's version, so unset it.")
+    if not RELEASE_TAG.fullmatch(tag):
+        problems.append(f"{tag} isn't a release tag: vX.Y.Z, or a pre-release's vX.Y.Z-alpha.N, -beta.N or -rc.N.")
     if tag != f"v{ver}":
         problems.append(f"The tag is {tag}, but package.json's version is {ver}: the tag is v<version>.")
     if not changelog_items(root / SPEC, f"{dist.rpm_version(ver)}-1"):
