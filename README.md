@@ -257,7 +257,7 @@ The main ones; [docs/known-issues.md](docs/known-issues.md) has the full list, w
 - Escape doesn't end a selection, and there is no hold-to-swap mode: a script can't take Escape or see a key being released.
 - The tiling keys' dialog works with the mouse only.
 - Windows on a desktop you aren't looking at when Tessellate stops may keep their tile's size.
-- With title bars hidden, an app restored at login can come back without its title bar: Alt+F3 → More Actions → No Titlebar and Frame gives it back.
+- With title bars hidden, an app restored at login can come back without its title bar. If Tessellate hid that app's title bars last (not you), it gives the title bar back as the window floats or as tiling, the setting or Tessellate goes off. Otherwise, or if Tessellate gives back one you hid (an app with windows of both kinds), Alt+F3 → More Actions → No Titlebar and Frame toggles it.
 - Stacks of floating windows aren't supported yet.
 - No translations yet.
 
@@ -281,7 +281,7 @@ What Tessellate remembers stays behind; to remove it too, delete the files [belo
 
 ## What Tessellate remembers
 
-- `~/.local/state/tessellate/state.ini`: each desktop's arrangement of windows, where tiling is off and where monocle is on, and the custom-tile layouts Tessellate puts back when it stops.
+- `~/.local/state/tessellate/state.ini`: each desktop's arrangement of windows, where tiling is off and where monocle is on, the custom-tile layouts Tessellate puts back when it stops, and which apps' title bars it hid last.
 - `~/.config/tessellaterc`: whether you answered the tiling keys' dialog, and, while they are applied, the shortcuts they replaced, for Restore Plasma Shortcuts.
 - `~/.config/kwinrc`, group `[Script-tessellate]`: the settings.
 
