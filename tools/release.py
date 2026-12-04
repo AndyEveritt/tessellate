@@ -455,6 +455,8 @@ def parse_notes(text: str) -> list[str]:
 
 def release_notes(root: Path, ver: str, notes_file: Path | None) -> list[str]:
     if notes_file is not None:
+        if not notes_file.is_file():
+            sys.exit(f"There is no file {notes_file}: nothing is changed.")
         return parse_notes(notes_file.read_text())
     editor = run(["git", "var", "GIT_EDITOR"], cwd=root, capture=True).strip()
     with tempfile.TemporaryDirectory() as folder:
