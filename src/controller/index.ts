@@ -20,7 +20,7 @@ import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
 import { HELD_KEY, HIDERS_KEY, Memory, type MemoryFile } from "./memory.js";
 import { Places } from "./places.js";
-import { PointerFollow, type PointerWarp } from "./pointer.js";
+import { PointerFollow, type PointerWarp, type Where } from "./pointer.js";
 import { classify, factsOf, FLOATING_CLASS, INVISIBLE, LOCK_SCREEN, type Verdict } from "./rules.js";
 import { DEFAULT_SETTINGS, type Settings } from "./settings.js";
 import { SHORTCUTS } from "./shortcuts.js";
@@ -300,7 +300,8 @@ export class Controller {
             workspace,
             enabled: () => this.settings.pointerFollowsFocus,
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
-            placed: (ref) => this.placed(ref),
+            want: (ref) => this.driver.want(ref),
+            placed: (ref, since) => this.placed(ref, since),
             warp: warp ? { centre: (done) => warp.centre(this.guard.wrap("moving the pointer", done)) } : null,
             log,
         });
@@ -418,7 +419,10 @@ export class Controller {
                 this.request();
                 return;
             }
-            this.queue.push(() => this.guard.run(`shortcut ${name}`, () => this.actions.run(shortcut.action)));
+            this.queue.push(() => this.guard.run(`shortcut ${name}`, () => {
+                this.pointer.lapse();
+                this.actions.run(shortcut.action);
+            }));
             this.request();
         });
     }
@@ -1024,17 +1028,27 @@ export class Controller {
     }
 
     /**
-     * Whether ref has the frame Tessellate gave it last, where the pointer
-     * can follow it (pointer.ts): tiled on a workspace on screen, it has
-     * its tile's frame; floating on one, no frame Tessellate gave it
-     * (Meta+F's, a nudge's) is still on its way; and it isn't minimised or
-     * being moved.
+     * Whether ref shows where the pointer can follow it (pointer.ts), a
+     * keyboard action having found it at `since`: not minimised nor being
+     * moved; tiled on a workspace on screen, arrived where the driver put
+     * it, with its tile's frame (Driver.placed), or with a frame of the
+     * client's own size inside its tile (a terminal's cell grid), but, if
+     * its tile changed since, only once that frame has left `since`'s: KWin
+     * applies a resize only with the client's ack (KWIN-NOTES.md 113), so
+     * the frame from before may be about to go; floating on one, no frame
+     * Tessellate gave it (Meta+F's, a nudge's) is still on its way.
      */
-    private placed(ref: WinRef): boolean {
+    private placed(ref: WinRef, since: Where): boolean {
         const t = this.tracked.get(ref);
         if (!t || t.moving || t.window.minimized) return false;
         const tiled = this.tiledOn(ref);
-        if (tiled) return this.places.visible(tiled.key) && this.driver.placed(ref);
+        if (tiled) {
+            if (!this.places.visible(tiled.key)) return false;
+            if (this.driver.placed(ref)) return true;
+            const want = this.driver.want(ref);
+            const sameTile = !!want && !!since.want && within(want, since.want) && within(since.want, want);
+            return this.arrived(t) && (sameTile || !sameFrame(t.window.frameGeometry, since.frame));
+        }
         return !!this.floatingOn(ref) && !t.refit && !t.placing && !this.driver.assignedTile(ref) && this.actions.settled(ref);
     }
 
@@ -1606,6 +1620,11 @@ function shownSlot(layout: LayoutNode | null, win: WinRef): NodeId | null {
 /** Whether inner lies in outer, give or take a pixel of rounding (KWIN-NOTES.md 43). */
 function within(inner: Rect, outer: Rect): boolean {
     return inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1;
+}
+
+/** The same frame, exactly: KWin reports a frame again unchanged until the client takes another. */
+function sameFrame(a: Rect, b: Rect): boolean {
+    return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
 /** The smallest rectangle holding a and b. */

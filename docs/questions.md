@@ -266,3 +266,14 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - C. Adopt per app: remember for each app id who hid its title bars last, Tessellate or the user (the window menu, a rule, a title bar Tessellate hid given back by someone else while tiled), and treat a window of an app Tessellate hid last that turns up without a title bar as one Tessellate hid itself, so it gets it back wherever Tessellate gives title bars back (floated, parked, Meta+Y, the setting off, Tessellate stopping). Difficulty: low (a record of the 64 apps noted most recently, under its own key in the state file, and the driver's existing tracking). Fragility: low: it relies on `noBorder` and `decorationPolicyChanged` only (`KWIN-NOTES.md` 193, 196); an app with windows of both kinds, or whose windows draw their own title bars after Tessellate hid one, can have a title bar the user hid given back.
 
 **Answered:** C, the maintainer's choice on 4 Dec 2026 (built: `src/driver/hiders.ts`, `Driver.adopt`; `PLAN.md`, Visual integration, Title bars).
+
+## Q33. When the pointer gives up following a moved window
+
+**Context:** with `pointerFollowsFocus` on, the pointer follows a window a key moved only once the window has arrived (`src/controller/index.ts`, `placed`): with its tile's frame, or with a frame of its own inside its tile that differs from the one it had before. A window that ends up elsewhere (one that grows past its tile in a resize of its own, `KWIN-NOTES.md` 196) or with exactly its old frame never arrives, so the follow waits, and could move the pointer much later. A follow already lapses when focus changes or the pointer moves.
+
+**Options:**
+- A. A waiting follow also lapses at the next Tessellate key, whatever it does; the pointer then stays where it was (`docs/known-issues.md`). Difficulty: low (built). Fragility: low.
+- B. As A, and also follow after a time limit (say half a second) to wherever the window is then. Difficulty: medium (a timer in the controller, under its Guard). Fragility: medium: a slow client past the limit gets the pointer at the frame it is about to leave.
+- C. Never lapse at a key: only focus or the pointer moving end it. Difficulty: low. Fragility: medium: a later tick where the window happens to arrive (another key's relayout) moves the pointer with no key of its own.
+
+**Assumed for now:** A.

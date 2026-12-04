@@ -183,6 +183,8 @@ class FakeWindow {
     readonly decorationPolicyChanged = new FakeSignal<() => void>();
     /** The height of the title bar KWin draws for it (FakeWindowOptions.titleBar); 0: none (it draws its own, or none). */
     titleBar = 0;
+    /** The client size the client takes for one asked for (FakeWindowOptions.keeps); null: the one asked for. */
+    keeps: ((asked: QSize) => QSize) | null = null;
     /** Decoration policy None (Window.noBorder), and whether the decoration the client last acked has a title bar. */
     private noBorderValue = false;
     private decorated = false;
@@ -413,14 +415,18 @@ class FakeWindow {
      * without redrawing, so it keeps its size, which KWin puts at the
      * configure's top-left (BottomRight gravity), past its tile if the tile
      * moved right or down, and keeps once it is shown again (KWIN-NOTES.md
-     * 51, 168).
+     * 51, 168). A client that keeps a size of its own (keeps) gets it at
+     * the configure's top-left too, the title bar added (196).
      */
     ack(): void {
         this.send();
         const sent = this.sent;
         if (!sent) return;
         this.sent = null;
-        const frame = this.minimizedValue || this.kwin.locked ? new RectF(sent.left, sent.top, sent.left + this.frame.width, sent.top + this.frame.height) : sent;
+        const bar = this.decorated && !this.fullScreenValue ? this.titleBar : 0;
+        const own = this.keeps?.({ width: sent.width, height: sent.height - bar });
+        const size = this.minimizedValue || this.kwin.locked ? this.frame : own ? { width: own.width, height: own.height + bar } : sent;
+        const frame = new RectF(sent.left, sent.top, sent.left + size.width, sent.top + size.height);
         if (!this.frame.equals(frame)) this.commitFrame(frame);
         if (this.committed !== this.requested) {
             this.committed = this.requested;
@@ -937,6 +943,8 @@ export interface FakeWindowOptions {
     titleBar?: number;
     /** It opens with decoration policy None (noBorder), as KWin restores it from session data (KWIN-NOTES.md 195). */
     noBorder?: boolean;
+    /** The client size the client takes for one KWin asks for, as a terminal keeps to its cell grid or a client to its minimum; default: the one asked for. */
+    keeps?: (asked: QSize) => QSize;
     /** Default 1; 0 for a window mapped invisible (KWin reads an X11 client's opacity before windowAdded, KWIN-NOTES.md 171). */
     opacity?: number;
 }
@@ -1258,6 +1266,7 @@ export class FakeKWin {
         if (opts.opacity !== undefined) w.opacity = opts.opacity;
         if (opts.noBorder) w.startBorderless();
         if (opts.titleBar) w.decorate(opts.titleBar);
+        if (opts.keeps) w.keeps = opts.keeps;
         if (opts.active) this.activate(w.api);
         this.signals.windowAdded.emit(w.api);
         return w.api;
