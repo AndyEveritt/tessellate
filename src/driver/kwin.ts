@@ -25,6 +25,8 @@ declare module "kwin-api" {
     interface Window {
         /** The maximize mode the client has acked; changes with maximizedChanged (window.h). */
         readonly maximizeMode: MaximizeMode;
+        /** noBorder's change signal (window.h): the decoration policy changed, whoever changed it (KWIN-NOTES.md 193). */
+        readonly decorationPolicyChanged: Signal<() => void>;
     }
 
     interface RootTile {

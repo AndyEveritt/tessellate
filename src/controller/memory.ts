@@ -23,6 +23,9 @@ export const STATE_KEY = "state";
 /** The key the roots the driver has taken over are saved under, by the controller (driver/held.ts), in the same file. */
 export const HELD_KEY = "layouts";
 
+/** The key who hid each app's title bars last is saved under, by the controller (driver/hiders.ts), in the same file. */
+export const HIDERS_KEY = "titleBars";
+
 /**
  * Commands by which the user arranges a tree: after one, a saved tree that
  * hasn't come back on that workspace yet never will (the user has made a

@@ -10,7 +10,7 @@ import type { Output, Tile, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
 import { Engine, wsKey, type Command, type EngineOptions, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
-import { DEFAULT_HEADER_HEIGHT, Driver, parseHeld, serialiseHeld } from "../driver/index.js";
+import { DEFAULT_HEADER_HEIGHT, Driver, parseHeld, parseHiders, serialiseHeld, type Hiders } from "../driver/index.js";
 import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
 import { Drag, outputAt, type DragHost } from "./drag.js";
@@ -18,7 +18,7 @@ import { DimInactive, dimsInactive, showsBorder, type Effects } from "./highligh
 import { MoveIndicator } from "./indicator.js";
 import { FloatingLayer, inFloatingLayer } from "./layers.js";
 import { Connections, Guard } from "./guard.js";
-import { HELD_KEY, Memory, type MemoryFile } from "./memory.js";
+import { HELD_KEY, HIDERS_KEY, Memory, type MemoryFile } from "./memory.js";
 import { Places } from "./places.js";
 import { PointerFollow, type PointerWarp } from "./pointer.js";
 import { classify, factsOf, FLOATING_CLASS, INVISIBLE, LOCK_SCREEN, type Verdict } from "./rules.js";
@@ -208,8 +208,10 @@ export class Controller {
     private highlighted = false;
     /** Saved tiling and monocle flags and trees (memory.ts). */
     private readonly memory: Memory;
-    /** The roots taken over, as last read from the state file or written there (held.ts). */
-    private heldText = "";
+    /** What the driver keeps in the state file, by key (HELD_KEY, HIDERS_KEY), as last read or written there. */
+    private readonly kept = new Map<string, string>();
+    /** Who hid each app's title bars last (hiders.ts), kept under HIDERS_KEY. */
+    private readonly hiders: Hiders;
 
     /** `ui`: what main.qml draws for the controller (src/ui). */
     constructor(readonly workspace: Workspace, readonly ui: Ui = NO_UI, private readonly options: ControllerOptions) {
@@ -222,13 +224,19 @@ export class Controller {
         this.places = new Places(workspace);
         this.clock = options.clock ?? { now: () => Date.now(), after: () => {} };
         this.memory = new Memory(options.store ?? null, log);
-        try {
-            this.heldText = options.store?.read(HELD_KEY) ?? "";
-        } catch (err) {
-            log(`Tessellate: saved layouts: ${String(err)}`);
-        }
-        const { held, problem } = parseHeld(this.heldText);
+        const read = (key: string, what: string): string => {
+            try {
+                this.kept.set(key, options.store?.read(key) ?? "");
+            } catch (err) {
+                log(`Tessellate: ${what}: ${String(err)}`);
+            }
+            return this.kept.get(key) ?? "";
+        };
+        const { held, problem } = parseHeld(read(HELD_KEY, "saved layouts"));
         if (problem) log(`Tessellate: saved layouts: ${problem}; what can't be read is forgotten`);
+        const hiders = parseHiders(read(HIDERS_KEY, "saved title bars"));
+        if (hiders.problem) log(`Tessellate: saved title bars: ${hiders.problem}; what can't be read is forgotten`);
+        this.hiders = hiders.hiders;
         this.driver = new Driver(workspace, {
             held,
             // A window being moved is where the pointer is, not in its slot: the driver leaves it out until it lands.
@@ -242,6 +250,8 @@ export class Controller {
             minimumSize: this.engine.state.options.minWindowSize,
             hideTitleBars: this.settings.hideTitleBars,
             kwinHidesTitleBar: (ref) => (this.tracked.get(ref)?.parked.indexOf("maximised") ?? -1) >= 0 && !!this.options.borderlessMaximized?.(),
+            hiders: this.hiders,
+            app: (ref) => this.appOf(ref),
         });
         this.actions = new Actions({
             engine: this.engine,
@@ -431,7 +441,7 @@ export class Controller {
         this.roots.clear();
         this.guard.run("letting go of the floating windows", () => this.layer.dispose());
         this.guard.run("restoring the user's layouts", () => this.driver.restore());
-        this.guard.run("saving the user's layouts", () => this.saveHeld());
+        this.guard.run("saving the user's layouts", () => this.saveKept());
         this.tracked.clear();
         this.guard.run("hiding the focus frame", () => this.ui.focus.hide());
         this.guard.run("hiding the selection", () => this.ui.selection.hide());
@@ -611,6 +621,11 @@ export class Controller {
         this.reason(t, "maximised", w.maximizeMode !== 0);
         this.reason(t, "fullscreen", w.fullScreen);
         this.reason(t, "minimised", w.minimized);
+        this.driver.adopt(ref, w);
+        // A title bar hidden or given back by the user is noted as its app's (Driver.titleBarChanged), and saved.
+        t.connections.connect(w.decorationPolicyChanged, this.guard.wrap("decorationPolicyChanged", () => {
+            if (this.driver.titleBarChanged(ref, w)) this.request();
+        }));
         // KWin activates a new window before it announces it (KWIN-NOTES.md 78).
         if (this.workspace.activeWindow === w) this.queue.push({ kind: "focus", win: ref });
     }
@@ -1114,20 +1129,23 @@ export class Controller {
         const active = this.workspace.activeWindow;
         this.activeAtTick = active ? refOf(active) : null;
         this.guard.run("saving state", () => this.memory.save(this.engine, this.appOf));
-        this.guard.run("saving the user's layouts", () => this.saveHeld());
+        this.guard.run("saving the user's layouts", () => this.saveKept());
     }
 
     /**
      * Keeps the roots the driver has taken over in the state file, when they
      * changed (held.ts): before KWin saves Tessellate's tiles over the
      * user's layout, which it does two seconds after they change, at the
-     * earliest (KWIN-NOTES.md 160), as the file is written within one.
+     * earliest (KWIN-NOTES.md 160), as the file is written within one. And
+     * who hid each app's title bars last, when that changed (hiders.ts).
      */
-    private saveHeld(): void {
-        const text = serialiseHeld(this.driver.heldRoots());
-        if (text === this.heldText || !this.options.store) return;
-        this.heldText = text;
-        this.options.store.save(HELD_KEY, text);
+    private saveKept(): void {
+        const texts: [string, string][] = [[HELD_KEY, serialiseHeld(this.driver.heldRoots())], [HIDERS_KEY, this.hiders.serialise()]];
+        for (const [key, text] of texts) {
+            if (text === (this.kept.get(key) ?? "") || !this.options.store) continue;
+            this.kept.set(key, text);
+            this.options.store.save(key, text);
+        }
     }
 
     /**
