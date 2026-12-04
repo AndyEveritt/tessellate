@@ -8,5 +8,7 @@ export default defineConfig({
     test: {
         include: ["test/unit/**/*.test.ts", "src/**/*.test.ts"],
         environment: "node",
+        // No GIT_DIR and the like from outside (test/git-env.setup.ts).
+        setupFiles: ["test/git-env.setup.ts"],
     },
 });

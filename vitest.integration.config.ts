@@ -20,6 +20,8 @@ export default defineConfig({
     test: {
         include: ["test/integration/**/*.itest.ts"],
         environment: "node",
+        // No GIT_DIR and the like from outside (test/git-env.setup.ts).
+        setupFiles: ["test/git-env.setup.ts"],
         pool: "forks",
         fileParallelism: true,
         maxWorkers: workers,
