@@ -254,9 +254,11 @@ export class Reconciler {
     /** The rectangles of a group's children. */
     private rects(r: QRect, shape: GroupShape): QRect[] {
         if (shape.sizes.kind === "weights") return divide(r, shape.axis, shape.sizes.weights);
-        // A stack: a header of fixed height (at most half), then the body.
+        // A stack: a header of fixed height (at most half), then the body,
+        // whose bottom edge is r's exactly, as divide's last child's is.
         const h = Math.min(this.headerHeight, r.height / 2);
-        return [{ x: r.x, y: r.y, width: r.width, height: h }, { x: r.x, y: r.y + h, width: r.width, height: r.height - h }];
+        const top = r.y + h;
+        return [{ x: r.x, y: r.y, width: r.width, height: h }, { x: r.x, y: top, width: r.width, height: r.y + r.height - top }];
     }
 
     /**
@@ -296,7 +298,14 @@ function near(a: QRect, b: QRect): boolean {
     return close && a.x > 0 === b.x > 0 && a.y > 0 === b.y > 0 && a.x + a.width < 1 === b.x + b.width < 1 && a.y + a.height < 1 === b.y + b.height < 1;
 }
 
-/** r divided along axis by weights; the outer edges are r's exactly. */
+/**
+ * r divided along axis by weights; the outer edges are r's exactly: KWin
+ * keeps a tile's edges, taking a written rect's right as x + width
+ * (KWIN-NOTES.md 6), so each width is the difference of two edges, and the
+ * last child's right edge reads back as r's. One a rounding error short of
+ * the output's edge would never hold: KWin puts it back on that edge (24),
+ * and the driver would write it again on every apply.
+ */
 export function divide(r: QRect, axis: Axis, weights: number[]): QRect[] {
     const row = axis === "row";
     const start = row ? r.x : r.y;

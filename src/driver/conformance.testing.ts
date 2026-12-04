@@ -526,6 +526,18 @@ export const SCENARIOS: Scenario[] = [
         ],
     },
     {
+        // 0.5228436911487758 + 0.47715630885122406 is 0.9999999999999999.
+        name: "a write whose bottom edge is a rounding error short of the output's is put back on it: the window keeps the full padding there",
+        notes: [6, 24],
+        windows: ["a"],
+        steps: [
+            { op: "split", at: [], dir: "v" },
+            { op: "manage", at: [1], window: "a" },
+            { op: "setGeometry", at: [1], rel: row(0.5228436911487758, 0.47715630885122406) },
+            { op: "expect", state: ["v 0,0 1x1 min 0.15x0.15 pad 4", "  v 0,0 1x0.5228", "  v 0,0.5228 1x0.4772 [a]", "a [1] 4,473 1592x423"] },
+        ],
+    },
+    {
         name: "a minimised window stays in its tile but misses its changes until unmanaged and managed again",
         notes: [51],
         windows: ["a", "b"],

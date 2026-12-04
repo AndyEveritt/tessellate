@@ -143,6 +143,17 @@ describe("Driver.apply", () => {
         expect(t.check()).toEqual([]);
     });
 
+    it("ends a stack's body exactly at the output's edge, where KWin keeps it: applying the same layout again writes nothing", () => {
+        // 0.465 + 32/900 + (0.535 - 32/900) is 0.9999999999999999: a body
+        // written as the column's height less the header's would end a
+        // rounding error short of the output's edge, which KWin puts back
+        // at 1 (KWIN-NOTES.md 24), so every apply wrote it again.
+        const t = setup("column[a:0.465, stack[b, +c]]", {}, { minimumSize: { width: 360, height: 240 } });
+        t.apply();
+        expect(t.check()).toEqual([]);
+        expect(t.apply(), "applying it again").toEqual([]);
+    });
+
     it("tabBarRect: the stack's header less its padding, down to its members' frames; null for anything else", () => {
         const t = setup("column[a, row[stack[b, +c], d]]");
         t.apply();
