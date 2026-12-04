@@ -245,3 +245,13 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - C. Hide members another way while their stack is resized (PLAN.md, Window stacks: opacity, approach A), with its costs.
 
 **Assumed for now:** A.
+
+## Q31. Which keyboard actions move the pointer (pointerFollowsFocus)
+
+**Context:** with the setting on, the pointer follows a Tessellate keyboard action that focuses another window or moves the focused one (`src/controller/actions.ts` calls `follow()`). Some actions only change the focused window's shape or state: resize (Meta+Alt+Shift+arrows), Meta+F, Meta+S, monocle (Meta+M) and growing or shrinking the selection. After those the window may end up away from the pointer (a window floated with Meta+F gets its own size back elsewhere; monocle off shrinks it).
+
+**Options:**
+- A. Follow only focus changes and moves: focus (Meta+arrows, and onto another screen), the next or previous tab or monocle window, move within the layout, to another screen or desktop, swap, rotate, and a floating window's nudge. Not resize, float, stack, monocle or the selection, and never Plasma's own action that a key falls back to.
+- B. As A, and also after Meta+F and monocle, whenever the focused window no longer holds the pointer.
+
+**Assumed for now:** A.

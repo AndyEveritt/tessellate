@@ -488,6 +488,7 @@ Settings live where Plasma users expect them: the script's Configure button unde
 - The frames' colour: the accent colour (default, following the colour scheme) or a custom `#rrggbb`; their corner radius: "Match the windows" (default) or 0 to 32 px
 - New windows join the active stack (on by default, D4)
 - Meta+Shift+arrows past the edge of the layout move on to the next screen (off by default, D8)
+- The pointer follows keyboard focus (off by default): after a Tessellate key focuses another window or moves the focused one, the pointer goes to its centre once it has its new frame, unless it is over it already (Decisions log; `docs/questions.md` Q31 lists the actions)
 - Keyboard resize step (default 48 px) and the smallest tiled window (360×240, COSMIC's)
 - Floating exceptions: a list of window classes (app ids) or resource names, on top of the automatic rules (dialogs, transients, utility and splash windows, fixed-size windows, Plasma's own popups; invisible windows, such as Xwayland Video Bridge's, are left alone altogether)
 - Debug logging (every engine command to KWin's output)
@@ -771,6 +772,7 @@ No open questions remain. Each design question raised in this plan is settled be
 | COPR project | Fedora's packages are built in the COPR project `tessellate/tessellate` (nightlies in `tessellate/tessellate-nightly`), owned by the FAS account `tessellate` (the maintainer's decision, December 2026) |
 | Distro channels for now | Only Fedora's COPR is published and named in the README: AUR registration is closed and OBS isn't set up, so the README leaves out Arch and openSUSE. The recipes, `tools/release.py aur` and `obs`, and the workflows' steps stay, skipped while their secrets are unset, for when they are set up (`docs/publishing.md`); this replaces Q16, the OBS name (the maintainer's decision, December 2026) |
 | KWin versions in CI | CI tests only the stable KWin, the devcontainer image's current Arch, as it always has; the images for the KWin beta and KWin master planned for Phase 0 and Phase 7 are dropped (the maintainer's decision, December 2026) |
+| Pointer follows keyboard focus (4 Dec 2026) | A setting, `pointerFollowsFocus`, off by default. The pointer goes to the centre of the window a Tessellate keyboard action focused or moved, through KWin's own "Center Pointer in Focused Window" (`MoveMouseToFocus`, triggered with KGlobalAccel's `invokeShortcut`), as scripts can't move the pointer (`KWIN-NOTES.md` 192). Only after Tessellate's keyboard actions, because KWin's activation signal doesn't say what caused it: clicks, drags, tab-bar clicks and Alt+Tab never move it. It waits until the window has its new frame (a slow client acks later), and doesn't move when the pointer is over the window already |
 
 ## Sources
 
