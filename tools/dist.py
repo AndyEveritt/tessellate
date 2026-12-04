@@ -20,17 +20,18 @@
            tarball: distro builders have no network, so they can't run npm, and
            don't need to.
 
-The version is package.json's: RPM writes a pre-release `1.0.0-rc.1` as
-`1.0.0~rc.1`, Arch as `1.0.0rc.1`; both sort it before 1.0.0. Standard
-library only. `install` runs on the distro's Python, 3.11 or later, so this
-file uses no newer syntax and imports tools/kwinscript.py only for `tarball`.
+The version is kwinscript.py's version() (package.json's, or
+TESSELLATE_VERSION), which both built packages must carry: RPM writes a
+pre-release `1.0.0-rc.1` as `1.0.0~rc.1`, Arch as `1.0.0rc.1`; both sort it
+before 1.0.0. Standard library only. `install` runs on the distro's Python,
+3.11 or later, so this file uses no newer syntax and imports
+tools/kwinscript.py only for `tarball`.
 """
 
 import argparse
 import gzip
 import hashlib
 import io
-import json
 import os
 import re
 import shutil
@@ -53,11 +54,6 @@ SPEC = REPO / "packaging/rpm/kwin-tessellate.spec"
 # distro build. docs/images/: the README's screenshots and GIFs (`make media`),
 # about 27 MB; the packages ship README.md, whose images then show only on GitHub.
 LEFT_OUT = ("docs/images/",)
-
-
-def version() -> str:
-    value: str = json.loads((REPO / "package.json").read_text())["version"]
-    return value
 
 
 def git(*args: str) -> str:
@@ -130,12 +126,12 @@ def fill_in(recipe: Path, values: dict[str, str]) -> str:
 
 def tarball(out: Path, allow_dirty: bool) -> None:
     # Here, not at the top: kwinscript.py needs Python 3.14, and `install` runs on older ones.
-    from kwinscript import check_built, package_lock
+    from kwinscript import check_built, package_lock, version
 
     if not allow_dirty and git("status", "--porcelain", "--untracked-files=no").strip():
         sys.exit("Tracked files have uncommitted changes: commit them (a release is made from a commit), or pass --allow-dirty.")
-    check_built()
     ver = version()
+    check_built(ver)
     top = f"tessellate-{ver}"
     files = {name: (REPO / name, executable) for name, executable in sources().items()}
     out.mkdir(parents=True, exist_ok=True)
