@@ -55,22 +55,19 @@ describe("D17: Meta+arrow back the way it came", () => {
         expect(t.press("Left", "Up", "Down", "Right")).toEqual(["a", "a", "a", "c"]);
     });
 
-    it("across screens: back to the window it left, where the walk on the other screen goes to its neighbour", () => {
+    it("not across screens: after a press onto another screen, the opposite arrow walks that screen's tree", () => {
         const t = keys();
         const [, b] = t.openAll(["a", "b"]);
         const [, y] = t.openAll(["x", "y"], 1);
         t.kwin.activate(y!);
         t.kwin.activate(b!);
         t.settle();
-        // b Right: y, the other screen's last focused; Left goes back to b, not to x beside y.
-        expect(t.press("Right", "Left")).toEqual(["y", "b"]);
-        // The walk from y without the jump: x.
-        t.kwin.activate(y!);
-        t.settle();
-        expect(t.press("Left")).toEqual(["x"]);
+        // b Right: y, the other screen's last focused; Left walks to x beside it, not back to b; Left again,
+        // past the edge, gives the first screen's last focused: b, the window it left.
+        expect(t.press("Right", "Left", "Left")).toEqual(["y", "x", "b"]);
     });
 
-    it("onto a screen with no window, where KWin activates its desktop, and back the way it came", () => {
+    it("onto a screen with no window, where KWin activates its desktop: the opposite arrow is the edge rule's, not a retrace", () => {
         const t = keys();
         // row[a, column[b, c]] on the right screen, c focused; the left one empty.
         const [a] = t.openAll(["a", "b", "c"], 1);
@@ -80,9 +77,21 @@ describe("D17: Meta+arrow back the way it came", () => {
         expect(t.kwin.plasma).toEqual(["slotSwitchToLeftScreen"]);
         t.kwin.activate(desktop);
         t.settle();
-        // Right: back to a; Right again: back to c, where the walk from a gives b.
-        expect(t.press("Right", "Right")).toEqual(["a", "c"]);
+        // Right: the right screen's last focused, a; Right again walks from a, to b, not back to c.
+        expect(t.press("Right", "Right")).toEqual(["a", "b"]);
         expect(a!.output.name).toBe("Virtual-1");
+    });
+
+    it("a press onto another screen ends the chain made before it: back on the first screen, the arrows walk", () => {
+        const t = keys();
+        t.openAll(["x"]);
+        // row[a, column[b, c]] on the right screen, c focused.
+        t.openAll(["a", "b", "c"], 1);
+        expect(t.tree(1)).toBe("row[a, column[b, c]]");
+        expect(t.kwin.workspace.activeWindow?.caption).toBe("c");
+        // c Left a, a Left x on the other screen; Right comes back to a by the edge rule, and Right again walks to b,
+        // where the chain c to a, had it lasted, would go back to c.
+        expect(t.press("Left", "Left", "Right", "Right")).toEqual(["a", "x", "a", "b"]);
     });
 
     describe("with floating windows (D15)", () => {

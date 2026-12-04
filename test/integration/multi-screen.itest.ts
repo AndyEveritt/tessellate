@@ -189,10 +189,7 @@ describeWithKWin("Tessellate across three screens of different sizes and scales"
         await activate("a");
         await key("Focus Right");
         await active("e");
-        // Left right after Right goes back where it came from (D17); from e afresh, the tree walk.
-        await key("Focus Left");
-        await active("a");
-        await activate("e");
+        // Left right after Right walks the portrait screen's tree, not back to a (D17 retraces within one screen only).
         await key("Focus Left");
         await active("d");
         await key("Focus Left");

@@ -8,7 +8,9 @@
 // gives c again, not b. The jumps chain, so the opposite arrows retrace
 // them newest first. A layer over the walk: actions.ts asks it first and
 // tells it each jump; anything else that moves focus, or changes the
-// layout of a workspace a jump went from or to, ends the chain. The
+// layout of the workspace the jumps were on, ends the chain. Only within
+// one screen: a press that moves focus to another screen ends it and isn't
+// remembered, so the first arrow there walks that screen's tree. The
 // engine's moves, swaps and resizes retrace the same way (retrace.ts, D16).
 
 import type { Direction, WinRef } from "../engine/index.js";
@@ -17,14 +19,13 @@ const OPPOSITE: Record<Direction, Direction> = { left: "right", right: "left", u
 /** Jumps kept, oldest dropped first. */
 const LIMIT = 64;
 
-/** One Meta+arrow press that moved focus from a window to another, or onto a screen with none of ours. */
+/** One Meta+arrow press that moved focus from a window to another on the same workspace. */
 export interface Jump {
     from: WinRef;
-    /** null: a screen with no window of ours (KWin then activates its desktop, or nothing), keys[1]'s. */
-    to: WinRef | null;
+    to: WinRef;
     dir: Direction;
-    /** The wsKeys of the workspaces it went from and to (the same, within a screen). */
-    keys: string[];
+    /** The wsKey of the workspace it was on. */
+    key: string;
 }
 
 export class FocusTrail {
@@ -32,13 +33,11 @@ export class FocusTrail {
 
     /**
      * The window the last jump came from, if dir is its opposite and focus
-     * is still where it landed: on window at, or with none of ours (at
-     * null) on the workspace key it went to; else null.
+     * is still where it landed, on window at; else null.
      */
-    back(dir: Direction, at: WinRef | null, key: string): WinRef | null {
+    back(dir: Direction, at: WinRef | null): WinRef | null {
         const last = this.jumps[this.jumps.length - 1];
-        const there = last && last.to === at && (at !== null || last.keys[1] === key);
-        return last && there && last.dir === OPPOSITE[dir] ? last.from : null;
+        return last && last.to === at && last.dir === OPPOSITE[dir] ? last.from : null;
     }
 
     /** The last jump was retraced (back's window is being activated). */
@@ -62,7 +61,7 @@ export class FocusTrail {
 
     /** The layouts of these workspaces (wsKeys) changed: a chain that went through any of them ends. */
     changed(keys: ReadonlySet<string>): void {
-        if (this.jumps.some((j) => j.keys.some((k) => keys.has(k)))) this.clear();
+        if (this.jumps.some((j) => keys.has(j.key))) this.clear();
     }
 
     clear(): void {
