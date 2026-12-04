@@ -52,7 +52,7 @@ Then set up the release workflow and create the projects:
    | Channel | Secrets | Variables |
    | --- | --- | --- |
    | AUR | `AUR_SSH_KEY`: the private half of an ed25519 key made for this alone (`ssh-keygen -t ed25519 -N '' -f aur-release`), its public half added to the AUR account (My Account → SSH Public Key) | `AUR_MAINTAINER`: the PKGBUILD's `# Maintainer:` line, in the AUR's style (`Name <user at example dot com>`); also the commit's author |
-   | COPR | `COPR_CONFIG`: the whole text copr.fedorainfracloud.org → API gives for `~/.config/copr` | `COPR_OWNER`, only if the project isn't the token's user's |
+   | COPR | `COPR_CONFIG`: the whole text copr.fedorainfracloud.org → API gives for `~/.config/copr` (https://copr.fedorainfracloud.org/api/) | `COPR_OWNER`, only if the project isn't the token's user's |
    | OBS | `OBS_PASSWORD`: the account's password (osc has no token that can commit) | `OBS_USER`, and `OBS_EMAIL` for `.changes` entries |
 
    COPR's token expires after 180 days: the job warns in the month before, and fails after. Renew it on the API page and set `COPR_CONFIG` again; a calendar reminder helps.
