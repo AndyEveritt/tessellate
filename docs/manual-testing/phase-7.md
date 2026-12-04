@@ -83,7 +83,7 @@ Work through `environment-matrix.md`: unplugging and replugging monitors (and a 
 
 ## Questions waiting for you
 
-`docs/questions.md` has Q1, Q3–Q18 and Q20–Q24, each with the answer the code follows for now. New since Phase 6: Q14 (the frame and indicator make a new KWin window each time), Q15 (a new window's first tile), Q16 (COPR and OBS names), Q17 (your layout if Tessellate never runs again), Q18 (the media's look), Q20 (a monitor replugged), Q21 (another script's tile direction), Q22 (layouts keyed by connector name), Q23 (focus after unlocking) and Q24 (a stack's hidden tabs over the next screen).
+`docs/questions.md` has Q1, Q3–Q15, Q17, Q18 and Q20–Q24, each with the answer the code follows for now. New since Phase 6: Q14 (the frame and indicator make a new KWin window each time), Q15 (a new window's first tile), Q17 (your layout if Tessellate never runs again), Q18 (the media's look), Q20 (a monitor replugged), Q21 (another script's tile direction), Q22 (layouts keyed by connector name), Q23 (focus after unlocking) and Q24 (a stack's hidden tabs over the next screen).
 
 ## Not yet known
 

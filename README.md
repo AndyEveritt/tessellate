@@ -96,17 +96,15 @@ Or drag the edge between two windows with the mouse.
 
 Tessellate needs Plasma 6.8 or later in a Wayland session. Turn off any other tiling script (such as Krohnkite) first.
 
-Install it one way only. A copy from the KDE Store or from a downloaded file goes in your home folder (`~/.local/share`), and Plasma then uses it instead of a distribution package's.
+Install it one way only. A copy from the KDE Store or from a downloaded file goes in your home folder (`~/.local/share`), and Plasma then uses it instead of the Fedora package's.
 
 **From the KDE Store**, in System Settings → Window Management → KWin Scripts → Get New…: search for "Tessellate" and install it. For the panel applet: right-click the panel → Add or Manage Widgets… → Get New Widgets… → "Tessellate Tiling".
 
-**From your distribution's package**, `kwin-tessellate`, which contains the script and the applet:
+**On Fedora 44 and later**, from the COPR package `kwin-tessellate`, which contains the script and the applet:
 
-| Distribution | Command |
-| --- | --- |
-| Arch (AUR) | `yay -S kwin-tessellate` (or any AUR helper) |
-| Fedora 44 and later (COPR) | `sudo dnf copr enable tessellate/tessellate && sudo dnf install kwin-tessellate` |
-| openSUSE Tumbleweed (OBS) | `sudo zypper addrepo https://download.opensuse.org/repositories/home:andyeveritt/openSUSE_Tumbleweed/home:andyeveritt.repo && sudo zypper install kwin-tessellate` |
+```sh
+sudo dnf copr enable tessellate/tessellate && sudo dnf install kwin-tessellate
+```
 
 **From a downloaded file:** download `tessellate.kwinscript`, and `tessellate-toggle.plasmoid` for the panel applet, from the [latest release](https://github.com/AndyEveritt/tessellate/releases/latest). Then, in a terminal, in the folder you saved them to:
 
@@ -180,14 +178,13 @@ Nightly builds have Tessellate's latest changes, built automatically each night 
 
 - **Downloaded files:** `tessellate.kwinscript` and `tessellate-toggle.plasmoid` from the [nightly pre-release](https://github.com/AndyEveritt/tessellate/releases/tag/nightly), installed as a downloaded file (above).
 - **Fedora (COPR):** `sudo dnf copr enable tessellate/tessellate-nightly && sudo dnf install kwin-tessellate`, in place of the `tessellate` project. `sudo dnf upgrade` takes each new nightly.
-- **Arch (AUR):** `yay -S kwin-tessellate-git`, which builds the latest changes in place of `kwin-tessellate`. Update it with `yay -Syu --devel`.
 
-To go back to releases: remove the downloaded files ([Uninstalling](#uninstalling), step 4) and install a release's; on Fedora, `sudo dnf copr disable tessellate/tessellate-nightly`, enable `tessellate/tessellate`, and `sudo dnf distro-sync kwin-tessellate`; on Arch, `yay -S kwin-tessellate`, which replaces `kwin-tessellate-git`.
+To go back to releases: remove the downloaded files ([Uninstalling](#uninstalling), step 4) and install a release's; on Fedora, `sudo dnf copr disable tessellate/tessellate-nightly`, enable `tessellate/tessellate`, and `sudo dnf distro-sync kwin-tessellate`.
 
 ## Updating
 
 - **KDE Store:** System Settings → Window Management → KWin Scripts → Get New… offers an Update for Tessellate; for the applet, Add or Manage Widgets… → Get New Widgets….
-- **Distribution package:** your package manager's update (`yay -Syu`, `sudo dnf upgrade`, `sudo zypper dup`).
+- **Fedora (COPR):** `sudo dnf upgrade`.
 - **Downloaded file or build:** the same commands as installing, with `--upgrade`:
 
   ```sh
@@ -266,7 +263,7 @@ The main ones; [docs/known-issues.md](docs/known-issues.md) has the full list, w
 3. Remove the applet from your panel: right-click it → Remove.
 4. Remove the packages, the way you installed them:
    - KDE Store: the trash icon next to Tessellate under KWin Scripts, and next to Tessellate Tiling in Add or Manage Widgets….
-   - Distribution: remove `kwin-tessellate` (`yay -R kwin-tessellate`, `sudo dnf remove kwin-tessellate`, `sudo zypper remove kwin-tessellate`).
+   - Fedora (COPR): `sudo dnf remove kwin-tessellate`.
    - Downloaded file or build:
 
      ```sh
