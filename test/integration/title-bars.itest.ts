@@ -7,8 +7,11 @@
 // tiling goes off, every window as the setting goes off and as Tessellate
 // is unloaded get theirs back; a window whose title bar was hidden before
 // Tessellate came, and one that draws its own, are never touched; after a
-// KWin crash nothing of it is left. The tests share the session and run in
-// order. Every assertion is on what the probe reports.
+// KWin crash nothing of it is left; a window that comes back without its
+// title bar, of an app Tessellate hid last (driver/hiders.ts, kept in the
+// state file across its restarts), gets it back as it floats and as
+// Tessellate stops. The tests share the session and run in order. Every
+// assertion is on what the probe reports.
 
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -19,7 +22,7 @@ import { describeWithKWin } from "../harness/require-kwin.js";
 
 /** Decorated by KWin (Breeze). */
 const TILED = ["tb-a", "tb-b"];
-/** Its title bar hidden before Tessellate came (as the window menu or a rule would), and one drawing its own. */
+/** Its title bar hidden before Tessellate came (as the window menu or a rule would), and one drawing its own; each of an app of its own, which Tessellate never hides a title bar of. */
 const BARE = "tb-bare";
 const OWN = "tb-own";
 const FOCUS = "Tessellate focus frame";
@@ -61,10 +64,10 @@ describeWithKWin("hiding the title bars of tiled windows in a real KWin", () => 
         mainQml = await installPackage(data);
         session = await KWinSession.start({ name: "title-bars", outputs: 1, width: 1280, height: 800, kwinrc: ["[Script-tessellate]", "hideTitleBars=true"] });
         probe = await Probe.load(session);
-        await openTestWindow(session, { title: BARE, width: 400, height: 300, color: GREY }, probe);
+        await openTestWindow(session, { title: BARE, width: 400, height: 300, color: GREY, app: "bare.test" }, probe);
         await probe.invoke("setProps", { caption: BARE, props: { noBorder: true } });
         await probe.waitFor((s) => !titled(s, BARE), { description: `${BARE} without its title bar` });
-        await openTestWindow(session, { title: OWN, width: 400, height: 300, color: GREY, csd: true }, probe);
+        await openTestWindow(session, { title: OWN, width: 400, height: 300, color: GREY, csd: true, app: "own.test" }, probe);
         for (const title of TILED) await openTestWindow(session, { title, width: 400, height: 300, color: GREY }, probe);
         expect(bars(probe.latest())).toEqual(["tb-a:border/titled", "tb-b:border/titled", "tb-bare:noBorder/bare", "tb-own:border/bare"]);
         await session.loadScript(mainQml, "tessellate");
@@ -134,5 +137,35 @@ describeWithKWin("hiding the title bars of tiled windows in a real KWin", () => 
         await session.loadScript(mainQml, "tessellate");
         await until(session, STARTED, () => started() > n);
         await probe.waitFor((s) => windowByCaption(s, "tb-after")!.noBorder && !titled(s, "tb-after") && tilesFilled(s), { description: "tb-after tiled, without its title bar" });
+    });
+
+    it("gives a window that comes back without its title bar, of an app it hid last, its title bar back as it floats and as it is unloaded", async () => {
+        const stopped = () => session.lines.filter((l) => l.endsWith(STOPPED)).length;
+        const started = () => session.lines.filter((l) => l.endsWith(STARTED)).length;
+        let n = stopped();
+        await session.unloadScript("tessellate");
+        await until(session, STOPPED, () => stopped() > n);
+        // As KWin restores them from session data (KWIN-NOTES.md 195): tb-back of the app whose title bars Tessellate hid,
+        // tb-other of an app it never hid one of. A new Tessellate reads who hid them from the state file.
+        await openTestWindow(session, { title: "tb-back", width: 400, height: 300, color: GREY }, probe);
+        await openTestWindow(session, { title: "tb-other", width: 400, height: 300, color: GREY, app: "other.test" }, probe);
+        for (const caption of ["tb-back", "tb-other"]) await probe.invoke("setProps", { caption, props: { noBorder: true } });
+        await probe.waitFor((s) => !titled(s, "tb-back") && !titled(s, "tb-other"), { description: "tb-back and tb-other without their title bars" });
+        n = started();
+        await session.loadScript(mainQml, "tessellate");
+        await until(session, STARTED, () => started() > n);
+        const back = (s: ProbeState) => windowByCaption(s, "tb-back")!;
+        await probe.waitFor((s) => !!back(s).tile && back(s).noBorder && tilesFilled(s), { description: "tb-back tiled, still without its title bar" });
+        await probe.invoke("activate", { caption: "tb-back" });
+        await session.invokeShortcut("Tessellate Toggle Float");
+        await probe.waitFor((s) => !back(s).tile && !back(s).noBorder && titled(s, "tb-back") && windowByCaption(s, "tb-other")!.noBorder,
+            { description: "tb-back floating, with its title bar; tb-other still without" });
+        await session.invokeShortcut("Tessellate Toggle Float");
+        await probe.waitFor((s) => !!back(s).tile && back(s).noBorder && tilesFilled(s), { description: "tb-back tiled again, without its title bar" });
+        n = stopped();
+        await session.unloadScript("tessellate");
+        await until(session, STOPPED, () => stopped() > n);
+        const s = await probe.waitFor((st) => !back(st).noBorder && titled(st, "tb-back"), { description: "unloaded: tb-back with its title bar" });
+        expect([windowByCaption(s, "tb-other")!.noBorder, titled(s, "tb-other")]).toEqual([true, false]);
     });
 });

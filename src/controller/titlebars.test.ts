@@ -9,6 +9,7 @@
 import type { Window } from "kwin-api";
 import { describe, expect, it } from "vitest";
 import type { ControllerOptions } from "./index.js";
+import { HIDERS_KEY } from "./memory.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 import { setup } from "./setup.testing.js";
 
@@ -179,5 +180,125 @@ describe("Controller: hiding title bars", () => {
         t.kwin.finishMove(t.b);
         t.settle();
         expect([t.tree(), t.b.noBorder]).toEqual(["a", false]);
+    });
+});
+
+/** A state file in memory, as StateFile keeps its values: by key. */
+function memoryFile(values: Record<string, string> = {}) {
+    const map = new Map(Object.entries(values));
+    return { read: (key: string) => map.get(key) ?? "", save: (key: string, value: string) => void map.set(key, value), map };
+}
+
+/** The apps the state file says hid their title bars last, as `app:hider`. */
+function hidersIn(file: ReturnType<typeof memoryFile>): string[] {
+    const raw = file.map.get(HIDERS_KEY) ?? "";
+    return raw === "" ? [] : (JSON.parse(raw) as { apps: [string, string][] }).apps.map(([app, by]) => `${app}:${by}`);
+}
+
+/**
+ * A controller whose state file says Tessellate hid kate's title bars last
+ * and the user konsole's, with the setting as `settings` say (on by
+ * default); reopen(caption, app) opens a window of app as KWin restores it
+ * from session data: without its title bar (KWIN-NOTES.md 195).
+ */
+function restored(settings: Partial<ControllerOptions["settings"]> = { hideTitleBars: true }) {
+    const file = memoryFile({ [HIDERS_KEY]: JSON.stringify({ version: 1, apps: [["kate", "tessellate"], ["konsole", "user"]] }) });
+    const t = setup({}, undefined, { settings, store: file });
+    const reopen = (caption: string, app: string, titleBar = TITLE_BAR) => {
+        const w = t.open(caption, { titleBar, noBorder: true, type: { resourceClass: app } });
+        t.settle();
+        return w;
+    };
+    const shortcut = (name: string) => {
+        t.controller.trigger(`Tessellate ${name}`);
+        t.settle();
+    };
+    return { ...t, file, reopen, shortcut };
+}
+
+describe("Controller: title bars left hidden by an earlier session (driver/hiders.ts)", () => {
+    it("notes Tessellate as an app's last hider as it hides one, and the user as the window menu hides or gives back one", () => {
+        const file = memoryFile();
+        const t = setup({}, undefined, { ...ON, store: file });
+        const a = t.open("a", { titleBar: TITLE_BAR, type: { resourceClass: "kate" } });
+        t.settle();
+        expect(hidersIn(file)).toEqual(["kate:tessellate"]);
+        const c = t.open("c", { titleBar: TITLE_BAR, type: { resourceClass: "konsole" } });
+        t.settle();
+        t.controller.trigger("Tessellate Toggle Float");
+        t.settle();
+        c.noBorder = true;
+        t.settle();
+        expect(hidersIn(file)).toEqual(["kate:tessellate", "konsole:user"]);
+        a.noBorder = false;
+        t.settle();
+        expect(hidersIn(file)).toEqual(["konsole:user", "kate:user"]);
+    });
+
+    it("never notes KWin hiding a maximised window's title bar itself", () => {
+        const file = memoryFile();
+        const t = setup({}, undefined, { borderlessMaximized: () => true, store: file });
+        const a = t.open("a", { titleBar: TITLE_BAR, type: { resourceClass: "kate" } });
+        t.settle();
+        a.setMaximize(true, true);
+        // KWin's option hides it as it maximises (X11Window::changeMaximize, XdgToplevelWindow::maximize).
+        a.noBorder = true;
+        t.settle();
+        expect(hidersIn(file)).toEqual([]);
+    });
+
+    it("gives a window of an app Tessellate hid last its title bar back as it is floated, keeping it hidden while tiled", () => {
+        const t = restored();
+        const k = t.reopen("k", "kate");
+        expect([t.tree(), k.noBorder]).toEqual(["k", true]);
+        t.shortcut("Toggle Float");
+        expect([t.tree(), k.noBorder, titled(k)]).toEqual(["empty", false, true]);
+    });
+
+    it("gives it back as tiling goes off (Meta+Y), as Tessellate stops, and at once with the setting off", () => {
+        const y = restored();
+        const k = y.reopen("k", "kate");
+        y.shortcut("Toggle Tiling");
+        expect([k.noBorder, titled(k)]).toEqual([false, true]);
+        const stop = restored();
+        const s = stop.reopen("s", "kate");
+        stop.controller.dispose();
+        stop.kwin.flush();
+        expect([s.noBorder, titled(s)]).toEqual([false, true]);
+        const off = restored({});
+        const o = off.reopen("o", "kate");
+        expect([off.tree(), o.noBorder, titled(o)]).toEqual(["o", false, true]);
+    });
+
+    it("gives it back as the setting goes off", () => {
+        const t = restored();
+        const k = t.reopen("k", "kate");
+        t.controller.configure({ ...DEFAULT_SETTINGS, hideTitleBars: false });
+        t.settle();
+        expect([k.noBorder, titled(k)]).toEqual([false, true]);
+    });
+
+    it("never takes one of an app the user hid last, or of an app it doesn't know, nor a window that draws its own title bar", () => {
+        const t = restored();
+        const user = t.reopen("user", "konsole");
+        const unknown = t.reopen("unknown", "dolphin");
+        const own = t.open("own", { type: { resourceClass: "kate" } });
+        t.settle();
+        expect(t.tree()).toBe("row[user, column[unknown, own]]");
+        t.controller.dispose();
+        t.kwin.flush();
+        expect([user.noBorder, unknown.noBorder, own.noBorder, titled(own)]).toEqual([true, true, false, false]);
+    });
+
+    it("keeps the record across a restart, through the state file", () => {
+        const file = memoryFile();
+        const first = setup({}, undefined, { ...ON, store: file });
+        first.open("a", { titleBar: TITLE_BAR, type: { resourceClass: "kate" } });
+        first.settle();
+        first.controller.dispose();
+        const next = setup({}, undefined, { store: file });
+        const k = next.open("k", { titleBar: TITLE_BAR, noBorder: true, type: { resourceClass: "kate" } });
+        next.settle();
+        expect([k.noBorder, titled(k)]).toEqual([false, true]);
     });
 });

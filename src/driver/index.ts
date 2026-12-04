@@ -17,8 +17,10 @@ import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, r
 import { rootShape, type Slot } from "./shape.js";
 import { BUILT_KEPT, builtFrom, builtOf, sameBuilt, type Held } from "./held.js";
 import { minimumsOf, takeSnapshot, type Snapshot } from "./snapshot.js";
+import type { Hider, Hiders } from "./hiders.js";
 
 export { parseHeld, serialiseHeld, type Held } from "./held.js";
+export { Hiders, parseHiders } from "./hiders.js";
 
 /** Tessellate's gap in logical px when no other is given (PLAN.md, Visual integration). */
 export const DEFAULT_GAP = 8;
@@ -59,6 +61,10 @@ export interface DriverOptions {
      * KWin gives it back as it unmaximises. Default: never.
      */
     kwinHidesTitleBar?(win: WinRef): boolean;
+    /** Who hid each app's title bars last (hiders.ts), which the driver notes as title bars go; kept by the controller. */
+    hiders?: Hiders;
+    /** win's app id (KWin's resourceClass), or null if it has none: nothing is noted or adopted for it. */
+    app?(win: WinRef): string | null;
 }
 
 /** What the driver built in one root tile. */
@@ -699,6 +705,7 @@ export class Driver {
             if (w.noBorder) return;
             this.borderless.delete(ref);
             this.keptTitleBar.add(ref);
+            this.note(ref, "user");
             return;
         }
         if (w.noBorder) return;
@@ -706,10 +713,51 @@ export class Driver {
         const c = w.clientGeometry;
         if (f.width === c.width && f.height === c.height && !this.decorated.has(ref)) return;
         this.decorated.add(ref);
+        // In borderless before the write, so its decorationPolicyChanged isn't someone else's (titleBarChanged).
+        this.borderless.set(ref, w);
         w.noBorder = true;
         // A rule that forces the decoration leaves it as it was (Window::setDecorationPolicy).
-        if (w.noBorder) this.borderless.set(ref, w);
-        else this.keptTitleBar.add(ref);
+        if (w.noBorder) {
+            this.note(ref, "tessellate");
+            return;
+        }
+        this.borderless.delete(ref);
+        this.keptTitleBar.add(ref);
+    }
+
+    /**
+     * A window the controller has just started watching (new, or there as
+     * Tessellate starts) that has no title bar (Window.noBorder: decoration
+     * policy None, KWIN-NOTES.md 196) while Tessellate hid its app's last
+     * (hiders.ts): KWin kept it hidden from an earlier session (195), so the
+     * driver takes it as one it hid itself, and gives it back as it leaves
+     * the layouts, as the setting goes off and as Tessellate stops; tiled
+     * with the setting on, it stays hidden. Not while KWin hides it itself
+     * (kwinHidesTitleBar). Whatever the setting says now.
+     */
+    adopt(ref: WinRef, w: Window): void {
+        const app = this.options.app?.(ref);
+        if (!w.noBorder || this.borderless.has(ref) || !app || this.options.hiders?.of(app) !== "tessellate") return;
+        if (!this.options.kwinHidesTitleBar?.(ref)) this.borderless.set(ref, w);
+    }
+
+    /**
+     * win's title bar was hidden or given back (decorationPolicyChanged):
+     * if not by the driver, nor by KWin for a maximised window
+     * (kwinHidesTitleBar), the user (the window menu) or a rule did, and
+     * is noted as its app's last hider. Whether it was noted.
+     */
+    titleBarChanged(ref: WinRef, w: Window): boolean {
+        if (w.noBorder === this.borderless.has(ref) || this.options.kwinHidesTitleBar?.(ref)) return false;
+        return this.note(ref, "user");
+    }
+
+    /** Notes by as the last hider of win's app; false if it has no app id. */
+    private note(ref: WinRef, by: Hider): boolean {
+        const app = this.options.app?.(ref);
+        if (!app || !this.options.hiders) return false;
+        this.options.hiders.note(app, by);
+        return true;
     }
 
     /**

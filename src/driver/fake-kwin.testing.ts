@@ -289,6 +289,12 @@ class FakeWindow {
         this.decorated = titleBar > 0 && !this.noBorderValue;
     }
 
+    /** Its policy is None from the start, before it is announced: no signal, no configure (XdgToplevelWindow::initialize). */
+    startBorderless(): void {
+        this.noBorderValue = true;
+        this.decorated = false;
+    }
+
     get noBorder(): boolean { return this.noBorderValue; }
     set noBorder(b: boolean) {
         if (b === this.noBorderValue) return;
@@ -929,6 +935,8 @@ export interface FakeWindowOptions {
     active?: boolean;
     /** The height of the title bar KWin draws for it (clientGeometry, noBorder); default 0: none, as for a window that draws its own. */
     titleBar?: number;
+    /** It opens with decoration policy None (noBorder), as KWin restores it from session data (KWIN-NOTES.md 195). */
+    noBorder?: boolean;
     /** Default 1; 0 for a window mapped invisible (KWin reads an X11 client's opacity before windowAdded, KWIN-NOTES.md 171). */
     opacity?: number;
 }
@@ -1248,6 +1256,7 @@ export class FakeKWin {
             (w as unknown as { transient: boolean }).transient = true;
         }
         if (opts.opacity !== undefined) w.opacity = opts.opacity;
+        if (opts.noBorder) w.startBorderless();
         if (opts.titleBar) w.decorate(opts.titleBar);
         if (opts.active) this.activate(w.api);
         this.signals.windowAdded.emit(w.api);

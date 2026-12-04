@@ -7,25 +7,35 @@
 
 import { describe, expect, it } from "vitest";
 import { wsKey } from "../engine/index.js";
-import { HELD_KEY, type MemoryFile } from "./memory.js";
+import { HELD_KEY, HIDERS_KEY, type MemoryFile } from "./memory.js";
 import { setup, treeOf } from "./setup.testing.js";
 
 const DESKTOP = { activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" };
 
-/** A store in memory: what was saved last under "state", and every write of it; the driver's roots under HELD_KEY. */
+/**
+ * A store in memory: what was saved last under "state", and every write of
+ * it; the driver's roots under HELD_KEY, and who hid each app's title bars
+ * under HIDERS_KEY.
+ */
 function memoryStore(text = "", held = "") {
     const writes: string[] = [];
-    const store: MemoryFile & { writes: string[]; held: string; last(): unknown } = {
+    const store: MemoryFile & { writes: string[]; held: string; hiders: string; last(): unknown } = {
         writes,
         held,
+        hiders: "",
         read: (key) => {
             if (key === HELD_KEY) return store.held;
+            if (key === HIDERS_KEY) return store.hiders;
             expect(key).toBe("state");
             return text;
         },
         save: (key, t) => {
             if (key === HELD_KEY) {
                 store.held = t;
+                return;
+            }
+            if (key === HIDERS_KEY) {
+                store.hiders = t;
                 return;
             }
             expect(key).toBe("state");

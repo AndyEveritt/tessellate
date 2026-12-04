@@ -258,10 +258,11 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 
 ## Q32. A window that comes back without its title bar
 
-**Context:** with `hideTitleBars` on, KWin saves a tiled window's hidden title bar in session data: for X11 apps at logout, while Tessellate still runs, and for Wayland apps that use the session-management protocol as the window closes (`KWIN-NOTES.md` 195). Such a window can open again without its title bar, and Tessellate, which never touches a window whose title bar someone else hid, leaves it so, floating too (`docs/known-issues.md`).
+**Context:** with `hideTitleBars` on, KWin saves a tiled window's hidden title bar in session data: for X11 apps at logout, while Tessellate still runs, and for Wayland apps that use the session-management protocol as the window closes (`KWIN-NOTES.md` 195). Such a window can open again without its title bar, and Tessellate, which never touched a window whose title bar someone else hid, left it so, floating too (`docs/known-issues.md`).
 
 **Options:**
-- A. Accept it, with the window menu's No Titlebar and Frame as the workaround.
-- B. Remember in the state file the app ids whose title bars Tessellate hid, and give a title bar back to a new window of such an app that opens without one (but that would also undo a title bar the user hid on purpose for that app).
+- A. Accept it, with the window menu's No Titlebar and Frame as the workaround. Difficulty: none. Fragility: none, but the problem stays.
+- B. Remember in the state file the app ids whose title bars Tessellate hid, and give a title bar back to a new window of such an app that opens without one (but that would also undo a title bar the user hid on purpose for that app). Difficulty: low. Fragility: low, but it undoes the user's own hides.
+- C. Adopt per app: remember for each app id who hid its title bars last, Tessellate or the user (the window menu, a rule, a title bar Tessellate hid given back by someone else while tiled), and treat a window of an app Tessellate hid last that turns up without a title bar as one Tessellate hid itself, so it gets it back wherever Tessellate gives title bars back (floated, parked, Meta+Y, the setting off, Tessellate stopping). Difficulty: low (a record of the 64 apps noted most recently, under its own key in the state file, and the driver's existing tracking). Fragility: low: it relies on `noBorder` and `decorationPolicyChanged` only (`KWIN-NOTES.md` 193, 196); an app with windows of both kinds, or whose windows draw their own title bars after Tessellate hid one, can have a title bar the user hid given back.
 
-**Assumed for now:** A.
+**Answered:** C, the maintainer's choice on 4 Dec 2026 (built: `src/driver/hiders.ts`, `Driver.adopt`; `PLAN.md`, Visual integration, Title bars).
