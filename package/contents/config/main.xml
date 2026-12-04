@@ -60,7 +60,7 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <default>false</default>
         </entry>
         <entry name="floatingClasses" type="String">
-            <label>Window classes that always float, one per line or separated by commas</label>
+            <label>Window classes that default to floating, one per line or separated by commas</label>
             <default></default>
         </entry>
         <entry name="keyboardResizeStep" type="Int">

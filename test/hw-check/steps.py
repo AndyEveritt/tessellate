@@ -1101,7 +1101,8 @@ def ui_settings(c: Check) -> None:
         "    the next screen (with two screens); off, it stays.",
         "  New windows join the active stack: off, a window opened beside a stack (Meta+S) isn't",
         "    added to it.",
-        "  Windows that always float: org.qt-project.qml (these test windows' class): both float.",
+        "  Windows that default to floating: org.qt-project.qml (these test windows' class): both",
+        "    float, and Meta+F tiles one again.",
         "  Log every layout change: journalctl --user -f -g 'Tessellate debug' shows each change.",
         "Everything is put back as it was after this step.",
     )

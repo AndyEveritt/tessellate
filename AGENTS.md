@@ -97,7 +97,7 @@ Tessellate's settings page is System Settings → Window Management → KWin Scr
 | `borderRadius` | their corner radius, 0 to 32 logical px, or -1, "Match the windows": as round as the windows' own corners as Breeze draws them, square for another decoration and for windows that draw their own title bar (`src/controller/corners.ts`, `KWIN-NOTES.md` 145, 146) | -1 |
 | `joinActiveStack` | new windows join the active stack (`PLAN.md` D4) | `true` |
 | `moveCrossesScreens` | Meta+Shift+arrow at the edge of the layout moves on to the next screen (D8) | `false` |
-| `floatingClasses` | window classes (Wayland app ids) or resource names that always float, one per line or comma-separated, any case | empty |
+| `floatingClasses` | window classes (Wayland app ids) or resource names that float by default (Meta+F tiles one), one per line or comma-separated, any case | empty |
 | `keyboardResizeStep` | logical px per Meta+Alt+Shift+arrow, and per nudge of a floating window, 8 to 400 | 48 |
 | `minimumWindowWidth`, `minimumWindowHeight` | the smallest a tiled window is resized to, 100 to 2000 logical px | 360, 240 |
 | `debug` | log every engine command as `Tessellate debug: <json>`, and each tick's time as `Tessellate debug: tick <ms> ms` | `false` |

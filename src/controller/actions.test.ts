@@ -8,6 +8,7 @@
 import type { Window } from "kwin-api";
 import { describe, expect, it } from "vitest";
 import { wsKey } from "../engine/index.js";
+import { DEFAULT_SETTINGS } from "./settings.js";
 import { setup } from "./setup.testing.js";
 
 const TWO_OUTPUTS = [
@@ -455,6 +456,32 @@ describe("shortcuts: selection, rotation, resize, stack, float", () => {
         const dialog = t.open("dialog", { type: { transient: true } });
         t.press("Tessellate Toggle Float");
         expect([t.tree(), dialog.tile]).toEqual(["a", null]);
+    });
+
+    it("tiles a window of a floating class, which only floats by default, and floats it again", () => {
+        const t = keys();
+        t.openAll(["a"]);
+        t.controller.configure({ ...DEFAULT_SETTINGS, floatingClasses: ["org.kde.kcalc", "steam"] });
+        const calc = t.open("calc", { type: { resourceClass: "org.kde.kcalc" } });
+        t.settle();
+        expect([t.tree(), calc.tile]).toEqual(["a", null]);
+        t.kwin.activate(calc);
+        t.press("Tessellate Toggle Float");
+        expect(t.tree()).toBe("row[a, calc]");
+        // Another list of classes leaves the user's choice alone.
+        t.controller.configure({ ...DEFAULT_SETTINGS, floatingClasses: ["org.kde.kcalc"] });
+        t.settle();
+        expect(t.tree()).toBe("row[a, calc]");
+        t.press("Tessellate Toggle Float");
+        expect([t.tree(), calc.tile]).toEqual(["a", null]);
+        t.press("Tessellate Toggle Float");
+        expect(t.tree()).toBe("row[a, calc]");
+        // A dialog of a floating class is a dialog: it stays floating.
+        const dialog = t.open("calc dialog", { type: { resourceClass: "org.kde.kcalc", transient: true } });
+        t.settle();
+        t.kwin.activate(dialog);
+        t.press("Tessellate Toggle Float");
+        expect([t.tree(), dialog.tile]).toEqual(["row[a, calc]", null]);
     });
 });
 

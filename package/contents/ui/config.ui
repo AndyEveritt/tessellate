@@ -333,13 +333,13 @@ the page saves them (contents/ui/Config.qml).
    <item>
     <widget class="QGroupBox" name="floatingGroup">
      <property name="title">
-      <string>Windows that always float</string>
+      <string>Windows that default to floating</string>
      </property>
      <layout class="QVBoxLayout" name="floatingLayout">
       <item>
        <widget class="QLabel" name="floatingNote">
         <property name="text">
-         <string>One window class per line, such as org.kde.kcalc or steam (Window Rules → Detect Window Properties shows a window's). Dialogs, utility windows, splash screens and fixed-size windows always float anyway.</string>
+         <string>One window class per line, such as org.kde.kcalc or steam (Window Rules → Detect Window Properties shows a window's). They open floating, and Meta+F tiles one. Dialogs, utility windows, splash screens and fixed-size windows always float anyway.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
@@ -352,7 +352,7 @@ the page saves them (contents/ui/Config.qml).
       <item>
        <widget class="QPlainTextEdit" name="kcfg_floatingClasses">
         <property name="accessibleName">
-         <string>Window classes that always float</string>
+         <string>Window classes that default to floating</string>
         </property>
         <property name="tabChangesFocus">
          <bool>true</bool>

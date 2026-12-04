@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { classify, type WindowFacts } from "./rules.js";
+import { classify, FLOATING_CLASS, type WindowFacts } from "./rules.js";
 
 const INT_MAX = 2147483647;
 
@@ -66,15 +66,16 @@ describe("classify", () => {
         expect(kind(facts)).toBe("float");
     });
 
-    it("floats a window whose class or resource name is a floating class, in any case; nothing else", () => {
+    it("floats a window whose class or resource name is a floating class, in any case, if nothing else floats it; nothing else", () => {
         const classes = ["org.example.app", "steam"];
-        expect(classify(normal, classes)).toEqual({ kind: "float", why: "a floating class (settings)" });
+        expect(classify(normal, classes)).toBe(FLOATING_CLASS);
         expect(classify({ ...normal, resourceClass: "Org.Example.App" }, classes).kind).toBe("float");
         expect(classify({ ...normal, resourceClass: "steam_app", resourceName: "STEAM" }, classes).kind).toBe("float");
         expect(classify({ ...normal, resourceClass: "org.example" }, classes).kind).toBe("tile");
         expect(classify(normal, []).kind).toBe("tile");
-        // Windows Tessellate ignores stay ignored.
+        // Windows Tessellate ignores stay ignored, and the other rules come first: Meta+F can tile only FLOATING_CLASS.
         expect(classify({ ...normal, dock: true }, classes).kind).toBe("ignore");
+        expect(classify({ ...normal, transient: true }, classes)).toEqual({ kind: "float", why: "transient for another window" });
     });
 
     it("says why", () => {
