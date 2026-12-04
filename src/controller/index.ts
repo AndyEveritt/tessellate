@@ -140,6 +140,13 @@ export class Controller {
     private readonly stale = new Set<string>();
     /** Expected arrivals (PLAN.md, Engine interface): windows the engine already moved to this wsKey. */
     private readonly expected = new Map<WinRef, string>();
+    /**
+     * Of those, the windows the engine moved because KWin reported them
+     * there, still in their tiles (place): until they have caught up, a
+     * report of them back where they were is their client acking a
+     * configure from before.
+     */
+    private readonly followed = new Set<WinRef>();
     private scheduled = false;
     private disposed = false;
     /** Work areas to send again: outputs, desktops or activities changed. */
@@ -851,7 +858,7 @@ export class Controller {
         this.leaving(t);
         t.connections.disconnectAll();
         this.tracked.delete(t.ref);
-        this.expected.delete(t.ref);
+        this.forgetArrival(t.ref);
         this.actions.forget(t.ref);
         this.layer.forget(t.ref);
         this.queue.push({ kind: "remove", win: t.ref });
@@ -906,20 +913,24 @@ export class Controller {
         // where it goes. Dragging it, or another desktop, ends the arrival.
         const pending = this.expected.get(t.ref);
         const to = pending === undefined ? undefined : this.engine.state.workspaces.get(pending)?.key;
-        if (to && t.moving !== "move" && keys.every((k) => k.desktop === to.desktop)) {
+        // A window followed to another screen is caught up by its client only while it is in the tile the
+        // driver gave it: KWin's own moves (Window to Screen, a drag) untile it, and a late ack doesn't.
+        const catching = !this.followed.has(t.ref) || this.inItsTile(t);
+        if (to && catching && t.moving !== "move" && keys.every((k) => k.desktop === to.desktop)) {
             if (keys.some((k) => wsKey(k) === pending)) {
                 // There, as the engine has it already: nothing to send.
                 t.place = place;
                 t.activities = keys.map((k) => k.activity);
-                if (this.arrived(t)) this.expected.delete(t.ref);
+                if (this.arrived(t)) this.forgetArrival(t.ref);
                 return;
             }
             if (!this.arrived(t)) return;
         }
-        this.expected.delete(t.ref);
+        this.forgetArrival(t.ref);
         // Not while it is being dragged: it is where the pointer is, not where it will land.
         if (place === t.place || t.moving === "move") return;
         if (this.inTransit(t)) return;
+        const followed = this.following(t, keys, floating);
         const activities = keys.map((k) => k.activity);
         if (t.activities.some((a) => activities.indexOf(a) < 0)) this.queue.push({ kind: "remove", win: t.ref });
         t.place = place;
@@ -929,6 +940,55 @@ export class Controller {
             const minimised = t.window.minimized && !this.driver.hidden(t.ref);
             this.queue.push({ kind: "add", ws, win: t.ref, floating, minimised, maximised: t.window.maximizeMode !== 0 });
         }
+        if (followed) {
+            this.expectArrival(t.ref, followed);
+            this.followed.add(t.ref);
+        }
+    }
+
+    /**
+     * Where KWin reports a tiled window, still in the tile the driver gave
+     * it, on another output of the same desktop: from its frame, not a move
+     * of KWin's, which untiles it (KWIN-NOTES.md 168: an ack, or every
+     * window's output set again after an output change). Followed there,
+     * its tile there is a configure its client acks after any older one
+     * still on its way, which reports it back on the output it left: a
+     * client a frame behind, as after a resume, had Tessellate chasing its
+     * acks back and forth between two screens every frame. So the move is
+     * an expected arrival (KWIN-NOTES.md 191). Null for any other report.
+     */
+    private following(t: Tracked, keys: WorkspaceKey[], floating: boolean): WorkspaceKey | null {
+        const memberships = this.engine.state.windows.get(t.ref) ?? [];
+        const from = memberships.length === 1 && !memberships[0]!.floating ? this.engine.state.workspaces.get(memberships[0]!.ws)?.key : undefined;
+        const to = keys.length === 1 ? keys[0]! : undefined;
+        if (floating || !from || !to || !this.inItsTile(t)) return null;
+        return to.activity === from.activity && to.desktop === from.desktop && to.output !== from.output ? to : null;
+    }
+
+    /** The window is in the tile the driver gave it (KWin's requested tile: it changes at once, not with the ack). */
+    private inItsTile(t: Tracked): boolean {
+        return t.window.tile !== null && t.window.tile === this.driver.assignedTile(t.ref);
+    }
+
+    private forgetArrival(ref: WinRef): void {
+        this.expected.delete(ref);
+        this.followed.delete(ref);
+    }
+
+    /**
+     * After an output change, KWin sets every window's output again from
+     * its frame (KWIN-NOTES.md 168), which a window followed to another
+     * screen and not yet caught up (under the lock screen, its client
+     * doesn't draw) must follow too: it is where the window goes back to
+     * (docs/questions.md Q20), not a late ack. Each is placed afresh.
+     */
+    private refollow(): void {
+        const refs = [...this.followed];
+        refs.forEach((ref) => this.forgetArrival(ref));
+        refs.forEach((ref) => {
+            const t = this.tracked.get(ref);
+            if (t) this.place(t);
+        });
     }
 
     /**
@@ -1069,6 +1129,7 @@ export class Controller {
         const batch = areas ? this.places.areas() : [];
         this.areasDirty = false;
         batch.forEach((cmd) => this.run(cmd));
+        if (areas) this.guard.run("windows followed to another screen", () => this.refollow());
         if (areas) this.guard.run("outputs gone and back", () => this.outputsChanged());
         // Saved flags go back on each workspace once it exists (its first setArea).
         if (areas) this.guard.run("restoring saved flags", () => this.memory.restoreFlags(this.engine, batch.map((cmd) => cmd.ws)).forEach((cmd) => this.run(cmd)));
