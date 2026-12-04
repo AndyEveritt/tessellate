@@ -56,6 +56,38 @@ describe("Controller: hiding title bars", () => {
         expect([t.a.noBorder, t.b.noBorder, c.noBorder]).toEqual([true, true, true]);
     });
 
+    it("keeps a stack's hidden members without their title bars as its tabs switch: no title bar is given back and hidden again", () => {
+        const t = setup({}, undefined, ON);
+        const a = t.open("a", { titleBar: TITLE_BAR });
+        t.settle();
+        t.controller.trigger("Tessellate Toggle Stack");
+        t.settle();
+        const b = t.open("b", { titleBar: TITLE_BAR });
+        t.settle();
+        expect(t.tree()).toBe("column[_, a+b]");
+        const writes: boolean[] = [];
+        for (const w of [a, b]) {
+            let value = w.noBorder;
+            Object.defineProperty(w, "noBorder", {
+                configurable: true,
+                get: () => value,
+                set: (v: boolean) => {
+                    writes.push(v);
+                    value = v;
+                },
+            });
+        }
+        const shown: string[] = [];
+        for (let i = 0; i < 3; i++) {
+            t.controller.trigger("Tessellate Next");
+            t.settle();
+            shown.push(a.minimized ? "b" : "a");
+            expect([a.noBorder, b.noBorder]).toEqual([true, true]);
+        }
+        expect(shown).toEqual(["a", "b", "a"]);
+        expect(writes).toEqual([]);
+    });
+
     it("gives the title bar back to a window floated by Meta+F, and hides it again as it is tiled", () => {
         const t = two();
         t.shortcut("Toggle Float");
