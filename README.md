@@ -24,6 +24,8 @@ Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin 
 - **Animations.** With the [Geometry Change](#animations) effect installed, windows slide to their new places when the layout changes, at Plasma's animation speed.
 - **Panel applet.** "Tessellate Tiling" shows whether the desktop tiles; click it to toggle tiling. Its popup has quick settings, the tiling keys and a list of every shortcut with its current key.
 
+[How Tessellate compares](docs/comparison.md) with other tiling scripts for Plasma, and with tiling desktops such as COSMIC, Hyprland and Sway.
+
 ## A closer look
 
 The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at the bottom of the screen just before they are pressed.
