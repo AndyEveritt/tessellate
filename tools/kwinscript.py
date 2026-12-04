@@ -175,8 +175,8 @@ def package() -> None:
     print(f"Packaged {archives} (version {version})")
 
 
-def package_version() -> str:
-    value: str = json.loads((REPO / "package.json").read_text())["version"]
+def package_version(repo: Path = REPO) -> str:
+    value: str = json.loads((repo / "package.json").read_text())["version"]
     return value
 
 

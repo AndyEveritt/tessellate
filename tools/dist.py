@@ -56,6 +56,11 @@ SPEC = REPO / "packaging/rpm/kwin-tessellate.spec"
 LEFT_OUT = ("docs/images/",)
 
 
+def rpm_version(ver: str) -> str:
+    """The version as RPM writes it: a pre-release's `-` as `~`, which sorts it before the release."""
+    return ver.replace("-", "~")
+
+
 def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=True).stdout
 
@@ -145,7 +150,7 @@ def tarball(out: Path, allow_dirty: bool) -> None:
     checksum = hashlib.sha256(path.read_bytes()).hexdigest()
     arch_ver = ver.replace("-", "")
     (out / "PKGBUILD").write_text(fill_in(PKGBUILD, {"pkgver": arch_ver, "_version": ver, "sha256sums": f"('{checksum}')"}))
-    (out / SPEC.name).write_text(fill_in(SPEC, {"Version": ver.replace("-", "~"), "%global upstream_version": ver}))
+    (out / SPEC.name).write_text(fill_in(SPEC, {"Version": rpm_version(ver), "%global upstream_version": ver}))
     print(f"Wrote {path} (sha256 {checksum}), and its recipes {out / 'PKGBUILD'} and {out / SPEC.name}")
 
 
