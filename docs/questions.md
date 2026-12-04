@@ -276,4 +276,4 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - B. As A, and also follow after a time limit (say half a second) to wherever the window is then. Difficulty: medium (a timer in the controller, under its Guard). Fragility: medium: a slow client past the limit gets the pointer at the frame it is about to leave.
 - C. Never lapse at a key: only focus or the pointer moving end it. Difficulty: low. Fragility: medium: a later tick where the window happens to arrive (another key's relayout) moves the pointer with no key of its own.
 
-**Assumed for now:** A.
+**Answered:** A, the maintainer's choice on 4 Dec 2026 (built: `PointerFollow.lapse`, `src/controller/pointer.ts`; `PLAN.md`, decisions log).

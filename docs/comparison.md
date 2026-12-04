@@ -22,7 +22,7 @@ Each of these is a KWin script: you install it in System Settings → Window Man
 
 | | Tessellate | Polonium | Krohnkite | Karousel |
 | --- | --- | --- | --- | --- |
-| Version compared | 0.1.0 | 1.2.2 (October 2026) | 0.9.11.1 (November 2026) | 0.18 (October 2026) |
+| Version compared | master | 1.2.2 (October 2026) | 0.9.11.1 (November 2026) | 0.18 (October 2026) |
 | Plasma | 6.8 and later, Wayland only | 6.4 and later, Wayland only | 6 | 6 |
 | How it tiles | A new window splits the active one along its longer side; you reshape the tree from there | One of six layout engines per desktop and screen decides where windows go | One of twelve dwm-style layouts per screen (by desktop and activity too, if you choose); a key cycles through them | Windows in columns on a strip wider than the screen, scrolled to keep the focused one in view |
 | Layouts | One free-form tree: rows and columns, nested to any depth | Binary tree (shallow, dwindle, spiral), half, three columns, pillars, pager, and KWin's manual tiles | Tile (master and stack), monocle, three columns, spiral, quarter, stacked, columns, spread, stair, binary tree, cascade, floating | Scrolling columns |
