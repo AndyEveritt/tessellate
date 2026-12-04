@@ -11,7 +11,7 @@
 
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    A11Y_ENV, a11yApp, a11yBus, addToPanel, centreOf, CHECKED, eventually, findA11y, FOCUSED, inputFor, KWinSession, openTestWindow, Probe, refresh,
+    A11Y_ENV, a11yApp, a11yBus, addToPanel, centreOf, CHECKED, evaluatePlasmaScript, eventually, findA11y, FOCUSED, inputFor, KWinSession, openTestWindow, Probe, refresh,
     screenshot, setShortcutKeys, showing, startPlasmaShell, windowByCaption,
     type A11yNode, type InputClient, type SessionBus,
 } from "../harness/index.js";
@@ -69,6 +69,10 @@ describeWithKWin("the panel applet", () => {
         await until(session, STARTED, () => session.lines.some((l) => l.endsWith(STARTED)));
         input = await inputFor(session);
         await startPlasmaShell(session);
+        // A floating panel stops floating while a window touches it, and its popup moves with it, a
+        // moment after: tiling a window on or off moves the popup by 16 px, under a click aimed at
+        // where it was (KWIN-NOTES.md 157). Not floating, the panel and its popup stay put.
+        expect(await evaluatePlasmaScript(session, "panels()[0].floating = false; print(panels()[0].floating)")).toBe("false");
         await addToPanel(session, APPLET_ID, `${OPEN_KEY.join("+")}+${OPEN_LETTER}`);
         a11y = await a11yBus(session);
         await eventually("plasmashell on the accessibility bus", async () => (shell = (await a11yApp(a11y, "plasmashell"))!) !== undefined, 60_000);
