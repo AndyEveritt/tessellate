@@ -8,8 +8,8 @@
 # reproducible builds, pin the base image by digest:
 #   docker buildx imagetools inspect archlinux:base-devel
 #   docker build --build-arg BASE_IMAGE=archlinux:base-devel@sha256:<digest> ...
-# CI also builds a second image from KWin master (see the plan); this file
-# covers the stable one.
+# CI tests this stable KWin only: images from the KWin beta and master were
+# decided against (PLAN.md, Decisions log).
 
 ARG BASE_IMAGE=archlinux:base-devel
 FROM ${BASE_IMAGE}

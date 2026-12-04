@@ -578,7 +578,7 @@ What the script itself does in a tick (engine, driver, controller) took 1–3 ms
 
 Everyone, agents and humans alike, works in one devcontainer, and CI runs the same image. Inside it, a real KWin runs headless, so integration tests exercise actual KWin behaviour with no GPU, display or root access. The container and test harness are done and pass in the devcontainer (spike S6).
 
-**The container** (`.devcontainer/`): an Arch Linux image, pinned by digest, because it ships each Plasma release within days. It contains KWin 6.8+, Breeze, Qt 6 (Wayland plugin, `qml` runtime, `qdbus6`), Xwayland, Mesa software rendering, D-Bus, `kpackagetool6`, Spectacle and libei, plus Node, npm, git and make. It runs as a non-root `dev` user with no extra privileges; `/dev/dri` can be passed in for GPU speed. A second image built from KWin master, for early warning of API changes, was planned for Phase 0 but is not built: CI runs the one image (`.github/workflows/ci.yml`); it is a Phase 7+ item.
+**The container** (`.devcontainer/`): an Arch Linux image, pinned by digest, because it ships each Plasma release within days. It contains KWin 6.8+, Breeze, Qt 6 (Wayland plugin, `qml` runtime, `qdbus6`), Xwayland, Mesa software rendering, D-Bus, `kpackagetool6`, Spectacle and libei, plus Node, npm, git and make. It runs as a non-root `dev` user with no extra privileges; `/dev/dri` can be passed in for GPU speed. A second image built from KWin master, for early warning of API changes, was planned for Phase 0 and later decided against (Decisions log, KWin versions in CI): CI runs the one image (`.github/workflows/ci.yml`), as does the release workflow (`release.yml`).
 
 **How KWin runs in tests:** each test file gets its own session: a private D-Bus bus, fresh config folders (animations off, focus-stealing prevention off), and `kwin_wayland --virtual` with the outputs, size and scale the test asks for. Isolated sessions mean test files run in parallel and never inherit anyone's desktop settings.
 
@@ -618,7 +618,7 @@ flowchart TB
     p5["<b>Phase 5 · Visual polish</b> (size M)<br/>Highlight options, animation effect, OSD messages, swap mode,<br/>optional QML drop preview, theme compliance pass"]
     p6["<b>Phase 6 · Settings and packaging</b> (size M)<br/>Config dialog, panel applet, saved state, key preset,<br/>KDE Store plus AUR, COPR and OBS packages"]
     g6{{"Gate: public beta on the KDE Store"}}
-    p7["<b>Phase 7 · Hardening</b> (size M)<br/>App and environment matrices by humans, performance pass,<br/>bug triage, contributor and agent docs,<br/>CI image built from KWin master"]
+    p7["<b>Phase 7 · Hardening</b> (size M)<br/>App and environment matrices by humans, performance pass,<br/>bug triage, contributor and agent docs"]
     g7{{"Gate: 1.0 release"}}
     up["<b>Optional upstream contributions</b> · never on the critical path<br/>Offered to KWin when review time allows; the script feature-detects<br/>anything that lands and works the same either way"]
 
@@ -707,7 +707,7 @@ The biggest risk is the hide/show mechanism: stacks and monocle both depend on i
 | Tab bar internal window can't be kept above its stack but below other windows | Settled by spike S4; the remaining signal is a KWin release that changes the private `__kwin_outline` layer rule | Normal layer through `__kwin_outline` plus `workspace.constrain` (KWIN-NOTES 40, 41); fallback: overlay layer, hiding the tab bar while a floating window overlaps it |
 | KWin tile tree misbehaves under rapid changes (direction changes, deep nesting, multi-window moves) | Driver fuzz tests in Phase 2 | Rebuild affected subtrees instead of mutating; batch per tick; expected-arrival bookkeeping |
 | KWin's own drag behaviour fights ours (untile, edge snap, Shift) | Phase 3 integration tests | Re-assert on drop; hide KWin's outline while a window is dragged |
-| Scripting API changes in a Plasma release | Plasma beta each cycle (\~4 months) | CI against the KWin beta and master (not built yet: CI runs the devcontainer's image only; Phase 7+); `kwin-api` typings pinned per release |
+| Scripting API changes in a Plasma release | Plasma beta each cycle (\~4 months) | CI against the stable KWin only (images for the beta and master were decided against: Decisions log, KWin versions in CI), so a beta's changes show when Arch ships the release or on a maintainer's desktop; `kwin-api` typings pinned per release |
 | Agents build on wrong assumptions about KWin | Reviewer can't find the evidence in `KWIN-NOTES.md` | Evidence-or-reject rule; spikes run against real KWin in CI, plus human checks on real hardware |
 | Tests pass but the feel is wrong (flicker, lag, ugly overlays) | Real-hardware review of UI PRs | Screenshots and short screen recordings in every UI PR; a human gate per phase |
 | Shortcut preset annoys users or clashes with distro defaults | Beta feedback | Opt-in, with a one-click restore |
@@ -766,6 +766,8 @@ No open questions remain. Each design question raised in this plan is settled be
 | Floating classes: always or by default | The apps listed in the settings open floating, and Meta+F tiles one, as it tiles a window the user floated ("Windows that default to floating"); dialogs, transients, fixed-size windows and the rest the rules float always float, an app's dialog too. The choice lasts while the window is open, through a change of the list; answered 4 Dec 2026 |
 | Live reflow: the floating size of a window only ever seen tiled (Q30) | It keeps the size it has, that of the place it was over, and lands floating at that size (KWin's own pre-tile size can't be read, `KWIN-NOTES.md` 184); answered 3 Dec 2026 |
 | Focus retrace across screens (Q11) | The opposite Meta+arrow goes back only within one screen (D17): a Meta+arrow that moves focus to another screen, onto an empty one too, isn't remembered and ends the chain, as the window it lands on may be in the middle of that screen's layout and the first arrow there should walk that screen's tree; going back still reaches the window left, by the edge rule. Move to Screen and its undo by the opposite key (D16) are unchanged; answered 4 Dec 2026 |
+| Releases | A signed `v*` tag publishes the release automatically, with no approval step: the release workflow (`.github/workflows/release.yml`) checks the tag's signature against the repository variable `RELEASE_ALLOWED_SIGNERS`, not a file in the tree, which whoever pushes the tag could change in the same commit, then runs `make ci` and creates the GitHub release (`docs/publishing.md`); decided December 2026 |
+| KWin versions in CI | CI tests only the stable KWin, the devcontainer image's current Arch, as it always has; the images for the KWin beta and KWin master planned for Phase 0 and Phase 7 are dropped (the maintainer's decision, December 2026) |
 
 ## Sources
 
