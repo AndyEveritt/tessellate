@@ -131,6 +131,18 @@ Every desktop and screen tiles at once. The first time, Tessellate also asks whe
 
 Tessellate doesn't animate layout changes itself. For windows that slide smoothly to their new places, install [Geometry Change](https://github.com/peterfajdiga/kwin4_effect_geometry_change), a KWin effect by Peter Fajdiga (GPL-3.0) on the KDE Store: System Settings → Window Management → Desktop Effects → Get New… → "Geometry Change", then tick it in the list and Apply. It follows Plasma's animation speed. Don't run another effect that animates window geometry with it: both would move the same windows at once.
 
+### The minimise animation
+
+We recommend turning off Plasma's minimise animation. Tessellate hides a stack's other tabs, and monocle's other windows, by minimising them, so with the animation on, every tab switch plays it: the tab you leave squashes down into the task manager as the next one shows. To turn it off, open System Settings → Window Management → Desktop Effects, untick Squash (Plasma's default minimise animation) and Magic Lamp, and Apply. Or, from a terminal:
+
+```sh
+kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled false
+kwriteconfig6 --file kwinrc --group Plugins --key magiclampEnabled false
+qdbus6 org.kde.KWin /KWin reconfigure
+```
+
+Minimising a window yourself then hides it at once, everywhere, not only with Tessellate.
+
 ### The tiling keys
 
 Plasma already uses Meta+arrows (quick tiling), Meta+Shift+arrows (window to another screen) and Meta+Ctrl+Shift+arrows (window to another desktop), so Tessellate doesn't take them unasked. The first time it starts, it opens a "Tiling Keys" dialog listing each key, what it does now and what it will do. Press **Apply** to give those keys to Tessellate, **Not Now** to be asked at the next start, or **Don't Ask Again**.
@@ -222,7 +234,7 @@ kwriteconfig6 --file kwinrc --group Script-tessellate --key gap 12
 
 The main ones; [docs/known-issues.md](docs/known-issues.md) has the full list, with workarounds.
 
-- Hidden tabs and monocle's other windows are minimised: the task manager shows them as minimised, and Plasma's minimise animation plays when you switch tabs.
+- Hidden tabs and monocle's other windows are minimised: the task manager shows them as minimised, and Plasma's minimise animation plays when you switch tabs, unless you [turn it off](#the-minimise-animation).
 - With several screens, a click on the applet toggles tiling on the active window's screen, which may not be the panel's.
 - Escape doesn't end a selection, and there is no hold-to-swap mode: a script can't take Escape or see a key being released.
 - The tiling keys' dialog works with the mouse only.
