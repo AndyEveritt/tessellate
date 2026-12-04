@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2026 Tessellate contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Arch Linux (AUR) recipe for Tessellate's development version, built from git
+# master: kwin-tessellate-git, in place of kwin-tessellate (packaging/arch/).
+# Unlike that one, it builds the packages itself (`npm ci` and `make package`,
+# so it needs Node and the network), stamped with a nightly version
+# (tools/kwinscript.py nightly-version), and installs them as the release's
+# recipe does. The nightly workflow (.github/workflows/nightly.yml,
+# docs/publishing.md) pushes it to the AUR as it is, when it changed: an AUR
+# -git package isn't updated per commit, as it builds whatever master is.
+#
+# To try it: in an empty folder, a copy with source=("tessellate::git+file://<a
+# clone>#branch=<branch>"), then `makepkg -f` and `namcap PKGBUILD *.pkg.tar.zst`.
+#
+# Maintainer: set on submission to the AUR
+
+pkgname=kwin-tessellate-git
+pkgver=0.0.0.r0.g0000000
+pkgrel=1
+pkgdesc="Auto-tiling for KDE Plasma, on KWin's own tile layout (development version)"
+arch=('any')
+url='https://github.com/AndyEveritt/tessellate'
+license=('GPL-2.0-or-later')
+# As kwin-tessellate's (packaging/arch/PKGBUILD).
+depends=('kwin>=6.8' 'kirigami' 'libplasma' 'qt6-declarative' 'plasma-workspace' 'plasma5support' 'kconfig' 'kcmutils')
+makedepends=('git' 'nodejs' 'npm' 'python' 'make')
+provides=('kwin-tessellate')
+conflicts=('kwin-tessellate')
+source=("tessellate::git+$url.git")
+sha256sums=('SKIP')
+
+# package.json's version (the next release; Arch's `-` dropped, as tools/dist.py
+# does), the commits and the commit: 0.2.0.r312.g1a2b3c4.
+pkgver() {
+    cd tessellate
+    printf '%s.r%s.g%s' \
+        "$(python -c 'import json; print(json.load(open("package.json"))["version"].replace("-", ""))')" \
+        "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cd tessellate
+    # npm's cache and logs in $srcdir, not the builder's home.
+    export npm_config_cache="$srcdir/npm-cache"
+    npm ci --no-audit --no-fund
+    TESSELLATE_VERSION="$(python tools/kwinscript.py nightly-version)" make package
+}
+
+package() {
+    cd tessellate
+    python tools/dist.py install --destdir "$pkgdir"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/${pkgname%-git}/README.md"
+}

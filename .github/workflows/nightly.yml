@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: 2026 Tessellate contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Nightly builds of master (docs/publishing.md, Nightly builds): each night
+# master changed, in the devcontainer image as CI, `make ci`, then `make dist`
+# stamped with a nightly version (tools/kwinscript.py nightly-version; not for
+# `make ci`, whose tests expect package.json's). Published to the COPR project
+# tessellate-nightly, the AUR's kwin-tessellate-git (pushed only when its
+# recipe, packaging/arch-git/PKGBUILD, changed) and the rolling GitHub
+# pre-release `nightly` (tools/nightly.py), whose tag moves to the commit last:
+# a run that fails before that is retried the next night. Run by hand with
+# `gh workflow run nightly` (`-f force=true` builds even if nothing changed).
+
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if the nightly tag is at master's HEAD already
+        type: boolean
+        default: false
+
+# One nightly at a time: they move the same tag and release.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  changed:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ inputs.force || steps.tag.outputs.commit != github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the commit the nightly tag is at
+        id: tag
+        run: echo "commit=$(git ls-remote origin refs/tags/nightly | cut -f1)" >> "$GITHUB_OUTPUT"
+
+  nightly:
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test and build in the devcontainer image
+        uses: devcontainers/ci@v0.3
+        with:
+          runCmd: make install ci && TESSELLATE_VERSION="$(python3 tools/kwinscript.py nightly-version)" make dist
+          push: never
+
+      # Each skips with a warning while its secret isn't set.
+      - name: Publish to COPR and the AUR
+        uses: devcontainers/ci@v0.3
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          COPR_OWNER: ${{ vars.COPR_OWNER }}
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+          AUR_MAINTAINER: ${{ vars.AUR_MAINTAINER }}
+        with:
+          runCmd: >-
+            python3 tools/release.py copr --project tessellate-nightly
+            && python3 tools/release.py aur --package kwin-tessellate-git --pkgbuild packaging/arch-git/PKGBUILD
+          push: never
+          env: |
+            COPR_CONFIG
+            COPR_OWNER
+            AUR_SSH_KEY
+            AUR_MAINTAINER
+
+      - name: Publish the GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/nightly.py publish
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts
+          path: test-artifacts/
+          if-no-files-found: ignore
