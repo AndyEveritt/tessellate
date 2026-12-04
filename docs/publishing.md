@@ -90,7 +90,7 @@ Two products, created on the first release and updated after that (there is no a
 - **Tessellate**, in category *KWin Scripts*: upload the release's `tessellate.kwinscript`.
 - **Tessellate Tiling**, the panel applet, in category *Plasma 6 Extensions* (Plasma's widgets: the category Add Widgets → Get New Widgets lists, `plasmoids.knsrc`): upload the release's `tessellate-toggle.plasmoid`. Its description should say that it needs Tessellate, installed and enabled, and that the user adds it to a panel (right-click the panel → Add or Manage Widgets…). Never name COSMIC in the store's text.
 
-Both products' logo is `docs/logo.png` (`docs/logo.svg` at 512 px), and both link to <https://github.com/sponsors/AndyEveritt> in their donation field (the product's Edit page).
+Both products' logo is `docs/logo.png` (`docs/logo.svg` at 512 px). Both descriptions end with a line linking to <https://github.com/sponsors/AndyEveritt>: the store has no donation field of its own. Its Pling payouts, a share of its supporters' donations by downloads, go to the PayPal address in the OpenDesktop account's settings.
 
 On each release:
 
