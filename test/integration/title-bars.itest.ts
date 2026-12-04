@@ -6,9 +6,9 @@
 // and fill their tiles; a floated window, the windows of a desktop whose
 // tiling goes off, every window as the setting goes off and as Tessellate
 // is unloaded get theirs back; a window whose title bar was hidden before
-// Tessellate came, and one that draws its own, are never touched. The tests
-// share the session and run in order. Every assertion is on what the probe
-// reports.
+// Tessellate came, and one that draws its own, are never touched; after a
+// KWin crash nothing of it is left. The tests share the session and run in
+// order. Every assertion is on what the probe reports.
 
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -117,5 +117,22 @@ describeWithKWin("hiding the title bars of tiled windows in a real KWin", () => 
         await session.unloadScript("tessellate");
         await until(session, STOPPED, () => session.lines.some((l) => l.endsWith(STOPPED)));
         await state(false, false, "unloaded: title bars back, tb-bare still without");
+    });
+
+    it("leaves nothing behind when KWin crashes: windows come back with their title bars, and Tessellate hides them again", async () => {
+        const started = () => session.lines.filter((l) => l.endsWith(STARTED)).length;
+        let n = started();
+        await session.loadScript(mainQml, "tessellate");
+        await until(session, STARTED, () => started() > n);
+        await state(true, true, "loaded again: title bars hidden");
+        // The clients go with KWin; KWin keeps no window's decoration policy outside session data (KWIN-NOTES.md 195).
+        await session.restart({ crash: true });
+        probe = await Probe.load(session);
+        await openTestWindow(session, { title: "tb-after", width: 400, height: 300, color: GREY }, probe);
+        expect([windowByCaption(probe.latest(), "tb-after")!.noBorder, titled(probe.latest(), "tb-after")]).toEqual([false, true]);
+        n = started();
+        await session.loadScript(mainQml, "tessellate");
+        await until(session, STARTED, () => started() > n);
+        await probe.waitFor((s) => windowByCaption(s, "tb-after")!.noBorder && !titled(s, "tb-after") && tilesFilled(s), { description: "tb-after tiled, without its title bar" });
     });
 });
