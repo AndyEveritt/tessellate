@@ -298,6 +298,10 @@ Open an issue at <https://github.com/AndyEveritt/tessellate/issues>, first check
 
    Turn debugging off again afterwards: it logs every change.
 
+## Supporting Tessellate
+
+Tessellate is free and always will be. If it saves you time, you can [sponsor its development on GitHub](https://github.com/sponsors/AndyEveritt). Sponsorship pays for the time to fix bugs, keep up with new Plasma releases and answer issues. A star or a good bug report helps too.
+
 ## Licence
 
 GPL-2.0-or-later. See [LICENSES/GPL-2.0-or-later.txt](LICENSES/GPL-2.0-or-later.txt).
