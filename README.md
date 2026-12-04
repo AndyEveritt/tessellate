@@ -3,6 +3,8 @@ SPDX-FileCopyrightText: 2026 Tessellate contributors
 SPDX-License-Identifier: GPL-2.0-or-later
 -->
 
+<p align="center"><img src="docs/logo.svg" alt="" width="128"></p>
+
 # Tessellate
 
 Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin script: it arranges your windows in KWin's own tiles, so Plasma's tile editor (Meta+T), edge resizing, gaps, outline and window decorations all keep working on its layout.

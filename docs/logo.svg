@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Tessellate contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Tessellate's logo: windows tiled as Tessellate tiles them, each new one
+splitting the newest along its longer side, lighter the newer it is, in
+Breeze's blues on a Breeze Dark plate. The panel applet's tiling-on icon
+(applet/contents/icons/tiling-on.svg) is the same layout, symbolic.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Tessellate</title>
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#31363b"/>
+      <stop offset="1" stop-color="#1b1e20"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#plate)"/>
+  <rect x="18" y="18" width="43" height="92" rx="6" fill="#1d99f3"/>
+  <rect x="67" y="18" width="43" height="43" rx="6" fill="#3daee9"/>
+  <rect x="67" y="67" width="18.5" height="43" rx="6" fill="#5fc0f0"/>
+  <rect x="91.5" y="67" width="18.5" height="43" rx="6" fill="#93d6f6"/>
+</svg>
