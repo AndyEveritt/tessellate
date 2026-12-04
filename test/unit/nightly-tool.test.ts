@@ -98,4 +98,11 @@ describe("nightly.py publish", () => {
         expect(calls).toEqual([]);
         expect(tag).toBe(first);
     });
+
+    it("takes a pre-release's nightly", () => {
+        const { head, publish } = scratch("1.2.0-rc.1.nightly.20261204.gabcdef0");
+        const { run, tag } = publish();
+        expect(run.stderr).toBe("");
+        expect(tag).toBe(head);
+    });
 });

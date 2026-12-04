@@ -194,19 +194,28 @@ def version() -> str:
     return value
 
 
-def nightly_version() -> str:
-    """`<package.json's version>-nightly.<YYYYMMDD>.g<7 hex digits>` for HEAD: the date is its committer date
-    in UTC, so the same commit always gives the same version (and dist.py's tarball, which takes the commit's
-    time, the same bytes). package.json holds the next release, V (docs/publishing.md), so RPM (`-` as `~`)
-    and Arch's vercmp (`-` dropped) sort a nightly of V after the release before V and before V itself, and
-    nightlies by date. For a pre-release V, 0.2.0-rc.2-nightly.<date>.g<commit> sorts after 0.2.0-rc.1 and
-    before 0.2.0-rc.2. A nightly of 0.2.0 sorts before 0.2.0-rc.1 too (`nightly` < `rc`), so once a
-    pre-release is out, master holds the next pre-release."""
+def nightly_version(repo: Path = REPO) -> str:
+    """A nightly build's version for HEAD (of `repo`), after package.json's, which is the last release's (docs/publishing.md):
+    of a release X.Y.Z, `X.Y.<Z+1>-nightly.<YYYYMMDD>.g<7 hex digits>`, the next patch's pre-release; of a
+    pre-release X.Y.Z-rc.N (or alpha, beta), `X.Y.Z-rc.N.nightly.<YYYYMMDD>.g<7 hex digits>`. The date is HEAD's
+    committer date in UTC, so the same commit always gives the same version (and dist.py's tarball, which takes
+    the commit's time, the same bytes). RPM (`-` as `~`) and Arch's vercmp (`-` dropped) both sort, checked with
+    each: 0.1.0 < 0.1.1-nightly.<date> < 0.1.1 < 0.2.0 < 1.0.0; 0.1.1-nightly.<date> < 0.2.0-alpha.1;
+    0.2.0-rc.1 < 0.2.0-rc.1.nightly.<date> < 0.2.0-rc.2 < 0.2.0; 0.2.0-alpha.1.nightly.<date> < 0.2.0-beta.1;
+    nightlies of the same release by date. So dnf and pacman upgrade from a release to the nightlies after it
+    and from those to the next release or pre-release, with one exception: the next patch's alpha or beta
+    (0.1.1-alpha.1) sorts before 0.1.1-nightly (`alpha` < `beta` < `nightly` < `rc`), so make a patch's
+    pre-release an rc."""
     commit_time, commit = subprocess.run(
-        ["git", "log", "-1", "--format=%ct %H"], cwd=REPO, capture_output=True, text=True, check=True
+        ["git", "log", "-1", "--format=%ct %H"], cwd=repo, capture_output=True, text=True, check=True
     ).stdout.split()
     date = datetime.fromtimestamp(int(commit_time), UTC).strftime("%Y%m%d")
-    return f"{package_version()}-nightly.{date}.g{commit[:7]}"
+    build = f"nightly.{date}.g{commit[:7]}"
+    released = package_version(repo)
+    if "-" in released:
+        return f"{released}.{build}"
+    major, minor, patch = released.split(".")
+    return f"{major}.{minor}.{int(patch) + 1}-{build}"
 
 
 def stage_package(source: Path, bundle: bytes, name: str, folder: Path) -> str:
