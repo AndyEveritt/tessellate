@@ -140,13 +140,6 @@ export class Controller {
     private readonly stale = new Set<string>();
     /** Expected arrivals (PLAN.md, Engine interface): windows the engine already moved to this wsKey. */
     private readonly expected = new Map<WinRef, string>();
-    /**
-     * Of those, the windows the engine moved because KWin reported them
-     * there, still in their tiles (place): until they have caught up, a
-     * report of them back where they were is their client acking a
-     * configure from before.
-     */
-    private readonly followed = new Set<WinRef>();
     private scheduled = false;
     private disposed = false;
     /** Work areas to send again: outputs, desktops or activities changed. */
@@ -517,7 +510,12 @@ export class Controller {
         on(w.maximizedChanged, "maximizedChanged", () => {});
         // Echoes of the driver's own writes come later than its writes
         // (KWIN-NOTES.md 26); the tick compares them with what it assigned.
-        on(w.tileChanged, "tileChanged", () => this.suspects.add(ref));
+        // A window's workspace depends on its tile too (keysOf): KWin can tile it on another output with no
+        // report of a new one (its put-back when a monitor returns, KWIN-NOTES.md 163).
+        on(w.tileChanged, "tileChanged", () => {
+            this.suspects.add(ref);
+            this.place(t);
+        });
         on(w.frameGeometryChanged, "frameGeometryChanged", () => {
             this.suspects.add(ref);
             this.reframed.add(ref);
@@ -858,7 +856,7 @@ export class Controller {
         this.leaving(t);
         t.connections.disconnectAll();
         this.tracked.delete(t.ref);
-        this.forgetArrival(t.ref);
+        this.expected.delete(t.ref);
         this.actions.forget(t.ref);
         this.layer.forget(t.ref);
         this.queue.push({ kind: "remove", win: t.ref });
@@ -878,16 +876,18 @@ export class Controller {
     }
 
     /**
-     * The workspaces the window is on (Places.keysOf); a stack member the
-     * driver hid is on its stack's output, whatever output KWin reports
-     * (Driver.hiddenOutput). A member hidden while its tile's left or top
-     * edge moves keeps its old size at the tile's new top-left
-     * (KWIN-NOTES.md 168), so a stack narrowed from its left edge beside
-     * another screen had its hidden members reported, and moved, there.
+     * The workspaces the window is on (Places.keysOf); a window in the tile
+     * the driver gave it is on that tile's output, whatever output KWin
+     * reports from its frame (Driver.tiledOutput): a stack's hidden member
+     * keeping its old size at its tile's new top-left beside another
+     * screen, a slow client's late acks (Tessellate chased one back and
+     * forth between two screens every frame after a resume, KWIN-NOTES.md
+     * 191), a window under the lock screen. It leaves the tile only by a
+     * move: KWin's untile it, Tessellate's are its own.
      */
     private keysOf(t: Tracked): WorkspaceKey[] {
         const keys = this.places.keysOf(t.window);
-        const output = this.driver.hiddenOutput(t.ref);
+        const output = this.driver.tiledOutput(t.ref);
         return output === null ? keys : keys.map((k) => ({ ...k, output }));
     }
 
@@ -913,24 +913,20 @@ export class Controller {
         // where it goes. Dragging it, or another desktop, ends the arrival.
         const pending = this.expected.get(t.ref);
         const to = pending === undefined ? undefined : this.engine.state.workspaces.get(pending)?.key;
-        // A window followed to another screen is caught up by its client only while it is in the tile the
-        // driver gave it: KWin's own moves (Window to Screen, a drag) untile it, and a late ack doesn't.
-        const catching = !this.followed.has(t.ref) || this.inItsTile(t);
-        if (to && catching && t.moving !== "move" && keys.every((k) => k.desktop === to.desktop)) {
+        if (to && t.moving !== "move" && keys.every((k) => k.desktop === to.desktop)) {
             if (keys.some((k) => wsKey(k) === pending)) {
                 // There, as the engine has it already: nothing to send.
                 t.place = place;
                 t.activities = keys.map((k) => k.activity);
-                if (this.arrived(t)) this.forgetArrival(t.ref);
+                if (this.arrived(t)) this.expected.delete(t.ref);
                 return;
             }
             if (!this.arrived(t)) return;
         }
-        this.forgetArrival(t.ref);
+        this.expected.delete(t.ref);
         // Not while it is being dragged: it is where the pointer is, not where it will land.
         if (place === t.place || t.moving === "move") return;
         if (this.inTransit(t)) return;
-        const followed = this.following(t, keys, floating);
         const activities = keys.map((k) => k.activity);
         if (t.activities.some((a) => activities.indexOf(a) < 0)) this.queue.push({ kind: "remove", win: t.ref });
         t.place = place;
@@ -940,55 +936,6 @@ export class Controller {
             const minimised = t.window.minimized && !this.driver.hidden(t.ref);
             this.queue.push({ kind: "add", ws, win: t.ref, floating, minimised, maximised: t.window.maximizeMode !== 0 });
         }
-        if (followed) {
-            this.expectArrival(t.ref, followed);
-            this.followed.add(t.ref);
-        }
-    }
-
-    /**
-     * Where KWin reports a tiled window, still in the tile the driver gave
-     * it, on another output of the same desktop: from its frame, not a move
-     * of KWin's, which untiles it (KWIN-NOTES.md 168: an ack, or every
-     * window's output set again after an output change). Followed there,
-     * its tile there is a configure its client acks after any older one
-     * still on its way, which reports it back on the output it left: a
-     * client a frame behind, as after a resume, had Tessellate chasing its
-     * acks back and forth between two screens every frame. So the move is
-     * an expected arrival (KWIN-NOTES.md 191). Null for any other report.
-     */
-    private following(t: Tracked, keys: WorkspaceKey[], floating: boolean): WorkspaceKey | null {
-        const memberships = this.engine.state.windows.get(t.ref) ?? [];
-        const from = memberships.length === 1 && !memberships[0]!.floating ? this.engine.state.workspaces.get(memberships[0]!.ws)?.key : undefined;
-        const to = keys.length === 1 ? keys[0]! : undefined;
-        if (floating || !from || !to || !this.inItsTile(t)) return null;
-        return to.activity === from.activity && to.desktop === from.desktop && to.output !== from.output ? to : null;
-    }
-
-    /** The window is in the tile the driver gave it (KWin's requested tile: it changes at once, not with the ack). */
-    private inItsTile(t: Tracked): boolean {
-        return t.window.tile !== null && t.window.tile === this.driver.assignedTile(t.ref);
-    }
-
-    private forgetArrival(ref: WinRef): void {
-        this.expected.delete(ref);
-        this.followed.delete(ref);
-    }
-
-    /**
-     * After an output change, KWin sets every window's output again from
-     * its frame (KWIN-NOTES.md 168), which a window followed to another
-     * screen and not yet caught up (under the lock screen, its client
-     * doesn't draw) must follow too: it is where the window goes back to
-     * (docs/questions.md Q20), not a late ack. Each is placed afresh.
-     */
-    private refollow(): void {
-        const refs = [...this.followed];
-        refs.forEach((ref) => this.forgetArrival(ref));
-        refs.forEach((ref) => {
-            const t = this.tracked.get(ref);
-            if (t) this.place(t);
-        });
     }
 
     /**
@@ -1129,7 +1076,6 @@ export class Controller {
         const batch = areas ? this.places.areas() : [];
         this.areasDirty = false;
         batch.forEach((cmd) => this.run(cmd));
-        if (areas) this.guard.run("windows followed to another screen", () => this.refollow());
         if (areas) this.guard.run("outputs gone and back", () => this.outputsChanged());
         // Saved flags go back on each workspace once it exists (its first setArea).
         if (areas) this.guard.run("restoring saved flags", () => this.memory.restoreFlags(this.engine, batch.map((cmd) => cmd.ws)).forEach((cmd) => this.run(cmd)));
@@ -1177,14 +1123,18 @@ export class Controller {
      * expected arrival (as a move to another screen does, actions.ts
      * moveTo): the engine adds it there first, so the driver doesn't put it
      * back in the tile it is leaving, and KWin's report of it there places
-     * nothing. Not one KWin has moved back already, or one gone since.
+     * nothing. Not one the engine has there already (KWin's own put-back
+     * reaches it through place, before this or after), or one gone since;
+     * one KWin has put back already is sent nowhere (sendClientToScreen
+     * moves a window from its requested geometry's output, KWIN-NOTES.md 93).
      */
     private sendBack(ref: WinRef, output: Output): void {
         const t = this.tracked.get(ref);
         const w = t?.window;
         const memberships = this.engine.state.windows.get(ref) ?? [];
-        // Back already: KWin reports it there (a stack member the driver hid counts as on its stack's output).
-        if (!t || !w || this.keysOf(t).some((k) => k.output === output.name)) return;
+        const there = (m: { ws: string }) => this.engine.state.workspaces.get(m.ws)?.key.output === output.name;
+        // Back already, in the engine: KWin's report of it there (its put-back, or a frame's) can come after this, or never.
+        if (!t || !w || memberships.some(there)) return;
         let to: WorkspaceKey | null = null;
         for (const m of memberships) {
             const from = this.engine.state.workspaces.get(m.ws)?.key;
