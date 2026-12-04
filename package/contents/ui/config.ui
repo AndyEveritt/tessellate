@@ -168,7 +168,7 @@ the page saves them (contents/ui/Config.qml).
          <string>Move the &amp;pointer to the focused window</string>
         </property>
         <property name="toolTip">
-         <string>After Tessellate's keys focus another window or move the focused one, after a desktop switch, and when focus goes to another screen, the pointer goes to the focused window's centre, unless it is over the window already; with no window to focus there, to the screen's centre. A click never moves it.</string>
+         <string>After Tessellate's keys focus another window or move the focused one, after a desktop switch, and when focus goes to another screen, the pointer goes to the focused window's centre, unless it is over the window already; with no window to focus there, to the screen's centre, unless it is on that screen already. A click never moves it.</string>
         </property>
        </widget>
       </item>

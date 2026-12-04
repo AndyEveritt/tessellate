@@ -129,7 +129,7 @@ describeWithKWin("the pointer following focus in a real KWin", () => {
         await pointerIn("b");
     });
 
-    it("follows KWin's desktop switches to the window focused there, unless it is over it already, and goes to the screen's centre on an empty desktop or screen", async () => {
+    it("follows KWin's desktop switches to the window focused there, unless it is over it already; an empty screen's centre, but an empty desktop leaves it on its screen", async () => {
         const first = probe.latest().currentDesktop!;
         const two = String(await probe.invoke("createDesktop", { name: "Two" }));
         const three = String(await probe.invoke("createDesktop", { name: "Three" }));
@@ -154,16 +154,21 @@ describeWithKWin("the pointer following focus in a real KWin", () => {
         await active("b");
         expect(await strayedSince(m, [over])).toBe(false);
 
-        // Any switch, here a script's as a pager's: the empty desktop has nothing to focus, so the screen's centre.
-        await place({ x: 100, y: 100 });
+        // Any switch, here a script's as a pager's: the empty desktop has nothing to focus, and the pointer is on
+        // the screen KWin would centre it in already (a pointer motion makes its screen active), so it stays (Q34).
+        const here = { x: 100, y: 100 };
+        await place(here);
+        m = probe.mark();
         await probe.invoke("setDesktop", { desktop: three });
         await probe.waitFor((s) => s.currentDesktop === three && s.activeWindow === null, { description: "desktop Three, nothing focused" });
-        await pointerAt({ x: 800, y: 450 });
+        expect(await strayedSince(m, [here])).toBe(false);
 
-        // On Two, Virtual-1 is empty: Meta+Right from d focuses that screen, and the pointer goes to its centre.
+        // On Two, d gets focus with the pointer over it already, so it stays.
+        m = probe.mark();
         await probe.invoke("setDesktop", { desktop: two });
         await active("d");
-        await pointerIn("d");
+        expect(await strayedSince(m, [here])).toBe(false);
+        // Virtual-1 is empty there: Meta+Right from d focuses that screen, and the pointer goes to its centre.
         await session.invokeShortcut("Tessellate Focus Right");
         await pointerAt({ x: 2400, y: 450 });
 

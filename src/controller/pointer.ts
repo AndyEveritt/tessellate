@@ -62,8 +62,12 @@ type Pending =
     | { kind: "window"; window: Window; cursor: Point; since: Where }
     /** Whatever has focus once a desktop switch is over, decided at the end of the tick; the window KWin focused, and where, as it switched. */
     | { kind: "desktop"; cursor: Point; seen: Target | null }
-    /** The active screen's centre, while the window active then (a desktop window, or none) keeps focus. */
-    | { kind: "screen"; cursor: Point; active: Window | null };
+    /**
+     * The active screen's centre, while the window active then (a desktop
+     * window, or none) keeps focus; `stay`: not if the pointer is on that
+     * screen already (an empty desktop's, Q34).
+     */
+    | { kind: "screen"; cursor: Point; active: Window | null; stay?: boolean };
 
 /** Where the pointer goes once a desktop switch is over. */
 type Target = Exclude<Pending, { kind: "desktop" }>;
@@ -139,6 +143,8 @@ export class PointerFollow {
         }
         if (pending.kind === "screen") {
             this.pending = null;
+            const under = outputAt(workspace.screens, cursor);
+            if (pending.stay && under && under.name === workspace.activeScreen?.name) return;
             warp.screen((ok) => this.done(ok, "MoveMouseToCenter"));
             return;
         }
@@ -160,7 +166,7 @@ export class PointerFollow {
      * KWin focused it then.
      */
     private settled(pending: { cursor: Point; seen: Target | null }, w: Window | null): Target | null {
-        if (!w || w.desktopWindow) return { kind: "screen", cursor: pending.cursor, active: w };
+        if (!w || w.desktopWindow) return { kind: "screen", cursor: pending.cursor, active: w, stay: true };
         const seen = pending.seen;
         return seen?.kind === "window" && seen.window === w ? seen : this.toWindow(w, pending.cursor);
     }

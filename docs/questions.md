@@ -286,7 +286,7 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - A. Always to the screen's centre, as the maintainer's rule says ("the pointer goes to the centre of that screen"). Difficulty: none (built). Fragility: low.
 - B. Only when the pointer is on another screen, as "unless it is over it already" for a window: the empty desktop's desktop window covers the screen. Difficulty: low (one check in `src/controller/pointer.ts`, `update`). Fragility: low.
 
-**Assumed for now:** A, though unsure: B moves the pointer less, and only when it would otherwise be on a screen without focus.
+**Answered:** B, the maintainer's choice on 4 Dec 2026 (built: `stay` in `src/controller/pointer.ts`).
 
 ## Q35. Which screen counts as "another screen" for focus
 
@@ -296,4 +296,4 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - A. Compare with the pointer's screen only, as the rule says ("a window on a different screen from the one the pointer is on"). Difficulty: none (built). Fragility: low.
 - B. Follow only when focus also changed screens: the newly focused window's screen differs from both the pointer's and the previously focused window's. Difficulty: low (the controller keeps the previous active window, `activeAtTick`). Fragility: medium: a window just moved to another screen, by a slow client still reported on the one it left (`KWIN-NOTES.md` 93), makes "the previous screen" unreliable.
 
-**Assumed for now:** A.
+**Answered:** A, the maintainer's choice on 4 Dec 2026 (as built).

@@ -231,10 +231,21 @@ describe("the pointer following focus to another desktop or screen", () => {
         expect([t.kwin.workspace.activeWindow?.caption, t.calls]).toEqual(["c", [RIGHT]]);
     });
 
-    it("goes to the centre of the screen focus was on after a switch to an empty desktop", () => {
+    it("after a switch to an empty desktop, goes to the centre of the screen focus was on, unless it is on that screen already (Q34)", () => {
         const t = keys({ desktops: 2 });
         t.openAll(["a"]);
-        t.kwin.setCurrentDesktop(t.kwin.desktops[1]!);
+        const [one, two] = t.kwin.desktops;
+        t.kwin.cursor = { x: 10, y: 10 };
+        t.kwin.setCurrentDesktop(two!);
+        t.settle();
+        expect([t.kwin.workspace.activeWindow, t.calls]).toEqual([null, []]);
+        t.kwin.setCurrentDesktop(one!);
+        t.settle();
+        t.calls.length = 0;
+        // In KWin a pointer motion makes its screen the active one (KWIN-NOTES.md 199), so this arises only when
+        // focus went to Virtual-0 without the pointer (the setting off then); the fake moves no active screen.
+        t.kwin.cursor = { x: 2000, y: 10 };
+        t.kwin.setCurrentDesktop(two!);
         t.settle();
         expect([t.kwin.workspace.activeWindow, t.calls]).toEqual([null, [{ x: 800, y: 450, screen: D1 }]]);
     });
