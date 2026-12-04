@@ -147,3 +147,15 @@ sudo zypper install kwin-tessellate
 - **A recipe needs fixing, but the release doesn't:** raise only the recipe's release number, keeping the same tarball. Run `make dist` at the tag (step 3), fix the recipe in `build/` and raise `pkgrel` in `PKGBUILD`, or `Release:` in `kwin-tessellate.spec` with a `%changelog` entry ending in `- <version>-<release>` (the OBS `.changes` entry is made from it), and publish that channel by hand. Make the fix in `packaging/` on `master` too, for the next release.
 - **The release itself is broken:** make a new version. Never replace a published tarball: every recipe checks its checksum.
 - **Pulling a release:** mark it as a pre-release or delete it on GitHub, and hide the product version on the KDE Store. Distro users keep the version they have until a newer one is built.
+
+## Nightly builds
+
+The workflow `nightly` (`.github/workflows/nightly.yml`) publishes `master` every night at 03:17 UTC, with nothing to do by hand once set up. It skips the night when the tag `nightly` is already at `master`'s latest commit. Otherwise, in the devcontainer image as CI, it runs `make ci`, then `make dist` with a nightly version (`tools/kwinscript.py nightly-version`: `<package.json's version>-nightly.<date>.g<commit>`, which sorts after the last release and before the next), and publishes it:
+
+1. to the COPR project `tessellate-nightly` (`tools/release.py copr`), as the spec version `<version>~nightly.<date>.g<commit>`, so `dnf` upgrades from nightly to nightly and on to the release;
+2. to the AUR package `kwin-tessellate-git` (`tools/release.py aur`), from `packaging/arch-git/PKGBUILD`, pushed only when that recipe changed: a `-git` package builds whatever `master` is when the user builds it;
+3. as the GitHub pre-release `nightly` (`tools/nightly.py publish`): its files (the tarball, `tessellate.kwinscript`, `tessellate-toggle.plasmoid`) replaced, then the tag `nightly` moved to the commit. The tag moves last, so a run that fails before then is retried the next night. `nightly` doesn't match the release workflow's `v*`, and the pre-release is never marked latest.
+
+One-time setup, besides the releases' (above): create the COPR project `tessellate-nightly` with the same chroots as `tessellate`. The AUR package is created by the first push, and the secrets and variables are the releases' (`COPR_CONFIG`, `COPR_OWNER`, `AUR_SSH_KEY`, `AUR_MAINTAINER`); a channel whose secret isn't set is skipped with a warning. The repository is private for now: until it is public, `kwin-tessellate-git` can't clone it and the README's links to the pre-release don't work for anyone else.
+
+To build by hand: `gh workflow run nightly` (on `master` only), or `gh workflow run nightly -f force=true` to build and publish the same commit again. GitHub turns scheduled workflows off after 60 days with no activity in the repository; turn it on again under Actions → nightly.

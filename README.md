@@ -113,6 +113,8 @@ kpackagetool6 --type=KWin/Script --install tessellate.kwinscript
 kpackagetool6 --type=Plasma/Applet --install tessellate-toggle.plasmoid
 ```
 
+**A nightly build**, with the latest changes, not yet released: see [Nightly builds](#nightly-builds).
+
 **From a build:** `make package` builds the same two files in `build/` ([CONTRIBUTING.md](CONTRIBUTING.md) says how); install them as a downloaded file.
 
 ### Turning it on
@@ -169,6 +171,16 @@ A click on the applet's icon toggles tiling, as Meta+Y does: on the active windo
 ### Checking it runs
 
 The applet's icon shows outlined tiles while Tessellate isn't running. In a terminal, `journalctl --user -b -g Tessellate` lists `Tessellate started` (and `Tessellate stopped`) each time it started and stopped since the computer started. If it doesn't start, check that the session is Wayland (`echo $XDG_SESSION_TYPE` prints `wayland`), that Plasma is 6.8 or later (System Settings → About this System), and that Tessellate is installed one way only.
+
+### Nightly builds
+
+Nightly builds have Tessellate's latest changes, built automatically each night something changed. Nobody has tried them by hand: expect bugs, and please [report them](#reporting-bugs). Install one way only, as for a release:
+
+- **Downloaded files:** `tessellate.kwinscript` and `tessellate-toggle.plasmoid` from the [nightly pre-release](https://github.com/AndyEveritt/tessellate/releases/tag/nightly), installed as a downloaded file (above).
+- **Fedora (COPR):** `sudo dnf copr enable andyeveritt/tessellate-nightly && sudo dnf install kwin-tessellate`, in place of the `tessellate` project. `sudo dnf upgrade` takes each new nightly.
+- **Arch (AUR):** `yay -S kwin-tessellate-git`, which builds the latest changes in place of `kwin-tessellate`. Update it with `yay -Syu --devel`.
+
+To go back to releases: remove the downloaded files ([Uninstalling](#uninstalling), step 4) and install a release's; on Fedora, `sudo dnf copr disable andyeveritt/tessellate-nightly`, enable `andyeveritt/tessellate`, and `sudo dnf distro-sync kwin-tessellate`; on Arch, `yay -S kwin-tessellate`, which replaces `kwin-tessellate-git`.
 
 ## Updating
 
