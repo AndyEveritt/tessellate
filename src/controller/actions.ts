@@ -174,7 +174,7 @@ export class Actions {
         }
     }
 
-    /** KWin activated ref (null: no window of ours): Meta+arrow retraces only from where the last jump landed (D17). */
+    /** KWin activated ref (null: no window of ours, such as a screen's desktop): Meta+arrow retraces only from where the last jump landed (D17). */
     activated(ref: WinRef | null): void {
         this.trail.activated(ref);
         const last = this.frames[this.frames.length - 1];
@@ -242,7 +242,9 @@ export class Actions {
      * here rather than on KWin's activation, which never comes when the
      * engine narrows it to the window already focused (PLAN.md D11). Right
      * after a press the opposite way, the window that press came from
-     * instead (D17, retrace).
+     * instead (D17, retrace), within one screen only: going to another
+     * screen ends the retrace, so the first arrow there walks that screen's
+     * tree (back to the screen left, the edge rule finds the window left).
      */
     private focus(c: Context, dir: Direction): void {
         if (!c.ws?.tiling || (c.active && !c.acting && !this.floating(c))) {
@@ -254,17 +256,17 @@ export class Actions {
         if (target.kind === "window") {
             const selected = this.host.engine.selection(c.key) !== null;
             if (selected) this.host.run({ kind: "clearSelection" });
-            this.jumped(c, target.win, dir, c.key, selected);
+            this.jumped(c, target.win, dir, selected);
             return this.activate(target.win, c.key);
         }
         const output = this.outputFrom(c.key, dir);
         if (!output) return;
+        this.trail.clear();
         const there = this.host.engine.state.workspaces.get(wsKey(this.host.places.keyOf(output)));
         const win = there?.focusHistory.find((ref) => {
             const w = this.host.window(ref);
             return !!w && !w.minimized;
         });
-        this.jumped(c, win ?? null, dir, this.host.places.keyOf(output), false);
         if (win !== undefined) this.activate(win);
         else this.switchTo(output, dir);
     }
@@ -278,7 +280,7 @@ export class Actions {
      * arrows cycle (and cycle back) instead.
      */
     private retrace(c: Context, dir: Direction): boolean {
-        const from = this.trail.back(dir, c.ref, wsKey(c.key));
+        const from = this.trail.back(dir, c.ref);
         if (from === null) return false;
         const { engine, places } = this.host;
         const w = this.host.window(from);
@@ -297,13 +299,13 @@ export class Actions {
     }
 
     /**
-     * D17: a press moved focus from c's window to `to` on workspace key
-     * (null: onto that screen, which has no window of ours); recorded
-     * unless it started from a selection, in monocle, or from no window.
+     * D17: a press moved focus from c's window to `to` on c's workspace;
+     * recorded unless it started from a selection, in monocle, or from no
+     * window.
      */
-    private jumped(c: Context, to: WinRef | null, dir: Direction, key: WorkspaceKey, selected: boolean): void {
+    private jumped(c: Context, to: WinRef, dir: Direction, selected: boolean): void {
         if (selected || c.ref === null || c.ws?.monocle) this.trail.clear();
-        else this.trail.went({ from: c.ref, to, dir, keys: [wsKey(c.key), wsKey(key)] });
+        else this.trail.went({ from: c.ref, to, dir, key: wsKey(c.key) });
     }
 
     /**
