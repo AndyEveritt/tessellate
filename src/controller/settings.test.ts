@@ -41,7 +41,7 @@ describe("settings", () => {
     it("default to main.xml's defaults", () => {
         expect(DEFAULT_SETTINGS).toEqual({
             gap: 8, highlight: "Border", borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1,
-            joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360,
+            hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360,
             minimumWindowHeight: 240, debug: false,
         });
     });
@@ -49,13 +49,13 @@ describe("settings", () => {
     it("read kwinrc's text (QSettings gives strings), and numbers and booleans", () => {
         const kwinrc: Record<string, unknown> = {
             gap: "12", highlight: "diminactive", borderWidth: 4, useAccentColor: "false", borderColor: "#E91E63", borderRadius: "0",
-            joinActiveStack: "False",
+            hideTitleBars: "yes", joinActiveStack: "False",
             moveCrossesScreens: "true", pointerFollowsFocus: "yes", floatingClasses: "Steam\norg.kde.kcalc", keyboardResizeStep: "100",
             minimumWindowWidth: "400", minimumWindowHeight: 300, debug: true,
         };
         expect(readSettings((k) => kwinrc[k])).toEqual({
             gap: 12, highlight: "DimInactive", borderWidth: 4, useAccentColor: false, borderColor: "#e91e63", borderRadius: 0,
-            joinActiveStack: false, moveCrossesScreens: true, pointerFollowsFocus: true,
+            hideTitleBars: true, joinActiveStack: false, moveCrossesScreens: true, pointerFollowsFocus: true,
             floatingClasses: ["steam", "org.kde.kcalc"], keyboardResizeStep: 100, minimumWindowWidth: 400, minimumWindowHeight: 300, debug: true,
         });
     });
@@ -66,7 +66,7 @@ describe("settings", () => {
         expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, borderRadius: -1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
         expect(read(" 50.6 ")).toMatchObject({ gap: 51, borderWidth: 16, keyboardResizeStep: 51 });
         for (const junk of ["", "wide", null, Infinity, {}, "maybe"]) expect(read(junk)).toEqual(DEFAULT_SETTINGS);
-        expect(read("1")).toMatchObject({ joinActiveStack: true, debug: true });
+        expect(read("1")).toMatchObject({ hideTitleBars: true, joinActiveStack: true, debug: true });
         expect(read("off")).toMatchObject({ joinActiveStack: false, moveCrossesScreens: false, pointerFollowsFocus: false });
     });
 

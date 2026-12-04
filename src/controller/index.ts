@@ -60,6 +60,12 @@ export interface ControllerOptions {
      */
     wrapDesktops?(): boolean;
     /**
+     * Whether KWin hides the title bars of maximised windows itself: its
+     * borderlessMaximizedWindows option, which main.qml reads (KWIN-NOTES.md
+     * 194). Default false, KWin's default.
+     */
+    borderlessMaximized?(): boolean;
+    /**
      * Where what Tessellate remembers across logouts is kept (main.qml's
      * StateFile.qml for $XDG_STATE_HOME/tessellate/state.ini; memory.ts).
      * Without it nothing is remembered.
@@ -234,6 +240,8 @@ export class Controller {
             gap: this.settings.gap,
             // KWin's tiles then stop a user's edge drag at COSMIC's minimum window size (PLAN.md, Sizes).
             minimumSize: this.engine.state.options.minWindowSize,
+            hideTitleBars: this.settings.hideTitleBars,
+            kwinHidesTitleBar: (ref) => (this.tracked.get(ref)?.parked.indexOf("maximised") ?? -1) >= 0 && !!this.options.borderlessMaximized?.(),
         });
         this.actions = new Actions({
             engine: this.engine,
@@ -322,6 +330,8 @@ export class Controller {
      * goes on every workspace on screen now and on the others when shown;
      * a new list of floating classes floats or tiles the windows it
      * concerns; the highlight frames, and loads or unloads Dim Inactive.
+     * Hidden title bars go on the tiled windows of every workspace on
+     * screen now, and the others when shown; shown again, on every window.
      */
     configure(settings: Settings): void {
         this.guard.run("settings", () => {
@@ -330,8 +340,8 @@ export class Controller {
             this.settings = settings;
             if (settings.debug) console.info(`Tessellate debug: settings ${JSON.stringify(settings)}`);
             this.engine.setOptions(engineOptions(settings));
-            this.driver.configure({ gap: settings.gap, minimumSize: this.engine.state.options.minWindowSize });
-            if (before.gap !== settings.gap || before.minimumWindowWidth !== settings.minimumWindowWidth || before.minimumWindowHeight !== settings.minimumWindowHeight) {
+            this.driver.configure({ gap: settings.gap, minimumSize: this.engine.state.options.minWindowSize, hideTitleBars: settings.hideTitleBars });
+            if (before.hideTitleBars !== settings.hideTitleBars || before.gap !== settings.gap || before.minimumWindowWidth !== settings.minimumWindowWidth || before.minimumWindowHeight !== settings.minimumWindowHeight) {
                 this.screensDirty = true;
             }
             if (dimsInactive(before.highlight) !== dimsInactive(settings.highlight)) {

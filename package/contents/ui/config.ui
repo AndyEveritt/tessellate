@@ -172,6 +172,26 @@ the page saves them (contents/ui/Config.qml).
         </property>
        </widget>
       </item>
+      <item row="8" column="1">
+       <widget class="QCheckBox" name="kcfg_hideTitleBars">
+        <property name="text">
+         <string>Hide the &amp;title bars of tiled windows</string>
+        </property>
+        <property name="toolTip">
+         <string>Floating windows, and windows on desktops with tiling off, keep theirs</string>
+        </property>
+       </widget>
+      </item>
+      <item row="9" column="1">
+       <widget class="QLabel" name="titleBarsNote">
+        <property name="text">
+         <string>Without a title bar, Meta+drag still moves a window, and the focus border shows which one is active. Windows that draw their own title bar keep it.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
      </layout>
     </widget>
    </item>

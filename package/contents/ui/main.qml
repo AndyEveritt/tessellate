@@ -144,7 +144,8 @@ Item {
             clock: clock,
             pointer: pointer,
             store: stateFile,
-            wrapDesktops: () => KWinComponents.Options.rollOverDesktops
+            wrapDesktops: () => KWinComponents.Options.rollOverDesktops,
+            borderlessMaximized: () => KWinComponents.Options.borderlessMaximizedWindows
         });
     }
     Component.onDestruction: {

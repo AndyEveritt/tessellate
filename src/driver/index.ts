@@ -51,6 +51,14 @@ export interface DriverOptions {
      * layout to put back; the others are dropped.
      */
     held?: Held[];
+    /** Every window in the layouts loses its title bar (hideTitleBar): the hideTitleBars setting. Default false. */
+    hideTitleBars?: boolean;
+    /**
+     * Whether KWin hides win's title bar itself: it is maximised and KWin's
+     * "borderless maximised windows" option is on (KWIN-NOTES.md 194), so
+     * KWin gives it back as it unmaximises. Default: never.
+     */
+    kwinHidesTitleBar?(win: WinRef): boolean;
 }
 
 /** What the driver built in one root tile. */
@@ -107,6 +115,16 @@ export class Driver {
     private carried: WinRef | null = null;
     /** The window KWin moves for a drag, out of its tile (lift), and the size last asked of it. */
     private lifted: { window: Window; asked: Size } | null = null;
+    /** The windows whose title bar the driver has hidden (hideTitleBar), to give back as they leave the layouts. */
+    private readonly borderless = new Map<WinRef, Window>();
+    /** Windows given their title bar back by someone else while in the layouts (the window menu, a rule): theirs till they leave. */
+    private readonly keptTitleBar = new Set<WinRef>();
+    /**
+     * Windows the driver has hidden the title bar of, so KWin decorates
+     * them: given back just now, one has no title bar until its client acks
+     * (KWIN-NOTES.md 193), which mustn't pass for one drawing its own.
+     */
+    private readonly decorated = new Set<WinRef>();
     private readonly options: DriverOptions;
 
     constructor(
@@ -132,12 +150,15 @@ export class Driver {
      * New settings (Tessellate's settings page): the gap goes on every root
      * the driver has built the next time it writes it, over the padding the
      * user may have set in the Meta+T editor, as the gap was set
-     * meanwhile; the minimum size on the next write of each.
+     * meanwhile; the minimum size on the next write of each. Title bars
+     * hidden go on each window applied from now on, and come back on every
+     * window at the end of the batch (finish) when they no longer are.
      */
-    configure(settings: { gap: number; minimumSize: { width: number; height: number } }): void {
+    configure(settings: { gap: number; minimumSize: { width: number; height: number }; hideTitleBars?: boolean }): void {
         if (settings.gap !== (this.options.gap ?? DEFAULT_GAP)) this.built.forEach((_, key) => this.regap.add(key));
         this.options.gap = settings.gap;
         this.options.minimumSize = settings.minimumSize;
+        this.options.hideTitleBars = settings.hideTitleBars ?? false;
     }
 
     /**
@@ -238,7 +259,8 @@ export class Driver {
             // The tiles' minimums come off before the first change and go back on after (minimums.ts).
             new Reconciler(area.height > 0 ? (this.options.headerHeight ?? DEFAULT_HEADER_HEIGHT) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
             const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? area;
-            this.assign(ws, rootKey(ws), built, output);
+            // The user's own layout put back (tight false) keeps its windows' title bars.
+            this.assign(ws, rootKey(ws), built, output, tight);
             const min = this.options.minimumSize;
             if (tight && min && area.width > 0 && area.height > 0) tighten(built.tree, { width: min.width / area.width, height: min.height / area.height });
         } finally {
@@ -448,6 +470,7 @@ export class Driver {
     restore(): void {
         let error: unknown = null;
         try {
+            this.giveBackTitleBars(() => true, true);
             this.unhide(() => true);
             this.held.forEach((h) => this.reclaim({ activity: this.workspace.currentActivity, output: h.output, desktop: h.desktop }));
         } catch (err) {
@@ -466,6 +489,8 @@ export class Driver {
         this.assigned.clear();
         this.hiddenMembers.clear();
         this.snaps.clear();
+        this.keptTitleBar.clear();
+        this.decorated.clear();
         if (error) throw error;
     }
 
@@ -482,6 +507,7 @@ export class Driver {
         const saved = this.snapshots.get(key) ?? (this.reclaim(ws) ? this.snapshots.get(key) : undefined);
         if (!saved) return;
         try {
+            this.giveBackTitleBars((ref) => this.assigned.get(ref)?.root === key, false);
             this.unhide((h) => h.root === key);
             this.restoreRoot(ws, saved.snapshot);
         } finally {
@@ -649,6 +675,61 @@ export class Driver {
      */
     finish(): void {
         this.unhide((h) => h.left);
+        const on = this.options.hideTitleBars ?? false;
+        this.keptTitleBar.forEach((ref) => {
+            if (!on || !this.assigned.has(ref)) this.keptTitleBar.delete(ref);
+        });
+        this.giveBackTitleBars((ref) => !on || !this.assigned.has(ref), false);
+    }
+
+    /**
+     * Hides the title bar of win's window, in the layouts, if the setting
+     * says so (Window.noBorder, KWIN-NOTES.md 193): only a window KWin
+     * decorates (not one that draws its own title bar) whose title bar
+     * nobody else has hidden, and not again once someone else gave it back
+     * (the window menu's No Titlebar and Frame, a window rule forcing it).
+     * Called before the window is managed into its tile, so the new tile
+     * and the title bar go out in one configure (KWIN-NOTES.md 161), and
+     * an X11 window, which keeps its client's size as its decoration goes,
+     * is then given its tile's frame.
+     */
+    private hideTitleBar(ref: WinRef, w: Window): void {
+        if (!this.options.hideTitleBars || this.keptTitleBar.has(ref)) return;
+        if (this.borderless.has(ref)) {
+            if (w.noBorder) return;
+            this.borderless.delete(ref);
+            this.keptTitleBar.add(ref);
+            return;
+        }
+        if (w.noBorder) return;
+        const f = w.frameGeometry;
+        const c = w.clientGeometry;
+        if (f.width === c.width && f.height === c.height && !this.decorated.has(ref)) return;
+        this.decorated.add(ref);
+        w.noBorder = true;
+        // A rule that forces the decoration leaves it as it was (Window::setDecorationPolicy).
+        if (w.noBorder) this.borderless.set(ref, w);
+        else this.keptTitleBar.add(ref);
+    }
+
+    /**
+     * Gives the title bar back to each window the driver hid it of that
+     * passes the test: never to a window KWin is moving (its drag lands
+     * first, unless `moving` too), nor to one that has closed, nor to one
+     * KWin hides it of itself (maximised, kwinHidesTitleBar), which KWin
+     * gives back as it unmaximises.
+     */
+    private giveBackTitleBars(test: (ref: WinRef) => boolean, moving: boolean): void {
+        this.borderless.forEach((w, ref) => {
+            if (!test(ref)) return;
+            const live = this.options.window(ref);
+            // Not in the layouts' view, but still a window: moved by KWin.
+            if (!live && !moving && this.options.ref?.(w) === ref) return;
+            this.borderless.delete(ref);
+            const open = live ?? (this.options.ref?.(w) === ref ? w : null);
+            if (!open) this.decorated.delete(ref);
+            else if (!this.options.kwinHidesTitleBar?.(ref) && w.noBorder) w.noBorder = false;
+        });
     }
 
     /** Forgets every hidden member that passes the test, unminimising those the driver minimised. */
@@ -744,7 +825,7 @@ export class Driver {
     }
 
     /** Manages each slot's windows into its tile, then unmanages any other window in the root's tiles. */
-    private assign(ws: WorkspaceKey, key: string, built: Built, output: Rect): void {
+    private assign(ws: WorkspaceKey, key: string, built: Built, output: Rect, hide: boolean): void {
         const wanted = new Map<Window, Tile>();
         const slots: { slot: Slot; tile: Tile; carried: WinRef | null }[] = [];
         // The member carried out of its stack (carry), if this root has it: in one of its tiles, or hidden from one.
@@ -776,6 +857,7 @@ export class Driver {
                     const tile = this.quickTile(win, ws);
                     this.snaps.set(ref, { root: key, activity: ws.activity, tile, rel: tile && rectOf(tile.relativeGeometry) });
                 }
+                if (win && hide) this.hideTitleBar(ref, win);
                 // manage() refuses a window that isn't on the tile's desktop (KWIN-NOTES.md 1).
                 if (!win || (m.tile.windows.indexOf(win) < 0 && !m.tile.manage(win))) continue;
                 wanted.set(win, m.tile);

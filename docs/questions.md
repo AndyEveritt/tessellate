@@ -255,3 +255,13 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - B. As A, and also after Meta+F and monocle, whenever the focused window no longer holds the pointer.
 
 **Assumed for now:** A.
+
+## Q32. A window that comes back without its title bar
+
+**Context:** with `hideTitleBars` on, KWin saves a tiled window's hidden title bar in session data: for X11 apps at logout, while Tessellate still runs, and for Wayland apps that use the session-management protocol as the window closes (`KWIN-NOTES.md` 195). Such a window can open again without its title bar, and Tessellate, which never touches a window whose title bar someone else hid, leaves it so, floating too (`docs/known-issues.md`).
+
+**Options:**
+- A. Accept it, with the window menu's No Titlebar and Frame as the workaround.
+- B. Remember in the state file the app ids whose title bars Tessellate hid, and give a title bar back to a new window of such an app that opens without one (but that would also undo a title bar the user hid on purpose for that app).
+
+**Assumed for now:** A.

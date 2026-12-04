@@ -54,6 +54,10 @@ export interface ProbeWindow {
     frame: Rect;
     /** Where the client's buffer is: bigger than the frame when it draws its own shadows (client-side decorations). */
     buffer: Rect;
+    /** The client area: the frame less the title bar and borders KWin draws, the frame itself for a window that draws its own. */
+    client: Rect;
+    /** Window.noBorder: KWin draws no decoration for it (decoration policy None). */
+    noBorder: boolean;
     tiled: boolean;
     /** Window.tile as a child-index path from its root tile; null if untiled. */
     tile: number[] | null;
