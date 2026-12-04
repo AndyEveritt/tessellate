@@ -429,6 +429,25 @@ export const SCENARIOS: Scenario[] = [
         },
     },
     {
+        // Plasma's Animations page with Window minimize set to None, as the
+        // README recommends: the same kwinrc keys its terminal commands write.
+        name: "minimise-animation",
+        takes: ["minimise-animation"],
+        stage: {
+            // At normal speed: the page shows KWin's animation speed, which a slowed stage would set to Slow.
+            name: "minimise-animation", width: 1024, height: 768, slowdown: 1,
+            kwinrc: ["[Plugins]", "squashEnabled=false", "magiclampEnabled=false", "[Script-tessellate]", "floatingClasses=kcm_animations"],
+        },
+        async run(stage) {
+            stage.session.spawnClient("kcmshell6", ["kcm_animations"]);
+            // kcmshell6 takes the module's name as its app id.
+            const isPage = (w: ProbeWindow) => w.resourceClass === "kcm_animations";
+            await stage.until((s) => s.windows.some(isPage), "the animations page");
+            const page = stage.probe.latest().windows.find(isPage)!;
+            await stage.still("minimise-animation", around(page, stage.screen));
+        },
+    },
+    {
         name: "tiling-keys",
         takes: ["tiling-keys"],
         stage: { name: "tiling-keys", width: 1024, height: 768, keyPresetDialog: true, tilingKeys: false },

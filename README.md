@@ -133,7 +133,11 @@ Tessellate doesn't animate layout changes itself. For windows that slide smoothl
 
 ### The minimise animation
 
-We recommend turning off Plasma's minimise animation. Tessellate hides a stack's other tabs, and monocle's other windows, by minimising them, so with the animation on, every tab switch plays it: the tab you leave squashes down into the task manager as the next one shows. To turn it off, open System Settings → Window Management → Desktop Effects, untick Squash (Plasma's default minimise animation) and Magic Lamp, and Apply. Or, from a terminal:
+We recommend turning off Plasma's minimise animation. Tessellate hides a stack's other tabs, and monocle's other windows, by minimising them, so with the animation on, every tab switch plays it: the tab you leave squashes down into the task manager as the next one shows. To turn it off, open System Settings → Appearance & Style → Animations, set Window minimize to None, and Apply.
+
+![System Settings' Animations page, with Window minimize set to None](docs/images/minimise-animation.png)
+
+Or, from a terminal:
 
 ```sh
 kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled false
