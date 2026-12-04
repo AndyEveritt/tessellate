@@ -57,6 +57,8 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 # Toolchain: nodejs/npm (TypeScript, Vitest), git, make.
 #   openssh          - ssh client for git; Arch's git only lists it as optional.
 #                      VS Code forwards the host ssh-agent via SSH_AUTH_SOCK.
+#   github-cli       - gh, for pull requests and CI runs (the dev container
+#                      feature for it installs with apt-get, so not on Arch)
 #   reuse            - `make lint` checks every file's SPDX licence header
 #   python           - the repository's scripts (test/hw-check and the
 #                      devcontainer's post-create and post-start scripts),
@@ -72,7 +74,7 @@ RUN pacman -Syu --noconfirm --needed \
         ttf-dejavu noto-fonts ttf-hack ffmpeg \
         plasma-workspace plasma-desktop plasma-pa powerdevil kscreen \
         plasma-systemmonitor konsole dolphin kdeplasma-addons \
-        nodejs npm git openssh make sudo reuse python mypy ruff \
+        nodejs npm git openssh github-cli make sudo reuse python mypy ruff \
     && pacman -Scc --noconfirm \
     && setcap -r /usr/bin/kwin_wayland
 
