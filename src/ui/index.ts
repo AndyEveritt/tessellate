@@ -28,8 +28,7 @@ export interface Highlight {
      * window's desktops), kept directly above each of `above` (the highlighted
      * windows), so windows raised over those cover it too. Call it again on
      * every change of any of them; it moves at once and fades only in and
-     * out. Hide it for fullscreen windows and in monocle (PLAN.md, Visual
-     * integration).
+     * out. Hide it for fullscreen windows (PLAN.md, Visual integration).
      */
     show(rect: Rect, desktops: readonly VirtualDesktop[], above: readonly Window[]): void;
     /** Hides it (fading out at the global animation speed). */

@@ -1521,9 +1521,10 @@ export class Controller {
      * Where the focus frame goes round t's window, the active one, if it
      * goes round it at all. Tiled: round it (and its tab bar) once it is in
      * its tile, not where it opened or was dropped (KWIN-NOTES.md 69, 144),
-     * but not in monocle or while it is dragged. Floating on a workspace on
-     * screen with tiling on (in the floating layer only, layers.ts): round
-     * its frame, wherever it is, monocle or not, but not while the user
+     * in monocle too (with several screens, it shows which one has focus),
+     * but not while it is dragged. Floating on a workspace on screen with
+     * tiling on (in the floating layer only, layers.ts): round its frame,
+     * wherever it is, monocle or not, but not while the user
      * drags or resizes it, nor maximised, as the band would fall outside the
      * work area; not until a frame Tessellate gave it has reached KWin (a
      * window floated by Meta+F, a tab dropped floating), unless it is
@@ -1534,7 +1535,7 @@ export class Controller {
         const tiled = this.tiledOn(t.ref);
         if (tiled) {
             const placed = this.framed === w || (!!w.tile && within(w.frameGeometry, w.tile.absoluteGeometry));
-            return !tiled.monocle && t.moving !== "move" && placed ? this.withBar(w) : null;
+            return t.moving !== "move" && placed ? this.withBar(w) : null;
         }
         if (!this.floatingOn(t.ref) || !inFloatingLayer(w) || t.moving || w.maximizeMode !== 0 || w.minimized) return null;
         const placing = t.refit || t.placing || !!this.driver.assignedTile(t.ref);

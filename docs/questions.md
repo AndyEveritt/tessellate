@@ -141,13 +141,13 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 
 **Context:** the focus frame now goes round the active floating window too, where tiling is on. Three cases needed a choice:
 
-- **Monocle.** The frame is hidden round the monocle window, which fills the screen alone. A floating window over it (a dialog, a window floated with Meta+F) is a different case: it sits over the monocle window at its own size, and Meta+arrows go between the two, so it gets the frame, and the frame goes when focus goes back to the monocle window.
+- **Monocle.** A floating window over the monocle window (a dialog, a window floated with Meta+F) sits over it at its own size, and Meta+arrows go between the two, so it gets the frame, and the frame goes back round the monocle window when focus does. (The monocle window itself was first left without one; since 4 Dec 2026 it has one, by the maintainer's request, as with several screens nothing else showed which had focus.)
 - **Maximised.** A maximised floating window gets no frame: the band would fall outside the work area (under a panel, off the screen's edge or onto the next screen), and a window filling the screen needs no frame to be told apart. A maximised tiled window has none either.
 - **Resizing with the pointer.** The frame hides while a floating window is dragged or resized by its edges, and comes back where it ends; round a tiled window it stays during an edge resize, since the tiles move with it.
 
 **Options:**
 - A. As built: framed in monocle, not when maximised, hidden during an edge resize.
-- B. As A, but no frame on any window in monocle, floating ones included.
+- B. As A, but no frame on any window in monocle, floating ones included (ruled out: the monocle window is framed now).
 - C. As A, but a maximised floating window framed inside its edges (the band over the window's own border).
 - D. As A, but the frame follows a floating window during an edge resize (a frame behind the window as it grows).
 
