@@ -30,8 +30,10 @@ conflicts=('kwin-tessellate')
 source=("tessellate::git+$url.git")
 sha256sums=('SKIP')
 
-# package.json's version (the next release; Arch's `-` dropped, as tools/dist.py
-# does), the commits and the commit: 0.2.0.r312.g1a2b3c4.
+# package.json's version (the last release; Arch's `-` dropped, as tools/dist.py
+# does), the commits and the commit: 0.2.0.r312.g1a2b3c4, which vercmp sorts
+# after 0.2.0 and before 0.2.1 (0.2.0rc.1.r310.g… after 0.2.0rc.1, before
+# 0.2.0rc.2).
 pkgver() {
     cd tessellate
     printf '%s.r%s.g%s' \

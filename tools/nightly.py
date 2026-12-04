@@ -47,7 +47,8 @@ def built(root: Path) -> tuple[str, list[Path]]:
     if not metadata.is_file():
         sys.exit(f"{metadata} is missing: build first, with `make dist`.")
     version: str = json.loads(metadata.read_text())["KPlugin"]["Version"]
-    if "-nightly." not in version:
+    # X.Y.Z-nightly.… after a release, X.Y.Z-rc.N.nightly.… after a pre-release (kwinscript.py nightly_version).
+    if "nightly." not in version:
         sys.exit(
             f"build/ is version {version}, not a nightly: build with TESSELLATE_VERSION=$(python3 tools/kwinscript.py nightly-version)."
         )

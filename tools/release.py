@@ -5,9 +5,9 @@
 tag before it publishes the release (docs/publishing.md).
 
   verify TAG       fails, saying why, unless TAG is v<version> (package.json's
-                   version) in a release's form, vX.Y.Z or a pre-release's
-                   vX.Y.Z-alpha.N, -beta.N or -rc.N (RELEASE_TAG, the
-                   workflow's tag filters), an annotated tag of HEAD, signed by a key in
+                   version) in a release's form, vX.Y.Z or a release
+                   candidate's vX.Y.Z-rc.N (RELEASE_TAG, the workflow's tag
+                   filters), an annotated tag of HEAD, signed by a key in
                    RELEASE_ALLOWED_SIGNERS (the repository variable: an ssh
                    allowed_signers file's lines), and the RPM spec's
                    %changelog has an entry for the version; and unless
@@ -25,12 +25,14 @@ tag before it publishes the release (docs/publishing.md).
 And what the maintainer runs to cut one (docs/publishing.md, Each release):
 
   signers          adds git's SSH signing key to RELEASE_ALLOWED_SIGNERS (gh).
-  prepare VERSION  checks master can release VERSION, has the notes written
-                   (a draft from the history since the last release, in git's
-                   editor, or --notes FILE), sets package.json's version, adds
-                   the %changelog entry, commits, makes the signed tag, runs
-                   verify on it (undoing both if it fails) and pushes.
-  next VERSION     sets master's version to the next one and commits it.
+  prepare major|minor|patch|VERSION
+                   releases package.json's version (the last release's, 0.0.0
+                   before the first) bumped as npm bumps it, or VERSION: checks
+                   master can release it, has the notes written (a draft from
+                   the history since the last release, in git's editor, or
+                   --notes FILE), sets package.json's version, adds the
+                   %changelog entry, commits, makes the signed tag, runs verify
+                   on it (undoing both if it fails) and pushes.
 
 Each asks before it changes anything shared; --yes answers yes, and without it
 a stdin that isn't a terminal answers no.
@@ -59,12 +61,15 @@ from pathlib import Path
 from typing import NoReturn
 
 import dist
-from kwinscript import VERSION_ENV, VERSION_FORMAT, package_version
+from kwinscript import VERSION_ENV, package_version
 
 SIGNERS = "RELEASE_ALLOWED_SIGNERS"
-# The tags a release is made from, as release.yml's tag filters have them: alpha, beta and rc sort in that
-# order before the release, in RPM's form (`~`) and Arch's (`-` dropped) alike.
-RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?")
+# The tags a release is made from, as release.yml's tag filters have them: a release, or a release candidate,
+# which sorts before it in RPM's form (`~`) and Arch's (`-` dropped) alike. No alpha or beta: the next patch's
+# would sort before the nightlies of the release before it (kwinscript.py nightly_version).
+RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+(-rc\.\d+)?")
+# What prepare takes in place of a version: npm's bumps of package.json's (`npm version`).
+BUMPS = ("major", "minor", "patch")
 SPEC = dist.SPEC.relative_to(dist.REPO)
 # A %changelog entry's header: `* Wed Dec 02 2026 Name <email> - 1.0.0-1`.
 HEADER = re.compile(r"^\*\s.*\s-\s(?P<evr>\S+)\s*$")
@@ -140,7 +145,7 @@ def verify(tag: str) -> None:
     if os.environ.get(VERSION_ENV):
         problems.append(f"{VERSION_ENV} is set: a release is stamped with package.json's version, so unset it.")
     if not RELEASE_TAG.fullmatch(tag):
-        problems.append(f"{tag} isn't a release tag: vX.Y.Z, or a pre-release's vX.Y.Z-alpha.N, -beta.N or -rc.N.")
+        problems.append(f"{tag} isn't a release tag: vX.Y.Z, or a release candidate's vX.Y.Z-rc.N.")
     if tag != f"v{ver}":
         problems.append(f"The tag is {tag}, but package.json's version is {ver}: the tag is v<version>.")
     if not changelog_items(root / SPEC, f"{dist.rpm_version(ver)}-1"):
@@ -334,13 +339,13 @@ def obs(project: str | None, package: str, spec: Path, checkout: Path | None, dr
             run([*osc, "commit", "-m", message], cwd=folder)
 
 
-# The release, cut by hand: signers, prepare and next (docs/publishing.md, Each release).
+# The release, cut by hand: signers and prepare (docs/publishing.md, Each release).
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 CHANGELOG = re.compile(r"^%changelog\n", re.MULTILINE)
 MERGE = re.compile(r"Merge branch '[^']+'(?: into \S+)?: (?P<what>.+)")
 CONVENTIONAL = re.compile(r"^[a-z]+(\([^)]*\))?!?:\s*")
-INTERNAL = re.compile(r"^release: |^chore: .* in development$")
+INTERNAL = re.compile(r"^release: ")
 NOTES_HELP = """\
 # Tessellate {version}'s release notes: these lines become the spec's %changelog entry and the
 # GitHub release's notes, so write them for users. One `- ` item per change (an item may go on
@@ -349,17 +354,17 @@ NOTES_HELP = """\
 """
 
 
-def version_key(ver: str) -> tuple[tuple[int, ...], bool, tuple[tuple[int, int, str], ...]]:
-    """Semver's precedence for a VERSION_FORMAT version: a pre-release before its release, its identifiers
-    compared in turn, numbers by value and before words, which compare as text (alpha < beta < rc)."""
-    core, _, pre = ver.partition("-")
-    ids = tuple((0, int(i), "") if i.isdigit() else (1, 0, i) for i in pre.split(".")) if pre else ()
-    return tuple(int(n) for n in core.split(".")), not pre, ids
+def version_key(ver: str) -> tuple[int, int, int, int]:
+    """A release's precedence (RELEASE_TAG's form, without the `v`): by MAJOR.MINOR.PATCH, a release candidate
+    X.Y.Z-rc.N before X.Y.Z, and release candidates by number."""
+    core, _, rc = ver.partition("-rc.")
+    major, minor, patch = (int(n) for n in core.split("."))
+    return major, minor, patch, int(rc) if rc else sys.maxsize
 
 
 def newer_problem(ver: str, than: str, what: str) -> str | None:
-    if not VERSION_FORMAT.fullmatch(than):
-        return f"{what}, {than!r}, isn't a version (MAJOR.MINOR.PATCH[-pre-release])."
+    if not RELEASE_TAG.fullmatch(f"v{than}"):
+        return f"{what}, {than!r}, isn't a release's version (X.Y.Z or X.Y.Z-rc.N)."
     return None if version_key(ver) > version_key(than) else f"{ver} isn't greater than {what}, {than}."
 
 
@@ -400,13 +405,11 @@ def release_problems(root: Path, ver: str) -> tuple[list[str], str]:
     if os.environ.get(VERSION_ENV):
         problems.append(f"{VERSION_ENV} is set: a release is stamped with package.json's version, so unset it.")
     if not RELEASE_TAG.fullmatch(tag):
-        problems.append(f"{ver} isn't a release's version: X.Y.Z, or a pre-release's X.Y.Z-alpha.N, -beta.N or -rc.N.")
+        problems.append(f"{ver} isn't a release's version: X.Y.Z, or a release candidate's X.Y.Z-rc.N (or major, minor or patch).")
     else:
-        # package.json holds the next release (or pre-release) as master develops it: VERSION may be it, or a
-        # pre-release of it, but not behind it; it must be ahead of every release made.
+        # package.json holds the last release (docs/publishing.md); a tag may be ahead of it, made by hand.
+        problems += filter(None, [newer_problem(ver, current, "package.json's version")])
         problems += filter(None, [newer_problem(ver, latest[1:], f"the latest release, {latest}") if latest else None])
-        if VERSION_FORMAT.fullmatch(current) and version_key(ver)[0] < version_key(current)[0]:
-            problems.append(f"{ver} is behind package.json's version, {current}.")
     if not CHANGELOG.search((root / SPEC).read_text()):
         problems.append(f"{SPEC} has no %changelog line to add the entry under.")
     elif changelog_items(root / SPEC, f"{dist.rpm_version(ver)}-1"):
@@ -485,7 +488,17 @@ def ask(question: str, yes: bool) -> bool:
 
 def set_version(root: Path, ver: str) -> None:
     """package.json's and package-lock.json's version, as npm writes them."""
-    run(["npm", "version", ver, "--no-git-tag-version", "--allow-same-version"], cwd=root, capture=True)
+    run(["npm", "version", ver, "--no-git-tag-version"], cwd=root, capture=True)
+
+
+def bumped(root: Path, bump: str) -> str:
+    """package.json's version as `npm version <bump>` sets it, worked out by npm in a copy of package.json, so
+    nothing changes before the checks. npm finishes a pre-release: from 0.2.0-rc.1, patch and minor give
+    0.2.0 and major 1.0.0; from 1.0.0-rc.1, all three give 1.0.0."""
+    with tempfile.TemporaryDirectory() as folder:
+        shutil.copy(root / "package.json", folder)
+        run(["npm", "version", bump, "--no-git-tag-version", "--ignore-scripts"], cwd=Path(folder), capture=True)
+        return package_version(Path(folder))
 
 
 def undo_release(root: Path, tag: str, why: str) -> NoReturn:
@@ -497,11 +510,15 @@ def undo_release(root: Path, tag: str, why: str) -> NoReturn:
     )
 
 
-def prepare(ver: str, notes_file: Path | None, yes: bool, push: bool) -> None:
+def prepare(target: str, notes_file: Path | None, yes: bool, push: bool) -> None:
     root = repo_root()
+    ver = target
+    if target in BUMPS:
+        ver = bumped(root, target)
+        print(f"{target} bumps package.json's version, {package_version(root)}, to {ver}.")
     problems, signers = release_problems(root, ver)
     if problems:
-        sys.exit("\n".join(["Can't prepare the release:", *problems]))
+        sys.exit("\n".join([f"Can't prepare the release {ver}:", *problems]))
     lines = [line.replace("%", "%%") for line in release_notes(root, ver, notes_file)]
     tag = f"v{ver}"
     entry = "\n".join([changelog_header(root, ver, date.today()), *lines]) + "\n"
@@ -525,26 +542,8 @@ def prepare(ver: str, notes_file: Path | None, yes: bool, push: bool) -> None:
     print(
         f"Pushed. The workflow `release` publishes the GitHub release, then the AUR, COPR and OBS: watch it with"
         f" `gh run watch`, or in the repository's Actions tab.\nThen the KDE Store, by hand (docs/publishing.md, step 4),"
-        f" from the release's files: gh release download {tag} -D build/release\n"
-        "Then set master's next version: python3 tools/release.py next <version>"
+        f" from the release's files: gh release download {tag} -D build/release"
     )
-
-
-def next_version(ver: str, yes: bool, push: bool) -> None:
-    root = repo_root()
-    problems = branch_problems(root)
-    if not VERSION_FORMAT.fullmatch(ver):
-        problems.append(f"{ver} isn't a version: MAJOR.MINOR.PATCH, optionally with a pre-release (`-rc.1`).")
-    elif problem := newer_problem(ver, package_version(root), "package.json's version"):
-        problems.append(problem)
-    if problems:
-        sys.exit("\n".join(["Can't set the next version:", *problems]))
-    set_version(root, ver)
-    run(["git", "commit", "-q", "--all", "--message", f"chore: {ver} in development"], cwd=root)
-    if push and ask("Push master to origin?", yes):
-        run(["git", "push", "origin", "master"], cwd=root)
-    else:
-        print("Not pushed. To push it: git push origin master")
 
 
 def signer_line(root: Path) -> str:
@@ -611,16 +610,13 @@ def main() -> None:
     keys = commands.add_parser("signers", help=f"add your signing key to the repository variable {SIGNERS}")
     keys.set_defaults(run=lambda args: signers(args.yes))
     cut = commands.add_parser("prepare", help="set the version, write its changelog entry, commit, tag, verify and push")
-    cut.add_argument("version", help="the release's version, X.Y.Z or X.Y.Z-alpha.N, -beta.N, -rc.N")
+    what = "package.json's version bumped, or the version: X.Y.Z, or X.Y.Z-rc.N for a release candidate"
+    cut.add_argument("version", metavar="major|minor|patch|VERSION", help=what)
     cut.add_argument("--notes", type=Path, help="the release notes' `- ` items, instead of editing a draft")
     cut.set_defaults(run=lambda args: prepare(args.version, args.notes, args.yes, args.push))
-    bump = commands.add_parser("next", help="after a release, set master's version to the next one and commit it")
-    bump.add_argument("version", help="the next version, e.g. the next release's")
-    bump.set_defaults(run=lambda args: next_version(args.version, args.yes, args.push))
-    for asking in (keys, cut, bump):
+    for asking in (keys, cut):
         asking.add_argument("--yes", action="store_true", help="answer yes to every question")
-    for pushing in (cut, bump):
-        pushing.add_argument("--no-push", dest="push", action="store_false", help="don't push, only say how")
+    cut.add_argument("--no-push", dest="push", action="store_false", help="don't push, only say how")
     sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]  # In order with the commands' output.
     args = parser.parse_args()
     args.run(args)
