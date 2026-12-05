@@ -24,8 +24,8 @@ const THREE_OUTPUTS = [
 ];
 
 /** A controller on two outputs side by side, or `outputs` (and `desktops` desktops), and press(name) to trigger a shortcut and settle. */
-function keys(opts: { desktops?: number; outputs?: typeof TWO_OUTPUTS } = {}) {
-    const t = setup({ outputs: opts.outputs ?? TWO_OUTPUTS, desktops: opts.desktops ?? 1 });
+function keys(opts: { desktops?: number; outputs?: typeof TWO_OUTPUTS; kwinVersion?: [number, number] } = {}) {
+    const t = setup({ outputs: opts.outputs ?? TWO_OUTPUTS, desktops: opts.desktops ?? 1, kwinVersion: opts.kwinVersion });
     const press = (name: string): void => {
         t.controller.trigger(name);
         t.settle();
@@ -365,8 +365,9 @@ describe("shortcuts: moving", () => {
         expect([frame(), t.tree(), t.kwin.plasma]).toEqual([{ x: 956, y: 100, width: 360, height: 396 }, "a", []]);
     });
 
-    it("moves to the desktop that way in Plasma's grid and shows it; Plasma's action for a floating window", () => {
-        const t = keys({ desktops: 2 });
+    // KWin 6.6 has one current desktop for every screen, and no currentDesktopForScreen (KWIN-NOTES.md 201).
+    it.each([[6, 8], [6, 6]] as [number, number][])("moves to the desktop that way in Plasma's grid and shows it; Plasma's action for a floating window (KWin %i.%i)", (major, minor) => {
+        const t = keys({ desktops: 2, kwinVersion: [major, minor] });
         const [one, two] = t.kwin.desktops;
         const [, b] = t.openAll(["a", "b"]);
         t.press("Tessellate Move to Desktop Left");
