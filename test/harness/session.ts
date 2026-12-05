@@ -273,28 +273,11 @@ export class KWinSession {
 
         try {
             await session.waitUntilReady(opts.startTimeoutMs ?? 30_000, opts.firstStart ? null : xwaylandScale(opts));
-            await session.switchToLayoutModes();
         } catch (err) {
             await session.stop();
             throw err;
         }
         return session;
-    }
-
-    /**
-     * KWin 6.6 applies a saved mode only if the output has it already, and
-     * the virtual backend adds the custom modes in that same configuration
-     * (setupToConfig in outputconfigurationstore.cpp, virtual_output.cpp,
-     * v6.6.5), so a session starts with every output 1920x1080. The modes
-     * are there afterwards: kscreen-doctor switches to them, as the user
-     * would in System Settings, and puts the outputs where the layout says.
-     */
-    private async switchToLayoutModes(): Promise<void> {
-        const args = layoutModeArgs(this.opts);
-        if (args.length === 0) return;
-        const child = this.spawnClient("kscreen-doctor", args);
-        const code = await new Promise<number | null>((resolve) => child.once("exit", resolve));
-        if (code !== 0) throw new Error(`kscreen-doctor ${args.join(" ")} exited with ${code}\n${this.tail(20)}`);
     }
 
     /** Subscribe to KWin's output, line by line (includes script console.log). */
@@ -407,7 +390,6 @@ export class KWinSession {
         this.kwin.on("error", () => { /* reported by waitUntilReady */ });
         this.pipe(this.kwin);
         await this.waitUntilReady(this.opts.startTimeoutMs ?? 30_000, scale);
-        await this.switchToLayoutModes();
     }
 
     /**
@@ -591,12 +573,7 @@ export function outputConfig(opts: SessionOptions, version: KWinVersion = kwinVe
             const mode = { basic: definition, flags: CUSTOM };
             return { connectorName: `Virtual-${i}`, scale, mode, customModes: [mode] };
         }
-        if (!kwinAtLeast(version, 6, 6)) throw new Error(`KWin ${version.join(".")} has no custom modes: a layout's outputs can't have sizes of their own there`);
-        if (!kwinAtLeast(version, 6, 7)) {
-            // KWin 6.6 makes a custom mode of its definition as it is (virtual_output.cpp, v6.6.5); layoutModeArgs switches to it.
-            const mode = { ...definition, flags: CUSTOM };
-            return { connectorName: `Virtual-${i}`, scale, mode, customModes: [mode] };
-        }
+        if (!kwinAtLeast(version, 6, 7)) throw new Error(`KWin ${version.join(".")} is older than Tessellate supports (6.7): its layouts aren't made`);
         // KWin 6.7 keeps the size beside the flags, and applies a
         // saved custom mode only if it equals the one libxcvt makes of its
         // definition, refresh rate included (outputconfigurationstore.cpp,
@@ -614,15 +591,6 @@ export function outputConfig(opts: SessionOptions, version: KWinVersion = kwinVe
         outputs: opts.layout.map((o, i) => ({ enabled: true, outputIndex: i, position: { x: o.x, y: o.y }, priority: i })),
     };
     return [{ name: "outputs", data: outputs }, { name: "setups", data: [setup] }];
-}
-
-/** kscreen-doctor's arguments that give a 6.6 session the layout's modes and positions (switchToLayoutModes); none for other KWins. */
-export function layoutModeArgs(opts: SessionOptions, version: KWinVersion = kwinVersion()): string[] {
-    if (!opts.layout || kwinAtLeast(version, 6, 7)) return [];
-    return opts.layout.flatMap((o, i) => {
-        const scale = o.scale ?? 1;
-        return [`output.Virtual-${i}.mode.${Math.round(o.width * scale)}x${Math.round(o.height * scale)}@60`, `output.Virtual-${i}.position.${o.x},${o.y}`];
-    });
 }
 
 /**

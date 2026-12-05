@@ -81,21 +81,8 @@ export class Places {
         return (desktops[0] as VirtualDesktop).id;
     }
 
-    /** The desktop output shows: KWin 6.6 and older have one for every output, and no currentDesktopForScreen (KWIN-NOTES.md 201). */
     currentDesktopOf(output: Output): VirtualDesktop {
-        const perOutput = this.perOutputDesktops() ? this.workspace.currentDesktopForScreen(output) : null;
-        return perOutput ?? this.workspace.currentDesktop;
-    }
-
-    /** Shows desktop on output: on every output in KWin 6.6 and older (KWIN-NOTES.md 201). */
-    showDesktop(desktop: VirtualDesktop, output: Output): void {
-        if (this.perOutputDesktops()) this.workspace.setCurrentDesktopForScreen(desktop, output);
-        else this.workspace.currentDesktop = desktop;
-    }
-
-    private perOutputDesktops(): boolean {
-        // Typed as always there, by kwin-api's 6.8 declarations.
-        return typeof (this.workspace.currentDesktopForScreen as unknown) === "function";
+        return this.workspace.currentDesktopForScreen(output) ?? this.workspace.currentDesktop;
     }
 
     private output(name: string): Output | undefined {

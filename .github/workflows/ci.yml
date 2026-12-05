@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plasma: ["6.7", "6.6"]
+        plasma: ["6.7"]
     steps:
       - uses: actions/checkout@v4
 

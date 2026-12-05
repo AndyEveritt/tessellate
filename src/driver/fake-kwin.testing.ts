@@ -919,13 +919,11 @@ export interface FakeKWinOptions {
     /** Columns of Plasma's desktop grid (workspace.desktopGridSize.width); default: every desktop in one row. */
     desktopColumns?: number;
     /**
-     * The KWin modelled, as [major, minor]; default [6, 8]. Before 6.7 the
-     * workspace has no currentDesktopForScreen or setCurrentDesktopForScreen,
-     * and currentDesktopChanged brings only the previous desktop, once
-     * (KWIN-NOTES.md 201); split() beside a parent's only child leaves the
-     * parent's direction as it was (2).
+     * split() beside a parent's only child gives the parent its direction,
+     * as KWin 6.7.5 and later do; false models 6.7.0 to 6.7.4, which leave
+     * it as it was (KWIN-NOTES.md 2). Default true.
      */
-    kwinVersion?: [number, number];
+    splitTurnsParent?: boolean;
 }
 
 export interface FakeWindowOptions {
@@ -991,7 +989,6 @@ class FakeWorkspace extends WorkspaceSignals {
         const width = this.kwin.desktopColumns;
         return { width, height: Math.ceil(this.kwin.desktops.length / width) };
     }
-    set currentDesktop(d: VirtualDesktop) { this.kwin.setCurrentDesktop(d); }
     currentDesktopForScreen(_output: Output): VirtualDesktop { return this.kwin.currentDesktop; }
     /** Desktops are not per output: every output switches (virtualdesktops.cpp setCurrent). */
     setCurrentDesktopForScreen(desktop: VirtualDesktop, _output: Output): void { this.kwin.setCurrentDesktop(desktop); }
@@ -1091,9 +1088,7 @@ export class FakeKWin {
     /** @internal Workspace::m_activeOutput, once something has set it. */
     activeOutput: Output | null = null;
     private readonly workspaceImpl: FakeWorkspace;
-    /** KWin 6.7 and later: workspace.currentDesktopForScreen, and currentDesktopChanged's current and output. */
-    private readonly desktopsPerOutput: boolean;
-    /** @internal KWin 6.7.5 and later (taken as 6.7): split() beside a parent's only child gives the parent its direction. */
+    /** @internal FakeKWinOptions.splitTurnsParent. */
     readonly splitTurnsParent: boolean;
 
     constructor(opts: FakeKWinOptions = {}) {
@@ -1109,13 +1104,7 @@ export class FakeKWin {
         this.activities = (opts.activities ?? ["activity-1"]).slice();
         this.activity = this.activities[0]!;
         this.workspaceImpl = new FakeWorkspace(this);
-        const [major, minor] = opts.kwinVersion ?? [6, 8];
-        this.desktopsPerOutput = major > 6 || (major === 6 && minor >= 7);
-        this.splitTurnsParent = this.desktopsPerOutput;
-        if (!this.desktopsPerOutput) {
-            // Read as undefined, as the QML engine reads a member a KWin lacks.
-            for (const name of ["currentDesktopForScreen", "setCurrentDesktopForScreen"]) Object.defineProperty(this.workspaceImpl, name, { value: undefined });
-        }
+        this.splitTurnsParent = opts.splitTurnsParent ?? true;
         this.workspace = guarded<Workspace>(this.workspaceImpl, "workspace");
     }
 
@@ -1128,8 +1117,7 @@ export class FakeKWin {
      * moves (tilemanager.cpp, currentChanged). currentDesktopChanged comes
      * once per output, after KWin's own handler, which on the active output
      * activates the first window of d's focus chain shown there, else its
-     * desktop window, else none (KWIN-NOTES.md 114, 200). Before 6.7 it
-     * comes once, with the previous desktop only (201).
+     * desktop window, else none (KWIN-NOTES.md 114, 200).
      */
     setCurrentDesktop(d: VirtualDesktop): void {
         const previous = this.current;
@@ -1141,9 +1129,8 @@ export class FakeKWin {
                 const next = this.focusChain.slice().reverse().find((x) => this.shownOn(x, output)) ?? this.windows.find((x) => x.desktopWindow && this.shownOn(x, output)) ?? null;
                 if (next !== this.active) this.activate(next);
             }
-            if (this.desktopsPerOutput) this.signals.currentDesktopChanged.emit(previous, d, output);
+            this.signals.currentDesktopChanged.emit(previous, d, output);
         }
-        if (!this.desktopsPerOutput) (this.signals.currentDesktopChanged.emit as (previous: VirtualDesktop) => void).call(this.signals.currentDesktopChanged, previous);
     }
 
     /**

@@ -64,8 +64,6 @@ Window {
 
     title: i18nd("tessellate", "Dragging %1", label)
     flags: Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowTransparentForInput
-    // KWin 6.6 and older take no notice of WindowTransparentForInput, only of this (KWIN-NOTES.md 9).
-    property bool outputOnly: true
     color: "transparent"
     width: 1
     height: 1
