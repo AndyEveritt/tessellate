@@ -168,24 +168,42 @@ def create(version: str) -> None:
     print(f"Plasma {version}: KWin {installed}.", file=sys.stderr)
 
 
+def checkout() -> Path:
+    """The repository's own folder, or for a worktree the whole checkout, whose .git it reads."""
+    common = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=REPO, capture_output=True, text=True, check=True
+        ).stdout.strip()
+    )
+    return common.parent if common.name == ".git" else REPO
+
+
+def mount_points(version: str) -> None:
+    """Makes the folders and files bwrap binds the host's onto, where VERSION's
+    root lacks them: bwrap, unprivileged, can't create them in root's folders."""
+    root = root_of(version)
+    folders = [Path.home(), checkout(), REPO]
+    files = [Path(host) for host in HOST_FILES if Path(host).exists()]
+    missing_folders = [str(root / f.relative_to("/")) for f in folders if not (root / f.relative_to("/")).exists()]
+    missing_files = [str(root / f.relative_to("/")) for f in files if not (root / f.relative_to("/")).exists()]
+    if missing_folders:
+        as_root("mkdir", "-p", *missing_folders)
+    if missing_files:
+        as_root("touch", *missing_files)
+
+
 def sandbox(version: str, command: list[str]) -> list[str]:
     """The bwrap command line that runs COMMAND in VERSION's root."""
     root = root_of(version)
     artifacts = REPO / f"test-artifacts/plasma-{version}"
     artifacts.mkdir(parents=True, exist_ok=True)
     home = Path.home()
-    # The repository's own folder, or for a worktree the whole checkout, whose .git it reads.
-    common = Path(
-        subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=REPO, capture_output=True, text=True, check=True
-        ).stdout.strip()
-    )
-    checkout = common.parent if common.name == ".git" else REPO
+    checkout_folder = checkout()
     args = ["bwrap", "--die-with-parent", "--unshare-user", "--bind", str(root), "/"]
     args += ["--dev-bind", "/dev", "/dev", "--bind", "/proc", "/proc", "--ro-bind", "/sys", "/sys"]
     args += ["--bind", "/tmp", "/tmp", "--tmpfs", "/run", "--bind", str(home), str(home)]
-    args += ["--bind", str(checkout), str(checkout)]
-    if not REPO.is_relative_to(checkout):
+    args += ["--bind", str(checkout_folder), str(checkout_folder)]
+    if not REPO.is_relative_to(checkout_folder):
         args += ["--bind", str(REPO), str(REPO)]
     args += ["--bind", str(artifacts), str(REPO / "test-artifacts")]
     for host in HOST_FILES:
@@ -203,6 +221,7 @@ def run(version: str, command: list[str]) -> int:
             "bwrap can't create a user namespace: start the devcontainer with devcontainer.json's"
             " --security-opt=seccomp=unconfined (rebuild the container)."
         )
+    mount_points(version)
     return subprocess.run(sandbox(version, command), check=False).returncode
 
 
