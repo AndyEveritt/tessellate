@@ -10,10 +10,12 @@
 // dropped; its corners are the window's; and back on a tiled window it sits
 // right above that one, under the floating windows. Every assertion is on
 // what the probe reports. Screenshots in test-artifacts/frame-floating/.
+// Its tests run in order, the first opening the floating window, and all
+// need KWin's effects, so a QPainter KWin skips them all.
 
 import path from "node:path";
 import { rmSync } from "node:fs";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect } from "vitest";
 import {
     GEOMETRY_CHANGE_ENABLED, geometryChangeLoaded, installGeometryChange, inputFor, KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, tilesFilled, windowByCaption,
     type InputClient, type ProbeState, type Rect,
@@ -100,7 +102,7 @@ describeWithKWin("the focus frame round a floating window", () => {
         expect(png.pixel(w.x, w.y)).toBe(accent);
     });
 
-    it("follows a nudge at once, and hides while the window is dragged, back where it is dropped", async () => {
+    itWithOpenGL("follows a nudge at once, and hides while the window is dragged, back where it is dropped", async () => {
         const before = frameOf(probe.latest(), "ff-float");
         await session.invokeShortcut("Tessellate Move Right");
         await probe.waitFor((s) => frameOf(s, "ff-float").x === before.x + 48, { description: "ff-float nudged" });
@@ -117,7 +119,7 @@ describeWithKWin("the focus frame round a floating window", () => {
         expect(frameOf(s, "ff-float")).toMatchObject({ x: f.x - 120, y: f.y + 80 });
     });
 
-    it("stays above its window and under nothing below it: another floating window under it, the tiled ones; back on a tiled window, under the floating ones", async () => {
+    itWithOpenGL("stays above its window and under nothing below it: another floating window under it, the tiled ones; back on a tiled window, under the floating ones", async () => {
         await openTestWindow(session, { title: "ff-other", width: 300, height: 200, fixed: true, color: "#6a1b9a" }, probe);
         await framed("ff-other");
         await probe.invoke("activate", { caption: "ff-float" });
