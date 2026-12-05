@@ -66,6 +66,8 @@ describe("older KWins", () => {
         expect(kwinAtLeast(KWIN_6_8, 6, 8)).toBe(true);
         expect(kwinAtLeast(KWIN_6_7, 6, 8)).toBe(false);
         expect(kwinAtLeast([7, 0, 0], 6, 8)).toBe(true);
+        expect(kwinAtLeast([6, 7, 4], 6, 7, 5)).toBe(false);
+        expect(kwinAtLeast([6, 7, 5], 6, 7, 5)).toBe(true);
     });
 
     it("renders with OpenGL headless from 6.8 only", () => {

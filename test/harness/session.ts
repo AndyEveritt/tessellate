@@ -141,9 +141,10 @@ export function kwinVersion(): KWinVersion {
     return installedKWin;
 }
 
-/** Whether a KWin version is at least major.minor. */
-export function kwinAtLeast(version: KWinVersion, major: number, minor: number): boolean {
-    return version[0] > major || (version[0] === major && version[1] >= minor);
+/** Whether a KWin version is at least major.minor.patch. */
+export function kwinAtLeast(version: KWinVersion, major: number, minor: number, patch = 0): boolean {
+    const [a, b, c] = version;
+    return a !== major ? a > major : b !== minor ? b > minor : c >= patch;
 }
 
 /**

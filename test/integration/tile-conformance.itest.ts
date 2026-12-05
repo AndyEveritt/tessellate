@@ -8,8 +8,8 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { showEvents, showState, SCENARIOS, type Scenario, type State, type Step, type TileState } from "../../src/driver/conformance.testing.js";
-import { KWinSession, openTestWindow, Probe, type ProbeState, type ProbeTile, type Rect, type TestWindow } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { kwinAtLeast, KWinSession, kwinVersion, openTestWindow, Probe, type ProbeState, type ProbeTile, type Rect, type TestWindow } from "../harness/index.js";
+import { describeWithKWin, kwinAvailable } from "../harness/require-kwin.js";
 
 describeWithKWin("tile conformance: KWin reaches each scenario's recorded state", () => {
     let session: KWinSession;
@@ -115,7 +115,10 @@ describeWithKWin("tile conformance: KWin reaches each scenario's recorded state"
         await session?.stop();
     });
 
-    it.each(SCENARIOS)("$name", async (scenario: Scenario) => {
+    // A scenario of what newer KWins do is skipped on older ones, saying so.
+    const older = (sc: Scenario) => !!sc.since && kwinAvailable() && !kwinAtLeast(kwinVersion(), ...sc.since);
+    it.skip.each(SCENARIOS.filter(older).map((sc) => ({ ...sc, name: `${sc.name} (skipped: KWin before ${sc.since!.join(".")})` })))("$name", () => {});
+    it.each(SCENARIOS.filter((sc) => !older(sc)))("$name", async (scenario: Scenario) => {
         prefix = `conf${SCENARIOS.indexOf(scenario)}-`;
         for (const name of scenario.windows ?? []) {
             windows.set(name, await openTestWindow(session, { title: prefix + name, width: 300, height: 200 }, probe));

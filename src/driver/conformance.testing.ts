@@ -43,6 +43,8 @@ export interface Scenario {
     notes: number[];
     windows?: string[];
     steps: Step[];
+    /** The first KWin, [major, minor, patch], that behaves so; tile-conformance.itest.ts skips it on older ones. Default: all. */
+    since?: [number, number, number];
 }
 
 // ---- Normalised state ----------------------------------------------------
@@ -193,6 +195,7 @@ export const SCENARIOS: Scenario[] = [
     {
         name: "split() on the root's only child adds a sibling in any direction and turns the root",
         notes: [2, 23],
+        since: [6, 7, 5],
         steps: [
             { op: "split", at: [], dir: "h" },
             { op: "remove", at: [1] },
