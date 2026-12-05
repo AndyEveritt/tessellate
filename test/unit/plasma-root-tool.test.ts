@@ -46,9 +46,10 @@ describe("plasma_root.py", () => {
     it("runs a command with the root at /, the repository in place and the version's own test-artifacts", () => {
         const args = tool(`t.sandbox("6.6", ["npm", "run", "itest"])`) as string[];
         const binds = new Map<string, string>();
-        for (let i = 0; i < args.length; i++) {
-            if (args[i] === "--bind") binds.set(args[i + 2], args[i + 1]);
-        }
+        args.forEach((arg, i) => {
+            const [source, target] = args.slice(i + 1, i + 3);
+            if (arg === "--bind" && source !== undefined && target !== undefined) binds.set(target, source);
+        });
         expect(args[0]).toBe("bwrap");
         expect(binds.get("/")).toBe(path.join(REPO_ROOT, "test-artifacts/.roots/6.6"));
         expect(binds.get(path.join(REPO_ROOT, "test-artifacts"))).toBe(path.join(REPO_ROOT, "test-artifacts/plasma-6.6"));
