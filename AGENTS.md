@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # Working on Tessellate (for AI agents and humans)
 
-Tessellate is a COSMIC-style tiling KWin script for Plasma 6.8+. The design lives in the implementation plan (`PLAN.md`), the engine's behaviour spec in `docs/cosmic-tiling-rules.md`; this file covers how to build and test. Users start at `README.md`, human contributors at `CONTRIBUTING.md`. Open issues are in `docs/known-issues.md`, questions waiting for the maintainer in `docs/questions.md` (add one there, with the answer you assume, and carry on), each phase's checks on real hardware in `docs/manual-testing/`, and the release checklist in `docs/publishing.md`.
+Tessellate is a COSMIC-style tiling KWin script for Plasma 6.7+ (`docs/kde-versions.md`). The design lives in the implementation plan (`PLAN.md`), the engine's behaviour spec in `docs/cosmic-tiling-rules.md`; this file covers how to build and test. Users start at `README.md`, human contributors at `CONTRIBUTING.md`. Open issues are in `docs/known-issues.md`, questions waiting for the maintainer in `docs/questions.md` (add one there, with the answer you assume, and carry on), each phase's checks on real hardware in `docs/manual-testing/`, and the release checklist in `docs/publishing.md`.
 
 ## Environment
 

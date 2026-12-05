@@ -23,7 +23,7 @@ arch=('any')
 url='https://github.com/AndyEveritt/tessellate'
 license=('GPL-2.0-or-later')
 # As kwin-tessellate's (packaging/arch/PKGBUILD).
-depends=('kwin>=6.8' 'kirigami' 'libplasma' 'qt6-declarative' 'plasma-workspace' 'plasma5support' 'kconfig' 'kcmutils')
+depends=('kwin>=6.7' 'kirigami' 'libplasma' 'qt6-declarative' 'plasma-workspace' 'plasma5support' 'kconfig' 'kcmutils')
 makedepends=('git' 'nodejs' 'npm' 'python' 'make')
 provides=('kwin-tessellate')
 conflicts=('kwin-tessellate')
