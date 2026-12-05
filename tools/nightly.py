@@ -63,8 +63,8 @@ def notes(version: str, commit: str) -> str:
     url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ['GITHUB_REPOSITORY']}"
     return (
         f"Tessellate {version}, built from `master` at {commit} on {datetime.now(UTC):%Y-%m-%d}.\n\n"
-        "Nightly builds are made automatically from each day's changes, and nobody has tried them by hand: expect bugs,"
-        f" and please [report them]({url}/issues). [Nightly builds]({url}#nightly-builds) in the README says how to"
+        "Nightly builds are the latest `master` changes, they pass unit tests but may have uncaught bugs,"
+        f" please [report any issues]({url}/issues). [Nightly builds]({url}#nightly-builds) in the README says how to"
         f" install one, and how to go back to the [latest release]({url}/releases/latest).\n"
     )
 
