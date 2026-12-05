@@ -18,7 +18,7 @@ import {
     type ProbeState, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, run, scripting, STARTED, STOPPED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const FOCUS_FRAME = "Tessellate focus frame";
 const SELECTION = "Tessellate selection";
@@ -137,7 +137,7 @@ describeWithKWin("the highlight setting", () => {
         expect(await dimLoaded()).toBe(false);
     });
 
-    it("DimInactive: loads KWin's Dim Inactive and draws no frame, the selection still shows, and unloading Tessellate unloads it", async () => {
+    itWithOpenGL("DimInactive: loads KWin's Dim Inactive and draws no frame, the selection still shows, and unloading Tessellate unloads it", async () => {
         expect(await loadedEffects()).not.toContain("diminactive");
         await start({ highlight: "DimInactive" });
         await dimmed(true);
@@ -161,7 +161,7 @@ describeWithKWin("the highlight setting", () => {
         expect(messagesFromPackage(session)).toEqual([]);
     });
 
-    it("Both: the focus frame and Dim Inactive", async () => {
+    itWithOpenGL("Both: the focus frame and Dim Inactive", async () => {
         await start({ highlight: "Both" });
         await dimmed(true);
         await tiled("hl-a");
@@ -173,7 +173,7 @@ describeWithKWin("the highlight setting", () => {
         expect(await dimLoaded()).toBe(false);
     });
 
-    it("Off: no frame and nothing dimmed, but the selection still shows", async () => {
+    itWithOpenGL("Off: no frame and nothing dimmed, but the selection still shows", async () => {
         await start({ highlight: "Off" });
         await tiled("hl-a");
         await activate("hl-b");
@@ -223,7 +223,7 @@ describeWithKWin("the highlight setting", () => {
         expect(session.lines.filter((l) => l.includes("Tessellate:") && (l.includes("failed") || l.includes("Dim Inactive")))).toEqual([]);
     });
 
-    it("DimInactive leaves the active stack's tab bar undimmed, and dims an inactive stack's with its window", async () => {
+    itWithOpenGL("DimInactive leaves the active stack's tab bar undimmed, and dims an inactive stack's with its window", async () => {
         await start({ highlight: "DimInactive", borderWidth: null });
         await dimmed(true);
         await activate("hl-b");

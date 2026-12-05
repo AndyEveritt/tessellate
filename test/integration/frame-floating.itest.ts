@@ -19,7 +19,7 @@ import {
     type InputClient, type ProbeState, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const FOCUS = "Tessellate focus frame";
 const BORDER = 3;
@@ -82,7 +82,7 @@ describeWithKWin("the focus frame round a floating window", () => {
         await session?.stop();
     });
 
-    it("goes round a floating window where it opens, never anywhere else, right above it and over the tiled windows", async () => {
+    itWithOpenGL("goes round a floating window where it opens, never anywhere else, right above it and over the tiled windows", async () => {
         await probe.invoke("watchFrames", { prefix: "Tessellate " });
         // Fixed-size windows float (rules.ts).
         await openTestWindow(session, { title: "ff-float", width: 400, height: 300, fixed: true, color: "#2e7d32" }, probe);
@@ -136,7 +136,7 @@ describeWithKWin("the focus frame round a floating window", () => {
         await screenshot(session, "3-floating-framed-above-tiled");
     });
 
-    it("is square round a floating window that draws its own title bar", async () => {
+    itWithOpenGL("is square round a floating window that draws its own title bar", async () => {
         await openTestWindow(session, { title: "ff-own", width: 300, height: 200, fixed: true, csd: true, color: "#6a1b9a" }, probe);
         const s = await framed("ff-own");
         const g = grow(frameOf(s, "ff-own"), BORDER);

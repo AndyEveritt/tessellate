@@ -208,6 +208,10 @@ def sandbox(version: str, command: list[str]) -> list[str]:
     args = ["bwrap", "--die-with-parent", "--unshare-user", "--bind", str(root), "/"]
     args += ["--dev-bind", "/dev", "/dev", "--bind", "/proc", "/proc", "--ro-bind", "/sys", "/sys"]
     args += ["--bind", "/tmp", "/tmp", "--tmpfs", "/run", "--bind", str(home), str(home)]
+    # Xwayland's sockets: KWin wants their folder owned by root or the user,
+    # and root isn't mapped in bwrap's user namespace (the host's reads as
+    # nobody). The lock files beside it stay the host's, so displays never clash.
+    args += ["--perms", "1777", "--tmpfs", "/tmp/.X11-unix"]
     args += ["--bind", str(checkout_folder), str(checkout_folder)]
     if not REPO.is_relative_to(checkout_folder):
         args += ["--bind", str(REPO), str(REPO)]

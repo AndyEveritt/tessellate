@@ -21,7 +21,7 @@ import {
     REPO_ROOT, untilStill, windowByCaption,
     type Configure, type InputClient, type Point, type ProbeMove, type ProbeState, type ProbeTile, type RecordedFrame, type Rect, type TestWindow,
 } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const W = 1280;
 const H = 800;
@@ -531,7 +531,7 @@ describeWithKWin("spike S11: resizing a dragged window, with Geometry Change", (
         return changes(recording.frames);
     }
 
-    it("Geometry Change animates no frame change while any window is moved: the moved window's resize and another window's new tile land at once; after the release the same changes animate", async () => {
+    itWithOpenGL("Geometry Change animates no frame change while any window is moved: the moved window's resize and another window's new tile land at once; after the release the same changes animate", async () => {
         await m.reset("s11-gc-");
         const [x, a] = ["s11-gc-x", "s11-gc-a"];
         await m.row([x, a]);

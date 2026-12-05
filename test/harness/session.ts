@@ -5,7 +5,7 @@
 // XDG directories (fresh config every time), and `kwin_wayland --virtual`
 // with any number of virtual outputs. No GPU, DRM, logind or root needed.
 
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, type WriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -121,11 +121,55 @@ export function kwinArgs(opts: SessionOptions, socket: string): string[] {
     return [...args, ...(opts.extraArgs ?? [])];
 }
 
+/** A KWin version: major, minor, patch. */
+export type KWinVersion = readonly [number, number, number];
+
+let installedKWin: KWinVersion | undefined;
+
+/**
+ * The version of the kwin_wayland on PATH: the image's, or an older Plasma's
+ * in its root (AGENTS.md, Older Plasma versions). The harness adapts to the
+ * few places older KWins differ for it.
+ */
+export function kwinVersion(): KWinVersion {
+    if (!installedKWin) {
+        const out = execFileSync("kwin_wayland", ["--version"], { encoding: "utf8" });
+        const match = /(\d+)\.(\d+)\.(\d+)/.exec(out);
+        if (!match) throw new Error(`kwin_wayland --version printed no version: ${out}`);
+        installedKWin = [Number(match[1]), Number(match[2]), Number(match[3])];
+    }
+    return installedKWin;
+}
+
+/** Whether a KWin version is at least major.minor. */
+export function kwinAtLeast(version: KWinVersion, major: number, minor: number): boolean {
+    return version[0] > major || (version[0] === major && version[1] >= minor);
+}
+
+/**
+ * Whether headless KWin composites with OpenGL, as every real desktop does.
+ * From 6.8 it renders in software on the udmabuf device (KWIN-NOTES.md);
+ * before, with no GPU or vgem device it falls back to QPainter, where it takes
+ * no screenshots (ScreenShotManager::takeScreenShot needs an EglBackend,
+ * plugins/screenshot/screenshot.cpp, v6.7.5) and runs no Overview, JavaScript
+ * effect or Geometry Change. Tests that need any of that are skipped there
+ * (`itWithOpenGL`), and `screenshot` writes nothing; the maintainer chose
+ * this over a vgem device (AGENTS.md, Older Plasma versions).
+ */
+export function rendersWithOpenGL(version: KWinVersion = kwinVersion()): boolean {
+    return kwinAtLeast(version, 6, 8);
+}
+
 /**
  * Environment shared by KWin and test clients. Built from scratch rather than
  * inherited, so a developer's own desktop session can never leak in.
  */
-export function sessionEnv(dirs: SessionDirs, busAddress: string, socket: string, opts: SessionOptions): Record<string, string> {
+export function sessionEnv(
+    dirs: SessionDirs,
+    busAddress: string,
+    socket: string,
+    opts: SessionOptions,
+): Record<string, string> {
     const env: Record<string, string> = {
         PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
         LANG: "C.UTF-8",
@@ -391,6 +435,11 @@ export class KWinSession {
         }
     }
 
+    /** Notes a line in the session's kwin.log, as `# text`, among KWin's own output. */
+    note(text: string): void {
+        this.writeLog(`# ${text}\n`);
+    }
+
     /**
      * Output can still arrive after a process exits (its pipes close later),
      * so never write once stop() has ended the log.
@@ -509,7 +558,7 @@ function writtenXwaylandScale(dirs: SessionDirs): string | null {
  * backend gives every output the same size) and a setup with their
  * positions, which KWin applies when its outputs match (KWIN-NOTES.md 92).
  */
-export function outputConfig(opts: SessionOptions): unknown {
+export function outputConfig(opts: SessionOptions, version: KWinVersion = kwinVersion()): unknown {
     if (!opts.layout) {
         const outputs = Array.from({ length: opts.outputs ?? 1 }, (_, i) => ({ connectorName: `Virtual-${i}`, scale: opts.scale ?? 1 }));
         return [{ name: "outputs", data: outputs }, { name: "setups", data: [] }];
@@ -518,14 +567,49 @@ export function outputConfig(opts: SessionOptions): unknown {
     const CUSTOM = 0x2 | 0x8;
     const outputs = opts.layout.map((o, i) => {
         const scale = o.scale ?? 1;
-        const mode = { basic: { width: Math.round(o.width * scale), height: Math.round(o.height * scale), refreshRate: 60000 }, flags: CUSTOM };
-        return { connectorName: `Virtual-${i}`, scale, mode, customModes: [mode] };
+        const definition = { width: Math.round(o.width * scale), height: Math.round(o.height * scale), refreshRate: 60000 };
+        if (kwinAtLeast(version, 6, 8)) {
+            const mode = { basic: definition, flags: CUSTOM };
+            return { connectorName: `Virtual-${i}`, scale, mode, customModes: [mode] };
+        }
+        // KWin 6.7 and older keep the size beside the flags, and apply a
+        // saved custom mode only if it equals the one libxcvt makes of its
+        // definition, refresh rate included (outputconfigurationstore.cpp,
+        // OutputModeline::custom in core/output.cpp, v6.7.5). libxcvt rounds
+        // the width down to a multiple of 8, so such a KWin can't make an
+        // output 900 px wide: it would keep the virtual backend's size.
+        const mode = { ...cvtMode(definition.width, definition.height), flags: CUSTOM };
+        if (mode.width !== definition.width || mode.height !== definition.height) {
+            throw new Error(`KWin ${version.join(".")} can't make an output ${definition.width}x${definition.height} px (libxcvt makes it ${mode.width}x${mode.height}): use a width that is a multiple of 8`);
+        }
+        return { connectorName: `Virtual-${i}`, scale, mode, customModes: [{ ...definition, flags: CUSTOM }] };
     });
     const setup = {
         lidClosed: false,
         outputs: opts.layout.map((o, i) => ({ enabled: true, outputIndex: i, position: { x: o.x, y: o.y }, priority: i })),
     };
     return [{ name: "outputs", data: outputs }, { name: "setups", data: [setup] }];
+}
+
+/**
+ * The mode KWin 6.7 and older make of a 60 Hz custom mode with libxcvt: its
+ * size (libxcvt rounds the width down to a multiple of 8, and makes 1360x768
+ * 1366x768) and its refresh rate in mHz, the pixel clock over the totals,
+ * rounded as OutputModeline::custom rounds it (core/output.cpp, v6.7.5).
+ * libxcvt's cvt prints the same modeline, but rounds the width up before it
+ * asks the library, so it is given the width rounded down.
+ */
+export function cvtMode(
+    width: number,
+    height: number,
+    modeline = execFileSync("cvt", [String(width - (width % 8)), String(height), "60"], { encoding: "utf8" }),
+): { width: number; height: number; refreshRate: number } {
+    const fields = /^Modeline "[^"]*"\s+([\d.]+)\s+(\d+) \d+ \d+ (\d+)\s+(\d+) \d+ \d+ (\d+)/m.exec(modeline);
+    if (!fields) throw new Error(`cvt gave no modeline for ${width}x${height}: ${modeline}`);
+    const clock = BigInt(Math.round(Number(fields[1]) * 1000)); // kHz
+    const htotal = BigInt(fields[3] ?? 0);
+    const vtotal = BigInt(fields[5] ?? 0);
+    return { width: Number(fields[2]), height: Number(fields[4]), refreshRate: Number(((clock * 1000000n) / htotal + vtotal / 2n) / vtotal) };
 }
 
 function firstLine(proc: ChildProcess, timeoutMs: number, what: string): Promise<string> {

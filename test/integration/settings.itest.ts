@@ -16,7 +16,7 @@ import {
     KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, settingsPage, windowByCaption, type ProbeState, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, STOPPED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 import { SETTINGS } from "../../src/controller/settings.js";
 
 const FOCUS_FRAME = "Tessellate focus frame";
@@ -102,7 +102,7 @@ describeWithKWin("the settings page", () => {
         expect((await page()).loaded.widgets.borderWidth?.value).toBe(3);
     });
 
-    it("Apply changes the frame's colour and corners at once: a custom colour, a radius, then the accent colour matching the windows", async () => {
+    itWithOpenGL("Apply changes the frame's colour and corners at once: a custom colour, a radius, then the accent colour matching the windows", async () => {
         const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
         const { applied } = await page({ useAccentColor: "false", borderColor: "#e91e63", borderRadius: "12" });
         expect(applied?.widgets.borderColor).toMatchObject({ value: "#e91e63", enabled: true });

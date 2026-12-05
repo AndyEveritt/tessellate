@@ -13,9 +13,9 @@
 
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect } from "vitest";
 import { KWinSession, openTestWindow, Probe, recorderFor, sleep, windowByCaption, type RecordedFrame, type ScreenRecorder } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 /** A P6 PPM's size and the colour at (x, y), as "#rrggbb". */
 function readPpm(file: string): { width: number; height: number; pixel(x: number, y: number): string } {
@@ -59,7 +59,7 @@ describeWithKWin("the screen recorder", () => {
         await session?.stop();
     });
 
-    it("saves an area of the screen, any output's, in device pixels", async () => {
+    itWithOpenGL("saves an area of the screen, any output's, in device pixels", async () => {
         await openTestWindow(session, { title: "red", width: 300, height: 200, color: "#c0392b" }, probe);
         const f = windowByCaption(probe.latest(), "red")!.buffer;
         const area = { x: f.x + 50, y: f.y + 50, width: 100, height: 60 };
@@ -72,7 +72,7 @@ describeWithKWin("the screen recorder", () => {
         expect(readPpm(await shot({ x: 900, y: 100, width: 10, height: 10 }, "empty.ppm")).pixel(5, 5)).toBe("#000000");
     });
 
-    it("records frames one after another while a window opens, each new picture once", async () => {
+    itWithOpenGL("records frames one after another while a window opens, each new picture once", async () => {
         const dir = path.join(session.artifactsDir, "frames");
         rmSync(dir, { recursive: true, force: true });
         const recording = recorder.record({ x: 0, y: 0, width: 800, height: 600 }, dir);

@@ -10,11 +10,20 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { inflateSync } from "node:zlib";
-import type { KWinSession } from "./session.js";
+import { rendersWithOpenGL, type KWinSession } from "./session.js";
 
-/** Capture all outputs to `<artifactsDir>/<name>.png`; returns the file path. */
+/**
+ * Capture all outputs to `<artifactsDir>/<name>.png`; returns the file path.
+ * Where headless KWin composites with QPainter (before 6.8) it can't take
+ * one: nothing is written, and the session's log says so. A test that reads
+ * the picture is skipped there (`itWithOpenGL`).
+ */
 export async function screenshot(session: KWinSession, name: string, timeoutMs = 20_000): Promise<string> {
     const file = path.join(session.artifactsDir, `${name.replace(/[^A-Za-z0-9_.-]/g, "_")}.png`);
+    if (!rendersWithOpenGL()) {
+        session.note(`no screenshot ${path.basename(file)}: KWin composites with QPainter`);
+        return file;
+    }
     const child = session.spawnClient("spectacle", ["--background", "--nonotify", "--fullscreen", "--output", file]);
     const code = await new Promise<number | null>((resolve, reject) => {
         const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`spectacle timed out after ${timeoutMs} ms`)); }, timeoutMs);

@@ -170,6 +170,8 @@ The image has the current Arch's Plasma. `tools/plasma_root.py` gives the tests 
 
 Roots are in the checkout's `test-artifacts/.roots/`, shared by its worktrees (about 4 GB each, from about 1 GB of downloads, with one package cache for them all), owned by root as pacman installs them, so removing a worktree or `test-artifacts/` leaves them alone: `python3 tools/plasma_root.py remove <version|all>` (and `make clean`) deletes them with sudo. The archive throttles: the tool downloads two packages at a time and tries three times, keeping what it got. bwrap needs user namespaces, which Docker's default seccomp filter refuses, so `devcontainer.json` starts the container without it (rebuild the container after pulling that change). Plasma 6.3's and 6.4's snapshots have Python 3.13, which the repository's Python 3.14 scripts don't run on.
 
+What differs in such a KWin, the harness adapts to (`test/harness/session.ts`, which reads `kwin_wayland --version` once: `kwinVersion`, `kwinAtLeast`). Before 6.8 KWin finds no render device in a headless session and composites with QPainter, where it takes no screenshots and runs no Overview, no JavaScript effects and no Geometry Change: `screenshot` notes in kwin.log that it took none, and a test that needs any of them is declared with `itWithOpenGL` (`require-kwin.ts`), which skips it there, saying why. Its saved output configuration has the old format, and a layout's custom modes are libxcvt's, whose width is a multiple of 8 (1366 aside): `outputConfig` refuses a layout it can't make.
+
 ## Performance
 
 The target (`PLAN.md`, Testing strategy, Performance): one configure per window an operation changes, none for the others, and ticks that stay cheap with 20 tiled windows. How it is measured:

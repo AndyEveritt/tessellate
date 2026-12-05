@@ -14,7 +14,7 @@ import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    A11Y_ENV, a11yBus, centreOf, eventually, tessellateState, descendants, globalShortcuts, inputFor, KWinSession, Probe, REPO_ROOT, screenshot, showing, waitForKWinWindow,
+    A11Y_ENV, a11yBus, centreOf, eventually, tessellateState, descendants, globalShortcuts, inputFor, KWinSession, Probe, rendersWithOpenGL, REPO_ROOT, screenshot, showing, waitForKWinWindow,
     type A11yNode, type InputClient, type SessionBus,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, STOPPED, until } from "../harness/package.js";
@@ -103,7 +103,8 @@ describeWithKWin("the key preset's consent dialog", () => {
         await eventually("the preset applied", async () => (await stateValue("record")).includes('"complete":true'));
         expect(await keysOf("Tessellate Focus Left")).toEqual(["Meta+Left"]);
         expect(await keysOf("Window Quick Tile Left")).toEqual([]);
-        expect(await keysOf("Grid View")).toEqual(["Meta+G"]);
+        // Grid View is the Overview effect's, which needs OpenGL.
+        if (rendersWithOpenGL()) expect(await keysOf("Grid View")).toEqual(["Meta+G"]);
         expect(messagesFromPackage(session)).toEqual([]);
     });
 });

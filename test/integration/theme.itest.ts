@@ -12,13 +12,13 @@
 
 import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect } from "vitest";
 import {
     inputFor, KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, windowByCaption,
     type InputClient, type Pixels, type Point, type ProbeState, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const BAR = "Tabs";
 const FOCUS_FRAME = "Tessellate focus frame";
@@ -88,7 +88,7 @@ for (const c of CASES) {
         /** The device pixel at logical (x, y). */
         const at = (png: Pixels, x: number, y: number) => png.pixel(Math.floor(x * c.scale), Math.floor(y * c.scale));
 
-        it("lays the tabs out in the reading direction, in the colour scheme's Header colours, the focus frame in its accent", async () => {
+        itWithOpenGL("lays the tabs out in the reading direction, in the colour scheme's Header colours, the focus frame in its accent", async () => {
             const direction = await probe.invoke("evalQml", { qml: "import QtQuick\nQtObject { property var value: Qt.application.layoutDirection }" });
             expect(String(direction)).toBe(c.rtl ? LAYOUT.rtl : LAYOUT.ltr);
             const s = await probe.waitFor((st) => {
@@ -138,7 +138,7 @@ for (const c of CASES) {
             expect(at(png, shown.x - 2, shown.y + shown.height / 2)).toBe(accent);
         });
 
-        it("carries a dragged tab's ghost held by its leading end", async () => {
+        itWithOpenGL("carries a dragged tab's ghost held by its leading end", async () => {
             const bar = windowByCaption(probe.latest(), BAR)!.frame;
             // c's tab: the second, on the right in LTR, on the left in RTL.
             const from = c.rtl ? bar.x + bar.width / 4 : bar.x + (3 * bar.width) / 4;

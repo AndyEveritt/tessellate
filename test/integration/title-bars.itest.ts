@@ -18,7 +18,7 @@ import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, tilesFilled, windowByCaption, type ProbeState, type Rect } from "../harness/index.js";
 import { installPackage, messagesFromPackage, run, STARTED, STOPPED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 /** Decorated by KWin (Breeze). */
 const TILED = ["tb-a", "tb-b"];
@@ -79,7 +79,7 @@ describeWithKWin("hiding the title bars of tiled windows in a real KWin", () => 
         await session?.stop();
     });
 
-    it("hides the title bars of the tiled windows, which fill their tiles; not of one that draws its own", async () => {
+    itWithOpenGL("hides the title bars of the tiled windows, which fill their tiles; not of one that draws its own", async () => {
         const s = await state(true, true, "tiled, without title bars");
         for (const c of TILED) expect(windowByCaption(s, c)!.client).toEqual(windowByCaption(s, c)!.frame);
         // KWin squares a window it doesn't decorate (KWIN-NOTES.md 145), and the focus frame goes round it square (corners.ts).

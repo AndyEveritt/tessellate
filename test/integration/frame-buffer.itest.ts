@@ -9,9 +9,9 @@
 // it went out in a buffer of the old size, stretched into the new one.
 
 import path from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect } from "vitest";
 import { KWinSession, Probe, readPng, REPO_ROOT, screenshot, windowByCaption, type Rect } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const SELECTION = "Tessellate selection";
 const KIRIGAMI_HIGHLIGHT = "import QtQuick\nimport org.kde.kirigami as K\nQtObject { property var value: K.Theme.highlightColor }";
@@ -45,7 +45,7 @@ describeWithKWin("a frame drawn at its new size", () => {
         return [[want.x + 1, midY], [want.x + want.width - 2, midY], [midX, want.y + 1], [midX, want.y + want.height - 2]].map(([x, y]) => png.pixel(x!, y!));
     }
 
-    it("is drawn at its new size when it changes size again right after Qt's next frame", async () => {
+    itWithOpenGL("is drawn at its new size when it changes size again right after Qt's next frame", async () => {
         const at = (width: number, height: number): Rect => ({ x: 200, y: 150, width, height });
         const band = [accent, accent, accent, accent];
         await session.invokeShortcut("Frame Check Show");

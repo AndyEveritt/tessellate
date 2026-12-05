@@ -3,7 +3,10 @@
 
 import { describe, expect, it } from "vitest";
 import { testWindowArgs } from "../harness/clients.js";
-import { kwinArgs, sessionEnv, xwaylandScale, type SessionDirs } from "../harness/session.js";
+import { cvtMode, kwinArgs, kwinAtLeast, outputConfig, rendersWithOpenGL, sessionEnv, xwaylandScale, type KWinVersion, type SessionDirs } from "../harness/session.js";
+
+const KWIN_6_8: KWinVersion = [6, 8, 3];
+const KWIN_6_7: KWinVersion = [6, 7, 5];
 
 const dirs: SessionDirs = {
     root: "/t", runtime: "/t/runtime", home: "/t/home", config: "/t/home/.config",
@@ -55,6 +58,43 @@ describe("sessionEnv", () => {
         const env = sessionEnv(dirs, "a", "s", { compose: "Q", extraEnv: { FOO: "1" } });
         expect(env.KWIN_COMPOSE).toBe("Q");
         expect(env.FOO).toBe("1");
+    });
+});
+
+describe("older KWins", () => {
+    it("compares versions by major and minor", () => {
+        expect(kwinAtLeast(KWIN_6_8, 6, 8)).toBe(true);
+        expect(kwinAtLeast(KWIN_6_7, 6, 8)).toBe(false);
+        expect(kwinAtLeast([7, 0, 0], 6, 8)).toBe(true);
+    });
+
+    it("renders with OpenGL headless from 6.8 only", () => {
+        expect(rendersWithOpenGL(KWIN_6_8)).toBe(true);
+        expect(rendersWithOpenGL(KWIN_6_7)).toBe(false);
+    });
+
+    it("writes a layout's custom modes in the format of the KWin that reads them", () => {
+        const layout = { layout: [{ x: 0, y: 0, width: 800, height: 600, scale: 2 }] };
+        const modeOf = (config: unknown) => (config as { data: { mode: unknown }[] }[])[0]?.data[0]?.mode;
+        expect(modeOf(outputConfig(layout, KWIN_6_8))).toEqual({ basic: { width: 1600, height: 1200, refreshRate: 60000 }, flags: 10 });
+        // cvt 1600 1200 60: 161.00 MHz, htotal 2160, vtotal 1245.
+        expect(modeOf(outputConfig(layout, KWIN_6_7))).toEqual({ width: 1600, height: 1200, refreshRate: 59869, flags: 10 });
+    });
+});
+
+describe("cvtMode", () => {
+    it("is libxcvt's mode, its refresh rate rounded as KWin 6.7's OutputModeline::custom does", () => {
+        const modeline = 'Modeline "3440x1440_60.00"  419.50  3440 3696 4064 4688  1440 1443 1453 1493 -hsync +vsync\n';
+        expect(cvtMode(3440, 1440, modeline)).toEqual({ width: 3440, height: 1440, refreshRate: 59936 });
+        // cvt 1360 768 60: libxcvt's one exception to whole multiples of 8.
+        const laptop = 'Modeline "1360x768_60.00"   84.75  1366 1431 1567 1776  768 771 781 798 -hsync +vsync\n';
+        expect(cvtMode(1366, 768, laptop)).toEqual({ width: 1366, height: 768, refreshRate: 59799 });
+    });
+
+    it("rounds the width down as libxcvt does, which a 6.7 layout refuses", () => {
+        expect(cvtMode(900, 1600)).toMatchObject({ width: 896, height: 1600 });
+        expect(cvtMode(1366, 768)).toMatchObject({ width: 1366, height: 768 });
+        expect(() => outputConfig({ layout: [{ x: 0, y: 0, width: 900, height: 1600 }] }, KWIN_6_7)).toThrow(/multiple of 8/);
     });
 });
 
