@@ -49,11 +49,16 @@ dev: build
 test:
 	npm test
 
+# PLASMA=6.7 runs itest or session in an older Plasma's root instead of the
+# image's Plasma (tools/plasma_root.py; AGENTS.md, Older Plasma versions).
+IN_PLASMA = $(if $(PLASMA),python3 tools/plasma_root.py run $(PLASMA) --)
+
 # Integration tests: headless KWin per test file. Logs and screenshots go to
-# test-artifacts/<test file>/. Under KWIN_LOCK (see media).
+# test-artifacts/<test file>/ (with PLASMA, test-artifacts/plasma-<version>/
+# <test file>/). Under KWIN_LOCK (see media).
 itest:
 	@mkdir -p $(dir $(KWIN_LOCK))
-	flock $(KWIN_LOCK) npm run itest
+	flock $(KWIN_LOCK) $(IN_PLASMA) npm run itest
 
 # What CI runs inside the devcontainer image.
 ci: typecheck lint package test itest
@@ -61,7 +66,7 @@ ci: typecheck lint package test itest
 # Manual session for spikes: prints the env to attach clients and gdbus.
 # Options go in ARGS, e.g. make session ARGS='--animations 1' (effects on).
 session:
-	npm run session -- --outputs 2 --probe $(ARGS)
+	$(IN_PLASMA) npm run session -- --outputs 2 --probe $(ARGS)
 
 # Spike S5: regenerate docs/plasma-shortcuts.md from a headless Plasma session.
 shortcuts-doc:
@@ -86,5 +91,7 @@ media: package
 hw-check:
 	python3 test/hw-check/run.py $(ARGS)
 
+# Older Plasma versions' roots are root's: plasma_root.py deletes them with sudo.
 clean:
+	python3 tools/plasma_root.py remove all
 	rm -rf build test-artifacts node_modules

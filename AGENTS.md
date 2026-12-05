@@ -9,7 +9,7 @@ Tessellate is a COSMIC-style tiling KWin script for Plasma 6.8+. The design live
 
 ## Environment
 
-Work inside the devcontainer (`.devcontainer/`). It has KWin, Qt 6, Node and everything the tests need. Outside it, integration tests are skipped; inside it (`TESSELLATE_REQUIRE_KWIN=1`) a missing KWin is a failure.
+Work inside the devcontainer (`.devcontainer/`). It has KWin, Qt 6, Node and everything the tests need. Outside it, integration tests are skipped; inside it (`TESSELLATE_REQUIRE_KWIN=1`) a missing KWin is a failure. Older Plasma versions run in roots of their own inside it (Older Plasma versions, below).
 
 The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`; to load it at boot, add `udmabuf` to `/etc/modules-load.d/udmabuf.conf`). Without it KWin finds no render device and quits at startup.
 
@@ -25,6 +25,7 @@ The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`; to l
 | `make dist` | The release tarball distro packages build from, `build/tessellate-<version>.tar.gz`, and their recipes (below) | seconds |
 | `make test` | Unit tests (`test/unit`, `src/**/*.test.ts`); no KWin | seconds |
 | `make itest` | Integration tests (`test/integration`); each file gets its own headless KWin, files in parallel, at most a third of the cores' worth at once (`TESSELLATE_ITEST_WORKERS` overrides it; `vitest.integration.config.ts` says why) | a few min |
+| `make itest PLASMA=6.7` | The same against an older Plasma, in its own root (Older Plasma versions, below); `make session PLASMA=6.7` too | a few min, and the first time about 1 GB to download |
 | `make ci` | `typecheck`, `lint`, `package`, `test` and `itest`; what CI runs (`.github/workflows/ci.yml`, in the devcontainer's image) | |
 | `make session` | Manual headless KWin with 2 outputs and the probe, for spikes (`ARGS='--animations 1'`: with KWin's effects) | until Ctrl+C |
 | `make dev` | Builds and (re)loads Tessellate into the running `make session` | seconds |
@@ -162,6 +163,12 @@ A workspace with no entry has the defaults (tiling on, monocle off). The activit
 - `TestEffect.load(session)` loads a KWin JavaScript effect (`test/fixtures/s7-effect`) and collects what it logs; start the session with `extraEnv: TestEffect.env()` so KWin can find and run it (`KWIN-NOTES.md` 61).
 
 Logs: `test-artifacts/<session>/kwin.log` (KWin and client output). Keep a session's temp folders for debugging with `TESSELLATE_KEEP_SESSION=1`.
+
+## Older Plasma versions
+
+The image has the current Arch's Plasma. `tools/plasma_root.py` gives the tests older ones, in the devcontainer and in CI: for each version in its `VERSIONS` (6.7 to 6.3), a root folder built with `pacman --root` from the Arch Linux Archive's snapshot of the day before Arch moved on to the next version, so it has that version's last point release with its own Qt, Breeze and frameworks. It installs what the image does (`.devcontainer/packages.txt`, which the Dockerfile installs too, with what only development and publishing need), checks the KWin it got, and rebuilds a root when its snapshot or `packages.txt` changes. `make itest PLASMA=6.7` (or `python3 tools/plasma_root.py run 6.7 -- <command>`) runs in it with bwrap: the root at `/`, with the repository, `/tmp`, `/dev` and the home folder at their own paths, and `test-artifacts/plasma-6.7/` in place of `test-artifacts/`, so each version has its own compiled helpers (`.build/`), logs and screenshots. `KWIN_LOCK` stays the image's, so runs of different versions never share the machine.
+
+Roots are in the checkout's `test-artifacts/.roots/`, shared by its worktrees (about 4 GB each, from about 1 GB of downloads, with one package cache for them all), owned by root as pacman installs them, so removing a worktree or `test-artifacts/` leaves them alone: `python3 tools/plasma_root.py remove <version|all>` (and `make clean`) deletes them with sudo. The archive throttles: the tool downloads two packages at a time and tries three times, keeping what it got. bwrap needs user namespaces, which Docker's default seccomp filter refuses, so `devcontainer.json` starts the container without it (rebuild the container after pulling that change). Plasma 6.3's and 6.4's snapshots have Python 3.13, which the repository's Python 3.14 scripts don't run on.
 
 ## Performance
 

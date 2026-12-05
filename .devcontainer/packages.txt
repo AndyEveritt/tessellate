@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: 2026 Tessellate contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The Arch packages the tests need: a headless KWin session and the toolchain
+# that runs the tests in it. The devcontainer image installs them (Dockerfile,
+# with the packages only development and publishing need), and so does
+# tools/plasma_root.py, into an older Plasma's root (AGENTS.md, Older Plasma
+# versions). One package or more per line; a # starts a comment.
+
+# Runtime: KWin and what a headless session needs.
+#   kwin             - compositor (pulls in kglobalacceld, kdecoration, Qt 6)
+#   breeze           - default window decoration, so title bars look realistic
+#   qt6-wayland      - Wayland platform plugin for the test clients
+#   qt6-declarative  - the `qml` runtime used by test/fixtures/test-window.qml
+#   qt6-tools        - qdbus6, handy for manual poking
+#   xorg-xwayland    - X11 app tests (kwin_wayland --xwayland)
+#   xorg-xprop       - sets an X11 window's properties in those tests
+#                      (invisible.itest.ts: _NET_WM_WINDOW_OPACITY)
+#   mesa             - software rendering (llvmpipe) when there is no GPU
+#   dbus, glib2      - private session bus per test; gdbus for harness calls
+#   kpackage         - kpackagetool6, to install/package the script
+#   spectacle        - headless screenshots (authorised for KWin's screenshot API)
+#   libei            - emulated input for tests; test/fixtures/ei-client links it
+#                      and GIO, compiled with base-devel's gcc and pkgconf
+#   kactivitymanagerd - activities beyond the built-in one (spike S1 activity
+#                      test); started by the harness, as Plasma does
+#   ttf-dejavu       - fonts so screenshots are legible
+#   noto-fonts, ttf-hack - Plasma's default fonts, which the docs' media use
+#                      (test/media/demo.ts)
+#   ffmpeg           - `make media` encodes the docs' PNGs and GIFs with it
+kwin breeze
+qt6-wayland qt6-declarative qt6-tools
+xorg-xwayland xorg-xprop mesa
+dbus glib2
+kpackage spectacle libei kactivitymanagerd
+ttf-dejavu noto-fonts ttf-hack ffmpeg
+
+# Plasma components that register global shortcuts, for spike S5's map of
+# Plasma's defaults (docs/plasma-shortcuts.md, spike-s5-shortcuts.itest.ts):
+#   plasma-workspace - plasmashell, kded6 session and media modules, KRunner
+#   plasma-desktop   - default panel (launcher, task manager), activity
+#                      switcher, emoji picker, screen reader; pulls in
+#                      systemsettings (Meta+I)
+#   plasma-pa        - volume and microphone keys (a kded module)
+#   powerdevil       - power profile (Meta+B), brightness and sleep keys
+#   kscreen          - display switcher (Meta+P)
+#   plasma-systemmonitor, konsole, dolphin
+#                    - launch shortcuts (Meta+Esc, Ctrl+Alt+T, Meta+E)
+#   kdeplasma-addons - KWin effects that are off by default (Cube: Meta+C)
+plasma-workspace plasma-desktop plasma-pa powerdevil kscreen
+plasma-systemmonitor konsole dolphin kdeplasma-addons
+
+# Toolchain: nodejs/npm (TypeScript, Vitest), git, make (makepkg and the
+# compilers are base-devel's).
+#   python           - the repository's scripts (tools, test/hw-check and the
+#                      devcontainer's post-create and post-start scripts),
+#                      which need Python 3.14
+nodejs npm git make python
