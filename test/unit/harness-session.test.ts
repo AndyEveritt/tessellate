@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { testWindowArgs } from "../harness/clients.js";
-import { cvtMode, kwinArgs, kwinAtLeast, outputConfig, rendersWithOpenGL, sessionEnv, xwaylandScale, type KWinVersion, type SessionDirs } from "../harness/session.js";
+import { cvtMode, kwinArgs, kwinAtLeast, layoutModeArgs, outputConfig, rendersWithOpenGL, sessionEnv, xwaylandScale, type KWinVersion, type SessionDirs } from "../harness/session.js";
 
 const KWIN_6_8: KWinVersion = [6, 8, 3];
 const KWIN_6_7: KWinVersion = [6, 7, 5];
@@ -79,6 +79,18 @@ describe("older KWins", () => {
         expect(modeOf(outputConfig(layout, KWIN_6_8))).toEqual({ basic: { width: 1600, height: 1200, refreshRate: 60000 }, flags: 10 });
         // cvt 1600 1200 60: 161.00 MHz, htotal 2160, vtotal 1245.
         expect(modeOf(outputConfig(layout, KWIN_6_7))).toEqual({ width: 1600, height: 1200, refreshRate: 59869, flags: 10 });
+        expect(modeOf(outputConfig(layout, [6, 6, 5]))).toEqual({ width: 1600, height: 1200, refreshRate: 60000, flags: 10 });
+        expect(() => outputConfig(layout, [6, 5, 5])).toThrow(/no custom modes/);
+    });
+
+    it("switches a 6.6 session to its layout's modes once KWin has made them", () => {
+        const layout = { layout: [{ x: 0, y: 0, width: 800, height: 600, scale: 2 }, { x: 800, y: 0, width: 896, height: 1600 }] };
+        expect(layoutModeArgs(layout, [6, 6, 5])).toEqual([
+            "output.Virtual-0.mode.1600x1200@60", "output.Virtual-0.position.0,0",
+            "output.Virtual-1.mode.896x1600@60", "output.Virtual-1.position.800,0",
+        ]);
+        expect(layoutModeArgs(layout, KWIN_6_7)).toEqual([]);
+        expect(layoutModeArgs({ outputs: 2 }, [6, 6, 5])).toEqual([]);
     });
 });
 
