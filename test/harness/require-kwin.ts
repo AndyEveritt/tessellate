@@ -8,7 +8,7 @@
 import { accessSync, constants } from "node:fs";
 import path from "node:path";
 import { describe, it, type TestFunction } from "vitest";
-import { rendersWithOpenGL } from "./session.js";
+import { kwinAtLeast, kwinVersion, rendersWithOpenGL } from "./session.js";
 
 export function kwinAvailable(): boolean {
     for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
@@ -44,5 +44,15 @@ export function describeWithKWin(name: string, body: () => void): void {
  */
 export function itWithOpenGL(name: string, fn: TestFunction, timeout?: number): void {
     if (kwinAvailable() && !rendersWithOpenGL()) it.skip(`${name} (skipped: KWin composites with QPainter here)`, fn, timeout);
+    else it(name, fn, timeout);
+}
+
+/**
+ * A test of what KWin does from `since` ([major, minor, patch]) on: older
+ * KWins do otherwise (KWIN-NOTES.md says how), so it is skipped there,
+ * saying so in its name.
+ */
+export function itSinceKWin(since: [number, number, number], name: string, fn: TestFunction, timeout?: number): void {
+    if (kwinAvailable() && !kwinAtLeast(kwinVersion(), ...since)) it.skip(`${name} (skipped: KWin before ${since.join(".")})`, fn, timeout);
     else it(name, fn, timeout);
 }

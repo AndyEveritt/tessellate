@@ -680,7 +680,8 @@ class FakeTile implements Tile {
         if (h) half.setWidth(this.rel.width / 2);
         else half.setHeight(this.rel.height / 2);
         if (parent && (parent.children.length < 2 || parent.direction === d)) {
-            parent.setDirection(d);
+            // KWin before 6.7.5 leaves the parent's direction as it was (KWIN-NOTES.md 2).
+            if (this.kwin.splitTurnsParent) parent.setDirection(d);
             this.setOwnGeometry(half);
             const next = half.copy();
             if (h) next.moveLeft(half.left + half.width);
@@ -921,7 +922,8 @@ export interface FakeKWinOptions {
      * The KWin modelled, as [major, minor]; default [6, 8]. Before 6.7 the
      * workspace has no currentDesktopForScreen or setCurrentDesktopForScreen,
      * and currentDesktopChanged brings only the previous desktop, once
-     * (KWIN-NOTES.md 201).
+     * (KWIN-NOTES.md 201); split() beside a parent's only child leaves the
+     * parent's direction as it was (2).
      */
     kwinVersion?: [number, number];
 }
@@ -1091,6 +1093,8 @@ export class FakeKWin {
     private readonly workspaceImpl: FakeWorkspace;
     /** KWin 6.7 and later: workspace.currentDesktopForScreen, and currentDesktopChanged's current and output. */
     private readonly desktopsPerOutput: boolean;
+    /** @internal KWin 6.7.5 and later (taken as 6.7): split() beside a parent's only child gives the parent its direction. */
+    readonly splitTurnsParent: boolean;
 
     constructor(opts: FakeKWinOptions = {}) {
         const specs = opts.outputs ?? [{ name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } }];
@@ -1107,6 +1111,7 @@ export class FakeKWin {
         this.workspaceImpl = new FakeWorkspace(this);
         const [major, minor] = opts.kwinVersion ?? [6, 8];
         this.desktopsPerOutput = major > 6 || (major === 6 && minor >= 7);
+        this.splitTurnsParent = this.desktopsPerOutput;
         if (!this.desktopsPerOutput) {
             // Read as undefined, as the QML engine reads a member a KWin lacks.
             for (const name of ["currentDesktopForScreen", "setCurrentDesktopForScreen"]) Object.defineProperty(this.workspaceImpl, name, { value: undefined });

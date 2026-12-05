@@ -6,10 +6,10 @@
 // the recorded state at every "expect" step. The unit tests run the same
 // table against the driver's fake, so the fake can't drift from KWin.
 
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
-import { showEvents, showState, SCENARIOS, type Scenario, type State, type Step, type TileState } from "../../src/driver/conformance.testing.js";
+import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest";
+import { showEvents, showState, SCENARIOS, type State, type Step, type TileState } from "../../src/driver/conformance.testing.js";
 import { KWinSession, openTestWindow, Probe, type ProbeState, type ProbeTile, type Rect, type TestWindow } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itSinceKWin } from "../harness/require-kwin.js";
 
 describeWithKWin("tile conformance: KWin reaches each scenario's recorded state", () => {
     let session: KWinSession;
@@ -115,7 +115,8 @@ describeWithKWin("tile conformance: KWin reaches each scenario's recorded state"
         await session?.stop();
     });
 
-    it.each(SCENARIOS)("$name", async (scenario: Scenario) => {
+    // A scenario of what newer KWins do is skipped on older ones, saying so.
+    for (const scenario of SCENARIOS) itSinceKWin(scenario.since ?? [0, 0, 0], scenario.name, async () => {
         prefix = `conf${SCENARIOS.indexOf(scenario)}-`;
         for (const name of scenario.windows ?? []) {
             windows.set(name, await openTestWindow(session, { title: prefix + name, width: 300, height: 200 }, probe));

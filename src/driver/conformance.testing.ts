@@ -43,6 +43,8 @@ export interface Scenario {
     notes: number[];
     windows?: string[];
     steps: Step[];
+    /** The first KWin, [major, minor, patch], that behaves so; tile-conformance.itest.ts skips it on older ones. Default: all. */
+    since?: [number, number, number];
 }
 
 // ---- Normalised state ----------------------------------------------------
@@ -193,6 +195,7 @@ export const SCENARIOS: Scenario[] = [
     {
         name: "split() on the root's only child adds a sibling in any direction and turns the root",
         notes: [2, 23],
+        since: [6, 7, 5],
         steps: [
             { op: "split", at: [], dir: "h" },
             { op: "remove", at: [1] },
@@ -540,6 +543,7 @@ export const SCENARIOS: Scenario[] = [
     {
         name: "a minimised window stays in its tile but misses its changes until unmanaged and managed again",
         notes: [51],
+        since: [6, 8, 0],
         windows: ["a", "b"],
         steps: [
             { op: "split", at: [], dir: "h" },
@@ -586,6 +590,7 @@ export const SCENARIOS: Scenario[] = [
     {
         name: "a minimised window acks its tile's changes without resizing: it keeps its size, at the tile's new top-left, past the tile",
         notes: [51, 163],
+        since: [6, 8, 0],
         windows: ["a", "b"],
         steps: [
             { op: "split", at: [], dir: "h" },

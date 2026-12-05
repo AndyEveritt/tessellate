@@ -15,7 +15,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    contains, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, windowByCaption,
+    contains, inputFor, kwinAtLeast, KWinSession, kwinVersion, openTestWindow, Probe, REPO_ROOT, windowByCaption,
     type InputClient, type OutputLayout, type ProbeState, type ProbeTile, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
@@ -73,8 +73,13 @@ describeWithKWin("a stack resized beside another screen", () => {
         const w = windowByCaption(s, caption);
         return w?.tile ? w.tile.reduce<ProbeTile | null>((t, i) => t?.children[i] ?? null, s.tiles[WIDE] ?? null) : null;
     };
-    /** Waits for the members KWin reports on `output`: the hidden ones, at their old size past their tile. */
-    const reported = (captions: string[], output: string) => probe.waitFor((s) => captions.every((c) => windowByCaption(s, c)?.output === output), {
+    /**
+     * Waits for the members KWin reports on `output`: the hidden ones, at
+     * their old size past their tile. KWin before 6.8 resizes a minimised
+     * window with its tile (KWIN-NOTES.md 51), so there they stay on the
+     * stack's screen, and only that they stay in the stack is checked.
+     */
+    const reported = (captions: string[], output: string) => !kwinAtLeast(kwinVersion(), 6, 8) ? Promise.resolve(probe.latest()) : probe.waitFor((s) => captions.every((c) => windowByCaption(s, c)?.output === output), {
         description: `${captions.join(", ")} reported on ${output}`,
     });
     /** Every state since `mark` showed the layout: no member left its stack, not even for a moment. */
