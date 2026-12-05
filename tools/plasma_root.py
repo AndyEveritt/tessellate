@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Tessellate contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Older Plasma versions for the tests, in the devcontainer (AGENTS.md, Older
+Plasma versions).
+
+The devcontainer's image has the current Arch's Plasma. For each older version
+in VERSIONS, this builds a root folder from the Arch Linux Archive's snapshot
+of the day before Arch moved on to the next one: the packages the image
+installs (.devcontainer/packages.txt) as they were then, with that release's
+KWin, Qt and Breeze. Commands then run in it with bwrap, which puts that root
+at / and the repository, /tmp, /dev and the home folder at their own paths, so
+`make itest` runs there exactly as in the image.
+
+  versions             lists the versions and their snapshots
+  create VERSION       builds VERSION's root, unless it is built from the same
+                       snapshot and packages.txt already (needs sudo: pacman
+                       installs as root)
+  run VERSION -- CMD   runs CMD in VERSION's root, building it first if needed;
+                       the root's test-artifacts/ is test-artifacts/plasma-VERSION/
+                       (its own compiled helpers, logs and screenshots)
+  remove VERSION|all   deletes a root (with sudo)
+
+Roots are in test-artifacts/.roots/, with one package cache for them all
+(about 2 GB a version). bwrap needs user namespaces, which Docker's default
+seccomp filter refuses: devcontainer.json runs the container without it.
+Standard library only.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).absolute().parents[1]
+ROOTS = REPO / "test-artifacts/.roots"
+CACHE = ROOTS / "cache"
+PACKAGES = REPO / ".devcontainer/packages.txt"
+STAMP = ".tessellate-root.json"
+
+# Plasma version -> the last Arch Linux Archive snapshot with its final point
+# release in [extra], the day before the next version's .0 arrived (the
+# archive's packages/k/kwin/ lists when each was published).
+VERSIONS = {
+    "6.7": "2026/10/13",  # KWin 6.7.5, Qt 6.12.0
+    "6.6": "2026/06/15",  # KWin 6.6.5, Qt 6.11.1
+    "6.5": "2026/02/16",  # KWin 6.5.5, Qt 6.10.2
+    "6.4": "2025/10/20",  # KWin 6.4.5, Qt 6.10.0, Python 3.13
+    "6.3": "2025/06/17",  # KWin 6.3.5, Qt 6.9.1, Python 3.13
+}
+
+# The image's base, archlinux:base-devel, has these already.
+BASE = ["base", "base-devel"]
+
+# Host files the root gets in place of its own: who the user is, the network,
+# and D-Bus's machine id (bound only where they exist).
+HOST_FILES = ["/etc/passwd", "/etc/group", "/etc/resolv.conf", "/etc/hosts", "/etc/machine-id"]
+
+
+def packages() -> list[str]:
+    """The packages packages.txt lists, in order."""
+    names: list[str] = []
+    for line in PACKAGES.read_text().splitlines():
+        names += line.split("#", 1)[0].split()
+    return names
+
+
+def wanted(version: str) -> dict[str, object]:
+    """What a root of VERSION is built from: a root with another stamp is rebuilt."""
+    listed = BASE + packages()
+    return {"version": version, "snapshot": VERSIONS[version], "packages": hashlib.sha256(" ".join(listed).encode()).hexdigest()}
+
+
+def root_of(version: str) -> Path:
+    return ROOTS / version
+
+
+def built(version: str) -> bool:
+    stamp = root_of(version) / STAMP
+    return stamp.is_file() and json.loads(stamp.read_text()) == wanted(version)
+
+
+def as_root(*command: str, attempts: int = 1) -> None:
+    """Runs a command as root (with sudo unless already root); exits if it
+    fails ATTEMPTS times."""
+    prefix = [] if os.geteuid() == 0 else ["sudo", "--non-interactive"]
+    for attempt in range(1, attempts + 1):
+        if subprocess.run([*prefix, *command], check=False).returncode == 0:
+            return
+        if attempt < attempts:
+            print(f"`{' '.join(command[:3])}` failed: trying again ({attempt + 1} of {attempts}).", file=sys.stderr)
+    sys.exit(f"`{' '.join(command[:3])}` failed (see above).")
+
+
+def pacman_conf(snapshot: str, folder: Path) -> Path:
+    """A pacman.conf whose repositories are the snapshot's, on the Arch Linux
+    Archive. It throttles many downloads at once, so two at a time."""
+    servers = f"Server = https://archive.archlinux.org/repos/{snapshot}/$repo/os/$arch\n"
+    conf = folder / "pacman.conf"
+    conf.write_text(
+        "[options]\n"
+        "Architecture = x86_64\n"
+        "SigLevel = Required DatabaseOptional\n"
+        "LocalFileSigLevel = Optional\n"
+        "ParallelDownloads = 2\n"
+        f"[core]\n{servers}"
+        f"[extra]\n{servers}"
+    )
+    return conf
+
+
+def create(version: str) -> None:
+    """Builds VERSION's root, unless it is built from the same snapshot and packages."""
+    if built(version):
+        return
+    root = root_of(version)
+    if root.exists():
+        print(f"Plasma {version}: rebuilding its root (packages.txt or its snapshot changed).", file=sys.stderr)
+        as_root("rm", "-rf", "--one-file-system", str(root))
+    print(f"Plasma {version}: building its root from the {VERSIONS[version]} snapshot into {root.relative_to(REPO)}/.", file=sys.stderr)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    (root / "var/lib/pacman").mkdir(parents=True)
+    with tempfile.TemporaryDirectory() as folder:
+        conf = pacman_conf(VERSIONS[version], Path(folder))
+        # The host's keyring checks the signatures: it still has the keys of
+        # packagers who signed them then (pacman refuses a package otherwise).
+        as_root(
+            "pacman",
+            "--root",
+            str(root),
+            "--config",
+            str(conf),
+            "--cachedir",
+            str(CACHE),
+            "--gpgdir",
+            "/etc/pacman.d/gnupg",
+            "--sync",
+            "--refresh",
+            "--needed",
+            "--noconfirm",
+            "--noprogressbar",
+            "--disable-download-timeout",
+            *BASE,
+            *packages(),
+            # Downloads it got before a failure stay in the cache.
+            attempts=3,
+        )
+    # As the Dockerfile does: the kernel refuses to run a file with
+    # capabilities Docker's bounding set lacks (cap_sys_nice).
+    as_root("setcap", "-r", str(root / "usr/bin/kwin_wayland"))
+    installed = subprocess.run(
+        ["pacman", "--root", str(root), "--query", "kwin"], capture_output=True, text=True, check=True
+    ).stdout.split()[1]
+    if not installed.startswith(f"{version}."):
+        sys.exit(f"Plasma {version}: the snapshot has KWin {installed}; fix VERSIONS in {Path(__file__).name}.")
+    stamp = Path(tempfile.mkstemp()[1])
+    stamp.write_text(json.dumps(wanted(version)))
+    as_root("install", "--mode=0644", str(stamp), str(root / STAMP))
+    stamp.unlink()
+    print(f"Plasma {version}: KWin {installed}.", file=sys.stderr)
+
+
+def sandbox(version: str, command: list[str]) -> list[str]:
+    """The bwrap command line that runs COMMAND in VERSION's root."""
+    root = root_of(version)
+    artifacts = REPO / f"test-artifacts/plasma-{version}"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    home = Path.home()
+    # The repository's own folder, or for a worktree the whole checkout, whose .git it reads.
+    common = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=REPO, capture_output=True, text=True, check=True
+        ).stdout.strip()
+    )
+    checkout = common.parent if common.name == ".git" else REPO
+    args = ["bwrap", "--die-with-parent", "--unshare-user", "--bind", str(root), "/"]
+    args += ["--dev-bind", "/dev", "/dev", "--bind", "/proc", "/proc", "--ro-bind", "/sys", "/sys"]
+    args += ["--bind", "/tmp", "/tmp", "--tmpfs", "/run", "--bind", str(home), str(home)]
+    args += ["--bind", str(checkout), str(checkout)]
+    if not REPO.is_relative_to(checkout):
+        args += ["--bind", str(REPO), str(REPO)]
+    args += ["--bind", str(artifacts), str(REPO / "test-artifacts")]
+    for host in HOST_FILES:
+        if Path(host).exists():
+            args += ["--ro-bind", host, host]
+    return [*args, "--chdir", str(Path.cwd()), "--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/bin", *command]
+
+
+def run(version: str, command: list[str]) -> int:
+    create(version)
+    if shutil.which("bwrap") is None:
+        sys.exit("bwrap isn't installed (pacman -S bubblewrap; the devcontainer image has it).")
+    return subprocess.run(sandbox(version, command), check=False).returncode
+
+
+def remove(which: str) -> None:
+    for version in VERSIONS if which == "all" else [which]:
+        if root_of(version).exists():
+            as_root("rm", "-rf", "--one-file-system", str(root_of(version)))
+    if which == "all" and CACHE.exists():
+        as_root("rm", "-rf", str(CACHE))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("versions", help="list the versions and their snapshots")
+    sub.add_parser("create", help="build a version's root").add_argument("version", choices=VERSIONS)
+    running = sub.add_parser("run", help="run a command in a version's root")
+    running.add_argument("version", choices=VERSIONS)
+    running.add_argument("command", nargs=argparse.REMAINDER)
+    sub.add_parser("remove", help="delete a root").add_argument("version", choices=[*VERSIONS, "all"])
+    args = parser.parse_args()
+    if args.action == "versions":
+        for version, snapshot in VERSIONS.items():
+            print(f"{version}  {snapshot}  {'built' if built(version) else 'not built'}")
+    elif args.action == "create":
+        create(args.version)
+    elif args.action == "run":
+        command: list[str] = args.command[1:] if args.command[:1] == ["--"] else args.command
+        if not command:
+            parser.error("run needs a command, after --")
+        sys.exit(run(args.version, command))
+    else:
+        remove(args.version)
+
+
+if __name__ == "__main__":
+    main()
