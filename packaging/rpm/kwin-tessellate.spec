@@ -21,9 +21,9 @@ BuildArch:      noarch
 BuildRequires:  python3
 %if 0%{?suse_version}
 Group:          System/GUI/KDE
-Requires:       kwin6 >= 6.8
+Requires:       kwin6 >= 6.7
 %else
-Requires:       kwin >= 6.8
+Requires:       kwin >= 6.7
 %endif
 # The panel applet runs in Plasma's shell (with its D-Bus and task manager
 # QML modules and Plasma5Support, which every Plasma session has), writes

@@ -9,7 +9,7 @@ Dec 1, 2026 · @Andy
 
 ## Summary
 
-Build a COSMIC-style auto-tiler (named **Tessellate**) as a KWin script. It drives KWin's own custom-tile tree instead of placing windows itself. It ships with window stacks, monocle mode and multi-window selection in v1, targets Plasma 6.8+ on Wayland only, and is a new TypeScript codebase that borrows Polonium's proven KWin-integration patterns. **Nothing in the plan depends on changes to KWin.** Every feature works on stock Plasma 6.8, and upstream contributions are optional extras.
+Build a COSMIC-style auto-tiler (named **Tessellate**) as a KWin script. It drives KWin's own custom-tile tree instead of placing windows itself. It ships with window stacks, monocle mode and multi-window selection in v1, targets Plasma 6.7+ on Wayland only, and is a new TypeScript codebase that borrows Polonium's proven KWin-integration patterns. **Nothing in the plan depends on changes to KWin.** Every feature works on stock Plasma 6.8, and upstream contributions are optional extras.
 
 Decisions already made:
 
@@ -17,7 +17,7 @@ Decisions already made:
 | --- | --- | --- |
 | Delivery | KWin script + optional applet; layout animations from a third-party KWin effect, Geometry Change (Animations); no dependency on upstream | Installs from the KDE Store, survives Plasma upgrades, and ships without waiting on KWin reviews |
 | Stacks (tabbed windows) | Must-have in v1 | Core COSMIC workflow. The hardest feature, so it gets its own design section and early spikes |
-| Platform | Plasma 6.8+, Wayland only | 6.8 dropped the X11 session, so there's nothing to lose |
+| Platform | Plasma 6.7+, Wayland only | 6.8 dropped the X11 session; 6.7 still has one, where Tessellate refuses to start, as it does before 6.7 (decisions log, Plasma versions) |
 | Codebase | Fresh, borrowing from Polonium | Its engine/driver/controller split and tile-tree reconciliation are sound; its layout engines are not what we want |
 | Licence | GPL-2.0-or-later | Matches KWin. Polonium-derived files keep their MIT notice, which is compatible |
 | Default | Tiling on for every desktop and screen | Toggle off per desktop from the applet or Meta+Y |
@@ -40,11 +40,11 @@ The goal is COSMIC's tiling model and feel inside unmodified Plasma, with no vis
 - Reuse Plasma's own visuals wherever they exist (snap outline, tile editor, Breeze decorations, accent colour, OSD, Dim Inactive effect). Draw custom UI only where Plasma has none.
 - Robust under real use: multi-monitor hotplug, virtual desktops, Activities, fullscreen games, dialogs, apps that resize themselves, KWin restarts.
 - Zero setup: install, enable, and windows tile.
-- No dependency on KWin changes: every feature works on stock Plasma 6.8.
+- No dependency on KWin changes: every feature works on stock Plasma 6.7 and later.
 
 **Non-goals (v1)**
 
-- X11 support. Plasma 6.8 no longer ships an X11 session.
+- X11 support. Plasma 6.8 no longer ships an X11 session, and in 6.7's Tessellate refuses to start.
 - dwm/master-stack or other alternative layouts. One model, done well. The engine interface leaves room for more later.
 - Exact replication of COSMIC's look (header bars, libcosmic styling). We match Plasma, not COSMIC.
 - Replacing KWin's floating-mode quick tiling on desktops where auto-tiling is off.
@@ -107,7 +107,7 @@ flowchart TB
         engine -- state --> ui
     end
 
-    subgraph kwin["KWin, unmodified (Plasma 6.8 or later)"]
+    subgraph kwin["KWin, unmodified (Plasma 6.7 or later)"]
         direction LR
         signals["<b>Signals</b><br/>window, drag events"]
         editor["<b>Meta+T editor</b><br/>edits the same tree"]
@@ -775,7 +775,8 @@ No open questions remain. Each design question raised in this plan is settled be
 | Release versions | `package.json` holds the last release's version (`0.0.0` before the first), never the next one: `tools/release.py prepare` bumps it when the release is cut, `major`, `minor` or `patch` as `npm version` bumps it, or to an explicit version (a release candidate's, `X.Y.Z-rc.N`); `next`, which set master to the next version after a release, is gone. Releases are `vX.Y.Z` or `vX.Y.Z-rc.N` only, with no alpha or beta: a patch's alpha or beta would sort before the nightlies of the release before it. A nightly is the next patch's pre-release, `X.Y.<Z+1>-nightly.<date>.g<commit>`, or after a release candidate `X.Y.Z-rc.N.nightly.<date>.g<commit>` (the maintainer's decision, December 2026) |
 | COPR project | Fedora's packages are built in the COPR project `tessellate/tessellate` (nightlies in `tessellate/tessellate-nightly`), owned by the FAS account `tessellate` (the maintainer's decision, December 2026) |
 | Distro channels for now | Only Fedora's COPR is published and named in the README: AUR registration is closed and OBS isn't set up, so the README leaves out Arch and openSUSE. The recipes, `tools/release.py aur` and `obs`, and the workflows' steps stay, skipped while their secrets are unset, for when they are set up (`docs/publishing.md`); this replaces Q16, the OBS name (the maintainer's decision, December 2026) |
-| KWin versions in CI | CI tests only the stable KWin, the devcontainer image's current Arch, as it always has; the images for the KWin beta and KWin master planned for Phase 0 and Phase 7 are dropped (the maintainer's decision, December 2026) |
+| KWin versions in CI | CI tests the stable KWin, the devcontainer image's current Arch, and each older Plasma Tessellate supports, in a root built from the Arch Linux Archive (`tools/plasma_root.py`, `AGENTS.md`, Older Plasma versions); the images for the KWin beta and KWin master planned for Phase 0 and Phase 7 are dropped (the maintainer's decisions, December 2026) |
+| Plasma versions (5 Dec 2026) | Plasma 6.7 and later, on Wayland: the maintainer's choice, after running the suite on 6.7.5 and 6.6.5 and reading KWin's source back to 6.3 (`docs/kde-versions.md`). 6.7 needed small fixes only, each a feature test that leaves 6.8 as it was. 6.6 worked with gaps (windows under panels, an Xwayland drag, a monitor plugged back in over the other) and needed code of its own, so Tessellate refuses it, and anything older, saying why on the OSD, as it refuses KWin's X11 session (`src/controller/support.ts`) |
 | Pointer follows keyboard focus (4 Dec 2026) | A setting, `pointerFollowsFocus`, off by default. The pointer goes to the centre of the window a Tessellate keyboard action focused or moved, through KWin's own "Center Pointer in Focused Window" (`MoveMouseToFocus`, triggered with KGlobalAccel's `invokeShortcut`), as scripts can't move the pointer (`KWIN-NOTES.md` 192). Only after Tessellate's keyboard actions, because KWin's activation signal doesn't say what caused it: clicks, drags, tab-bar clicks and Alt+Tab never move it. It waits until the window has arrived where Tessellate put it (a slow client acks later): its tile's frame to within a pixel, the client's minimum and title bar allowed for, or, for a client that keeps a size of its own (a terminal's cell grid), a frame inside its tile that, if the action changed its tile, is no longer the one from before (`KWIN-NOTES.md` 197, 198); a follow still waiting lapses at the next Tessellate key (Q33, answered 4 Dec 2026). It doesn't move when the pointer is over the window already. Extended to desktop switches and other screens, below |
 | Pointer follows focus to other desktops and screens (4 Dec 2026) | The maintainer's choice: with `pointerFollowsFocus` on, the pointer also follows after any desktop switch, to the window focused on the new desktop, and whenever focus goes to a window on another screen than the pointer's (KWin's and Tessellate's Switch to Screen, Alt+Tab, a new window there); a click leaves the pointer on the clicked window's screen, so it never does. KWin doesn't say what caused a switch or an activation, so any switch counts (a key, the pager, Overview), and the screen is the test for activations. A switch is followed to what has focus at the end of the tick that sees it, so a window KWin activates on the way isn't, nor are activations inside Tessellate's own switch (`keepingFocus`, whose action follows the window it moved). With nothing to focus there (an empty desktop, a screen with only its desktop window, or none), the pointer goes to the screen's centre, unless it is on that screen already (Q34), through KWin's "Center Pointer in Screen" (`MoveMouseToCenter`, the same `invokeShortcut` call in `Pointer.qml`), which uses KWin's active output: after a desktop switch the one focus or the pointer was on, after Switch to Screen the new one (`KWIN-NOTES.md` 199, 200). The same waits and give-ups as for keys: until the window has arrived, given up when focus changes, the pointer moves, another key or event comes, or the setting goes off (`src/controller/pointer.ts`) |
 

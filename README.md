@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # Tessellate
 
-Automatic tiling for KDE Plasma 6.8 and later, on Wayland. Tessellate is a KWin script: it arranges your windows in KWin's own tiles, so Plasma's tile editor (Meta+T), edge resizing, gaps, outline and window decorations all keep working on its layout.
+Automatic tiling for KDE Plasma 6.7 and later, on Wayland. Tessellate is a KWin script: it arranges your windows in KWin's own tiles, so Plasma's tile editor (Meta+T), edge resizing, gaps, outline and window decorations all keep working on its layout.
 
 ![Tessellate in Plasma: a new window splits the Terminal; Meta+Left and Meta+Right move the focus away and back; Meta+O turns the Terminal and Notes column into a row and Meta+Shift+O turns it back; a new window, the Files, splits the Notes, and Meta+Shift+Right moves it out beside the column; Meta+U selects the column, Meta+S stacks it and Meta+/ shows its other tab; Meta+M shows the stack alone and brings the layout back; Meta+F floats the Files, Meta+Shift+Left nudges it and Meta+F tiles it again, under the stack; the Files dragged by its title bar onto the Editor's upper part, the stack closing up, the Editor moving down to make room and the Files taking the shape of the space, and dropped there](docs/images/overview.gif)
 
@@ -96,7 +96,7 @@ Or drag the edge between two windows with the mouse.
 
 ## Installing
 
-Tessellate needs Plasma 6.8 or later in a Wayland session. Turn off any other tiling script (such as Krohnkite) first.
+Tessellate needs Plasma 6.7 or later in a Wayland session. On an older Plasma, or in an X11 session, it doesn't start, and says why on screen. On Plasma 6.7.0 and 6.7.1, "Move the pointer to the focused window" works only while KWin's Zoom effect is enabled (it is by default). [What works on each Plasma version](docs/kde-versions.md) has the details. Turn off any other tiling script (such as Krohnkite) first.
 
 Install it one way only. A copy from the KDE Store or from a downloaded file goes in your home folder (`~/.local/share`), and Plasma then uses it instead of the Fedora package's.
 
@@ -172,7 +172,7 @@ A click on the applet's icon toggles tiling, as Meta+Y does: on the active windo
 
 ### Checking it runs
 
-The applet's icon shows outlined tiles while Tessellate isn't running. In a terminal, `journalctl --user -b -g Tessellate` lists `Tessellate started` (and `Tessellate stopped`) each time it started and stopped since the computer started. If it doesn't start, check that the session is Wayland (`echo $XDG_SESSION_TYPE` prints `wayland`), that Plasma is 6.8 or later (System Settings → About this System), and that Tessellate is installed one way only.
+The applet's icon shows outlined tiles while Tessellate isn't running. In a terminal, `journalctl --user -b -g Tessellate` lists `Tessellate started` (and `Tessellate stopped`) each time it started and stopped since the computer started, or `Tessellate not started:` and why. If it doesn't start, check that the session is Wayland (`echo $XDG_SESSION_TYPE` prints `wayland`), that Plasma is 6.7 or later (System Settings → About this System), and that Tessellate is installed one way only.
 
 ### Nightly builds
 
