@@ -21,8 +21,9 @@ at / and the repository, /tmp, /dev and the home folder at their own paths, so
                        (its own compiled helpers, logs and screenshots)
   remove VERSION|all   deletes a root (with sudo)
 
-Roots are in test-artifacts/.roots/, with one package cache for them all
-(about 4 GB a version, from 1 GB of downloads). bwrap needs user namespaces, which Docker's default
+Roots are in the checkout's test-artifacts/.roots/, which its worktrees share,
+with one package cache for them all (about 4 GB a version, from 1 GB of
+downloads), all root's. bwrap needs user namespaces, which Docker's default
 seccomp filter refuses: devcontainer.json runs the container without it.
 Standard library only.
 """
@@ -38,8 +39,6 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).absolute().parents[1]
-ROOTS = REPO / "test-artifacts/.roots"
-CACHE = ROOTS / "cache"
 PACKAGES = REPO / ".devcontainer/packages.txt"
 STAMP = ".tessellate-root.json"
 
@@ -62,6 +61,22 @@ BASE = ["base", "base-devel"]
 HOST_FILES = ["/etc/passwd", "/etc/group", "/etc/resolv.conf", "/etc/hosts", "/etc/machine-id"]
 
 
+def checkout() -> Path:
+    """The repository's own folder, or for a worktree the whole checkout, whose .git it reads."""
+    common = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=REPO, capture_output=True, text=True, check=True
+        ).stdout.strip()
+    )
+    return common.parent if common.name == ".git" else REPO
+
+
+def roots() -> Path:
+    """Where the roots are: the checkout's test-artifacts/.roots/, which its
+    worktrees share (a root is 4 GB), never a worktree's."""
+    return checkout() / "test-artifacts/.roots"
+
+
 def packages() -> list[str]:
     """The packages packages.txt lists, in order."""
     names: list[str] = []
@@ -77,7 +92,7 @@ def wanted(version: str) -> dict[str, object]:
 
 
 def root_of(version: str) -> Path:
-    return ROOTS / version
+    return roots() / version
 
 
 def built(version: str) -> bool:
@@ -122,9 +137,10 @@ def create(version: str) -> None:
     if root.exists():
         print(f"Plasma {version}: rebuilding its root (packages.txt or its snapshot changed).", file=sys.stderr)
         as_root("rm", "-rf", "--one-file-system", str(root))
-    print(f"Plasma {version}: building its root from the {VERSIONS[version]} snapshot into {root.relative_to(REPO)}/.", file=sys.stderr)
-    CACHE.mkdir(parents=True, exist_ok=True)
-    (root / "var/lib/pacman").mkdir(parents=True)
+    print(f"Plasma {version}: building its root from the {VERSIONS[version]} snapshot into {root}/.", file=sys.stderr)
+    # Root's, as everything pacman installs: nothing run as the user (git
+    # worktree remove, rm -rf test-artifacts) can delete part of a root.
+    as_root("mkdir", "-p", str(roots() / "cache"), str(root / "var/lib/pacman"))
     with tempfile.TemporaryDirectory() as folder:
         conf = pacman_conf(VERSIONS[version], Path(folder))
         # The host's keyring checks the signatures: it still has the keys of
@@ -139,7 +155,7 @@ def create(version: str) -> None:
             "--config",
             str(conf),
             "--cachedir",
-            str(CACHE),
+            str(roots() / "cache"),
             "--gpgdir",
             "/etc/pacman.d/gnupg",
             "--sync",
@@ -166,16 +182,6 @@ def create(version: str) -> None:
     as_root("install", "--mode=0644", str(stamp), str(root / STAMP))
     stamp.unlink()
     print(f"Plasma {version}: KWin {installed}.", file=sys.stderr)
-
-
-def checkout() -> Path:
-    """The repository's own folder, or for a worktree the whole checkout, whose .git it reads."""
-    common = Path(
-        subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=REPO, capture_output=True, text=True, check=True
-        ).stdout.strip()
-    )
-    return common.parent if common.name == ".git" else REPO
 
 
 def mount_points(version: str) -> None:
@@ -229,8 +235,8 @@ def remove(which: str) -> None:
     for version in VERSIONS if which == "all" else [which]:
         if root_of(version).exists():
             as_root("rm", "-rf", "--one-file-system", str(root_of(version)))
-    if which == "all" and CACHE.exists():
-        as_root("rm", "-rf", str(CACHE))
+    if which == "all" and (roots() / "cache").exists():
+        as_root("rm", "-rf", str(roots() / "cache"))
 
 
 def main() -> None:

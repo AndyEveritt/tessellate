@@ -51,7 +51,10 @@ describe("plasma_root.py", () => {
             if (arg === "--bind" && source !== undefined && target !== undefined) binds.set(target, source);
         });
         expect(args[0]).toBe("bwrap");
-        expect(binds.get("/")).toBe(path.join(REPO_ROOT, "test-artifacts/.roots/6.6"));
+        // The checkout's, which its worktrees share.
+        const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+        const checkout = path.basename(common) === ".git" ? path.dirname(common) : REPO_ROOT;
+        expect(binds.get("/")).toBe(path.join(checkout, "test-artifacts/.roots/6.6"));
         expect(binds.get(path.join(REPO_ROOT, "test-artifacts"))).toBe(path.join(REPO_ROOT, "test-artifacts/plasma-6.6"));
         expect([...binds.keys()].some((target) => REPO_ROOT === target || REPO_ROOT.startsWith(`${target}/`))).toBe(true);
         expect(binds.get("/tmp")).toBe("/tmp");
