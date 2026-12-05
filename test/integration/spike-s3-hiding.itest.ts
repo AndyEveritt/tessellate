@@ -14,7 +14,7 @@ import {
     inputFor, KWinSession, openTestWindow, Probe, screenshot, sleep, windowByCaption,
     type HideMode, type InputClient, type ProbeHidingEvent, type ProbeState, type TestWindow,
 } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const MODES: HideMode[] = ["opacity", "minimize", "skip"];
 const COLORS = ["#c0392b", "#27ae60", "#2980b9", "#8e44ad", "#d35400", "#16a085"];
@@ -194,7 +194,7 @@ describeWithKWin("spike S3: hiding stack and monocle members", () => {
     }
 
     for (const mode of MODES) {
-        it(`${mode}: Overview and Alt+Tab`, async () => {
+        itWithOpenGL(`${mode}: Overview and Alt+Tab`, async () => {
             const members = await stack(mode, "fx", 3);
             await session.invokeShortcut("Overview");
             await effectActive("overview");

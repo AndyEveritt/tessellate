@@ -18,7 +18,7 @@ import {
     inputFor, KWinSession, OVERLAY_PREFIX, openTestWindow, Probe, screenshot, TestEffect, windowByCaption,
     type HideMode, type InputClient, type OverlayFlag, type ProbeHidingEvent, type ProbeState, type TestWindow,
 } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const COLORS = ["#c0392b", "#27ae60", "#2980b9", "#8e44ad"];
 const BAR_FLAGS: OverlayFlag[] = ["FramelessWindowHint", "BypassWindowManagerHint"];
@@ -138,7 +138,7 @@ describeWithKWin("spike S7: hiding stack members around Alt+Tab and Overview", (
         }
     });
 
-    it("detect: Overview and Grid View are full-screen effects (hasActiveFullScreenEffect); a script alone sees nothing", async () => {
+    itWithOpenGL("detect: Overview and Grid View are full-screen effects (hasActiveFullScreenEffect); a script alone sees nothing", async () => {
         await open("detect-fs");
         for (const shortcut of ["Overview", "Grid View"] as const) {
             const from = lastHiding();
@@ -150,7 +150,7 @@ describeWithKWin("spike S7: hiding stack members around Alt+Tab and Overview", (
         }
     });
 
-    it("E (paint): hidden members are invisible on screen yet stay normal windows, with full thumbnails in Overview and Alt+Tab", async () => {
+    itWithOpenGL("E (paint): hidden members are invisible on screen yet stay normal windows, with full thumbnails in Overview and Alt+Tab", async () => {
         const members = await stack("paint", "paint", 3);
         await effect.waitFor((e) => e.ev === "sync" && e.hidden.length === 2, "two members hidden");
         let s = await probe.dump();
@@ -189,7 +189,7 @@ describeWithKWin("spike S7: hiding stack members around Alt+Tab and Overview", (
         await screenshot(session, "paint-after-alttab");
     });
 
-    it("A' (lift): opacity 0 goes to 1 before the switcher's window appears, and back when it closes or is cancelled; Overview the same", async () => {
+    itWithOpenGL("A' (lift): opacity 0 goes to 1 before the switcher's window appears, and back when it closes or is cancelled; Overview the same", async () => {
         const members = await stack("lift", "lift", 3);
         const hidden = members.slice(1);
         const opacities = (s: ProbeState) => hidden.map((c) => windowByCaption(s, c)!.opacity);
@@ -224,7 +224,7 @@ describeWithKWin("spike S7: hiding stack members around Alt+Tab and Overview", (
         expect(shown).not.toBe(members[0]);
     });
 
-    it("D (raise) and E: a member that can't shrink to its tile peeks out (and takes clicks); a translucent one shows the others", async () => {
+    itWithOpenGL("D (raise) and E: a member that can't shrink to its tile peeks out (and takes clicks); a translucent one shows the others", async () => {
         await probe.invoke("split", { dir: "h" });
         const members = ["peek-0", "peek-1"];
         await open(members[0]!, { color: COLORS[0] });
@@ -268,7 +268,7 @@ describeWithKWin("spike S7: hiding stack members around Alt+Tab and Overview", (
         }
     });
 
-    it("tab bar on one desktop: a script can set an internal window's desktops; KWin then neither draws it nor sends it input elsewhere", async () => {
+    itWithOpenGL("tab bar on one desktop: a script can set an internal window's desktops; KWin then neither draws it nor sends it input elsewhere", async () => {
         const rect = { x: 100, y: 60, width: 400, height: 32 };
         await probe.invoke("createOverlay", { id: "bar", rect, flags: BAR_FLAGS, normalLayer: true });
         await probe.waitFor((s) => !!s.overlays.bar?.kwin, { description: "bar mapped" });

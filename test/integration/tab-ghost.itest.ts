@@ -20,7 +20,7 @@ import {
     windowByCaption, type InputClient, type Point, type ProbeState, type ProbeTile, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 import { readPpm } from "../media/likeness.js";
 
 const BAR = "Tabs";
@@ -173,7 +173,7 @@ describeWithKWin("a dragged tab's ghost with Geometry Change in a real KWin", ()
         expect(ghosts(await probe.dump())).toEqual([]);
     });
 
-    it("draws the tab only where the pointer has been: none between, though Geometry Change glides windows moved", async () => {
+    itWithOpenGL("draws the tab only where the pointer has been: none between, though Geometry Change glides windows moved", async () => {
         await stack();
         await grab();
         // Over a's left part, then within it: the same zone (its left edge, drop.ts), so KWin's outline stays and nothing else moves.

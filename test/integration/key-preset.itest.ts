@@ -14,7 +14,7 @@ import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    A11Y_ENV, a11yBus, centreOf, descendants, eventually, globalShortcuts, inputFor, openTestWindow, Probe, REPO_ROOT, screenshot,
+    A11Y_ENV, a11yBus, centreOf, descendants, eventually, globalShortcuts, inputFor, openTestWindow, Probe, rendersWithOpenGL, REPO_ROOT, screenshot,
     setShortcutKeys, setTessellateState, showing, tessellateState, waitForKWinWindow, windowByCaption,
     type GlobalShortcut, type InputClient, type KWinSession, type Modifier, type SessionBus,
 } from "../harness/index.js";
@@ -110,9 +110,12 @@ describeWithKWin("the key preset with Plasma's real shortcuts", () => {
         expect(now.get("kwin/Window to Next Screen")).toEqual(["Meta+Alt+N"]);
         expect(now.get("kwin/Window Quick Tile Right")).toEqual([]);
         // Meta+G stays Overview's grid, Meta+F Tessellate's float (its own key, not the preset's).
-        expect(now.get("kwin/Grid View")).toEqual(["Meta+G"]);
+        // The Overview effect, which has Grid View and Overview, needs OpenGL.
+        if (rendersWithOpenGL()) {
+            expect(now.get("kwin/Grid View")).toEqual(["Meta+G"]);
+            expect(now.get("kwin/Overview")).toEqual(["Meta+W"]);
+        }
         expect(now.get("kwin/Tessellate Toggle Float")).toEqual(["Meta+F"]);
-        expect(now.get("kwin/Overview")).toEqual(["Meta+W"]);
         // The record holds every original, the customised ones included.
         const r = recordFromText(await record())!;
         expect(r.changes).toHaveLength(TAKEN_FROM.length + PRESET.length);
