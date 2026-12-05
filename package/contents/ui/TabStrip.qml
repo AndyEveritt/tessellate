@@ -13,7 +13,6 @@
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.kwin as KWin
 import org.kde.plasma.components as PlasmaComponents3
 
 Rectangle {
@@ -52,13 +51,9 @@ Rectangle {
         return Math.max(0, -p.x, p.x - width, -p.y, p.y - height);
     }
 
-    // The wheel cycles the tabs: down for the next one, a notch at a time.
+    // The wheel cycles the tabs: down for the next one, a notch (120) at a time.
     WheelHandler {
         property real turned: 0
-        // A notch is 120, as Qt has it, since KWin 6.7.0; before, KWin passed
-        // libinput's 15 degrees on (KWIN-NOTES.md 42). Per-output desktops came
-        // in the same release (201), the one sign of it a script can read.
-        readonly property real notch: typeof KWin.Workspace.currentDesktopForScreen === "function" ? 120 : 15
 
         // Only the signal: nothing to scroll or zoom.
         target: null
@@ -66,10 +61,10 @@ Rectangle {
         onWheel: event => {
             turned += event.angleDelta.y;
             const member = strip.owner.windows[Math.max(0, strip.owner.active)];
-            for (; member && turned <= -notch; turned += notch) {
+            for (; member && turned <= -120; turned += 120) {
                 strip.owner.request("cycle", member, "next");
             }
-            for (; member && turned >= notch; turned -= notch) {
+            for (; member && turned >= 120; turned -= 120) {
                 strip.owner.request("cycle", member, "previous");
             }
         }

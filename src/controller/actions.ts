@@ -380,7 +380,7 @@ export class Actions {
         const desktop = from && desktopInDirection(workspace.desktops, workspace.desktopGridSize.width, from, dir, this.host.wrapDesktops());
         if (!output || !desktop) return;
         this.moveTo(c.key, { ...c.key, desktop: desktop.id }, dir, { desktop });
-        this.host.keepingFocus(() => this.host.places.showDesktop(desktop, output));
+        this.host.keepingFocus(() => workspace.setCurrentDesktopForScreen(desktop, output));
     }
 
     /**

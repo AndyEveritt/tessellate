@@ -120,12 +120,12 @@ describe("Driver.apply", () => {
     });
 
     it("turns the root to the axis of a group made from its only child itself, so KWin's split needn't (it doesn't before 6.7.5, KWIN-NOTES.md 2)", () => {
-        for (const kwinVersion of [[6, 8], [6, 6]] as [number, number][]) {
-            const t = setup("a", { kwinVersion });
+        for (const splitTurnsParent of [true, false]) {
+            const t = setup("a", { splitTurnsParent });
             t.apply();
             const column = split("x", "column", [slot("a", "a"), slot("b", "b")]);
             t.apply(KEY, column);
-            expect([kwinVersion, t.root.layoutDirection, t.check(column)]).toEqual([kwinVersion, 2, []]);
+            expect([splitTurnsParent, t.root.layoutDirection, t.check(column)]).toEqual([splitTurnsParent, 2, []]);
         }
     });
 
