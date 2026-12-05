@@ -15,13 +15,15 @@
   // must have the module loaded: `sudo modprobe udmabuf`. See KWIN-NOTES.md.
   // QtQuick and Mesa use shared memory, so give /dev/shm some room.
   // Docker's default seccomp filter refuses user namespaces, which bwrap
-  // needs to run the tests in an older Plasma's root (tools/plasma_root.py).
-  // Without the filter the container still has only Docker's default
-  // capabilities.
+  // needs to run the tests in an older Plasma's root (tools/plasma_root.py),
+  // and its AppArmor profile (on hosts with AppArmor, such as CI's Ubuntu)
+  // refuses the mounts bwrap makes in one. Without them the container still
+  // has only Docker's default capabilities.
   "runArgs": [
     "--shm-size=1g",
     "--device=/dev/udmabuf",
-    "--security-opt=seccomp=unconfined"
+    "--security-opt=seccomp=unconfined",
+    "--security-opt=apparmor=unconfined"
     // Optional GPU acceleration on Linux hosts (otherwise llvmpipe is used):
     // , "--device=/dev/dri"
   ],
