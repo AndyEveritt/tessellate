@@ -270,6 +270,8 @@ QtObject {
 
             title: frame.title
             flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowTransparentForInput
+            // KWin 6.6 and older take no notice of WindowTransparentForInput, only of this (KWIN-NOTES.md 9).
+            property bool outputOnly: true
             color: "transparent"
             width: 1
             height: 1
