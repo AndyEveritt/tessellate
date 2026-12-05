@@ -14,7 +14,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    gvString, KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, sleep, windowByCaption,
+    gvString, KWinSession, openTestWindow, Probe, readPng, rendersWithOpenGL, REPO_ROOT, screenshot, sleep, windowByCaption,
     type ProbeState, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, run, scripting, STARTED, STOPPED, until } from "../harness/package.js";
@@ -93,7 +93,9 @@ describeWithKWin("the highlight setting", () => {
     const framed = (caption: string, width = 3) => probe.waitFor((s) => {
         const f = windowByCaption(s, FOCUS_FRAME)?.frame;
         const w = frameOf(s, caption);
-        return !!f && !!w && JSON.stringify(f) === JSON.stringify(grow(w, width));
+        // To a rounding error: KWin before 6.8 reports a frame 784.0000000000001 px high.
+        const g = w && grow(w, width);
+        return !!f && !!g && (["x", "y", "width", "height"] as const).every((k) => Math.abs(f[k] - g[k]) < 1e-6);
     }, { description: `the focus frame ${width} px around ${caption}` });
     async function activate(caption: string): Promise<void> {
         await probe.invoke("activate", { caption });
@@ -130,8 +132,8 @@ describeWithKWin("the highlight setting", () => {
         await start({ highlight: null, borderWidth: null });
         await tiled("hl-b");
         await framed("hl-b");
-        const seen = await look("1-border");
-        expect(seen).toEqual({ gap: ACCENT, active: SILVER, inactive: SILVER, frame: true });
+        // Its colour, with a screenshot to read (none from a KWin compositing with QPainter).
+        if (rendersWithOpenGL()) expect(await look("1-border")).toEqual({ gap: ACCENT, active: SILVER, inactive: SILVER, frame: true });
         expect(await dimLoaded()).toBe(false);
         await stop();
         expect(await dimLoaded()).toBe(false);
@@ -213,7 +215,7 @@ describeWithKWin("the highlight setting", () => {
         // The gap: at least the border plus 2 px.
         await tiled("hl-b", 12);
         await framed("hl-b", 10);
-        await look("5-border-width-10");
+        if (rendersWithOpenGL()) await look("5-border-width-10");
         await stop();
         await start({ borderWidth: null });
         await tiled("hl-b");
