@@ -22,7 +22,7 @@ at / and the repository, /tmp, /dev and the home folder at their own paths, so
   remove VERSION|all   deletes a root (with sudo)
 
 Roots are in test-artifacts/.roots/, with one package cache for them all
-(about 2 GB a version). bwrap needs user namespaces, which Docker's default
+(about 4 GB a version, from 1 GB of downloads). bwrap needs user namespaces, which Docker's default
 seccomp filter refuses: devcontainer.json runs the container without it.
 Standard library only.
 """
@@ -129,6 +129,9 @@ def create(version: str) -> None:
         conf = pacman_conf(VERSIONS[version], Path(folder))
         # The host's keyring checks the signatures: it still has the keys of
         # packagers who signed them then (pacman refuses a package otherwise).
+        # Two hooks fail with no /proc in pacman's chroot (systemd-tmpfiles
+        # and the journal's catalog); bwrap gives /tmp and /run itself, and
+        # nothing in the tests reads the catalog.
         as_root(
             "pacman",
             "--root",
@@ -195,6 +198,11 @@ def run(version: str, command: list[str]) -> int:
     create(version)
     if shutil.which("bwrap") is None:
         sys.exit("bwrap isn't installed (pacman -S bubblewrap; the devcontainer image has it).")
+    if subprocess.run(["bwrap", "--unshare-user", "--bind", "/", "/", "true"], capture_output=True, check=False).returncode != 0:
+        sys.exit(
+            "bwrap can't create a user namespace: start the devcontainer with devcontainer.json's"
+            " --security-opt=seccomp=unconfined (rebuild the container)."
+        )
     return subprocess.run(sandbox(version, command), check=False).returncode
 
 
