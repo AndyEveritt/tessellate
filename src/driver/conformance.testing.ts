@@ -543,6 +543,7 @@ export const SCENARIOS: Scenario[] = [
     {
         name: "a minimised window stays in its tile but misses its changes until unmanaged and managed again",
         notes: [51],
+        since: [6, 8, 0],
         windows: ["a", "b"],
         steps: [
             { op: "split", at: [], dir: "h" },
@@ -589,6 +590,7 @@ export const SCENARIOS: Scenario[] = [
     {
         name: "a minimised window acks its tile's changes without resizing: it keeps its size, at the tile's new top-left, past the tile",
         notes: [51, 163],
+        since: [6, 8, 0],
         windows: ["a", "b"],
         steps: [
             { op: "split", at: [], dir: "h" },
