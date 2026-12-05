@@ -38,6 +38,7 @@ Item {
     id: root
 
     property var controller: null
+    readonly property var osdService: osd
     /** Why Tessellate can't run in this KWin ("" where it can): then it registers no shortcuts, offers no key preset and starts no controller. */
     readonly property string unsupported: Tessellate.unsupported(KWinComponents.Workspace, Qt.platform.pluginName) ?? ""
     /** The focus border's width (the selection's band is twice it). */
@@ -136,8 +137,9 @@ Item {
 
     Loader {
         active: !root.unsupported
+        // Through root: in this component, a bare osd would be KeyPreset's own property.
         sourceComponent: KeyPreset {
-            osd: osd
+            osd: root.osdService
         }
     }
 
