@@ -243,7 +243,7 @@ def resolve_qml() -> str | None:
         return env
     for name in ("qml6", "qml-qt6", "qml"):
         if found := shutil.which(name):
-            return found
+            return os.path.realpath(found)
     for path in ("/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml"):
         if os.access(path, os.X_OK):
             return path
