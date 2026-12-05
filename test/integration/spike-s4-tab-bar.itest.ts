@@ -13,7 +13,7 @@ import {
     contains, inputFor, kwinAtLeast, KWinSession, kwinVersion, leaves, OVERLAY_PREFIX, openTestWindow, Probe, screenshot, windowByCaption,
     type InputClient, type OverlayFlag, type ProbeState, type Rect, type TestWindow,
 } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itSinceKWin } from "../harness/require-kwin.js";
 
 /** The flags Tessellate's tab bar uses: no decoration, and KWin leaves its position alone. */
 const BAR_FLAGS: OverlayFlag[] = ["FramelessWindowHint", "BypassWindowManagerHint"];
@@ -196,7 +196,8 @@ describeWithKWin("spike S4: the stack tab bar as an internal window", () => {
         await probe.waitFor((s) => !windowByCaption(s, BAR), { description: "bar destroyed" });
     });
 
-    it("input: clicks, middle clicks and scrolling reach the tab bar without activating it or taking keyboard focus", async () => {
+    // KWin before 6.7.0 passes the wheel as 15 a notch and ignores WindowTransparentForInput (KWIN-NOTES.md 9, 42).
+    itSinceKWin([6, 7, 0], "input: clicks, middle clicks and scrolling reach the tab bar without activating it or taking keyboard focus", async () => {
         const { probe, input } = ctx;
         const tile = await tiled("s4-in-tiled");
         await overlay("bar", topStrip(tile), BAR_FLAGS, true);
@@ -221,7 +222,7 @@ describeWithKWin("spike S4: the stack tab bar as an internal window", () => {
         expect(s.overlays.bar!.active).toBe(false);
     });
 
-    it("input: Qt.WindowTransparentForInput lets clicks through to the window underneath (KWIN-NOTES 9)", async () => {
+    itSinceKWin([6, 7, 0], "input: Qt.WindowTransparentForInput lets clicks through to the window underneath (KWIN-NOTES 9)", async () => {
         const { probe, input } = ctx;
         await open("s4-under", { x: 100, y: 100, width: 400, height: 300 });
         const other = await open("s4-other", { x: 700, y: 100, width: 400, height: 300 });
