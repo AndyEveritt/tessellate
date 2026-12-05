@@ -21,6 +21,8 @@
 // QML below take each change at once (src/controller/settings.ts; PLAN.md,
 // Settings).
 // KeyPreset.qml offers the opt-in key preset, once, and on request.
+// Where Tessellate can't run (src/controller/support.ts: KWin before 6.7,
+// KWin's X11 session) it does none of this, and says why on the OSD.
 // Pointer.qml moves the pointer after keyboard focus, when the
 // pointerFollowsFocus setting asks for it (src/controller/pointer.ts).
 // What Tessellate remembers across logouts (tiling off, monocle, trees by
@@ -36,6 +38,8 @@ Item {
     id: root
 
     property var controller: null
+    /** Why Tessellate can't run in this KWin ("" where it can): then it registers no shortcuts, offers no key preset and starts no controller. */
+    readonly property string unsupported: Tessellate.unsupported(KWinComponents.Workspace, Qt.platform.pluginName) ?? ""
     /** The focus border's width (the selection's band is twice it). */
     readonly property int borderWidth: config.values.borderWidth
     /** The frames' colour: "" for the accent colour, or #rrggbb (the useAccentColor and borderColor settings). */
@@ -53,7 +57,7 @@ Item {
     }
 
     Instantiator {
-        model: Tessellate.SHORTCUTS
+        model: root.unsupported ? [] : Tessellate.SHORTCUTS
         delegate: KWinComponents.ShortcutHandler {
             required property var modelData
             name: modelData.name
@@ -130,11 +134,19 @@ Item {
         fileName: "tessellate/state.ini"
     }
 
-    KeyPreset {
-        osd: osd
+    Loader {
+        active: !root.unsupported
+        sourceComponent: KeyPreset {
+            osd: osd
+        }
     }
 
     Component.onCompleted: {
+        if (root.unsupported) {
+            console.warn("Tessellate not started: " + root.unsupported);
+            osd.show(root.unsupported);
+            return;
+        }
         config.reread();
         controller = new Tessellate.Controller(KWinComponents.Workspace, { focus: focusFrame, selection: selectionFrame, destination: destinationFrame, tabBars: tabBars, osd: osd, cancelKey: cancelKey }, {
             callLater: f => Qt.callLater(f),

@@ -7,10 +7,12 @@
 // KWin's workspace, registers SHORTCUTS as global shortcuts, and reads the
 // settings with readSettings (Config.qml), and the window decoration's corners
 // with readDecoration and titleFont, which FocusFrame.qml matches with
-// frameCorners. KeyPreset.qml makes a KeyPreset.
+// frameCorners. KeyPreset.qml makes a KeyPreset. unsupported says where
+// Tessellate refuses to start.
 
 export { Controller } from "./controller/index.js";
 export { frameCorners, readDecoration, titleFont } from "./controller/corners.js";
 export { readSettings } from "./controller/settings.js";
 export { SHORTCUTS } from "./controller/shortcuts.js";
+export { unsupported } from "./controller/support.js";
 export { KEY_PRESET_ACTIONS, KeyPreset } from "./controller/keypreset-dbus.js";
