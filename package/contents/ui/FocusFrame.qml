@@ -225,6 +225,7 @@ QtObject {
         function onWindowAdded(w) {
             if (frame.window && frame.window.visible && !frame.kwinWindow && w.caption === frame.title && !w.deleted) {
                 frame.kwinWindow = w;
+                frame.stacking.adopt(w);
                 frame.apply();
             }
         }

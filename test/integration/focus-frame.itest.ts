@@ -10,7 +10,7 @@
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import {
-    contains, inputFor, KWinSession, OVERLAY_PREFIX, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, windowByCaption,
+    contains, inputFor, KWinSession, OVERLAY_PREFIX, openTestWindow, Probe, readPng, rendersWithOpenGL, REPO_ROOT, screenshot, windowByCaption,
     type InputClient, type ProbeState, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
@@ -131,7 +131,8 @@ describeWithKWin("the focus frame and the selection highlight", () => {
             kwin: { layer: NORMAL_LAYER, outline: true, popup: true, special: false, wantsInput: false, skipSwitcher: true, onAllDesktops: false },
         });
         expect(s.activeWindow).toBe(idOf(s, "ff-a"));
-        // On screen: the gap, a 3 px band in Kirigami's highlight colour, then the window, untouched.
+        // On screen: the gap, a 3 px band in Kirigami's highlight colour, then the window, untouched (with a screenshot to read).
+        if (!rendersWithOpenGL()) return;
         const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
         expect(await across("focus", a, BORDER + 1, BORDER + 2)).toEqual(["#000000", accent, accent, accent, GREY]);
     });
