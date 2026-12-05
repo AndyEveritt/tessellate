@@ -10,7 +10,9 @@
 // when it returns (KWIN-NOTES.md 163). Every step checks, on what the probe
 // reports, that each window is tiled, on screen, in a tile of its own
 // output, exactly once, and that Tessellate logged nothing; the tests share
-// the session and run in order.
+// the session and run in order. KWin 6.6 plugs the first monitor back in at
+// 0,0, over the other (KWIN-NOTES.md 203), so the tests from that one on
+// are KWin 6.7's.
 
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -20,7 +22,7 @@ import {
     type OutputLayout, type ProbeState,
 } from "../harness/index.js";
 import { installPackage, STARTED, STOPPED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itSinceKWin } from "../harness/require-kwin.js";
 
 const LAYOUT: OutputLayout[] = [
     { x: 0, y: 0, width: 1600, height: 900 },
@@ -77,7 +79,7 @@ describeWithKWin("Tessellate through monitor hotplug, scale and rotation changes
         await settled(probe, open, { trees: `${WIDE}: row[a, b] | ${TALL}: column[column[c, row[d, e]], f]` });
     });
 
-    it("unplugging the monitor with the active window and the selection on it, then the other way round", async () => {
+    itSinceKWin([6, 7, 0], "unplugging the monitor with the active window and the selection on it, then the other way round", async () => {
         await probe.invoke("activate", { caption: "e" });
         await probe.waitFor((s) => windowByCaption(s, "e")?.id === s.activeWindow, { description: "e active" });
         await key("Grow Selection");
@@ -95,7 +97,7 @@ describeWithKWin("Tessellate through monitor hotplug, scale and rotation changes
         await settled(probe, open, { trees: `${WIDE}: row[a, b] | ${TALL}: column[column[c, row[d, e]], f]` });
     });
 
-    it("scale changes at runtime (1.5 and 2) keep every layout, each window filling its tile", async () => {
+    itSinceKWin([6, 7, 0], "scale changes at runtime (1.5 and 2) keep every layout, each window filling its tile", async () => {
         const trees = `${WIDE}: row[a, b] | ${TALL}: column[column[c, row[d, e]], f]`;
         await kscreen(session, `output.${WIDE}.scale.1.5`, `output.${TALL}.scale.2`);
         await probe.waitFor((s) => s.screens.map((o) => o.scale).join() === "1.5,2", { description: "scales 1.5 and 2" });
@@ -106,7 +108,7 @@ describeWithKWin("Tessellate through monitor hotplug, scale and rotation changes
         await settled(probe, open, { trees, description: "back at scale 1" });
     });
 
-    it("rotation at runtime keeps each tree, every window filling its tile on the turned screen", async () => {
+    itSinceKWin([6, 7, 0], "rotation at runtime keeps each tree, every window filling its tile on the turned screen", async () => {
         const trees = `${WIDE}: row[a, b] | ${TALL}: column[column[c, row[d, e]], f]`;
         const turned = (s: ProbeState) => s.screens[0]!.geometry.height > s.screens[0]!.geometry.width;
         await kscreen(session, `output.${WIDE}.rotation.left`);
@@ -118,7 +120,7 @@ describeWithKWin("Tessellate through monitor hotplug, scale and rotation changes
         await settled(probe, open, { trees, description: "turned back" });
     });
 
-    it("a stack on the monitor unplugged and monocle on the one left: nothing lost or shown that was hidden, and both as they were after", async () => {
+    itSinceKWin([6, 7, 0], "a stack on the monitor unplugged and monocle on the one left: nothing lost or shown that was hidden, and both as they were after", async () => {
         const activate = async (caption: string) => {
             await probe.invoke("activate", { caption });
             await probe.waitFor((s) => windowByCaption(s, caption)?.id === s.activeWindow, { description: `${caption} active` });
