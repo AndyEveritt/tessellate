@@ -55,10 +55,10 @@ IN_PLASMA = $(if $(PLASMA),python3 tools/plasma_root.py run $(PLASMA) --)
 
 # Integration tests: headless KWin per test file. Logs and screenshots go to
 # test-artifacts/<test file>/ (with PLASMA, test-artifacts/plasma-<version>/
-# <test file>/). Under KWIN_LOCK (see media).
+# <test file>/). ITEST=<files> runs only those. Under KWIN_LOCK (see media).
 itest:
 	@mkdir -p $(dir $(KWIN_LOCK))
-	flock $(KWIN_LOCK) $(IN_PLASMA) npm run itest
+	flock $(KWIN_LOCK) $(IN_PLASMA) npm run itest -- $(ITEST)
 
 # What CI runs inside the devcontainer image.
 ci: typecheck lint package test itest
