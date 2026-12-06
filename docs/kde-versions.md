@@ -13,9 +13,15 @@ This page says what differs on 6.7, and why older versions are refused. It comes
 | --- | --- | --- | --- |
 | 6.8 | 6.8.3 | Supported | `test` |
 | 6.7 | 6.7.5 (Qt 6.12.0) | Supported; differences below | `older-plasma (6.7)` |
-| 6.6 | 6.6.5 (Qt 6.11.1) | Refused: it worked, with gaps | none |
-| 6.5, 6.4, 6.3 | not run | Refused | none |
-| X11 session (6.7 and older) | from the source | Refused | none |
+| 6.6 | 6.6.5 (Qt 6.11.1) | Refused: it worked, with gaps | `refused-plasma (6.6)`: the refusal |
+| 6.5 | 6.5.5 (Qt 6.10.2): the refusal, by hand | Refused | none |
+| 6.4 | 6.4.5 (Qt 6.10.0): the refusal, by hand | Refused | none |
+| 6.3 | 6.3.5 (Qt 6.9.1): the refusal | Refused | `refused-plasma (6.3)`: the refusal |
+| X11 session (6.7 and older) | kwin_x11 6.7.5: the refusal, by hand | Refused | none |
+
+## How the refusal is checked
+
+`test/integration/refusal.itest.ts` runs in a KWin before 6.7 only: the installed package, enabled with plasmashell running, loads, logs `Tessellate not started: Tessellate needs Plasma 6.7 or later`, shows that text on Plasma's OSD, registers no shortcut and logs no QML warning. CI's `refused-plasma` job runs it in the 6.6 and 6.3 roots, the newest and oldest refused, and fails the run if it fails (`make itest PLASMA=6.3 ITEST=test/integration/refusal.itest.ts`). It passed once in 6.5 and 6.4 too (December 2026). The X11 refusal was run once by hand: `kwin_x11` 6.7.5 on Xvfb logged `Tessellate not started: Tessellate needs a Plasma Wayland session` (KWIN-NOTES.md 204); the harness runs only `kwin_wayland`, so no test covers it.
 
 ## Plasma 6.7
 
@@ -64,3 +70,4 @@ Plasma 6.8 has no X11 session; 6.7 still has one (`kwin_x11`). Tessellate's focu
 1. Check on a real 6.7 desk (`make hw-check`): the applet's context menu, and everything the headless tests skip there (the frames' colours, Overview, animations).
 2. Make the 6.7 CI job required once it passes.
 3. Optional: load the Zoom effect for pointer follows focus on 6.7.0 and 6.7.1.
+4. Optional: a test of the X11 refusal. It would need `kwin-x11` and `xorg-server-xvfb` in a root of 6.7 (a root of its own, or extra packages for one), and a session in the harness that runs `kwin_x11` on Xvfb beside `kwin_wayland`: medium difficulty, low fragility once written. Plasma 6.8 has no X11 session, so it guards only 6.7.
