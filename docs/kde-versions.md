@@ -68,6 +68,5 @@ Plasma 6.8 has no X11 session; 6.7 still has one (`kwin_x11`). Tessellate's focu
 ## What is left
 
 1. Check on a real 6.7 desk (`make hw-check`): everything the headless tests skip there (the frames' colours, Overview, animations).
-2. Make the 6.7 CI job required once it passes.
-3. Optional: load the Zoom effect for pointer follows focus on 6.7.0 and 6.7.1.
-4. Optional: a test of the X11 refusal. It would need `kwin-x11` and `xorg-server-xvfb` in a root of 6.7 (a root of its own, or extra packages for one), and a session in the harness that runs `kwin_x11` on Xvfb beside `kwin_wayland`: medium difficulty, low fragility once written. Plasma 6.8 has no X11 session, so it guards only 6.7.
+2. Optional: load the Zoom effect for pointer follows focus on 6.7.0 and 6.7.1.
+3. Optional: a test of the X11 refusal. It would need `kwin-x11` and `xorg-server-xvfb` in a root of 6.7 (a root of its own, or extra packages for one), and a session in the harness that runs `kwin_x11` on Xvfb beside `kwin_wayland`: medium difficulty, low fragility once written. Plasma 6.8 has no X11 session, so it guards only 6.7.
