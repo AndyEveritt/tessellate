@@ -25,7 +25,7 @@ This page says what differs on 6.7, and why older versions are refused. It comes
 
 ## Plasma 6.7
 
-Every feature works on 6.7. The suite passes there but for one applet test (below); the tests that need OpenGL are skipped. Where 6.7's KWin differs, Tessellate tests for what the running KWin has, so 6.8 behaves exactly as before.
+Every feature works on 6.7. The suite passes there; the tests that need OpenGL are skipped. Where 6.7's KWin differs, Tessellate tests for what the running KWin has, so 6.8 behaves exactly as before.
 
 | What | On 6.7 | Status |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Every feature works on 6.7. The suite passes there but for one applet test (belo
 | Hidden stack members | KWin 6.7 resizes a minimised window with its tile, which 6.8 doesn't. Tessellate's handling for 6.8 does no harm here | Nothing to do (KWIN-NOTES.md 51) |
 | Tiles beside a new window's split | KWin before 6.7.5 doesn't turn a tile's parent when it splits beside the parent's only child | Nothing to do: Tessellate sets the direction itself (KWIN-NOTES.md 2) |
 | Move the pointer to the focused window (`pointerFollowsFocus`) | Works on 6.7.2 and later. On 6.7.0 and 6.7.1, KWin's "Center Pointer" actions, which Tessellate uses, exist only while the Zoom effect is enabled (it is by default) | Documented (README, Installing). A fix would load Zoom as Tessellate loads Dim Inactive: small to medium difficulty, medium fragility |
-| The panel applet: Tiling Options… from its context menu with the keyboard | Fails in the headless test: the popup doesn't open after Down and Return in the menu. The popup itself works: opened by its key, every other applet test passes | Open: to check on a real 6.7 desk (`make hw-check`, `ui-applet`), to tell an applet bug from the test's keys |
+| The panel applet: Tiling Options… from its context menu with the keyboard | Works. The headless test failed every run: it pressed Down and Return before the menu had mapped, 50 to 70 ms after the click, as on 6.8, where the screenshot it took in between gave the menu that time | Fixed in the test: it waits for the menu's window first (KWIN-NOTES.md 157) |
 | Screenshots, Overview, effects, Geometry Change | Not tested headless: KWin 6.7 composites with QPainter there (no udmabuf render device), so it takes no screenshots and runs no Overview and no effects. 47 tests are skipped, each saying so (`itWithOpenGL`) | For the real-hardware checks on 6.7 (`make hw-check`) |
 
 ## Why Plasma 6.6 and older are refused
@@ -67,7 +67,7 @@ Plasma 6.8 has no X11 session; 6.7 still has one (`kwin_x11`). Tessellate's focu
 
 ## What is left
 
-1. Check on a real 6.7 desk (`make hw-check`): the applet's context menu, and everything the headless tests skip there (the frames' colours, Overview, animations).
+1. Check on a real 6.7 desk (`make hw-check`): everything the headless tests skip there (the frames' colours, Overview, animations).
 2. Make the 6.7 CI job required once it passes.
 3. Optional: load the Zoom effect for pointer follows focus on 6.7.0 and 6.7.1.
 4. Optional: a test of the X11 refusal. It would need `kwin-x11` and `xorg-server-xvfb` in a root of 6.7 (a root of its own, or extra packages for one), and a session in the harness that runs `kwin_x11` on Xvfb beside `kwin_wayland`: medium difficulty, low fragility once written. Plasma 6.8 has no X11 session, so it guards only 6.7.
