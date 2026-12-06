@@ -35,6 +35,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -129,6 +130,53 @@ def pacman_conf(snapshot: str, folder: Path) -> Path:
     return conf
 
 
+def pacman(root: Path, conf: Path, gnupg: Path) -> list[str]:
+    """pacman's command line for a sync into ROOT from CONF's snapshot,
+    checking signatures with the keyring in GNUPG."""
+    return [
+        "pacman",
+        "--root",
+        str(root),
+        "--config",
+        str(conf),
+        "--cachedir",
+        str(roots() / "cache"),
+        "--gpgdir",
+        str(gnupg),
+        "--sync",
+        "--refresh",
+        "--noconfirm",
+        "--noprogressbar",
+        "--disable-download-timeout",
+    ]
+
+
+def snapshot_keyring(root: Path, conf: Path, gnupg: Path) -> None:
+    """Makes GNUPG a pacman keyring of the snapshot's own archlinux-keyring.
+    The host's keyring disables keys packagers have retired since, which
+    signed the older snapshots' packages (heftig's, 6.3's), so pacman would
+    refuse them; it checks only the signature of the snapshot's keyring
+    package, whose keys then check the rest."""
+    host = Path("/etc/pacman.d/gnupg")
+    # The package alone (--nodeps twice: not even its dependencies).
+    alone = ["--nodeps", "--nodeps", "archlinux-keyring"]
+    as_root(*pacman(root, conf, host), "--downloadonly", *alone, attempts=3)
+    name = subprocess.run(
+        ["pacman", "--root", str(root), "--config", str(conf), "--sync", "--print", "--print-format", "%f", *alone],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    keyrings = gnupg.parent / "keyrings"
+    with tarfile.open(roots() / "cache" / name, "r:zst") as archive:
+        members = [m for m in archive.getmembers() if m.isfile() and m.name.startswith("usr/share/pacman/keyrings/")]
+        for member in members:
+            member.name = Path(member.name).name
+        archive.extractall(keyrings, members=members, filter="data")
+    as_root("pacman-key", "--gpgdir", str(gnupg), "--init")
+    as_root("pacman-key", "--gpgdir", str(gnupg), "--populate-from", str(keyrings), "--populate", "archlinux")
+
+
 def create(version: str) -> None:
     """Builds VERSION's root, unless it is built from the same snapshot and packages."""
     if built(version):
@@ -143,32 +191,23 @@ def create(version: str) -> None:
     as_root("mkdir", "-p", str(roots() / "cache"), str(root / "var/lib/pacman"))
     with tempfile.TemporaryDirectory() as folder:
         conf = pacman_conf(VERSIONS[version], Path(folder))
-        # The host's keyring checks the signatures: it still has the keys of
-        # packagers who signed them then (pacman refuses a package otherwise).
-        # Two hooks fail with no /proc in pacman's chroot (systemd-tmpfiles
-        # and the journal's catalog); bwrap gives /tmp and /run itself, and
-        # nothing in the tests reads the catalog.
-        as_root(
-            "pacman",
-            "--root",
-            str(root),
-            "--config",
-            str(conf),
-            "--cachedir",
-            str(roots() / "cache"),
-            "--gpgdir",
-            "/etc/pacman.d/gnupg",
-            "--sync",
-            "--refresh",
-            "--needed",
-            "--noconfirm",
-            "--noprogressbar",
-            "--disable-download-timeout",
-            *BASE,
-            *packages(),
-            # Downloads it got before a failure stay in the cache.
-            attempts=3,
-        )
+        gnupg = Path(folder) / "gnupg"
+        try:
+            snapshot_keyring(root, conf, gnupg)
+            # Two hooks fail with no /proc in pacman's chroot (systemd-tmpfiles
+            # and the journal's catalog); bwrap gives /tmp and /run itself, and
+            # nothing in the tests reads the catalog.
+            as_root(
+                *pacman(root, conf, gnupg),
+                "--needed",
+                *BASE,
+                *packages(),
+                # Downloads it got before a failure stay in the cache.
+                attempts=3,
+            )
+        finally:
+            # pacman-key made it as root.
+            as_root("rm", "-rf", str(gnupg))
     # As the Dockerfile does: the kernel refuses to run a file with
     # capabilities Docker's bounding set lacks (cap_sys_nice).
     as_root("setcap", "-r", str(root / "usr/bin/kwin_wayland"))

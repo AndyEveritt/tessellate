@@ -56,3 +56,14 @@ export function itSinceKWin(since: [number, number, number], name: string, fn: T
     if (kwinAvailable() && !kwinAtLeast(kwinVersion(), ...since)) it.skip(`${name} (skipped: KWin before ${since.join(".")})`, fn, timeout);
     else it(name, fn, timeout);
 }
+
+/**
+ * A test of what Tessellate does in a KWin before `before` ([major, minor,
+ * patch]), which it refuses (docs/kde-versions.md): skipped in that KWin and
+ * later ones, saying so in its name. It runs in the older Plasmas' roots
+ * (`make itest PLASMA=<version>`).
+ */
+export function itBeforeKWin(before: [number, number, number], name: string, fn: TestFunction, timeout?: number): void {
+    if (kwinAvailable() && kwinAtLeast(kwinVersion(), ...before)) it.skip(`${name} (skipped: KWin ${before.join(".")} or later)`, fn, timeout);
+    else it(name, fn, timeout);
+}

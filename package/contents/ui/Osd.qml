@@ -51,6 +51,8 @@ QtObject {
                 return ["dialog-warning", i18nd("tessellate", "Shortcuts not changed: see the log")];
             }
             return null;
+        case "unsupported":
+            return ["dialog-warning", message.reason];
         }
         return null;
     }
