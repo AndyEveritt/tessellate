@@ -84,5 +84,5 @@ When you fix one, or find a new one, update this file in the same change.
 
 ## Not yet checked
 
-- **Plasma 6.7 on a real desktop.** The automated tests pass on 6.7, but its headless KWin can't take screenshots or run effects, so the frames' colours, Overview and animations there are unchecked, and so is the applet's Tiling Options… from its context menu with the keyboard. *Status:* to be checked on real hardware ([docs/kde-versions.md](kde-versions.md)); please report anything odd.
+- **Plasma 6.7 on a real desktop.** The automated tests pass on 6.7, but its headless KWin can't take screenshots or run effects, so the frames' colours, Overview and animations there are unchecked. *Status:* to be checked on real hardware ([docs/kde-versions.md](kde-versions.md)); please report anything odd.
 - **Screens plugged in or out while running.** The automated tests run KWin with a fixed set of virtual screens. *Status:* to be checked on real hardware (Phase 7); please report anything odd, with a debug log.

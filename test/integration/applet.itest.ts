@@ -13,7 +13,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import {
     A11Y_ENV, a11yApp, a11yBus, addToPanel, centreOf, CHECKED, evaluatePlasmaScript, eventually, findA11y, FOCUSED, inputFor, KWinSession, openTestWindow, Probe, refresh,
     screenshot, setShortcutKeys, showing, startPlasmaShell, windowByCaption,
-    type A11yNode, type InputClient, type SessionBus,
+    type A11yNode, type InputClient, type ProbeState, type SessionBus,
 } from "../harness/index.js";
 import { APPLET_ID, installApplet, installPackage, run, STARTED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
@@ -21,6 +21,8 @@ import { describeWithKWin } from "../harness/require-kwin.js";
 /** The applet's own global shortcut, which opens its popup (Plasma's per-applet activation key). */
 const OPEN_KEY = ["Meta", "Alt"] as const;
 const OPEN_LETTER = "J";
+/** KWin::Layer's PopupLayer, where KWin puts menus and tooltips (src/effect/globals.h). */
+const POPUP_LAYER = 6;
 
 describeWithKWin("the panel applet", () => {
     let session: KWinSession;
@@ -124,10 +126,15 @@ describeWithKWin("the panel applet", () => {
 
     it("opens its popup from the context menu, and is used with the keyboard", { timeout: 120_000 }, async () => {
         // The menu (a QMenu, not on the accessibility bus) has the applet's actions first: Tiling Options… is the first item.
+        // It maps a moment after the click (50-70 ms), and keys pressed before it maps never reach it: wait for its window (KWIN-NOTES.md 157).
+        const existing = new Set(probe.latest().windows.map((w) => w.id));
         await input.click(await centreOf(a11y, icon), "right");
+        const menuIn = (s: ProbeState) => s.windows.find((w) => !existing.has(w.id) && w.resourceClass === "plasmashell" && w.layer === POPUP_LAYER);
+        const menu = menuIn(await probe.waitFor((s) => menuIn(s) !== undefined, { description: "the context menu" }))!;
         await screenshot(session, "4-context-menu");
         await input.keyPress("Down");
         await input.keyPress("Return");
+        await probe.waitFor((s) => !s.windows.some((w) => w.id === menu.id), { description: "the context menu to close" });
         const toggle = await control("Tile this desktop");
         expect((await refresh(a11y, toggle)).states & CHECKED).not.toBe(0);
         await focused(toggle);
