@@ -11,7 +11,7 @@
 
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    A11Y_ENV, a11yApp, a11yBus, addToPanel, centreOf, CHECKED, evaluatePlasmaScript, eventually, findA11y, FOCUSED, inputFor, KWinSession, openTestWindow, Probe, refresh,
+    A11Y_ENV, a11yApp, a11yBus, addToPanel, centreOf, CHECKED, evaluatePlasmaScript, eventually, findA11y, FOCUSED, inputFor, KWinSession, openTestWindow, plasmaUnfocused, Probe, refresh,
     screenshot, setShortcutKeys, showing, startPlasmaShell, windowByCaption,
     type A11yNode, type InputClient, type ProbeState, type SessionBus,
 } from "../harness/index.js";
@@ -51,6 +51,7 @@ describeWithKWin("the panel applet", () => {
     }
     /** Opens the popup with the applet's own shortcut (which toggles it: only while it is closed). */
     const openPopup = async () => {
+        await plasmaUnfocused(a11y, shell);
         await input.keyPress(OPEN_LETTER, [...OPEN_KEY]);
         await control("Tile this desktop");
     };

@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    A11Y_ENV, a11yApp, a11yBus, addToPanel, eventually, extentsOf, findA11y, inputFor, KWinSession, openTestWindow, Probe, readPng, refresh, REPO_ROOT,
+    A11Y_ENV, a11yApp, a11yBus, addToPanel, eventually, extentsOf, findA11y, inputFor, KWinSession, openTestWindow, plasmaUnfocused, Probe, readPng, refresh, REPO_ROOT,
     screenshot, showing, startPlasmaShell,
     type A11yNode, type InputClient, type SessionBus,
 } from "../harness/index.js";
@@ -93,6 +93,7 @@ for (const c of CASES) {
         });
 
         it("lays its popup out in the reading direction", { timeout: 60_000 }, async () => {
+            await plasmaUnfocused(a11y, shell);
             await input.keyPress("J", ["Meta", "Alt"]);
             let row: A11yNode | undefined;
             await eventually("the shortcut list", async () => {
