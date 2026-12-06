@@ -108,7 +108,7 @@ describeWithKWin("the release tarball and the distro packages' install step", ()
     it("has an AUR -git recipe makepkg reads, in place of kwin-tessellate", () => {
         // Building it needs the network (npm ci): packaging/arch-git/PKGBUILD says how to try it.
         const srcinfo = execFileSync("makepkg", ["--printsrcinfo"], { cwd: path.join(REPO_ROOT, "packaging/arch-git"), encoding: "utf8" });
-        for (const line of ["pkgname = kwin-tessellate-git", "provides = kwin-tessellate", "conflicts = kwin-tessellate", "depends = kwin>=6.8"]) {
+        for (const line of ["pkgname = kwin-tessellate-git", "provides = kwin-tessellate", "conflicts = kwin-tessellate", "depends = kwin>=6.7"]) {
             expect(srcinfo).toContain(line);
         }
     });
