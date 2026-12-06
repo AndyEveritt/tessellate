@@ -146,7 +146,7 @@ Item {
     Component.onCompleted: {
         if (root.unsupported) {
             console.warn("Tessellate not started: " + root.unsupported);
-            osd.show(root.unsupported);
+            osd.show({ kind: "unsupported", reason: root.unsupported });
             return;
         }
         config.reread();
