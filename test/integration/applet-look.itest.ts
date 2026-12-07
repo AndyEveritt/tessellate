@@ -13,12 +13,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
-    A11Y_ENV, a11yApp, a11yBus, addToPanel, eventually, extentsOf, findA11y, inputFor, KWinSession, openTestWindow, Probe, readPng, refresh, REPO_ROOT,
+    A11Y_ENV, a11yApp, a11yBus, addToPanel, eventually, extentsOf, findA11y, inputFor, KWinSession, openTestWindow, plasmaUnfocused, Probe, readPng, refresh, REPO_ROOT,
     screenshot, showing, startPlasmaShell,
     type A11yNode, type InputClient, type SessionBus,
 } from "../harness/index.js";
 import { APPLET_ID, installApplet, installPackage, STARTED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 interface Case { name: string; colors?: string; rtl: boolean; text: "dark" | "light" }
 const CASES: Case[] = [
@@ -78,7 +78,7 @@ for (const c of CASES) {
             await session?.stop();
         });
 
-        it("draws its icon in the scheme's text colour, in each state", async () => {
+        itWithOpenGL("draws its icon in the scheme's text colour, in each state", async () => {
             await iconSays("Tiling is on");
             const on = await iconColour(await screenshot(session, "1-icon-on"));
             expect(c.text === "dark" ? brightness(on) < 100 : brightness(on) > 160, `the icon's colour ${on}`).toBe(true);
@@ -93,6 +93,7 @@ for (const c of CASES) {
         });
 
         it("lays its popup out in the reading direction", { timeout: 60_000 }, async () => {
+            await plasmaUnfocused(a11y, shell);
             await input.keyPress("J", ["Meta", "Alt"]);
             let row: A11yNode | undefined;
             await eventually("the shortcut list", async () => {

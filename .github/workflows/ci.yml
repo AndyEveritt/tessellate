@@ -32,3 +32,97 @@ jobs:
           name: test-artifacts
           path: test-artifacts/
           if-no-files-found: ignore
+
+  # The integration tests against each older Plasma Tessellate supports, in
+  # its root (tools/plasma_root.py; AGENTS.md, Older Plasma versions).
+  # Required, as test is.
+  older-plasma:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        plasma: ["6.7"]
+    steps:
+      - uses: actions/checkout@v4
+
+      # bwrap creates a user namespace in the container. Ubuntu lets only
+      # programs with an AppArmor profile that allows it do so.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # The packages, from the Arch Linux Archive, which throttles: about
+      # 1 GB a version.
+      - name: Restore the root's packages
+        uses: actions/cache/restore@v4
+        with:
+          path: test-artifacts/.roots/cache
+          key: plasma-${{ matrix.plasma }}-${{ hashFiles('tools/plasma_root.py', '.devcontainer/packages.txt') }}
+          restore-keys: plasma-${{ matrix.plasma }}-
+
+      - name: Build the root and run the integration tests in it
+        uses: devcontainers/ci@v0.3
+        with:
+          runCmd: make install package itest PLASMA=${{ matrix.plasma }}
+          push: never
+
+      - name: Save the root's packages
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: test-artifacts/.roots/cache
+          key: plasma-${{ matrix.plasma }}-${{ hashFiles('tools/plasma_root.py', '.devcontainer/packages.txt') }}
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts-plasma-${{ matrix.plasma }}
+          path: test-artifacts/plasma-${{ matrix.plasma }}/
+          if-no-files-found: ignore
+
+  # Tessellate refuses to start in KWin before 6.7: its refusal test
+  # (test/integration/refusal.itest.ts) in the newest and oldest refused
+  # Plasma, each in its root as in older-plasma. Required.
+  refused-plasma:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        plasma: ["6.6", "6.3"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Restore the root's packages
+        uses: actions/cache/restore@v4
+        with:
+          path: test-artifacts/.roots/cache
+          key: plasma-${{ matrix.plasma }}-${{ hashFiles('tools/plasma_root.py', '.devcontainer/packages.txt') }}
+          restore-keys: plasma-${{ matrix.plasma }}-
+
+      # The package is built in the image: 6.3's root has Python 3.13, which
+      # tools/kwinscript.py doesn't run on.
+      - name: Build the root and run the refusal test in it
+        uses: devcontainers/ci@v0.3
+        with:
+          runCmd: make install package itest PLASMA=${{ matrix.plasma }} ITEST=test/integration/refusal.itest.ts
+          push: never
+
+      - name: Save the root's packages
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: test-artifacts/.roots/cache
+          key: plasma-${{ matrix.plasma }}-${{ hashFiles('tools/plasma_root.py', '.devcontainer/packages.txt') }}
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts-plasma-${{ matrix.plasma }}
+          path: test-artifacts/plasma-${{ matrix.plasma }}/
+          if-no-files-found: ignore

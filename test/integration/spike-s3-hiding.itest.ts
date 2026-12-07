@@ -14,7 +14,7 @@ import {
     inputFor, KWinSession, openTestWindow, Probe, screenshot, sleep, windowByCaption,
     type HideMode, type InputClient, type ProbeHidingEvent, type ProbeState, type TestWindow,
 } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itSinceKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const MODES: HideMode[] = ["opacity", "minimize", "skip"];
 const COLORS = ["#c0392b", "#27ae60", "#2980b9", "#8e44ad", "#d35400", "#16a085"];
@@ -160,7 +160,8 @@ describeWithKWin("spike S3: hiding stack and monocle members", () => {
         expect(zero(split)).toBe(true);
     });
 
-    it("minimize: a member hidden while its tile changes keeps its old size when shown; unmanage + manage fixes it", async () => {
+    // KWin before 6.8 resizes a minimised window with its tile (KWIN-NOTES.md 51).
+    itSinceKWin([6, 8, 0], "minimize: a member hidden while its tile changes keeps its old size when shown; unmanage + manage fixes it", async () => {
         const members = await stack("minimize", "size", 2);
         const width = (s: ProbeState, i: number) => windowByCaption(s, members[i]!)!.frame.width;
         await probe.invoke("split", { dir: "h" });
@@ -194,7 +195,7 @@ describeWithKWin("spike S3: hiding stack and monocle members", () => {
     }
 
     for (const mode of MODES) {
-        it(`${mode}: Overview and Alt+Tab`, async () => {
+        itWithOpenGL(`${mode}: Overview and Alt+Tab`, async () => {
             const members = await stack(mode, "fx", 3);
             await session.invokeShortcut("Overview");
             await effectActive("overview");

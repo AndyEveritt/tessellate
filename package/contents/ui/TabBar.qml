@@ -225,6 +225,7 @@ QtObject {
         function onWindowAdded(w) {
             if (tabBar.window && tabBar.window.visible && !tabBar.kwinWindow && w.caption === tabBar.token && !w.deleted) {
                 tabBar.kwinWindow = w;
+                tabBar.stacking.adopt(w);
                 tabBar.caption = tabBar.readable;
                 tabBar.apply();
             }

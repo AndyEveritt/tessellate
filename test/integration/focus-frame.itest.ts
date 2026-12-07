@@ -10,10 +10,10 @@
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import {
-    contains, inputFor, KWinSession, OVERLAY_PREFIX, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, windowByCaption,
+    contains, inputFor, KWinSession, OVERLAY_PREFIX, openTestWindow, Probe, readPng, rendersWithOpenGL, REPO_ROOT, screenshot, windowByCaption,
     type InputClient, type ProbeState, type Rect, type TestWindow,
 } from "../harness/index.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const FRAME_QML = path.join(REPO_ROOT, "package/contents/ui/FocusFrame.qml");
 const FOCUS = `${OVERLAY_PREFIX}focus`;
@@ -131,7 +131,8 @@ describeWithKWin("the focus frame and the selection highlight", () => {
             kwin: { layer: NORMAL_LAYER, outline: true, popup: true, special: false, wantsInput: false, skipSwitcher: true, onAllDesktops: false },
         });
         expect(s.activeWindow).toBe(idOf(s, "ff-a"));
-        // On screen: the gap, a 3 px band in Kirigami's highlight colour, then the window, untouched.
+        // On screen: the gap, a 3 px band in Kirigami's highlight colour, then the window, untouched (with a screenshot to read).
+        if (!rendersWithOpenGL()) return;
         const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
         expect(await across("focus", a, BORDER + 1, BORDER + 2)).toEqual(["#000000", accent, accent, accent, GREY]);
     });
@@ -256,7 +257,7 @@ describeWithKWin("the focus frame and the selection highlight", () => {
         await probe.waitFor((s) => s.activeWindow === idOf(s, "ff-b"), { description: "ff-b selected" });
     });
 
-    it("selection: a thicker border and a translucent fill around the selection, above every selected window", async () => {
+    itWithOpenGL("selection: a thicker border and a translucent fill around the selection, above every selected window", async () => {
         const { probe } = ctx;
         const a = await tiled("ff-a", 0);
         const b = await tiled("ff-b", 1);
@@ -324,7 +325,7 @@ for (const scale of [1, 2]) {
     describeWithKWin(`the focus frame at scale ${scale}`, () => {
         const { ctx, tiled, create, shownAt, across } = useSession(`focus-frame-scale${scale}`, scale);
 
-        it("is placed in logical pixels around the window, inside its tile, and renders at the output scale", async () => {
+        itWithOpenGL("is placed in logical pixels around the window, inside its tile, and renders at the output scale", async () => {
             const { probe } = ctx;
             const a = await tiled(`ff-scale${scale}`, 0);
             await tiled(`ff-scale${scale}-b`, 1);

@@ -119,12 +119,15 @@ QtObject {
         above = next;
         shownRect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
         updateCorners();
-        // Whole logical pixels, rounded outwards, so the band never covers the rectangle.
+        // Whole logical pixels, rounded outwards, so the band never covers the rectangle. An
+        // edge a rounding error off a whole pixel (KWin before 6.8 reports such frames, as
+        // 784.0000000000001 px high, KWIN-NOTES.md 202) is on it.
         const m = window.margin;
-        const x = Math.floor(rect.x) - m;
-        const y = Math.floor(rect.y) - m;
-        const width = Math.ceil(rect.x + rect.width) + m - x;
-        const height = Math.ceil(rect.y + rect.height) + m - y;
+        const whole = v => Math.abs(v - Math.round(v)) < 1e-6 ? Math.round(v) : v;
+        const x = Math.floor(whole(rect.x)) - m;
+        const y = Math.floor(whole(rect.y)) - m;
+        const width = Math.ceil(whole(rect.x + rect.width)) + m - x;
+        const height = Math.ceil(whole(rect.y + rect.height)) + m - y;
         const moved = x !== window.x || y !== window.y || width !== window.width || height !== window.height;
         // Elsewhere around other windows, or hidden: a new KWin window, which KWin adds with its
         // first frame, there and transparent; the old one goes at once, with no closing effect.
@@ -225,6 +228,7 @@ QtObject {
         function onWindowAdded(w) {
             if (frame.window && frame.window.visible && !frame.kwinWindow && w.caption === frame.title && !w.deleted) {
                 frame.kwinWindow = w;
+                frame.stacking.adopt(w);
                 frame.apply();
             }
         }

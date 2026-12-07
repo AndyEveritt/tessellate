@@ -24,7 +24,7 @@ import { describeWithKWin } from "../harness/require-kwin.js";
 
 const LAYOUT: OutputLayout[] = [
     { x: 0, y: 0, width: 1600, height: 900 },
-    { x: 1600, y: 0, width: 900, height: 1600 },
+    { x: 1600, y: 0, width: 896, height: 1600 },
 ];
 const [WIDE, TALL] = ["Virtual-0", "Virtual-1"] as const;
 

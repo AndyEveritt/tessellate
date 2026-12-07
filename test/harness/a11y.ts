@@ -94,7 +94,8 @@ export function descendants(n: A11yNode): A11yNode[] {
     return n.children.flatMap((c) => [c, ...descendants(c)]);
 }
 
-/** ATSPI_STATE_CHECKED and ATSPI_STATE_FOCUSED. */
+/** ATSPI_STATE_ACTIVE (a window: its application's focus window), ATSPI_STATE_CHECKED and ATSPI_STATE_FOCUSED. */
+export const ACTIVE = 1 << 1;
 export const CHECKED = 1 << 4;
 export const FOCUSED = 1 << 12;
 

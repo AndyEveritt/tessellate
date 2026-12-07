@@ -16,7 +16,7 @@ import {
     type InputClient, type Modifier, type ProbeState, type ProbeTile, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 import { SHORTCUTS } from "../../src/controller/shortcuts.js";
 import { KEY_PRESET_ACTIONS } from "../../src/controller/keypreset-dbus.js";
 
@@ -384,7 +384,7 @@ describeWithKWin("the move indicator in a real KWin", () => {
         await session?.stop();
     });
 
-    it("flashes the group a window went into, the selection's tint with no band, for Kirigami's veryLongDuration, then fades out; at the root, the whole tiled area", async () => {
+    itWithOpenGL("flashes the group a window went into, the selection's tint with no band, for Kirigami's veryLongDuration, then fades out; at the root, the whole tiled area", async () => {
         // Grey, so the accent shows (the test window's default colour is close to Breeze's accent).
         for (const title of ["a", "b", "c"]) await openTestWindow(session, { title, width: 400, height: 300, color: "#4d4d4d" }, probe);
         await tree("row[a, column[b, c]]");

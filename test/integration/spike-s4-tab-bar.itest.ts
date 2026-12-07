@@ -10,7 +10,7 @@
 
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import {
-    contains, inputFor, KWinSession, leaves, OVERLAY_PREFIX, openTestWindow, Probe, screenshot, windowByCaption,
+    contains, inputFor, kwinAtLeast, KWinSession, kwinVersion, leaves, OVERLAY_PREFIX, openTestWindow, Probe, screenshot, windowByCaption,
     type InputClient, type OverlayFlag, type ProbeState, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
@@ -118,11 +118,12 @@ describeWithKWin("spike S4: the stack tab bar as an internal window", () => {
         expect(frameOf(s, BAR)).toEqual(rect);
         // Scripts see it in workspace.windows as a managed, normal window on
         // all desktops, in the overlay layer, skipped by the switcher, never
-        // wanting input; Qt never sees it activated.
+        // wanting input; Qt never sees it activated. KWin 6.7 and older don't
+        // skip it in the switcher (KWIN-NOTES.md 39): Tessellate's own say so.
         expect(windowByCaption(s, BAR)).toMatchObject({ managed: true, normal: true, dialog: false, desktops: [] });
         expect(s.overlays.bar).toMatchObject({
             active: false,
-            kwin: { layer: OVERLAY_LAYER, special: false, popup: false, outline: false, wantsInput: false, skipSwitcher: true, skipTaskbar: false, onAllDesktops: true },
+            kwin: { layer: OVERLAY_LAYER, special: false, popup: false, outline: false, wantsInput: false, skipSwitcher: kwinAtLeast(kwinVersion(), 6, 8), skipTaskbar: false, onAllDesktops: true },
         });
         expect(s.activeWindow).toBe(active);
 

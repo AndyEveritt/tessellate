@@ -146,7 +146,9 @@ export type OsdMessage =
     /** The selection holds count windows (1: back to the focused window alone). */
     | { readonly kind: "selected"; readonly count: number }
     /** How applying or restoring the key preset went (KeyPreset.qml shows these itself; "busy" shows nothing). */
-    | { readonly kind: "keyPreset"; readonly result: "applied" | "already" | "restored" | "nothing" | "failed" | "busy" };
+    | { readonly kind: "keyPreset"; readonly result: "applied" | "already" | "restored" | "nothing" | "failed" | "busy" }
+    /** Why Tessellate doesn't start here (src/controller/support.ts), shown as it is: main.qml sends it, not the controller. */
+    | { readonly kind: "unsupported"; readonly reason: string };
 
 /** Plasma's OSD (Osd.qml). Without plasmashell (a headless session) nothing shows and nothing fails. */
 export interface Osd {

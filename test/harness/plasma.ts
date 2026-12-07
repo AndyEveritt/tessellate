@@ -7,8 +7,10 @@
 // (KWIN-NOTES.md 157). The panel applet's tests (applet.itest.ts) use it.
 
 import type { ChildProcess } from "node:child_process";
-import { gvString } from "./dbus.js";
+import { ACTIVE, refresh, type A11yNode } from "./a11y.js";
+import { gvString, type SessionBus } from "./dbus.js";
 import { sleep, type KWinSession } from "./session.js";
+import { eventually } from "./state.js";
 
 const SHELL = "org.kde.plasmashell";
 
@@ -44,4 +46,18 @@ export async function addToPanel(session: KWinSession, plugin: string, globalSho
     const id = Number(await evaluatePlasmaScript(session, script));
     if (!Number.isInteger(id)) throw new Error(`plasmashell did not add ${plugin}\n${session.tail()}`);
     return id;
+}
+
+/**
+ * Waits until plasmashell (`shell`, its node on the accessibility bus `a11y`)
+ * has none of its windows active, as KWin has it once another window took
+ * the focus. An applet's popup hides itself when plasmashell's focus window
+ * changes to anything else (libplasma's PopupPlasmaWindow, with
+ * hideOnWindowDeactivate): opened while plasmashell has yet to hear that a
+ * window of its own lost the focus, such as the desktop's to a new window
+ * or a popup's just closed, it is hidden again before it maps
+ * (KWIN-NOTES.md 205). Call it before opening a popup by its key.
+ */
+export async function plasmaUnfocused(a11y: SessionBus, shell: A11yNode): Promise<void> {
+    await eventually("plasmashell to have no active window", async () => (await refresh(a11y, shell, 1)).children.every((w) => (w.states & ACTIVE) === 0), 30_000);
 }

@@ -20,7 +20,7 @@ license=('GPL-2.0-or-later')
 # KWin's QML has the rest too, but Arch lists what a package uses itself.
 # And the panel applet's: Plasma's shell with its QML modules (every Plasma
 # session has them), kwriteconfig6 (kconfig) and kcmshell6 (kcmutils).
-depends=('kwin>=6.8' 'kirigami' 'libplasma' 'qt6-declarative' 'plasma-workspace' 'plasma5support' 'kconfig' 'kcmutils')
+depends=('kwin>=6.7' 'kirigami' 'libplasma' 'qt6-declarative' 'plasma-workspace' 'plasma5support' 'kconfig' 'kcmutils')
 makedepends=('python')
 source=("$url/releases/download/v$_version/tessellate-$_version.tar.gz")
 sha256sums=('SKIP')

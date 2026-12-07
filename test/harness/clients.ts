@@ -5,7 +5,7 @@
 // command-line flags (see test/fixtures/test-window.qml). Identified by
 // caption, which tests keep unique.
 
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ChildProcess } from "node:child_process";
@@ -99,7 +99,10 @@ const CSD_ENV = { QT_WAYLAND_DISABLED_INTERFACES: "zxdg_decoration_manager_v1", 
 
 /**
  * The Qt 6 `qml` runtime: $TESSELLATE_QML_BIN, then qml6, qml-qt6 (Fedora) or
- * qml on PATH, then Qt's libexec dir. test/hw-check/probe.py mirrors this.
+ * qml on PATH, then Qt's libexec dir, links resolved: Qt names a window's app
+ * id after the file it runs from, and some versions don't resolve a link
+ * such as qml6 first (Plasma 6.7's Qt 6.12.0 makes it "test.a.qml6").
+ * test/hw-check/probe.py mirrors this.
  */
 export function resolveQmlRuntime(): string {
     const fromEnv = process.env.TESSELLATE_QML_BIN;
@@ -108,7 +111,7 @@ export function resolveQmlRuntime(): string {
     for (const name of ["qml6", "qml-qt6", "qml"]) {
         for (const dir of dirs) {
             const candidate = path.join(dir, name);
-            if (isExecutable(candidate)) return candidate;
+            if (isExecutable(candidate)) return realpathSync(candidate);
         }
     }
     for (const candidate of ["/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml"]) {

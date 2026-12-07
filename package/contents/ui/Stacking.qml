@@ -35,6 +35,17 @@ QtObject {
         }
     }
 
+    /**
+     * Takes KWin's window `w`, just added, for one of Tessellate's internal
+     * windows: keeps it out of Overview's window grid (skipSwitcher), as KWin
+     * 6.8 does for every internal window and 6.7 and older don't (KWIN-NOTES.md 39).
+     */
+    function adopt(w) {
+        if (!w.skipSwitcher) {
+            w.skipSwitcher = true;
+        }
+    }
+
     /** The scale internal windows render at: the largest output scale (KWIN-NOTES.md 46). */
     function renderScale() {
         return Math.max(1, ...toArray(KWin.Workspace.screens).map(s => s.devicePixelRatio));

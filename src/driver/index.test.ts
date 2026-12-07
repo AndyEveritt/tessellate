@@ -119,6 +119,16 @@ describe("Driver.apply", () => {
         expect(t.check()).toEqual([]);
     });
 
+    it("turns the root to the axis of a group made from its only child itself, so KWin's split needn't (it doesn't before 6.7.5, KWIN-NOTES.md 2)", () => {
+        for (const splitTurnsParent of [true, false]) {
+            const t = setup("a", { splitTurnsParent });
+            t.apply();
+            const column = split("x", "column", [slot("a", "a"), slot("b", "b")]);
+            t.apply(KEY, column);
+            expect([splitTurnsParent, t.root.layoutDirection, t.check(column)]).toEqual([splitTurnsParent, 2, []]);
+        }
+    });
+
     it("nests the focused window's tile in place for a new window", () => {
         const t = setup("row[a*, b]");
         t.apply();

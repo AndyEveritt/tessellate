@@ -20,7 +20,7 @@ import {
     type InputClient, type ProbeState, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const FOCUS = "Tessellate focus frame";
 const KIRIGAMI_HIGHLIGHT = "import QtQuick\nimport org.kde.kirigami as K\nQtObject { property var value: K.Theme.highlightColor }";
@@ -112,7 +112,7 @@ describeWithKWin("the focus frame and the selection highlight with KWin's effect
         await probe.waitFor((s) => !windowByCaption(s, SELECTION) && !!windowByCaption(s, FOCUS), { description: "no selection, the focus frame back" });
     });
 
-    it("draws the selection round its windows when a rotation follows a grow at once", async () => {
+    itWithOpenGL("draws the selection round its windows when a rotation follows a grow at once", async () => {
         const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
         const around = (s: ProbeState, captions: string[]) => {
             const rs = captions.map((c) => frameOf(s, c));

@@ -680,7 +680,8 @@ class FakeTile implements Tile {
         if (h) half.setWidth(this.rel.width / 2);
         else half.setHeight(this.rel.height / 2);
         if (parent && (parent.children.length < 2 || parent.direction === d)) {
-            parent.setDirection(d);
+            // KWin before 6.7.5 leaves the parent's direction as it was (KWIN-NOTES.md 2).
+            if (this.kwin.splitTurnsParent) parent.setDirection(d);
             this.setOwnGeometry(half);
             const next = half.copy();
             if (h) next.moveLeft(half.left + half.width);
@@ -917,6 +918,12 @@ export interface FakeKWinOptions {
     activities?: string[];
     /** Columns of Plasma's desktop grid (workspace.desktopGridSize.width); default: every desktop in one row. */
     desktopColumns?: number;
+    /**
+     * split() beside a parent's only child gives the parent its direction,
+     * as KWin 6.7.5 and later do; false models 6.7.0 to 6.7.4, which leave
+     * it as it was (KWIN-NOTES.md 2). Default true.
+     */
+    splitTurnsParent?: boolean;
 }
 
 export interface FakeWindowOptions {
@@ -1081,6 +1088,8 @@ export class FakeKWin {
     /** @internal Workspace::m_activeOutput, once something has set it. */
     activeOutput: Output | null = null;
     private readonly workspaceImpl: FakeWorkspace;
+    /** @internal FakeKWinOptions.splitTurnsParent. */
+    readonly splitTurnsParent: boolean;
 
     constructor(opts: FakeKWinOptions = {}) {
         const specs = opts.outputs ?? [{ name: "Virtual-0", geometry: { x: 0, y: 0, width: 1600, height: 900 } }];
@@ -1095,6 +1104,7 @@ export class FakeKWin {
         this.activities = (opts.activities ?? ["activity-1"]).slice();
         this.activity = this.activities[0]!;
         this.workspaceImpl = new FakeWorkspace(this);
+        this.splitTurnsParent = opts.splitTurnsParent ?? true;
         this.workspace = guarded<Workspace>(this.workspaceImpl, "workspace");
     }
 

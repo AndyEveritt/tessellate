@@ -79,6 +79,10 @@ When you fix one, or find a new one, update this file in the same change.
 - **Meta+F does nothing after a development build.** Builds from before Meta+F was its default saved the float action with no key. *Workaround:* set it under System Settings → Shortcuts → KWin → "Tessellate: Float or Tile Window or Selection". *Status:* affects development builds only.
 - **No translations.** Texts use the `tessellate` translation domain, but there are no translations yet. *Status:* not built.
 
+- **Plasma 6.7.0 and 6.7.1: the pointer follows focus only with the Zoom effect.** "Move the pointer to the focused window" uses KWin's "Center Pointer" actions, which these two releases have only while the Zoom effect is enabled. *Workaround:* keep Desktop Effects → Zoom enabled (the default), or update to 6.7.2. *Status:* accepted ([docs/kde-versions.md](kde-versions.md)).
+- **Plasma before 6.7 and X11 sessions aren't supported.** Tessellate doesn't start there, and says why on screen. *Status:* by design ([docs/kde-versions.md](kde-versions.md)).
+
 ## Not yet checked
 
+- **Plasma 6.7 on a real desktop.** The automated tests pass on 6.7, but its headless KWin can't take screenshots or run effects, so the frames' colours, Overview and animations there are unchecked. *Status:* to be checked on real hardware ([docs/kde-versions.md](kde-versions.md)); please report anything odd.
 - **Screens plugged in or out while running.** The automated tests run KWin with a fixed set of virtual screens. *Status:* to be checked on real hardware (Phase 7); please report anything odd, with a debug log.

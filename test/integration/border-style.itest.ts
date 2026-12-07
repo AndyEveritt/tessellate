@@ -10,12 +10,12 @@
 
 import path from "node:path";
 import { rmSync } from "node:fs";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect } from "vitest";
 import {
     KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, tilesFilled, windowByCaption, type ProbeState, type Rect,
 } from "../harness/index.js";
 import { installPackage, messagesFromPackage, STARTED, until } from "../harness/package.js";
-import { describeWithKWin } from "../harness/require-kwin.js";
+import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 
 const FOCUS = "Tessellate focus frame";
 const SELECTION = "Tessellate selection";
@@ -66,7 +66,7 @@ describeWithKWin("the frames' corners matching the windows", () => {
         await session?.stop();
     });
 
-    it("goes round the rounded corners Breeze gives a tiled window, and is square round one that draws its own title bar", async () => {
+    itWithOpenGL("goes round the rounded corners Breeze gives a tiled window, and is square round one that draws its own title bar", async () => {
         const own = await focus("bs-own");
         const breeze = frameOf(probe.latest(), "bs-breeze");
         const f = grow(own, BORDER);
@@ -81,7 +81,7 @@ describeWithKWin("the frames' corners matching the windows", () => {
             .toEqual([accent, BLACK, accent, BLACK]);
     });
 
-    it("rounds each corner of a selection as its window's", async () => {
+    itWithOpenGL("rounds each corner of a selection as its window's", async () => {
         await focus("bs-breeze");
         // Meta+U selects the active window's parent: both.
         await session.invokeShortcut("Tessellate Grow Selection");
