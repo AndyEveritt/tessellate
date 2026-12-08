@@ -207,7 +207,7 @@ the page saves them (contents/ui/Config.qml).
       <item row="6" column="1">
        <widget class="QLabel" name="maximumNote">
         <property name="text">
-         <string>For wide screens: the layout takes at most this much room per window, centred. One window is this size, two side by side are twice as wide, and enough of them fill the screen. Resizing moves the split between windows; the layout's outer edges stay where they are.</string>
+         <string>For wide screens: the layout takes at most this much room per window, centred. One window is this size, two side by side are twice as wide, and enough of them fill the screen. Resizing moves the split between windows; the layout's outer edges stay where they are. Never less than the smallest tiled window: a smaller value counts as the smallest.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>

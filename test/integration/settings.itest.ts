@@ -102,6 +102,22 @@ describeWithKWin("the settings page", () => {
         expect((await page()).loaded.widgets.borderWidth?.value).toBe(3);
     });
 
+    it("takes a largest width below the smallest, and Tessellate lays the windows out at the smallest", async () => {
+        // The page saves any value its spin box takes, whatever the smallest width is (config.ui says so).
+        const { applied } = await page({ maxWindowWidth: "200" });
+        expect(applied?.widgets.maxWindowWidth?.value).toBe(200);
+        expect(applied?.widgets.minimumWindowWidth?.value).toBe(360);
+        // Tessellate raises it to the smallest, 360: each window 360 wide, the two centred.
+        const s = await probe.waitFor((x) => {
+            const a = windowByCaption(x, "st-a")?.frame;
+            const b = windowByCaption(x, "st-b")?.frame;
+            return !!a && !!b && a.width < 400 && b.width < 400 && Math.abs(a.x + (b.x + b.width - a.x) / 2 - 640) <= 1;
+        }, { description: "st-a and st-b capped and centred" });
+        expect([windowByCaption(s, "st-a")!.frame.width, windowByCaption(s, "st-b")!.frame.width]).toEqual([360, 360]);
+        await page({ maxWindowWidth: "0" });
+        await tiled(8);
+    });
+
     itWithOpenGL("Apply changes the frame's colour and corners at once: a custom colour, a radius, then the accent colour matching the windows", async () => {
         const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
         const { applied } = await page({ useAccentColor: "false", borderColor: "#e91e63", borderRadius: "12" });
