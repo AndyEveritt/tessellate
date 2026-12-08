@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { commandArb, winArb, wsArb } from "./arbitraries.testing.js";
+import { capArb, commandArb, winArb, wsArb } from "./arbitraries.testing.js";
 import type { Command, Rotation } from "./commands.js";
 import type { DragPreview, DragView, DropTarget } from "./drop.js";
 import { Engine } from "./index.js";
@@ -174,8 +174,8 @@ describe("property: commands keep the invariants", () => {
             { maxLength: 100, size: "max" },
         );
         fc.assert(
-            fc.property(batches, fc.boolean(), fc.array(fc.tuple(fraction, fraction), { minLength: 1, maxLength: 16 }), (batches, joinActiveStack, points) => {
-                const engine = new Engine({ joinActiveStack });
+            fc.property(batches, fc.boolean(), fc.array(fc.tuple(fraction, fraction), { minLength: 1, maxLength: 16 }), capArb, (batches, joinActiveStack, points, maxWindowSize) => {
+                const engine = new Engine({ joinActiveStack, maxWindowSize });
                 const layouts = () => new Map([...engine.state.workspaces.keys()].map((k) => [k, JSON.stringify(engine.layout(k))]));
                 for (const [n, items] of batches.entries()) {
                     const before = structuredClone(engine.state);
@@ -289,7 +289,10 @@ describe("property: commands keep the invariants", () => {
                         expect(checkInvariants(engine.state)).toEqual([]);
                         expect([placed(engine.state), engine.rects(k).get(win)]).toEqual([was, target.rect]);
                         layouts().forEach((layout, key) => {
-                            if (!engine.state.workspaces.get(key)?.monocle && !(key === k && target.zone.kind === "stack")) expect(layout).toBe(shown.get(key));
+                            if (engine.state.workspaces.get(key)?.monocle || (key === k && target.zone.kind === "stack")) return;
+                            expect(layout).toBe(shown.get(key));
+                            // The driver puts a preview's layout where the drop's will be.
+                            if (preview.areas.has(key)) expect(preview.areas.get(key)).toEqual(engine.layoutArea(key));
                         });
                     });
                 }

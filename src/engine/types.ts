@@ -137,6 +137,14 @@ export interface EngineOptions {
      * (rules doc §6 rule 4: COSMIC's 360×240).
      */
     minWindowSize: { width: number; height: number };
+    /**
+     * The most each window's share of the layout spans, in logical px; 0 on
+     * an axis: no cap there (the default). It sizes the layout, centred in
+     * the work area (geometry.ts treeArea), never a window directly. In tile
+     * px: KWin's padding (the gap) is inside the tiles, so the controller,
+     * which knows the gap, adds it to the setting for frames of that size.
+     */
+    maxWindowSize: { width: number; height: number };
 }
 
 /** All engine state. Commands change it; nothing else does. */
@@ -178,7 +186,7 @@ export interface Snapshot {
 }
 
 export function createState(options: Partial<EngineOptions> = {}): EngineState {
-    return { workspaces: new Map(), windows: new Map(), options: { joinActiveStack: true, minWindowSize: { width: 360, height: 240 }, ...options }, nextId: 1, selection: null, trail: [] };
+    return { workspaces: new Map(), windows: new Map(), options: { joinActiveStack: true, minWindowSize: { width: 360, height: 240 }, maxWindowSize: { width: 0, height: 0 }, ...options }, nextId: 1, selection: null, trail: [] };
 }
 
 /** The one stable string encoding of a WorkspaceKey, for map keys. */

@@ -68,10 +68,10 @@ describe("directional focus (rules doc §4)", () => {
             return { ws, engine, key, from: findNode(ws.root, group?.id ?? "") as Location };
         };
         const f15 = left("row[column[a, b*], c]"); // row[column[a, b]*, c]
-        expect(focusFrom(f15.ws, f15.from, "right")).toEqual(win("c"));
+        expect(focusFrom(f15.ws, f15.from, "right", f15.engine.state.options.maxWindowSize)).toEqual(win("c"));
         // From the group's point (960,539), c(960,270) beats d(960,810); from b (960,809), d wins.
         const tall = left("row[column[a, b*], column[c, d]]");
-        expect(focusFrom(tall.ws, tall.from, "right")).toEqual(win("c"));
+        expect(focusFrom(tall.ws, tall.from, "right", tall.engine.state.options.maxWindowSize)).toEqual(win("c"));
         expect(tall.engine.focusTarget(tall.key, "right")).toEqual(win("d"));
     });
     it("reports the edge when nothing tiled here has focus", () => {

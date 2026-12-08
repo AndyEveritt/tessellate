@@ -26,6 +26,11 @@ const areaArb = fc.record({
     width: fc.integer({ min: 1, max: 4000 }),
     height: fc.integer({ min: 1, max: 3000 }),
 });
+/** EngineOptions.maxWindowSize: often none, else a cap on one axis or both (0: none there). */
+export const capArb = fc.oneof(
+    fc.constant({ width: 0, height: 0 }),
+    fc.record({ width: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 3000 })), height: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 2000 })) }),
+);
 const valueArb = fc.oneof(fc.double(), fc.integer({ min: -10, max: 2000 }));
 const reasonArb = fc.constantFrom("maximised" as const, "fullscreen" as const, "minimised" as const);
 

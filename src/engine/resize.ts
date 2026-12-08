@@ -6,7 +6,7 @@
 // through KWin.
 
 import type { ResizeCommand, ResizedCommand } from "./commands.js";
-import { rects } from "./geometry.js";
+import { rects, treeArea } from "./geometry.js";
 import { selectedNode } from "./selection.js";
 import { climb, renormalise } from "./tree.js";
 import { axisOf, isForward, wsKey, type Axis, type EngineOptions, type Node, type NodeId, type EngineState, type Rect } from "./types.js";
@@ -18,12 +18,14 @@ import { axisOf, isForward, wsKey, type Axis, type EngineOptions, type Node, typ
  * on the other side (it shrinks). Only the two children either side of the
  * split change (rule 2), and the shrinking one stops at the minimum its
  * windows need (rule 4; see minExtent). Pixels are those of rects() over the
- * work area (else the output); with neither, nothing changes.
+ * tree area in the work area (else the output); with neither, nothing
+ * changes. The tree area's outer edges stay (it depends on the tree's shape
+ * alone), so they act as the screen's edges do.
  */
 export function resize(state: EngineState, cmd: ResizeCommand): string[] {
     const ws = state.workspaces.get(wsKey(cmd.ws));
     const from = ws && selectedNode(state, ws);
-    const frame = ws && (ws.area ?? ws.outputGeometry);
+    const frame = ws && treeArea(ws, state.options.maxWindowSize, ws.area ?? ws.outputGeometry);
     const step = cmd.step ?? 48;
     // In monocle one window fills the screen: there is no visible split to move.
     if (!ws || ws.monocle || !from || !frame || !(step > 0 && Number.isFinite(step))) return [];
@@ -98,7 +100,8 @@ export function resized(state: EngineState, cmd: ResizedCommand): string[] {
         return r;
     };
     const top = measure(ws.root);
-    const frame = ws.area ?? ws.outputGeometry;
+    // The report's top box is the tree area's, not the whole work area's when the layout is capped.
+    const frame = treeArea(ws, state.options.maxWindowSize, ws.area ?? ws.outputGeometry);
     // Report units to logical px along each axis, for the minimum sizes.
     const scale = top && frame ? { row: frame.width / top.width, column: frame.height / top.height } : null;
     let changed = false;

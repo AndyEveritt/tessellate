@@ -90,7 +90,12 @@ export function put(ws: Workspace, loc: Location, node: Node): void {
     else ws.root = node;
 }
 
-/** How a split of node in ws's tree runs: by the shape of its rectangle in the work area (else the output). */
+/**
+ * How a split of node in ws's tree runs: by the shape of its rectangle in
+ * the work area (else the output). Not in the tree area of maxWindowSize:
+ * a capped window can be taller than wide even on an ultrawide screen,
+ * where a new window should widen the layout, beside it.
+ */
 export function splitAxis(ws: Workspace, node: Node): Axis {
     const frame = ws.area ?? ws.outputGeometry;
     return axisFor(frame && rects(ws.root, frame).get(node.id));
