@@ -29,9 +29,12 @@ describeWithKWin("the settings page", () => {
     const data = path.join(REPO_ROOT, "test-artifacts/.build/settings-data");
     const count = (line: string) => session.lines.filter((l) => l.endsWith(line)).length;
     const page = (set: Record<string, string> = {}) => settingsPage(session, data, "tessellate", set);
-    /** Writes a setting to kwinrc as kwriteconfig6 does, without the page. */
-    const kwinrc = (key: string, value: string) =>
-        run("kwriteconfig6", ["--file", "kwinrc", "--group", "Script-tessellate", "--key", key, value], { XDG_CONFIG_HOME: session.dirs.config });
+    /** Writes a setting to kwinrc as kwriteconfig6 does, without the page (null: deletes it); kreadconfig6 reads one. */
+    const kwinrc = (key: string, value: string | null) => run("kwriteconfig6", [
+        "--file", "kwinrc", "--group", "Script-tessellate", "--key", key, ...(value === null ? ["--delete"] : ["--", value]),
+    ], { XDG_CONFIG_HOME: session.dirs.config });
+    const readKwinrc = async (key: string) =>
+        (await run("kreadconfig6", ["--file", "kwinrc", "--group", "Script-tessellate", "--key", key], { XDG_CONFIG_HOME: session.dirs.config })).trim();
 
     /** st-a and st-b tiled side by side with this gap on the 1280 px output. */
     const tiled = (gap: number) => probe.waitFor((s) => {
@@ -75,12 +78,14 @@ describeWithKWin("the settings page", () => {
         expect(Object.keys(loaded.widgets).sort()).toEqual(Object.keys(SETTINGS).sort());
         const values = Object.fromEntries(Object.entries(loaded.widgets).map(([k, w]) => [k, w.value]));
         expect(values).toEqual({
-            gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1,
-            hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360,
+            gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", matchWindowCorners: true,
+            borderRadius: 8, hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360,
             minimumWindowHeight: 240, limitWindowWidth: false, maxWindowWidth: 1600, limitWindowHeight: false, maxWindowHeight: 1200, debug: false,
         });
-        // The colour field is off while the accent colour is used, and each largest size while it isn't limited (config.ui's connections).
-        expect([loaded.widgets.borderColor?.enabled, loaded.widgets.maxWindowWidth?.enabled, loaded.widgets.maxWindowHeight?.enabled]).toEqual([false, false, false]);
+        // The colour field is off while the accent colour is used, the radius while the windows' corners are matched,
+        // and each largest size while it isn't limited (config.ui's connections).
+        const enabled = ["borderColor", "borderRadius", "maxWindowWidth", "maxWindowHeight"].map((k) => loaded.widgets[k]?.enabled);
+        expect(enabled).toEqual([false, false, false, false]);
         // QUiLoader names a widget class it can't make; KConfigDialogManager, a widget with no setting.
         expect(stderr).not.toMatch(/QFormBuilder|unable to create|kcfg_/);
     });
@@ -132,8 +137,9 @@ describeWithKWin("the settings page", () => {
 
     itWithOpenGL("Apply changes the frame's colour and corners at once: a custom colour, a radius, then the accent colour matching the windows", async () => {
         const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
-        const { applied } = await page({ useAccentColor: "false", borderColor: "#e91e63", borderRadius: "12" });
+        const { applied } = await page({ useAccentColor: "false", borderColor: "#e91e63", matchWindowCorners: "false", borderRadius: "12" });
         expect(applied?.widgets.borderColor).toMatchObject({ value: "#e91e63", enabled: true });
+        expect(applied?.widgets.borderRadius).toMatchObject({ value: 12, enabled: true });
         // st-b is active: its frame is 3 px round it, 5 px from the screen's top and right edges.
         const b = windowByCaption(probe.latest(), "st-b")!.frame;
         const f = grow(b, 3);
@@ -143,10 +149,23 @@ describeWithKWin("the settings page", () => {
         await expectPixels("accent-square", [[f.x + 1, b.y + 200, accent], [f.x, f.y, accent]]);
         // Matching the windows: Breeze rounds st-b's corners, and the band follows them round, filling the
         // window's own transparent corner, the frame's outer corner the screen behind it.
-        await page({ borderRadius: "-1" });
-        await expectPixels("accent-match", [[f.x + 1, b.y + 200, accent], [b.x, b.y, accent], [f.x, f.y, "#000000"]]);
-        expect((await page()).loaded.widgets.borderColor).toMatchObject({ value: "#e91e63", enabled: false });
-        await page({ borderColor: "#3daee9" });
+        const match: [number, number, string][] = [[f.x + 1, b.y + 200, accent], [b.x, b.y, accent], [f.x, f.y, "#000000"]];
+        await page({ matchWindowCorners: "true" });
+        await expectPixels("accent-match", match);
+        const { loaded } = await page();
+        expect(loaded.widgets.borderColor).toMatchObject({ value: "#e91e63", enabled: false });
+        expect(loaded.widgets.borderRadius).toMatchObject({ value: 0, enabled: false });
+        // Before the checkbox, borderRadius=-1 matched: it still does, as the page shows it (checked, the default; -1 shown as 0).
+        await kwinrc("matchWindowCorners", null);
+        await kwinrc("borderRadius", "-1");
+        const old = (await page()).loaded.widgets;
+        expect([old.matchWindowCorners?.value, old.borderRadius]).toEqual([true, { class: "QSpinBox", value: 0, enabled: false }]);
+        await expectPixels("old-match", match);
+        // Unchecked, the page writes the 0 it showed, and Tessellate draws square corners.
+        await page({ matchWindowCorners: "false" });
+        expect([await readKwinrc("matchWindowCorners"), await readKwinrc("borderRadius")]).toEqual(["false", "0"]);
+        await expectPixels("old-unmatched", [[f.x + 1, b.y + 200, accent], [f.x, f.y, accent]]);
+        await page({ matchWindowCorners: "true", borderRadius: "8", borderColor: "#3daee9" });
     });
 
     it("floats the windows of a class put in the list, Meta+F tiling one, and tiles them again when it is taken out", async () => {
