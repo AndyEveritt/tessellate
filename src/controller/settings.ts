@@ -85,8 +85,9 @@ export const SETTINGS = {
     floatingClasses: { type: "String", default: "" },
     keyboardResizeStep: { type: "Int", default: 48, min: 8, max: 400 },
     // Each size has a unit of its own, and a value for each unit, so switching units never reinterprets one.
-    // A percentage is of the work area, as each window's share with its gap: at least 25% is at most four
-    // windows across (or down); at most 50% wide is two windows filling the screen, 100% high one row.
+    // A percentage is of the work area, as each window's share with its gap. Defaults: resizing stops at a
+    // quarter of the screen (as four windows side by side share it); at most 50% wide is two windows filling
+    // the screen, the usual wide-screen choice; 100% high is no limit in effect until the user lowers it.
     minimumWindowWidth: { type: "Int", default: 360, min: 100, max: 2000 },
     minimumWindowWidthUnit: { type: "Enum", default: "Pixels", choices: SIZE_UNITS },
     minimumWindowWidthPercent: { type: "Int", default: 25, min: 5, max: 100 },

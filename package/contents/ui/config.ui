@@ -213,7 +213,7 @@ soon as the page saves them (contents/ui/Config.qml).
       <item row="5" column="1">
        <widget class="QLabel" name="minimumNote">
         <property name="text">
-         <string>Resizing with the keyboard or by dragging an edge stops at this size. A percentage is of the screen without its panels, as each window's share with its gap: at least 25% wide is at most four windows side by side.</string>
+         <string>Resizing with the keyboard or by dragging an edge stops at this size. A percentage is of the screen without its panels, as each window's share with its gap: at least 25% wide, resizing stops at a quarter of the screen.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
