@@ -39,7 +39,8 @@ export interface Settings {
     /**
      * The most a tiled window's frame spans, in logical px, as its share of
      * a layout centred on the screen (PLAN.md, Maximum window size); 0: no
-     * limit. Never below the matching minimum.
+     * limit (limitWindowWidth, limitWindowHeight off). Never below the
+     * matching minimum.
      */
     maxWindowWidth: number;
     maxWindowHeight: number;
@@ -48,7 +49,7 @@ export interface Settings {
 }
 
 type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight" | "maxWindowWidth" | "maxWindowHeight";
-type BoolKey = "useAccentColor" | "hideTitleBars" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "debug";
+type BoolKey = "useAccentColor" | "hideTitleBars" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "limitWindowWidth" | "limitWindowHeight" | "debug";
 
 /** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
 export const SETTINGS = {
@@ -68,9 +69,11 @@ export const SETTINGS = {
     keyboardResizeStep: { type: "Int", default: 48, min: 8, max: 400 },
     minimumWindowWidth: { type: "Int", default: 360, min: 100, max: 2000 },
     minimumWindowHeight: { type: "Int", default: 240, min: 100, max: 2000 },
-    // 0: no limit.
-    maxWindowWidth: { type: "Int", default: 0, min: 0, max: 16384 },
-    maxWindowHeight: { type: "Int", default: 0, min: 0, max: 16384 },
+    // Each limit has a checkbox of its own, not a special value (0: no limit).
+    limitWindowWidth: { type: "Bool", default: false },
+    maxWindowWidth: { type: "Int", default: 1600, min: 100, max: 16384 },
+    limitWindowHeight: { type: "Bool", default: false },
+    maxWindowHeight: { type: "Int", default: 1200, min: 100, max: 16384 },
     debug: { type: "Bool", default: false },
 } as const;
 
@@ -121,9 +124,9 @@ export function classesFor(raw: unknown): string[] {
     return out;
 }
 
-/** A maximum: 0 (no limit), or at least the matching minimum. */
-function atLeast(max: number, min: number): number {
-    return max === 0 ? 0 : Math.max(max, min);
+/** A maximum: 0 (no limit) when its limit is off, else at least the matching minimum. */
+function maximum(limit: boolean, max: number, min: number): number {
+    return limit ? Math.max(max, min) : 0;
 }
 
 /** Every setting from read(key) (a raw kwinrc value, or undefined when unset), checked and clamped. */
@@ -146,8 +149,8 @@ export function readSettings(read: (key: string) => unknown): Settings {
         keyboardResizeStep: int("keyboardResizeStep", read("keyboardResizeStep")),
         minimumWindowWidth,
         minimumWindowHeight,
-        maxWindowWidth: atLeast(int("maxWindowWidth", read("maxWindowWidth")), minimumWindowWidth),
-        maxWindowHeight: atLeast(int("maxWindowHeight", read("maxWindowHeight")), minimumWindowHeight),
+        maxWindowWidth: maximum(bool("limitWindowWidth", read("limitWindowWidth")), int("maxWindowWidth", read("maxWindowWidth")), minimumWindowWidth),
+        maxWindowHeight: maximum(bool("limitWindowHeight", read("limitWindowHeight")), int("maxWindowHeight", read("maxWindowHeight")), minimumWindowHeight),
         debug: bool("debug", read("debug")),
     };
 }

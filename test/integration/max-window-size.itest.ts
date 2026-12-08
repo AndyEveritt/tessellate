@@ -3,14 +3,14 @@
 //
 // The maximum window size settings (PLAN.md, Maximum window size) in a real
 // KWin with Tessellate installed, on a 2560x1080 output: with
-// maxWindowWidth=1000 one window is 1000 px wide in the middle, a second
-// widens the layout to two, and a third fills the screen. Inside the layout
-// keyboard resize and drags move the split; its outer edges stay, by
-// keyboard and by mouse, across and down. Monocle shows one window at the
-// cap; maximise isn't capped. A change of the setting re-lays out at once,
-// and 0 takes the spacer tiles away; after a KWin restart the setting still
-// holds. The tests share the session and run in order. Every assertion is
-// on what the probe reports.
+// limitWindowWidth on and maxWindowWidth=1000 one window is 1000 px wide in
+// the middle, a second widens the layout to two, and a third fills the
+// screen. Inside the layout keyboard resize and drags move the split; its
+// outer edges stay, by keyboard and by mouse, across and down. Monocle shows
+// one window at the cap; maximise isn't capped. A change of the setting
+// re-lays out at once, and turning the limit off takes the spacer tiles
+// away; after a KWin restart the setting still holds. The tests share the
+// session and run in order. Every assertion is on what the probe reports.
 
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -56,7 +56,7 @@ describeWithKWin("the maximum window size in a real KWin", () => {
         const sized = captions.every((c) => near(frame(s, c).width, width) && near(frame(s, c).height, height ?? HEIGHT - 2 * GAP));
         return sized && centred(span(s, captions)) && spacers(s) > 0;
     }, { description });
-    const setting = async (key: string, value: number) => {
+    const setting = async (key: string, value: number | boolean) => {
         await run("kwriteconfig6", ["--file", "kwinrc", "--group", "Script-tessellate", "--key", key, String(value)], { XDG_CONFIG_HOME: session.dirs.config });
     };
     const open = async (title: string) => {
@@ -107,7 +107,7 @@ describeWithKWin("the maximum window size in a real KWin", () => {
         rmSync(data, { recursive: true, force: true });
         mainQml = await installPackage(data);
         session = await KWinSession.start({
-            name: "max-window-size", outputs: 1, width: WIDTH, height: HEIGHT, kwinrc: ["[Script-tessellate]", "maxWindowWidth=1000"],
+            name: "max-window-size", outputs: 1, width: WIDTH, height: HEIGHT, kwinrc: ["[Script-tessellate]", "limitWindowWidth=true", "maxWindowWidth=1000"],
         });
         probe = await Probe.load(session);
         input = await inputFor(session);
@@ -197,6 +197,7 @@ describeWithKWin("the maximum window size in a real KWin", () => {
 
     it("caps the height too, and refuses a drag of the layout's bottom edge", async () => {
         await setting("maxWindowHeight", 600);
+        await setting("limitWindowHeight", true);
         const s = await probe.waitFor((x) => placed(["a", "b"])(x) && ["a", "b"].every((c) => near(frame(x, c).height, 600)) && centred(span(x, ["a", "b"])), {
             description: "a and b 600 px high, centred",
         });
@@ -206,14 +207,14 @@ describeWithKWin("the maximum window size in a real KWin", () => {
         await at(["a", "b"], before, "a and b where they were");
         expect(await spanMoved(["a", "b"], span(s, ["a", "b"]), mark)).toBe(false);
         await screenshot(session, "2-height");
-        await setting("maxWindowHeight", 0);
+        await setting("limitWindowHeight", false);
         await probe.waitFor((x) => placed(["a", "b"])(x) && near(frame(x, "a").height, HEIGHT - 2 * GAP), { description: "a and b full height" });
     });
 
-    it("a new width re-lays out at once, and 0 takes the spacers away", async () => {
+    it("a new width re-lays out at once, and turning the limit off takes the spacers away", async () => {
         await setting("maxWindowWidth", 1200);
         await capped(["a", "b"], 1200, null, "a and b 1200 px wide, centred");
-        await setting("maxWindowWidth", 0);
+        await setting("limitWindowWidth", false);
         const s = await probe.waitFor((x) => placed(["a", "b"])(x) && spacers(x) === 0 && near(span(x, ["a", "b"]).width, WIDTH - 2 * GAP), {
             description: "a and b filling the screen, with no spacer",
         });
@@ -222,6 +223,7 @@ describeWithKWin("the maximum window size in a real KWin", () => {
 
     it("after a KWin restart the setting still holds", async () => {
         await setting("maxWindowWidth", 1000);
+        await setting("limitWindowWidth", true);
         await capped(["a", "b"], 1000, null, "a and b 1000 px wide again");
         await session.restart();
         windows.clear();

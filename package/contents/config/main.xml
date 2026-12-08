@@ -89,16 +89,24 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <min>100</min>
             <max>2000</max>
         </entry>
+        <entry name="limitWindowWidth" type="Bool">
+            <label>Limit the width a tiled window is laid out at to maxWindowWidth</label>
+            <default>false</default>
+        </entry>
         <entry name="maxWindowWidth" type="Int">
-            <label>Largest width a tiled window is laid out at, in logical pixels; 0 for no limit</label>
-            <default>0</default>
-            <min>0</min>
+            <label>Largest width a tiled window is laid out at, in logical pixels, when limitWindowWidth is on; never less than the smallest width</label>
+            <default>1600</default>
+            <min>100</min>
             <max>16384</max>
         </entry>
+        <entry name="limitWindowHeight" type="Bool">
+            <label>Limit the height a tiled window is laid out at to maxWindowHeight</label>
+            <default>false</default>
+        </entry>
         <entry name="maxWindowHeight" type="Int">
-            <label>Largest height a tiled window is laid out at, in logical pixels; 0 for no limit</label>
-            <default>0</default>
-            <min>0</min>
+            <label>Largest height a tiled window is laid out at, in logical pixels, when limitWindowHeight is on; never less than the smallest height</label>
+            <default>1200</default>
+            <min>100</min>
             <max>16384</max>
         </entry>
         <entry name="debug" type="Bool">

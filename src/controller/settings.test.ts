@@ -51,7 +51,8 @@ describe("settings", () => {
             gap: "12", highlight: "diminactive", borderWidth: 4, useAccentColor: "false", borderColor: "#E91E63", borderRadius: "0",
             hideTitleBars: "yes", joinActiveStack: "False",
             moveCrossesScreens: "true", pointerFollowsFocus: "yes", floatingClasses: "Steam\norg.kde.kcalc", keyboardResizeStep: "100",
-            minimumWindowWidth: "400", minimumWindowHeight: 300, maxWindowWidth: "1200", maxWindowHeight: 900, debug: true,
+            minimumWindowWidth: "400", minimumWindowHeight: 300, limitWindowWidth: "true", maxWindowWidth: "1200", limitWindowHeight: true, maxWindowHeight: 900,
+            debug: true,
         };
         expect(readSettings((k) => kwinrc[k])).toEqual({
             gap: 12, highlight: "DimInactive", borderWidth: 4, useAccentColor: false, borderColor: "#e91e63", borderRadius: 0,
@@ -64,8 +65,10 @@ describe("settings", () => {
     it("clamp numbers to main.xml's ranges, round them, and take the default for anything else", () => {
         const read = (value: unknown) => readSettings((k) => (k === "highlight" || k === "floatingClasses" ? undefined : value));
         expect(read("5000")).toMatchObject({ gap: 64, borderWidth: 16, borderRadius: 32, keyboardResizeStep: 400, minimumWindowWidth: 2000, minimumWindowHeight: 2000 });
-        expect(read("20000")).toMatchObject({ maxWindowWidth: 16384, maxWindowHeight: 16384 });
-        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, borderRadius: -1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100, maxWindowWidth: 0, maxWindowHeight: 0 });
+        const limited = (value: unknown) => readSettings((k) => (k.startsWith("limit") ? "true" : k === "highlight" || k === "floatingClasses" ? undefined : value));
+        expect(limited("20000")).toMatchObject({ maxWindowWidth: 16384, maxWindowHeight: 16384 });
+        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, borderRadius: -1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
+        expect(limited(-5)).toMatchObject({ minimumWindowWidth: 100, minimumWindowHeight: 100, maxWindowWidth: 100, maxWindowHeight: 100 });
         expect(read(" 50.6 ")).toMatchObject({ gap: 51, borderWidth: 16, keyboardResizeStep: 51 });
         for (const junk of ["", "wide", null, Infinity, {}, "maybe"]) expect(read(junk)).toEqual(DEFAULT_SETTINGS);
         expect(read("1")).toMatchObject({ hideTitleBars: true, joinActiveStack: true, debug: true });
@@ -77,14 +80,22 @@ describe("settings", () => {
         expect([gap(4, 3), gap(0, 3), gap(-3, 3), gap(5, 3), gap(8, 10), gap(8, 4), gap(0, 1)]).toEqual([5, 5, 5, 5, 12, 8, 3]);
     });
 
-    it("keep a maximum window size at least the minimum, and 0 as no limit", () => {
+    it("limit a window's size only on an axis whose limit is on (0: no limit), and never below the minimum", () => {
         const max = (raw: Record<string, unknown>) => {
             const s = readSettings((k) => raw[k]);
             return [s.maxWindowWidth, s.maxWindowHeight];
         };
-        expect(max({ maxWindowWidth: 200, maxWindowHeight: 100 })).toEqual([360, 240]);
-        expect(max({ maxWindowWidth: 0, maxWindowHeight: 1000, minimumWindowHeight: 1200 })).toEqual([0, 1200]);
-        expect(max({ maxWindowWidth: 1000, maxWindowHeight: 700 })).toEqual([1000, 700]);
+        const on = { limitWindowWidth: "true", limitWindowHeight: "true" };
+        // Off by default, whatever the values.
+        expect(max({ maxWindowWidth: 1000, maxWindowHeight: 700 })).toEqual([0, 0]);
+        expect(max({ limitWindowWidth: "false", maxWindowWidth: 1000, limitWindowHeight: "junk", maxWindowHeight: 700 })).toEqual([0, 0]);
+        // On: the value, or the default without one.
+        expect(max({ ...on, maxWindowWidth: 1000, maxWindowHeight: 700 })).toEqual([1000, 700]);
+        expect(max(on)).toEqual([1600, 1200]);
+        expect(max({ limitWindowHeight: "true", maxWindowWidth: 1000, maxWindowHeight: 700 })).toEqual([0, 700]);
+        // Below the minimum (written with kwriteconfig6, say): raised to it.
+        expect(max({ ...on, maxWindowWidth: 200, maxWindowHeight: 100 })).toEqual([360, 240]);
+        expect(max({ ...on, maxWindowHeight: 1000, minimumWindowHeight: 1200 })).toEqual([1600, 1200]);
     });
 
     it("take a colour as #rrggbb, #rgb or KConfig's r,g,b, in lower case; anything else is the default", () => {

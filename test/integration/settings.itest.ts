@@ -15,7 +15,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import {
     KWinSession, openTestWindow, Probe, readPng, REPO_ROOT, screenshot, settingsPage, windowByCaption, type ProbeState, type Rect,
 } from "../harness/index.js";
-import { installPackage, messagesFromPackage, STARTED, STOPPED, until } from "../harness/package.js";
+import { installPackage, messagesFromPackage, run, STARTED, STOPPED, until } from "../harness/package.js";
 import { describeWithKWin, itWithOpenGL } from "../harness/require-kwin.js";
 import { SETTINGS } from "../../src/controller/settings.js";
 
@@ -29,6 +29,9 @@ describeWithKWin("the settings page", () => {
     const data = path.join(REPO_ROOT, "test-artifacts/.build/settings-data");
     const count = (line: string) => session.lines.filter((l) => l.endsWith(line)).length;
     const page = (set: Record<string, string> = {}) => settingsPage(session, data, "tessellate", set);
+    /** Writes a setting to kwinrc as kwriteconfig6 does, without the page. */
+    const kwinrc = (key: string, value: string) =>
+        run("kwriteconfig6", ["--file", "kwinrc", "--group", "Script-tessellate", "--key", key, value], { XDG_CONFIG_HOME: session.dirs.config });
 
     /** st-a and st-b tiled side by side with this gap on the 1280 px output. */
     const tiled = (gap: number) => probe.waitFor((s) => {
@@ -74,10 +77,10 @@ describeWithKWin("the settings page", () => {
         expect(values).toEqual({
             gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1,
             hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360,
-            minimumWindowHeight: 240, maxWindowWidth: 0, maxWindowHeight: 0, debug: false,
+            minimumWindowHeight: 240, limitWindowWidth: false, maxWindowWidth: 1600, limitWindowHeight: false, maxWindowHeight: 1200, debug: false,
         });
-        // The colour field is off while the accent colour is used (config.ui's connection).
-        expect(loaded.widgets.borderColor?.enabled).toBe(false);
+        // The colour field is off while the accent colour is used, and each largest size while it isn't limited (config.ui's connections).
+        expect([loaded.widgets.borderColor?.enabled, loaded.widgets.maxWindowWidth?.enabled, loaded.widgets.maxWindowHeight?.enabled]).toEqual([false, false, false]);
         // QUiLoader names a widget class it can't make; KConfigDialogManager, a widget with no setting.
         expect(stderr).not.toMatch(/QFormBuilder|unable to create|kcfg_/);
     });
@@ -102,19 +105,28 @@ describeWithKWin("the settings page", () => {
         expect((await page()).loaded.widgets.borderWidth?.value).toBe(3);
     });
 
-    it("takes a largest width below the smallest, and Tessellate lays the windows out at the smallest", async () => {
-        // The page saves any value its spin box takes, whatever the smallest width is (config.ui says so).
-        const { applied } = await page({ maxWindowWidth: "200" });
-        expect(applied?.widgets.maxWindowWidth?.value).toBe(200);
-        expect(applied?.widgets.minimumWindowWidth?.value).toBe(360);
-        // Tessellate raises it to the smallest, 360: each window 360 wide, the two centred.
-        const s = await probe.waitFor((x) => {
+    it("limits the largest width with its checkbox, and Tessellate lays the windows out at it, never below the smallest", async () => {
+        /** Waits until st-a and st-b are each `width` wide, centred together. */
+        const capped = (width: number) => probe.waitFor((x) => {
             const a = windowByCaption(x, "st-a")?.frame;
             const b = windowByCaption(x, "st-b")?.frame;
-            return !!a && !!b && a.width < 400 && b.width < 400 && Math.abs(a.x + (b.x + b.width - a.x) / 2 - 640) <= 1;
-        }, { description: "st-a and st-b capped and centred" });
-        expect([windowByCaption(s, "st-a")!.frame.width, windowByCaption(s, "st-b")!.frame.width]).toEqual([360, 360]);
-        await page({ maxWindowWidth: "0" });
+            return !!a && !!b && a.width === width && b.width === width && Math.abs(a.x + (b.x + b.width - a.x) / 2 - 640) <= 1;
+        }, { description: `st-a and st-b ${width} px wide, centred` });
+        // The checkbox turns its spin box on (config.ui's connection). The page saves any value the spin box
+        // takes, whatever the smallest width is (a spin box's minimum can't follow another's there; config.ui says so).
+        let { applied } = await page({ limitWindowWidth: "true", maxWindowWidth: "200" });
+        expect(applied?.widgets.maxWindowWidth).toMatchObject({ value: 200, enabled: true });
+        expect(applied?.widgets.maxWindowHeight?.enabled).toBe(false);
+        // Tessellate raises it to the smallest, 360: each window 360 wide, the two centred.
+        await capped(360);
+        // Likewise for a value written without the page, below a smallest width written meanwhile.
+        await kwinrc("minimumWindowWidth", "500");
+        await kwinrc("maxWindowWidth", "400");
+        await capped(500);
+        expect((await page()).loaded.widgets.maxWindowWidth).toMatchObject({ value: 400, enabled: true });
+        await kwinrc("minimumWindowWidth", "360");
+        ({ applied } = await page({ limitWindowWidth: "false" }));
+        expect(applied?.widgets.maxWindowWidth?.enabled).toBe(false);
         await tiled(8);
     });
 
