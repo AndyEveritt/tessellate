@@ -261,6 +261,11 @@ export class Drag {
         return this.applied?.layouts.get(k);
     }
 
+    /** The rectangle the layout the preview last applied fills on workspace k (DragPreview.areas), where layout(k) gives one. */
+    area(k: string): Rect | null {
+        return this.applied?.areas.get(k) ?? null;
+    }
+
     /** The drag is over: the wsKeys of the workspaces its preview changed, which get the engine's layouts again. */
     end(): string[] {
         const keys = [...(this.applied?.layouts.keys() ?? [])];
