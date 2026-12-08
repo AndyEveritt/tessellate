@@ -10,8 +10,10 @@ widget to that setting (KConfigDialogManager; KWIN-NOTES.md 131), so only
 Qt's own widgets are used: KDE's would need Qt Designer plugins that not
 every distribution installs: the border colour is a text field for #rrggbb
 (KDE's KColorButton is such a widget), turned off while the accent colour
-is used (the connection below). Tessellate rereads the settings as soon as
-the page saves them (contents/ui/Config.qml).
+is used, and each largest size while it isn't limited (the connections
+below; a spin box's setMinimum isn't a slot, so the largest size can't
+follow the smallest here: settings.ts raises it). Tessellate rereads the
+settings as soon as the page saves them (contents/ui/Config.qml).
 -->
 <ui version="4.0">
  <class>TessellateConfig</class>
@@ -152,18 +154,28 @@ the page saves them (contents/ui/Config.qml).
       <item row="5" column="1">
        <layout class="QHBoxLayout" name="maximumLayout">
         <item>
+         <widget class="QCheckBox" name="kcfg_limitWindowWidth">
+          <property name="text">
+           <string>At &amp;most</string>
+          </property>
+          <property name="accessibleName">
+           <string>Limit the width</string>
+          </property>
+         </widget>
+        </item>
+        <item>
          <widget class="QSpinBox" name="kcfg_maxWindowWidth">
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
           <property name="accessibleName">
            <string>Largest width</string>
           </property>
           <property name="suffix">
            <string> px wide</string>
           </property>
-          <property name="specialValueText">
-           <string>No limit</string>
-          </property>
           <property name="minimum">
-           <number>0</number>
+           <number>100</number>
           </property>
           <property name="maximum">
            <number>16384</number>
@@ -174,18 +186,28 @@ the page saves them (contents/ui/Config.qml).
          </widget>
         </item>
         <item>
+         <widget class="QCheckBox" name="kcfg_limitWindowHeight">
+          <property name="text">
+           <string>At m&amp;ost</string>
+          </property>
+          <property name="accessibleName">
+           <string>Limit the height</string>
+          </property>
+         </widget>
+        </item>
+        <item>
          <widget class="QSpinBox" name="kcfg_maxWindowHeight">
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
           <property name="accessibleName">
            <string>Largest height</string>
           </property>
           <property name="suffix">
            <string> px high</string>
           </property>
-          <property name="specialValueText">
-           <string>No limit</string>
-          </property>
           <property name="minimum">
-           <number>0</number>
+           <number>100</number>
           </property>
           <property name="maximum">
            <number>16384</number>
@@ -207,7 +229,7 @@ the page saves them (contents/ui/Config.qml).
       <item row="6" column="1">
        <widget class="QLabel" name="maximumNote">
         <property name="text">
-         <string>For wide screens: the layout takes at most this much room per window, centred. One window is this size, two side by side are twice as wide, and enough of them fill the screen. Resizing moves the split between windows; the layout's outer edges stay where they are. Never less than the smallest tiled window: a smaller value counts as the smallest.</string>
+         <string>For wide screens: the layout takes at most this much room per window, centred. One window is this size, two side by side are twice as wide, and enough of them fill the screen. Resizing moves the split between windows; the layout's outer edges stay where they are. A value below the smallest tiled window counts as the smallest.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
@@ -490,6 +512,18 @@ the page saves them (contents/ui/Config.qml).
    <signal>toggled(bool)</signal>
    <receiver>kcfg_borderColor</receiver>
    <slot>setDisabled(bool)</slot>
+  </connection>
+  <connection>
+   <sender>kcfg_limitWindowWidth</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>kcfg_maxWindowWidth</receiver>
+   <slot>setEnabled(bool)</slot>
+  </connection>
+  <connection>
+   <sender>kcfg_limitWindowHeight</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>kcfg_maxWindowHeight</receiver>
+   <slot>setEnabled(bool)</slot>
   </connection>
  </connections>
 </ui>

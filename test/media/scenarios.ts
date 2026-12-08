@@ -331,7 +331,7 @@ export const SCENARIOS: Scenario[] = [
         // third fills the screen.
         name: "wide",
         takes: ["wide"],
-        stage: { name: "wide", width: 1248, height: 520, kwinrc: ["[Script-tessellate]", "maxWindowWidth=440"] },
+        stage: { name: "wide", width: 1248, height: 520, kwinrc: ["[Script-tessellate]", "limitWindowWidth=true", "maxWindowWidth=440"] },
         async run(stage) {
             await stage.clip("wide", stage.screen, async (clip) => {
                 await clip.hold(700);
