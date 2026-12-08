@@ -98,6 +98,29 @@ describe("settings", () => {
         expect(max({ ...on, maxWindowHeight: 1000, minimumWindowHeight: 1200 })).toEqual([1600, 1200]);
     });
 
+    it("take each window size in its own unit, px or a percentage of the work area, each unit keeping its own value", () => {
+        const sizes = (raw: Record<string, unknown>) => {
+            const s = readSettings((k) => raw[k]);
+            return [s.minimumWindowWidth, s.minimumWindowHeight, s.maxWindowWidth, s.maxWindowHeight];
+        };
+        const on = { limitWindowWidth: "true", limitWindowHeight: "true" };
+        // Pixels by default, with the px values whatever the percentages are.
+        expect(sizes({ ...on, minimumWindowWidthPercent: "30", maxWindowWidthPercent: "40" })).toEqual([360, 240, 1600, 1200]);
+        // Percent (in any case) takes the percentage, as a fraction, and leaves the px value aside.
+        const percent = { minimumWindowWidthUnit: "Percent", minimumWindowHeightUnit: "percent", maxWindowWidthUnit: " PERCENT ", maxWindowHeightUnit: "Percent" };
+        expect(sizes({ ...on, ...percent, minimumWindowWidth: "500" })).toEqual([{ fraction: 0.25 }, { fraction: 0.25 }, { fraction: 0.5 }, { fraction: 1 }]);
+        expect(sizes({ ...on, ...percent, minimumWindowWidthPercent: "20", minimumWindowHeightPercent: 33, maxWindowWidthPercent: "33.4", maxWindowHeightPercent: "75" }))
+            .toEqual([{ fraction: 0.2 }, { fraction: 0.33 }, { fraction: 0.33 }, { fraction: 0.75 }]);
+        // Clamped to 5..100; an unknown unit is Pixels.
+        expect(sizes({ ...on, ...percent, minimumWindowWidthPercent: "1", maxWindowWidthPercent: "250", minimumWindowHeightUnit: "inches" }))
+            .toEqual([{ fraction: 0.05 }, 240, { fraction: 1 }, { fraction: 1 }]);
+        // A limit that is off is no limit (0), whatever its unit.
+        expect(sizes({ ...percent }).slice(2)).toEqual([0, 0]);
+        // With mixed units the largest isn't raised here: the engine raises it per screen, once resolved.
+        expect(sizes({ ...on, maxWindowWidthUnit: "Percent", maxWindowWidthPercent: "5", minimumWindowHeightUnit: "Percent", maxWindowHeight: "100" }))
+            .toEqual([360, { fraction: 0.25 }, { fraction: 0.05 }, 100]);
+    });
+
     it("match the windows' corners by default, and take an old borderRadius=-1 (matching, before the checkbox) as the page shows it", () => {
         const corners = (raw: Record<string, unknown>) => {
             const s = readSettings((k) => raw[k]);

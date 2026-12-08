@@ -82,36 +82,92 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <max>400</max>
         </entry>
         <entry name="minimumWindowWidth" type="Int">
-            <label>Smallest width a tiled window is resized to, in logical pixels</label>
+            <label>Smallest width a tiled window is resized to, in logical pixels (minimumWindowWidthUnit Pixels)</label>
             <default>360</default>
             <min>100</min>
             <max>2000</max>
         </entry>
+        <entry name="minimumWindowWidthUnit" type="Enum">
+            <label>Whether the smallest tiled window width is minimumWindowWidth (Pixels) or minimumWindowWidthPercent (Percent)</label>
+            <choices>
+                <choice name="Pixels"/>
+                <choice name="Percent"/>
+            </choices>
+            <default>Pixels</default>
+        </entry>
+        <entry name="minimumWindowWidthPercent" type="Int">
+            <label>The smallest tiled window width, in percent of the screen's work area, as a window's share with its gap</label>
+            <default>25</default>
+            <min>5</min>
+            <max>100</max>
+        </entry>
         <entry name="minimumWindowHeight" type="Int">
-            <label>Smallest height a tiled window is resized to, in logical pixels</label>
+            <label>Smallest height a tiled window is resized to, in logical pixels (minimumWindowHeightUnit Pixels)</label>
             <default>240</default>
             <min>100</min>
             <max>2000</max>
         </entry>
+        <entry name="minimumWindowHeightUnit" type="Enum">
+            <label>Whether the smallest tiled window height is minimumWindowHeight (Pixels) or minimumWindowHeightPercent (Percent)</label>
+            <choices>
+                <choice name="Pixels"/>
+                <choice name="Percent"/>
+            </choices>
+            <default>Pixels</default>
+        </entry>
+        <entry name="minimumWindowHeightPercent" type="Int">
+            <label>The smallest tiled window height, in percent of the screen's work area, as a window's share with its gap</label>
+            <default>25</default>
+            <min>5</min>
+            <max>100</max>
+        </entry>
         <entry name="limitWindowWidth" type="Bool">
-            <label>Limit the width a tiled window is laid out at to maxWindowWidth</label>
+            <label>Limit the width a tiled window is laid out at to maxWindowWidth or maxWindowWidthPercent</label>
             <default>false</default>
         </entry>
         <entry name="maxWindowWidth" type="Int">
-            <label>Largest width a tiled window is laid out at, in logical pixels, when limitWindowWidth is on; never less than the smallest width</label>
+            <label>Largest width a tiled window is laid out at, in logical pixels (maxWindowWidthUnit Pixels), when limitWindowWidth is on; never less than the smallest width</label>
             <default>1600</default>
             <min>100</min>
             <max>16384</max>
         </entry>
+        <entry name="maxWindowWidthUnit" type="Enum">
+            <label>Whether the largest tiled window width is maxWindowWidth (Pixels) or maxWindowWidthPercent (Percent)</label>
+            <choices>
+                <choice name="Pixels"/>
+                <choice name="Percent"/>
+            </choices>
+            <default>Pixels</default>
+        </entry>
+        <entry name="maxWindowWidthPercent" type="Int">
+            <label>The largest tiled window width, in percent of the screen's work area, as a window's share with its gap</label>
+            <default>50</default>
+            <min>5</min>
+            <max>100</max>
+        </entry>
         <entry name="limitWindowHeight" type="Bool">
-            <label>Limit the height a tiled window is laid out at to maxWindowHeight</label>
+            <label>Limit the height a tiled window is laid out at to maxWindowHeight or maxWindowHeightPercent</label>
             <default>false</default>
         </entry>
         <entry name="maxWindowHeight" type="Int">
-            <label>Largest height a tiled window is laid out at, in logical pixels, when limitWindowHeight is on; never less than the smallest height</label>
+            <label>Largest height a tiled window is laid out at, in logical pixels (maxWindowHeightUnit Pixels), when limitWindowHeight is on; never less than the smallest height</label>
             <default>1200</default>
             <min>100</min>
             <max>16384</max>
+        </entry>
+        <entry name="maxWindowHeightUnit" type="Enum">
+            <label>Whether the largest tiled window height is maxWindowHeight (Pixels) or maxWindowHeightPercent (Percent)</label>
+            <choices>
+                <choice name="Pixels"/>
+                <choice name="Percent"/>
+            </choices>
+            <default>Pixels</default>
+        </entry>
+        <entry name="maxWindowHeightPercent" type="Int">
+            <label>The largest tiled window height, in percent of the screen's work area, as a window's share with its gap</label>
+            <default>100</default>
+            <min>5</min>
+            <max>100</max>
         </entry>
         <entry name="debug" type="Bool">
             <label>Log every layout command to KWin's output</label>

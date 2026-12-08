@@ -38,11 +38,16 @@ export function buildKcmCheck(): Promise<string> {
     return built;
 }
 
-/** A kcfg_<key> widget of the page: its Qt class, value (a combo box's index) and whether it is enabled. */
+/**
+ * A kcfg_<key> widget of the page: its Qt class, value (a combo box's
+ * index), and whether it is enabled and visible (as the page loaded only:
+ * after Apply the dialog has closed, quitting, and nothing is visible).
+ */
 export interface KcmWidget {
     class: string;
     value: string | number | boolean | null;
     enabled: boolean;
+    visible: boolean;
 }
 
 /** The page as kcm-check saw it: whether the script's form loaded, its labels' texts, and its kcfg_ widgets by key. */
