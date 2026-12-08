@@ -12,7 +12,8 @@
 // prints one JSON line describing the page as it loaded: whether the
 // script's own form (the root widget of its contents/ui/config.ui) is there,
 // the texts of the page's labels (where the KCM reports a missing or broken
-// file), and each kcfg_<key> widget's class, value and whether it is enabled. With KEY=VALUE
+// file), and each kcfg_<key> widget's class, value, and whether it is
+// enabled and visible (a stacked widget's other pages aren't). With KEY=VALUE
 // arguments it then sets each kcfg_<KEY> widget as a user would (a combo
 // box: VALUE is the index; a check box: true or false; a plain text edit:
 // \n for a new line) and presses the dialog's Apply button, then prints a
@@ -100,7 +101,8 @@ static QJsonObject describe(QWidget *page, const QString &form)
             widgets.insert(w->objectName().mid(5),
                            QJsonObject{{QStringLiteral("class"), QString::fromLatin1(w->metaObject()->className())},
                                        {QStringLiteral("value"), valueOf(w)},
-                                       {QStringLiteral("enabled"), w->isEnabled()}});
+                                       {QStringLiteral("enabled"), w->isEnabled()},
+                                       {QStringLiteral("visible"), w->isVisible()}});
         } else if (auto *l = qobject_cast<QLabel *>(w)) {
             labels.append(l->text());
         }

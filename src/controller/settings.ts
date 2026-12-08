@@ -7,6 +7,7 @@
 // and readSettings checks and clamps them, so the rest of the code sees only
 // valid settings. SETTINGS and main.xml must agree (settings.test.ts).
 
+import type { Extent } from "../engine/index.js";
 import { highlightFor, type HighlightMode } from "./highlight.js";
 
 export interface Settings {
@@ -35,23 +36,35 @@ export interface Settings {
     floatingClasses: string[];
     /** Meta+Alt+arrow (and Meta+Shift+arrow on a floating window) step, in logical px. */
     keyboardResizeStep: number;
-    /** The least size a tiled window is resized to, in logical px. */
-    minimumWindowWidth: number;
-    minimumWindowHeight: number;
     /**
-     * The most a tiled window's frame spans, in logical px, as its share of
-     * a layout centred on the screen (PLAN.md, Maximum window size); 0: no
-     * limit (limitWindowWidth, limitWindowHeight off). Never below the
-     * matching minimum.
+     * The least size a tiled window's tile is resized to: logical px, or a
+     * fraction of the work area of the screen it tiles on, as the tile's
+     * share, gap included (each size's unit, <key>Unit, picks <key> or
+     * <key>Percent).
      */
-    maxWindowWidth: number;
-    maxWindowHeight: number;
+    minimumWindowWidth: Extent;
+    minimumWindowHeight: Extent;
+    /**
+     * The most a tiled window spans as its share of a layout centred on the
+     * screen (PLAN.md, Maximum window size): its frame in logical px, or a
+     * fraction of the work area, as the tile's share, gap included (0.5:
+     * two windows fill it); 0: no limit (limitWindowWidth,
+     * limitWindowHeight off). Never below the matching minimum: here when
+     * both are px, else per screen once resolved (engine windowSizes).
+     */
+    maxWindowWidth: Extent;
+    maxWindowHeight: Extent;
     /** Log every engine command (`Tessellate debug: <json>`) and each tick's time (`Tessellate debug: tick <ms> ms`). */
     debug: boolean;
 }
 
-type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight" | "maxWindowWidth" | "maxWindowHeight";
+/** The window sizes, each with a unit (<key>Unit) choosing between <key> (px) and <key>Percent. */
+type SizeKey = "minimumWindowWidth" | "minimumWindowHeight" | "maxWindowWidth" | "maxWindowHeight";
+type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | SizeKey | `${SizeKey}Percent`;
 type BoolKey = "useAccentColor" | "matchWindowCorners" | "hideTitleBars" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "limitWindowWidth" | "limitWindowHeight" | "debug";
+
+/** A window size's units (main.xml's choices): logical px, or a percentage of the screen's work area. */
+const SIZE_UNITS = ["Pixels", "Percent"] as const;
 
 /** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
 export const SETTINGS = {
@@ -71,13 +84,24 @@ export const SETTINGS = {
     pointerFollowsFocus: { type: "Bool", default: false },
     floatingClasses: { type: "String", default: "" },
     keyboardResizeStep: { type: "Int", default: 48, min: 8, max: 400 },
+    // Each size has a unit of its own, and a value for each unit, so switching units never reinterprets one.
+    // A percentage is of the work area, as each window's share with its gap: at least 25% is at most four
+    // windows across (or down); at most 50% wide is two windows filling the screen, 100% high one row.
     minimumWindowWidth: { type: "Int", default: 360, min: 100, max: 2000 },
+    minimumWindowWidthUnit: { type: "Enum", default: "Pixels", choices: SIZE_UNITS },
+    minimumWindowWidthPercent: { type: "Int", default: 25, min: 5, max: 100 },
     minimumWindowHeight: { type: "Int", default: 240, min: 100, max: 2000 },
+    minimumWindowHeightUnit: { type: "Enum", default: "Pixels", choices: SIZE_UNITS },
+    minimumWindowHeightPercent: { type: "Int", default: 25, min: 5, max: 100 },
     // Each limit has a checkbox of its own, not a special value (0: no limit).
     limitWindowWidth: { type: "Bool", default: false },
     maxWindowWidth: { type: "Int", default: 1600, min: 100, max: 16384 },
+    maxWindowWidthUnit: { type: "Enum", default: "Pixels", choices: SIZE_UNITS },
+    maxWindowWidthPercent: { type: "Int", default: 50, min: 5, max: 100 },
     limitWindowHeight: { type: "Bool", default: false },
     maxWindowHeight: { type: "Int", default: 1200, min: 100, max: 16384 },
+    maxWindowHeightUnit: { type: "Enum", default: "Pixels", choices: SIZE_UNITS },
+    maxWindowHeightPercent: { type: "Int", default: 100, min: 5, max: 100 },
     debug: { type: "Bool", default: false },
 } as const;
 
@@ -128,16 +152,28 @@ export function classesFor(raw: unknown): string[] {
     return out;
 }
 
-/** A maximum: 0 (no limit) when its limit is off, else at least the matching minimum. */
-function maximum(limit: boolean, max: number, min: number): number {
-    return limit ? Math.max(max, min) : 0;
+/** A window size in its unit: px, or its percentage as a fraction of the work area (Percent, in any case). */
+function size(key: SizeKey, read: (key: string) => unknown): Extent {
+    const unit = read(`${key}Unit`);
+    const percent = typeof unit === "string" && unit.trim().toLowerCase() === "percent";
+    return percent ? { fraction: int(`${key}Percent`, read(`${key}Percent`)) / 100 } : int(key, read(key));
+}
+
+/**
+ * A maximum: 0 (no limit) when its limit is off, else at least the matching
+ * minimum when both are px; a percentage can't be compared with px until
+ * resolved on a screen, where the engine raises it (windowSizes).
+ */
+function maximum(limit: boolean, max: Extent, min: Extent): Extent {
+    if (!limit) return 0;
+    return typeof max === "number" && typeof min === "number" ? Math.max(max, min) : max;
 }
 
 /** Every setting from read(key) (a raw kwinrc value, or undefined when unset), checked and clamped. */
 export function readSettings(read: (key: string) => unknown): Settings {
     const borderWidth = int("borderWidth", read("borderWidth"));
-    const minimumWindowWidth = int("minimumWindowWidth", read("minimumWindowWidth"));
-    const minimumWindowHeight = int("minimumWindowHeight", read("minimumWindowHeight"));
+    const minimumWindowWidth = size("minimumWindowWidth", read);
+    const minimumWindowHeight = size("minimumWindowHeight", read);
     return {
         gap: Math.max(int("gap", read("gap")), borderWidth + 2),
         highlight: highlightFor(read("highlight")),
@@ -154,8 +190,8 @@ export function readSettings(read: (key: string) => unknown): Settings {
         keyboardResizeStep: int("keyboardResizeStep", read("keyboardResizeStep")),
         minimumWindowWidth,
         minimumWindowHeight,
-        maxWindowWidth: maximum(bool("limitWindowWidth", read("limitWindowWidth")), int("maxWindowWidth", read("maxWindowWidth")), minimumWindowWidth),
-        maxWindowHeight: maximum(bool("limitWindowHeight", read("limitWindowHeight")), int("maxWindowHeight", read("maxWindowHeight")), minimumWindowHeight),
+        maxWindowWidth: maximum(bool("limitWindowWidth", read("limitWindowWidth")), size("maxWindowWidth", read), minimumWindowWidth),
+        maxWindowHeight: maximum(bool("limitWindowHeight", read("limitWindowHeight")), size("maxWindowHeight", read), minimumWindowHeight),
         debug: bool("debug", read("debug")),
     };
 }

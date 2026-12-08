@@ -9,7 +9,7 @@
 import type { Output, Tile, VirtualDesktop, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Console } from "kwin-api/qt";
-import { Engine, wsKey, type Command, type EngineOptions, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
+import { Engine, wsKey, type Command, type EngineOptions, type Extent, type LayoutNode, type NodeId, type ParkReason, type Point, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
 import { DEFAULT_HEADER_HEIGHT, Driver, parseHeld, parseHiders, serialiseHeld, type Hiders } from "../driver/index.js";
 import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
@@ -358,7 +358,7 @@ export class Controller {
             this.engine.setOptions(engineOptions(settings));
             this.driver.configure({ gap: settings.gap, hideTitleBars: settings.hideTitleBars });
             const relaid: (keyof Settings)[] = ["hideTitleBars", "gap", "minimumWindowWidth", "minimumWindowHeight", "maxWindowWidth", "maxWindowHeight"];
-            if (relaid.some((key) => before[key] !== settings[key])) this.screensDirty = true;
+            if (relaid.some((key) => JSON.stringify(before[key]) !== JSON.stringify(settings[key]))) this.screensDirty = true;
             if (dimsInactive(before.highlight) !== dimsInactive(settings.highlight)) {
                 this.dim?.stop();
                 this.dim = this.dimFor(settings);
@@ -1616,11 +1616,13 @@ type Slot = Extract<LayoutNode, { kind: "slot" }>;
 /**
  * The engine's options from the settings. The maximum window size is in
  * tile px, with KWin's padding (the gap) inside each tile, so the gap is
- * added for frames of about the setting's size (PLAN.md, Maximum window
- * size); 0 stays 0, no limit.
+ * added to a px setting for frames of about its size (PLAN.md, Maximum
+ * window size); 0 stays 0, no limit. A percentage is a tile's share of the
+ * work area already, gap included, so it goes as it is; so does the
+ * minimum, which is a tile's extent in either unit.
  */
 function engineOptions(s: Settings): Partial<EngineOptions> {
-    const tile = (frame: number) => (frame === 0 ? 0 : frame + s.gap);
+    const tile = (frame: Extent): Extent => (typeof frame !== "number" ? frame : frame === 0 ? 0 : frame + s.gap);
     return {
         joinActiveStack: s.joinActiveStack,
         minWindowSize: { width: s.minimumWindowWidth, height: s.minimumWindowHeight },

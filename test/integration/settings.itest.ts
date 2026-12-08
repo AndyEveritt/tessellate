@@ -79,13 +79,18 @@ describeWithKWin("the settings page", () => {
         const values = Object.fromEntries(Object.entries(loaded.widgets).map(([k, w]) => [k, w.value]));
         expect(values).toEqual({
             gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", matchWindowCorners: true,
-            borderRadius: 8, hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360,
-            minimumWindowHeight: 240, limitWindowWidth: false, maxWindowWidth: 1600, limitWindowHeight: false, maxWindowHeight: 1200, debug: false,
+            borderRadius: 8, hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: "", keyboardResizeStep: 48,
+            minimumWindowWidth: 360, minimumWindowWidthUnit: 0, minimumWindowWidthPercent: 25, minimumWindowHeight: 240, minimumWindowHeightUnit: 0, minimumWindowHeightPercent: 25,
+            limitWindowWidth: false, maxWindowWidth: 1600, maxWindowWidthUnit: 0, maxWindowWidthPercent: 50,
+            limitWindowHeight: false, maxWindowHeight: 1200, maxWindowHeightUnit: 0, maxWindowHeightPercent: 100, debug: false,
         });
         // The colour field is off while the accent colour is used, the radius while the windows' corners are matched,
         // and each largest size while it isn't limited (config.ui's connections).
-        const enabled = ["borderColor", "borderRadius", "maxWindowWidth", "maxWindowHeight"].map((k) => loaded.widgets[k]?.enabled);
-        expect(enabled).toEqual([false, false, false, false]);
+        const enabled = ["borderColor", "borderRadius", "maxWindowWidth", "maxWindowWidthUnit", "maxWindowHeight", "maxWindowHeightUnit"].map((k) => loaded.widgets[k]?.enabled);
+        expect(enabled).toEqual([false, false, false, false, false, false]);
+        // Each size shows the spin box of its unit, px by default; the other is on a hidden page of its stack.
+        const sizes = ["minimumWindowWidth", "minimumWindowHeight", "maxWindowWidth", "maxWindowHeight"];
+        expect(sizes.map((k) => [loaded.widgets[k]?.visible, loaded.widgets[`${k}Percent`]?.visible])).toEqual(sizes.map(() => [true, false]));
         // QUiLoader names a widget class it can't make; KConfigDialogManager, a widget with no setting.
         expect(stderr).not.toMatch(/QFormBuilder|unable to create|kcfg_/);
     });
@@ -135,6 +140,39 @@ describeWithKWin("the settings page", () => {
         await tiled(8);
     });
 
+    it("sizes in % of the screen with each size's unit, keeping each unit's value, and shows the unit saved", async () => {
+        /** Waits until st-a and st-b are each `width` wide, centred together. */
+        const capped = (width: number) => probe.waitFor((x) => {
+            const a = windowByCaption(x, "st-a")?.frame;
+            const b = windowByCaption(x, "st-b")?.frame;
+            return !!a && !!b && a.width === width && b.width === width && Math.abs(a.x + (b.x + b.width - a.x) / 2 - 640) <= 1;
+        }, { description: `st-a and st-b ${width} px wide, centred` });
+        // The page saves the unit and the percentage, leaving the px value as it was (what the test before left).
+        const px = (await page()).loaded.widgets.maxWindowWidth?.value;
+        let { applied } = await page({ limitWindowWidth: "true", maxWindowWidthUnit: "1", maxWindowWidthPercent: "30" });
+        expect(applied?.widgets.maxWindowWidthPercent).toMatchObject({ value: 30, enabled: true });
+        expect(applied?.widgets.maxWindowWidth?.value).toBe(px);
+        expect([await readKwinrc("maxWindowWidthUnit"), await readKwinrc("maxWindowWidthPercent")]).toEqual(["Percent", "30"]);
+        // 30% of 1280 px is a 384 px tile each, gap included: frames of 376, centred.
+        await capped(376);
+        // Opened again, the page shows the percentage's spin box, enabled: the unit's combo box sets its stack's
+        // page as the page loads (config.ui's connection), and the checkbox enables the two.
+        const { loaded } = await page();
+        expect([loaded.widgets.maxWindowWidthUnit?.value, loaded.widgets.maxWindowWidthPercent, loaded.widgets.maxWindowWidth?.visible])
+            .toEqual([1, { class: "QSpinBox", value: 30, enabled: true, visible: true }, false]);
+        // A % smallest width too: at least 40% (512 px tiles) raises the 30% largest to it, on this screen.
+        ({ applied } = await page({ minimumWindowWidthUnit: "1", minimumWindowWidthPercent: "40" }));
+        expect(applied?.widgets.minimumWindowWidthPercent?.value).toBe(40);
+        await capped(504);
+        // Back to px: each unit kept its own value.
+        ({ applied } = await page({ minimumWindowWidthUnit: "0", maxWindowWidthUnit: "0" }));
+        expect([applied?.widgets.minimumWindowWidth?.value, applied?.widgets.maxWindowWidth?.value]).toEqual([360, px]);
+        expect((await page()).loaded.widgets.maxWindowWidth).toMatchObject({ value: px, enabled: true, visible: true });
+        expect(await readKwinrc("maxWindowWidthPercent")).toBe("30");
+        await page({ limitWindowWidth: "false" });
+        await tiled(8);
+    });
+
     itWithOpenGL("Apply changes the frame's colour and corners at once: a custom colour, a radius, then the accent colour matching the windows", async () => {
         const accent = String(await probe.invoke("evalQml", { qml: KIRIGAMI_HIGHLIGHT }));
         const { applied } = await page({ useAccentColor: "false", borderColor: "#e91e63", matchWindowCorners: "false", borderRadius: "12" });
@@ -159,7 +197,7 @@ describeWithKWin("the settings page", () => {
         await kwinrc("matchWindowCorners", null);
         await kwinrc("borderRadius", "-1");
         const old = (await page()).loaded.widgets;
-        expect([old.matchWindowCorners?.value, old.borderRadius]).toEqual([true, { class: "QSpinBox", value: 0, enabled: false }]);
+        expect([old.matchWindowCorners?.value, old.borderRadius]).toEqual([true, { class: "QSpinBox", value: 0, enabled: false, visible: true }]);
         await expectPixels("old-match", match);
         // Unchecked, the page writes the 0 it showed, and Tessellate draws square corners.
         await page({ matchWindowCorners: "false" });

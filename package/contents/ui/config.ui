@@ -13,7 +13,10 @@ every distribution installs: the border colour is a text field for #rrggbb
 is used, the corner radius while the windows' corners are matched, and
 each largest size while it isn't limited (the connections below; a spin
 box's setMinimum isn't a slot, so the largest size can't follow the
-smallest here: settings.ts raises it). Tessellate rereads the settings as
+smallest here: settings.ts and the engine raise it). Each window size has
+a unit, px or % of the screen, with a spin box for each in a stacked
+widget, which shows the one its unit's combo box picks (KWIN-NOTES.md
+207). Tessellate rereads the settings as
 soon as the page saves them (contents/ui/Config.qml).
 -->
 <ui version="4.0">
@@ -86,48 +89,59 @@ soon as the page saves them (contents/ui/Config.qml).
        </widget>
       </item>
       <item row="3" column="0">
-       <widget class="QLabel" name="minimumLabel">
+       <widget class="QLabel" name="minimumWidthLabel">
         <property name="text">
-         <string>Smallest tiled window:</string>
+         <string>Smallest width:</string>
         </property>
        </widget>
       </item>
       <item row="3" column="1">
-       <layout class="QHBoxLayout" name="minimumLayout">
+       <layout class="QHBoxLayout" name="minimumWindowWidthLayout">
         <item>
-         <widget class="QSpinBox" name="kcfg_minimumWindowWidth">
-          <property name="accessibleName">
-           <string>Smallest width</string>
-          </property>
-          <property name="suffix">
-           <string> px wide</string>
-          </property>
-          <property name="minimum">
-           <number>100</number>
-          </property>
-          <property name="maximum">
-           <number>2000</number>
-          </property>
+         <widget class="QStackedWidget" name="minimumWindowWidthStack">
+          <widget class="QSpinBox" name="kcfg_minimumWindowWidth">
+           <property name="accessibleName">
+            <string>Smallest width in pixels</string>
+           </property>
+           <property name="minimum">
+            <number>100</number>
+           </property>
+           <property name="maximum">
+            <number>2000</number>
+           </property>
+          </widget>
+          <widget class="QSpinBox" name="kcfg_minimumWindowWidthPercent">
+           <property name="accessibleName">
+            <string>Smallest width in percent of the screen</string>
+           </property>
+           <property name="minimum">
+            <number>5</number>
+           </property>
+           <property name="maximum">
+            <number>100</number>
+           </property>
+          </widget>
          </widget>
         </item>
         <item>
-         <widget class="QSpinBox" name="kcfg_minimumWindowHeight">
+         <widget class="QComboBox" name="kcfg_minimumWindowWidthUnit">
           <property name="accessibleName">
-           <string>Smallest height</string>
+           <string>Smallest width's unit</string>
           </property>
-          <property name="suffix">
-           <string> px high</string>
-          </property>
-          <property name="minimum">
-           <number>100</number>
-          </property>
-          <property name="maximum">
-           <number>2000</number>
-          </property>
+          <item>
+           <property name="text">
+            <string>px</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>% of screen</string>
+           </property>
+          </item>
          </widget>
         </item>
         <item>
-         <spacer name="minimumSpacer">
+         <spacer name="minimumWindowWidthSpacer">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
           </property>
@@ -135,25 +149,86 @@ soon as the page saves them (contents/ui/Config.qml).
         </item>
        </layout>
       </item>
+      <item row="4" column="0">
+       <widget class="QLabel" name="minimumHeightLabel">
+        <property name="text">
+         <string>Smallest height:</string>
+        </property>
+       </widget>
+      </item>
       <item row="4" column="1">
+       <layout class="QHBoxLayout" name="minimumWindowHeightLayout">
+        <item>
+         <widget class="QStackedWidget" name="minimumWindowHeightStack">
+          <widget class="QSpinBox" name="kcfg_minimumWindowHeight">
+           <property name="accessibleName">
+            <string>Smallest height in pixels</string>
+           </property>
+           <property name="minimum">
+            <number>100</number>
+           </property>
+           <property name="maximum">
+            <number>2000</number>
+           </property>
+          </widget>
+          <widget class="QSpinBox" name="kcfg_minimumWindowHeightPercent">
+           <property name="accessibleName">
+            <string>Smallest height in percent of the screen</string>
+           </property>
+           <property name="minimum">
+            <number>5</number>
+           </property>
+           <property name="maximum">
+            <number>100</number>
+           </property>
+          </widget>
+         </widget>
+        </item>
+        <item>
+         <widget class="QComboBox" name="kcfg_minimumWindowHeightUnit">
+          <property name="accessibleName">
+           <string>Smallest height's unit</string>
+          </property>
+          <item>
+           <property name="text">
+            <string>px</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>% of screen</string>
+           </property>
+          </item>
+         </widget>
+        </item>
+        <item>
+         <spacer name="minimumWindowHeightSpacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item row="5" column="1">
        <widget class="QLabel" name="minimumNote">
         <property name="text">
-         <string>Resizing with the keyboard or by dragging an edge stops at this size.</string>
+         <string>Resizing with the keyboard or by dragging an edge stops at this size. A percentage is of the screen without its panels, as each window's share with its gap: at least 25% wide is at most four windows side by side.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
         </property>
        </widget>
       </item>
-      <item row="5" column="0">
-       <widget class="QLabel" name="maximumLabel">
+      <item row="6" column="0">
+       <widget class="QLabel" name="maximumWidthLabel">
         <property name="text">
-         <string>Largest tiled window:</string>
+         <string>Largest width:</string>
         </property>
        </widget>
       </item>
-      <item row="5" column="1">
-       <layout class="QHBoxLayout" name="maximumLayout">
+      <item row="6" column="1">
+       <layout class="QHBoxLayout" name="maxWindowWidthLayout">
         <item>
          <widget class="QCheckBox" name="kcfg_limitWindowWidth">
           <property name="text">
@@ -165,27 +240,90 @@ soon as the page saves them (contents/ui/Config.qml).
          </widget>
         </item>
         <item>
-         <widget class="QSpinBox" name="kcfg_maxWindowWidth">
+         <widget class="QWidget" name="maxWindowWidthBox">
           <property name="enabled">
            <bool>false</bool>
           </property>
-          <property name="accessibleName">
-           <string>Largest width</string>
-          </property>
-          <property name="suffix">
-           <string> px wide</string>
-          </property>
-          <property name="minimum">
-           <number>100</number>
-          </property>
-          <property name="maximum">
-           <number>16384</number>
-          </property>
-          <property name="singleStep">
-           <number>10</number>
-          </property>
+          <layout class="QHBoxLayout" name="maxWindowWidthBoxLayout">
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
+           <item>
+            <widget class="QStackedWidget" name="maxWindowWidthStack">
+             <widget class="QSpinBox" name="kcfg_maxWindowWidth">
+              <property name="accessibleName">
+               <string>Largest width in pixels</string>
+              </property>
+              <property name="minimum">
+               <number>100</number>
+              </property>
+              <property name="maximum">
+               <number>16384</number>
+              </property>
+              <property name="singleStep">
+               <number>10</number>
+              </property>
+             </widget>
+             <widget class="QSpinBox" name="kcfg_maxWindowWidthPercent">
+              <property name="accessibleName">
+               <string>Largest width in percent of the screen</string>
+              </property>
+              <property name="minimum">
+               <number>5</number>
+              </property>
+              <property name="maximum">
+               <number>100</number>
+              </property>
+             </widget>
+            </widget>
+           </item>
+           <item>
+            <widget class="QComboBox" name="kcfg_maxWindowWidthUnit">
+             <property name="accessibleName">
+              <string>Largest width's unit</string>
+             </property>
+             <item>
+              <property name="text">
+               <string>px</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>% of screen</string>
+              </property>
+             </item>
+            </widget>
+           </item>
+          </layout>
          </widget>
         </item>
+        <item>
+         <spacer name="maxWindowWidthSpacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item row="7" column="0">
+       <widget class="QLabel" name="maximumHeightLabel">
+        <property name="text">
+         <string>Largest height:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="7" column="1">
+       <layout class="QHBoxLayout" name="maxWindowHeightLayout">
         <item>
          <widget class="QCheckBox" name="kcfg_limitWindowHeight">
           <property name="text">
@@ -197,29 +335,74 @@ soon as the page saves them (contents/ui/Config.qml).
          </widget>
         </item>
         <item>
-         <widget class="QSpinBox" name="kcfg_maxWindowHeight">
+         <widget class="QWidget" name="maxWindowHeightBox">
           <property name="enabled">
            <bool>false</bool>
           </property>
-          <property name="accessibleName">
-           <string>Largest height</string>
-          </property>
-          <property name="suffix">
-           <string> px high</string>
-          </property>
-          <property name="minimum">
-           <number>100</number>
-          </property>
-          <property name="maximum">
-           <number>16384</number>
-          </property>
-          <property name="singleStep">
-           <number>10</number>
-          </property>
+          <layout class="QHBoxLayout" name="maxWindowHeightBoxLayout">
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
+           <item>
+            <widget class="QStackedWidget" name="maxWindowHeightStack">
+             <widget class="QSpinBox" name="kcfg_maxWindowHeight">
+              <property name="accessibleName">
+               <string>Largest height in pixels</string>
+              </property>
+              <property name="minimum">
+               <number>100</number>
+              </property>
+              <property name="maximum">
+               <number>16384</number>
+              </property>
+              <property name="singleStep">
+               <number>10</number>
+              </property>
+             </widget>
+             <widget class="QSpinBox" name="kcfg_maxWindowHeightPercent">
+              <property name="accessibleName">
+               <string>Largest height in percent of the screen</string>
+              </property>
+              <property name="minimum">
+               <number>5</number>
+              </property>
+              <property name="maximum">
+               <number>100</number>
+              </property>
+             </widget>
+            </widget>
+           </item>
+           <item>
+            <widget class="QComboBox" name="kcfg_maxWindowHeightUnit">
+             <property name="accessibleName">
+              <string>Largest height's unit</string>
+             </property>
+             <item>
+              <property name="text">
+               <string>px</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>% of screen</string>
+              </property>
+             </item>
+            </widget>
+           </item>
+          </layout>
          </widget>
         </item>
         <item>
-         <spacer name="maximumSpacer">
+         <spacer name="maxWindowHeightSpacer">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
           </property>
@@ -227,17 +410,17 @@ soon as the page saves them (contents/ui/Config.qml).
         </item>
        </layout>
       </item>
-      <item row="6" column="1">
+      <item row="8" column="1">
        <widget class="QLabel" name="maximumNote">
         <property name="text">
-         <string>For wide screens: the layout takes at most this much room per window, centred. One window is this size, two side by side are twice as wide, and enough of them fill the screen. Resizing moves the split between windows; the layout's outer edges stay where they are. A value below the smallest tiled window counts as the smallest.</string>
+         <string>For wide screens: the layout takes at most this much room per window, centred. One window is this size, two side by side are twice as wide, and enough of them fill the screen: at most 50% of the screen, two do. Resizing moves the split between windows; the layout's outer edges stay where they are. A value below the smallest tiled window counts as the smallest.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
         </property>
        </widget>
       </item>
-      <item row="7" column="1">
+      <item row="9" column="1">
        <widget class="QCheckBox" name="kcfg_joinActiveStack">
         <property name="text">
          <string>New windows join the active &amp;stack</string>
@@ -247,7 +430,7 @@ soon as the page saves them (contents/ui/Config.qml).
         </property>
        </widget>
       </item>
-      <item row="8" column="1">
+      <item row="10" column="1">
        <widget class="QCheckBox" name="kcfg_moveCrossesScreens">
         <property name="text">
          <string>Moving a window past the layout's edge moves it to the next &amp;screen</string>
@@ -257,7 +440,7 @@ soon as the page saves them (contents/ui/Config.qml).
         </property>
        </widget>
       </item>
-      <item row="9" column="1">
+      <item row="11" column="1">
        <widget class="QCheckBox" name="kcfg_pointerFollowsFocus">
         <property name="text">
          <string>Move the &amp;pointer to the focused window</string>
@@ -267,7 +450,7 @@ soon as the page saves them (contents/ui/Config.qml).
         </property>
        </widget>
       </item>
-      <item row="10" column="1">
+      <item row="12" column="1">
        <widget class="QCheckBox" name="kcfg_hideTitleBars">
         <property name="text">
          <string>Hide the &amp;title bars of tiled windows</string>
@@ -277,7 +460,7 @@ soon as the page saves them (contents/ui/Config.qml).
         </property>
        </widget>
       </item>
-      <item row="11" column="1">
+      <item row="13" column="1">
        <widget class="QLabel" name="titleBarsNote">
         <property name="text">
          <string>Without a title bar, Meta+drag still moves a window, and the focus border shows which one is active. Windows that draw their own title bar keep it.</string>
@@ -545,15 +728,39 @@ soon as the page saves them (contents/ui/Config.qml).
    <slot>setDisabled(bool)</slot>
   </connection>
   <connection>
+   <sender>kcfg_minimumWindowWidthUnit</sender>
+   <signal>currentIndexChanged(int)</signal>
+   <receiver>minimumWindowWidthStack</receiver>
+   <slot>setCurrentIndex(int)</slot>
+  </connection>
+  <connection>
+   <sender>kcfg_minimumWindowHeightUnit</sender>
+   <signal>currentIndexChanged(int)</signal>
+   <receiver>minimumWindowHeightStack</receiver>
+   <slot>setCurrentIndex(int)</slot>
+  </connection>
+  <connection>
+   <sender>kcfg_maxWindowWidthUnit</sender>
+   <signal>currentIndexChanged(int)</signal>
+   <receiver>maxWindowWidthStack</receiver>
+   <slot>setCurrentIndex(int)</slot>
+  </connection>
+  <connection>
+   <sender>kcfg_maxWindowHeightUnit</sender>
+   <signal>currentIndexChanged(int)</signal>
+   <receiver>maxWindowHeightStack</receiver>
+   <slot>setCurrentIndex(int)</slot>
+  </connection>
+  <connection>
    <sender>kcfg_limitWindowWidth</sender>
    <signal>toggled(bool)</signal>
-   <receiver>kcfg_maxWindowWidth</receiver>
+   <receiver>maxWindowWidthBox</receiver>
    <slot>setEnabled(bool)</slot>
   </connection>
   <connection>
    <sender>kcfg_limitWindowHeight</sender>
    <signal>toggled(bool)</signal>
-   <receiver>kcfg_maxWindowHeight</receiver>
+   <receiver>maxWindowHeightBox</receiver>
    <slot>setEnabled(bool)</slot>
   </connection>
  </connections>

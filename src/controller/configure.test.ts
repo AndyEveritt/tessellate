@@ -96,6 +96,24 @@ describe("Controller: settings", () => {
         expect(b.frameGeometry).toEqual({ x: 8, y: 8, width: 1584, height: 884 });
     });
 
+    it("gives the engine a percentage as a fraction of the work area, gap included: at 50% two windows fill the screen as with no limit", () => {
+        const t = setup();
+        const a = t.open("a");
+        t.settle();
+        t.controller.configure({ ...DEFAULT_SETTINGS, minimumWindowWidth: { fraction: 0.2 }, maxWindowWidth: { fraction: 0.5 } });
+        t.settle();
+        expect(t.controller.engine.state.options).toMatchObject({ minWindowSize: { width: { fraction: 0.2 }, height: 240 }, maxWindowSize: { width: { fraction: 0.5 }, height: 0 } });
+        // One window: half the 1600 px work area, its gap inside, centred.
+        expect(a.frameGeometry).toEqual({ x: 404, y: 8, width: 792, height: 884 });
+        const b = t.open("b");
+        t.settle();
+        const halves = [{ x: 8, y: 8, width: 788, height: 884 }, { x: 804, y: 8, width: 788, height: 884 }];
+        expect([a.frameGeometry, b.frameGeometry]).toEqual(halves);
+        t.controller.configure(DEFAULT_SETTINGS);
+        t.settle();
+        expect([a.frameGeometry, b.frameGeometry]).toEqual(halves);
+    });
+
     it("logs every engine command and each tick's time with debug on, and nothing with it off", () => {
         const t = setup();
         const info = vi.mocked(console.info);
