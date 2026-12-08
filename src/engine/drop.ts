@@ -10,7 +10,7 @@
 
 import type { DropCommand } from "./commands.js";
 import { showInMonocle } from "./focus.js";
-import { layoutArea, rects, treeArea, windowRects } from "./geometry.js";
+import { layoutArea, rects, sizesOn, treeArea, windowRects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
 import { transfer } from "./move.js";
 import { place, put, wrap } from "./placement.js";
@@ -202,7 +202,8 @@ export function dragPreview(state: EngineState, view: DragView): DragPreview {
     let target: DropTarget | null = null;
     if (from && effect && effect.ws.activity === view.activity) {
         const dropped = dropOnCopy(state, from.key, effect.ws, view.win, effect.zone);
-        const rect = windowRects(dropped.workspaces.get(wsKey(effect.ws)) as Workspace, state.options.maxWindowSize).get(view.win);
+        const on = dropped.workspaces.get(wsKey(effect.ws)) as Workspace;
+        const rect = windowRects(on, sizesOn(state.options, on).max).get(view.win);
         target = rect ? { zone: effect.zone, rect } : null;
         shown = effect.zone.kind === "stack" ? closed(state, from.key, view.win) : dropped;
     } else if (from && view.closed) shown = closed(state, from.key, view.win);
@@ -216,7 +217,7 @@ export function dragPreview(state: EngineState, view: DragView): DragPreview {
         if (JSON.stringify(layout) === JSON.stringify(real ? layoutOf(real) : null)) return;
         copies.set(key, ws);
         layouts.set(key, layout);
-        areas.set(key, layoutArea(ws, state.options.maxWindowSize));
+        areas.set(key, layoutArea(ws, sizesOn(state.options, ws).max));
     });
     return { view, target, layouts, areas, shown: copies };
 }
@@ -250,7 +251,7 @@ export function dropTarget(state: EngineState, preview: DragPreview, ws: Workspa
     const held = effect && wsKey(effect.ws) === key ? preview.target : null;
     const shown = preview.shown.get(key) ?? ws;
     const initial: DropZone = { kind: "initial" };
-    const tree = treeArea(shown, state.options.maxWindowSize) as Rect;
+    const tree = treeArea(shown, sizesOn(state.options, shown).max) as Rect;
     const inside = { x: Math.min(Math.max(point.x, tree.x), tree.x + tree.width - 1), y: Math.min(Math.max(point.y, tree.y), tree.y + tree.height - 1) };
     let zone: DropZone | null = initial;
     const found: { area?: Rect } = {};
@@ -264,7 +265,8 @@ export function dropTarget(state: EngineState, preview: DragPreview, ws: Workspa
     const same = (t: DropTarget | null | undefined): t is DropTarget => !!t && JSON.stringify(t.zone) === JSON.stringify(zone);
     if (same(held)) return held;
     if (same(previous)) return previous;
-    const rect = windowRects(dropOnCopy(state, from.key, ws.key, win, zone).workspaces.get(key) as Workspace, state.options.maxWindowSize).get(win);
+    const on = dropOnCopy(state, from.key, ws.key, win, zone).workspaces.get(key) as Workspace;
+    const rect = windowRects(on, sizesOn(state.options, on).max).get(win);
     if (!rect) return null;
     return found.area ? { zone, rect, area: found.area } : { zone, rect };
 }

@@ -53,7 +53,7 @@ function world() {
     WINDOWS.forEach((ref) => windows.set(ref, kwin.addWindow({ caption: ref })));
     const window = (ref: string) => windows.get(ref) ?? null;
     // With COSMIC's minimum window size, as the controller runs it: drags meet the tiles' minimums.
-    const driver = new Driver(kwin.workspace, { window, minimumSize: { width: 360, height: 240 } });
+    const driver = new Driver(kwin.workspace, { window, minimumSize: () => ({ width: 360, height: 240 }) });
     const roots = OUTPUTS.flatMap((output, o) =>
         DESKTOPS.map((desktop, d) => ({ output, desktop, tile: kwin.rootTile(kwin.outputs[o]!, kwin.desktops[d]!), current: kwin.desktops[d] === kwin.currentDesktop })),
     );

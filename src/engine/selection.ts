@@ -7,7 +7,7 @@
 
 import type { RotateCommand, SelectInCommand, SelectOutCommand } from "./commands.js";
 import { focusWindow } from "./focus.js";
-import { rects, treeArea, type Cap } from "./geometry.js";
+import { rects, sizesOn, treeArea, type Cap } from "./geometry.js";
 import { findNode, findWindow, forEachNode, nodeWindows, type Location } from "./tree.js";
 import { wsKey, type EngineState, type Node, type NodeId, type Rect, type WinRef, type Workspace } from "./types.js";
 
@@ -109,7 +109,7 @@ export interface SelectionView {
 /** The selection on ws, or null if there is none there (the focused window is then selected). */
 export function viewSelection(state: EngineState, ws: Workspace): SelectionView | null {
     const loc = state.selection?.ws === wsKey(ws.key) ? selectedNode(state, ws) : null;
-    return loc ? viewNode(ws, loc.node, state.options.maxWindowSize) : null;
+    return loc ? viewNode(ws, loc.node, sizesOn(state.options, ws).max) : null;
 }
 
 /** A node of ws as the UI highlights it: its windows, in tree order, and its rectangle (null before setArea). */

@@ -11,7 +11,7 @@
 // activation comes back as a plain focus command.
 
 import { fromFloating, nearerFloating, type FloatingFrames } from "./floating.js";
-import { rects, treeArea, type Cap } from "./geometry.js";
+import { rects, sizesOn, treeArea, type Cap } from "./geometry.js";
 import { monocleVisible } from "./layout.js";
 import { selectedNode } from "./selection.js";
 import { climb, findNode, findWindow, treeWindows, type Location } from "./tree.js";
@@ -46,7 +46,7 @@ export type FocusTarget = { kind: "window"; win: WinRef } | { kind: "edge"; dir:
  */
 export function focusTarget(state: EngineState, ws: Workspace, dir: Direction, floating: FloatingFrames = new Map()): FocusTarget {
     const head = ws.focusHistory[0];
-    const cap = state.options.maxWindowSize;
+    const cap = sizesOn(state.options, ws).max;
     if (head !== undefined && ws.floating.has(head)) {
         const frame = floating.get(head);
         return frame ? fromFloating(ws, head, frame, dir, floating, cap) : { kind: "edge", dir };

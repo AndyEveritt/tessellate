@@ -9,7 +9,7 @@ import { applyCommand, type Command } from "./commands.js";
 import { movingWindows, viewDestination, type MovingCommand } from "./destination.js";
 import { dragPreview, dropTarget, type DragPreview, type DragView, type DropTarget, type Point } from "./drop.js";
 import type { FloatingFrames } from "./floating.js";
-import { layoutArea, windowRects } from "./geometry.js";
+import { layoutArea, sizesOn, windowRects, windowSizes, type WindowSizes } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
 import { moveTarget, type MoveTarget } from "./move.js";
 import { cycleTarget, focusTarget, type CycleDirection, type FocusTarget } from "./navigation.js";
@@ -25,7 +25,7 @@ export type { CycleDirection, FocusTarget } from "./navigation.js";
 export type { FloatingFrames } from "./floating.js";
 export type { MoveTarget } from "./move.js";
 export type { DragPreview, DragView, DropTarget, DropZone, Point } from "./drop.js";
-export { naturalSize, rects, type Cap } from "./geometry.js";
+export { naturalSize, rects, windowSizes, type Cap, type Size, type WindowSizes } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
 export type { SelectionView } from "./selection.js";
 export type { MovingCommand } from "./destination.js";
@@ -64,7 +64,17 @@ export class Engine {
      */
     rects(key: WorkspaceKey | string): Map<WinRef, Rect> {
         const ws = this.find(key);
-        return ws ? windowRects(ws, this.state.options.maxWindowSize) : new Map();
+        return ws ? windowRects(ws, sizesOn(this.state.options, ws).max) : new Map();
+    }
+
+    /**
+     * The window sizes (EngineOptions.minWindowSize, maxWindowSize)
+     * resolved on the workspace, over its work area, else its output; with
+     * no such workspace, over no area (fractions resolve to 0).
+     */
+    windowSizes(key: WorkspaceKey | string): WindowSizes {
+        const ws = this.find(key);
+        return ws ? sizesOn(this.state.options, ws) : windowSizes(this.state.options, null);
     }
 
     /**
@@ -78,7 +88,7 @@ export class Engine {
      */
     layoutArea(key: WorkspaceKey | string): Rect | null {
         const ws = this.find(key);
-        return ws ? layoutArea(ws, this.state.options.maxWindowSize) : null;
+        return ws ? layoutArea(ws, sizesOn(this.state.options, ws).max) : null;
     }
 
     /**
@@ -178,7 +188,7 @@ export class Engine {
      */
     destination(key: WorkspaceKey | string, windows: readonly WinRef[]): SelectionView | null {
         const ws = this.find(key);
-        return ws ? viewDestination(ws, windows, this.state.options.maxWindowSize) : null;
+        return ws ? viewDestination(ws, windows, sizesOn(this.state.options, ws).max) : null;
     }
 
     private find(key: WorkspaceKey | string): Workspace | undefined {
