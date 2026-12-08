@@ -45,10 +45,14 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <label>Colour of the focus border when it isn't the accent colour, as #rrggbb</label>
             <default>#3daee9</default>
         </entry>
+        <entry name="matchWindowCorners" type="Bool">
+            <label>Round the focus border's corners as the windows' corners are</label>
+            <default>true</default>
+        </entry>
         <entry name="borderRadius" type="Int">
-            <label>Corner radius of the focus border, in logical pixels; -1 matches the windows' corners</label>
-            <default>-1</default>
-            <min>-1</min>
+            <label>Corner radius of the focus border, in logical pixels, when it doesn't match the windows' corners</label>
+            <default>8</default>
+            <min>0</min>
             <max>32</max>
         </entry>
         <entry name="hideTitleBars" type="Bool">

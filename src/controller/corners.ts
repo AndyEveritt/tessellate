@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The corners of the focus frame and the selection highlight (FocusFrame.qml;
-// PLAN.md, Visual integration): the borderRadius setting, or with "match
-// windows" (-1) the corners of the windows they go round. A script can't
+// PLAN.md, Visual integration): the borderRadius setting, or with
+// matchWindowCorners the corners of the windows they go round. A script can't
 // read a window's corner radius (KWin keeps it in C++ only, KWIN-NOTES.md
 // 145), so this works it out as the window decoration draws it: Breeze's
 // rounds the corners of every window it decorates, tiled ones included, as
@@ -28,8 +28,9 @@ export interface Decoration {
     readonly bottom: number;
 }
 
-/** What frameCorners needs: the borderRadius setting (-1: match windows) and the decoration. */
+/** What frameCorners needs: the matchWindowCorners and borderRadius settings and the decoration. */
 export interface CornerStyle {
+    readonly match: boolean;
     readonly radius: number;
     readonly decoration: Decoration;
 }
@@ -106,7 +107,7 @@ function decorated(w: CornerWindow): boolean {
  * empty corner of a selection).
  */
 export function frameCorners(rect: Rect, windows: readonly CornerWindow[], style: CornerStyle): Corners {
-    if (style.radius >= 0) return { topLeft: style.radius, topRight: style.radius, bottomRight: style.radius, bottomLeft: style.radius };
+    if (!style.match) return { topLeft: style.radius, topRight: style.radius, bottomRight: style.radius, bottomLeft: style.radius };
     const near = (a: number, b: number) => Math.abs(a - b) <= 1;
     const right = rect.x + rect.width;
     const bottom = rect.y + rect.height;

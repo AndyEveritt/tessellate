@@ -19,7 +19,9 @@ export interface Settings {
     useAccentColor: boolean;
     /** The frames' colour when useAccentColor is off: #rrggbb. */
     borderColor: string;
-    /** The frames' corner radius in logical px, or -1: as round as the windows' corners (corners.ts). */
+    /** The frames are as round as the windows' corners (corners.ts), else borderRadius. */
+    matchWindowCorners: boolean;
+    /** The frames' corner radius in logical px when matchWindowCorners is off. */
     borderRadius: number;
     /** Tiled windows lose their title bars (Window.noBorder; Driver, title bars). */
     hideTitleBars: boolean;
@@ -49,7 +51,7 @@ export interface Settings {
 }
 
 type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight" | "maxWindowWidth" | "maxWindowHeight";
-type BoolKey = "useAccentColor" | "hideTitleBars" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "limitWindowWidth" | "limitWindowHeight" | "debug";
+type BoolKey = "useAccentColor" | "matchWindowCorners" | "hideTitleBars" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "limitWindowWidth" | "limitWindowHeight" | "debug";
 
 /** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
 export const SETTINGS = {
@@ -59,8 +61,10 @@ export const SETTINGS = {
     useAccentColor: { type: "Bool", default: true },
     // A String, not a Color: KConfig writes a Color as r,g,b, and its page widget is KDE's KColorButton.
     borderColor: { type: "String", default: "#3daee9" },
-    // -1: match the windows.
-    borderRadius: { type: "Int", default: -1, min: -1, max: 32 },
+    // Matching has a checkbox of its own, not a special value. Before it, borderRadius=-1 meant matching:
+    // clamped to 0, it still does while matchWindowCorners is unset, as the page shows it.
+    matchWindowCorners: { type: "Bool", default: true },
+    borderRadius: { type: "Int", default: 8, min: 0, max: 32 },
     hideTitleBars: { type: "Bool", default: false },
     joinActiveStack: { type: "Bool", default: true },
     moveCrossesScreens: { type: "Bool", default: false },
@@ -140,6 +144,7 @@ export function readSettings(read: (key: string) => unknown): Settings {
         borderWidth,
         useAccentColor: bool("useAccentColor", read("useAccentColor")),
         borderColor: colorFor(read("borderColor")),
+        matchWindowCorners: bool("matchWindowCorners", read("matchWindowCorners")),
         borderRadius: int("borderRadius", read("borderRadius")),
         hideTitleBars: bool("hideTitleBars", read("hideTitleBars")),
         joinActiveStack: bool("joinActiveStack", read("joinActiveStack")),

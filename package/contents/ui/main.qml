@@ -45,8 +45,8 @@ Item {
     readonly property int borderWidth: config.values.borderWidth
     /** The frames' colour: "" for the accent colour, or #rrggbb (the useAccentColor and borderColor settings). */
     readonly property string borderColor: config.values.useAccentColor ? "" : config.values.borderColor
-    /** How the frames' corners are rounded (src/controller/corners.ts): the borderRadius setting and the decoration it may match. */
-    readonly property var cornerStyle: ({ radius: config.values.borderRadius, decoration: config.decoration })
+    /** How the frames' corners are rounded (src/controller/corners.ts): the matchWindowCorners and borderRadius settings and the decoration they may match. */
+    readonly property var cornerStyle: ({ match: config.values.matchWindowCorners, radius: config.values.borderRadius, decoration: config.decoration })
 
     Config {
         id: config
