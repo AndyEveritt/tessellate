@@ -4,9 +4,9 @@
 // The driver against the fake KWin: layouts the engine makes, written into
 // tiles with KWin's constraints, checked by what KWin's tiles then hold.
 
-import { Edge, type Tile, type Window } from "kwin-api";
+import { Edge, LayoutDirection, type Tile, type Window } from "kwin-api";
 import { describe, expect, it } from "vitest";
-import { wsKey, type Command, type LayoutNode, type WorkspaceKey } from "../engine/index.js";
+import { wsKey, type Command, type LayoutNode, type Rect, type WorkspaceKey } from "../engine/index.js";
 import { scenario } from "../engine/notation.testing.js";
 import { FakeKWin, type FakeKWinOptions } from "./fake-kwin.testing.js";
 import { Driver, type DriverOptions } from "./index.js";
@@ -14,9 +14,14 @@ import { layoutMismatches } from "./layout-check.testing.js";
 
 const KEY: WorkspaceKey = { activity: "a", output: "Virtual-0", desktop: "desktop-1" };
 
-/** An engine holding the tree in text, a fake KWin with a window per WinRef (made on first use), and a driver between them. */
-function setup(text: string, opts: FakeKWinOptions = {}, driverOptions: Partial<DriverOptions> = {}) {
-    const s = scenario(text, { key: KEY });
+/**
+ * An engine holding the tree in text, a fake KWin with a window per WinRef
+ * (made on first use), and a driver between them. With cap (the engine's
+ * maxWindowSize), the engine's work area is the fake's output, and apply
+ * puts each layout in the engine's layoutArea.
+ */
+function setup(text: string, opts: FakeKWinOptions = {}, driverOptions: Partial<DriverOptions> = {}, cap?: { width: number; height: number }) {
+    const s = scenario(text, cap ? { key: KEY, output: [1600, 900], options: { maxWindowSize: cap } } : { key: KEY });
     const kwin = new FakeKWin(opts);
     const windows = new Map<string, Window>();
     const window = (ref: string): Window => {
@@ -27,9 +32,9 @@ function setup(text: string, opts: FakeKWinOptions = {}, driverOptions: Partial<
     const driver = new Driver(kwin.workspace, { window, ...driverOptions });
     const root = kwin.rootTile(kwin.outputs[0]!, kwin.currentDesktop);
     /** Applies the engine's layout of key and lets clients ack; returns the writes it took. */
-    const apply = (key: WorkspaceKey = KEY, layout: LayoutNode | null = s.engine.layout(key)): string[] => {
+    const apply = (key: WorkspaceKey = KEY, layout: LayoutNode | null = s.engine.layout(key), area: Rect | null = cap ? s.engine.layoutArea(key) : null): string[] => {
         kwin.writes.length = 0;
-        driver.apply(key, layout);
+        driver.apply(key, layout, area);
         kwin.flush();
         return kwin.writes.map((w) => w.replace(/^\S+ /, ""));
     };
@@ -361,5 +366,149 @@ describe("Driver: title bars", () => {
         driver.restore();
         kwin.flush();
         expect([bars(), root.tiles[0]!.windows.map((w) => w.caption)]).toEqual([["a:shown", "b:shown", "u:shown"], ["u"]]);
+    });
+});
+
+describe("the spacer wrapper (PLAN.md, Maximum window size)", () => {
+    // 1600x900 output; the gap is 8 px.
+    const n = (x: number) => Math.round(x * 1e4) / 1e4;
+    /** The tiles: a leaf as its windows (_ for none) and relative x,y WxH; a group as row or column of its children. */
+    const show = (t: Tile): string => {
+        const r = t.relativeGeometry;
+        if (t.tiles.length > 0) return `${t.layoutDirection === LayoutDirection.Horizontal ? "row" : "column"}[${t.tiles.map(show).join(", ")}]`;
+        return `${t.windows.map((w) => w.caption).join("+") || "_"} ${n(r.x)},${n(r.y)} ${n(r.width)}x${n(r.height)}`;
+    };
+    const frame = (w: Window) => ({ ...w.frameGeometry });
+    const WIDE = { width: 400, height: 0 };
+
+    it("isn't there when the layout fills the work area: the same tiles and writes as with no area", () => {
+        const t = setup("row[a, column[b, c]]");
+        const writes = t.apply(KEY, t.engine.layout(KEY), { x: 0, y: 0, width: 1600, height: 900 });
+        const u = setup("row[a, column[b, c]]");
+        expect(writes).toEqual(u.apply());
+        expect(show(t.root)).toBe(show(u.root));
+        expect(t.check()).toEqual([]);
+    });
+
+    it("puts one window in the middle at the cap, a spacer either side; its frame has half the gap there", () => {
+        const t = setup("a", {}, {}, WIDE);
+        t.apply();
+        expect(show(t.root)).toBe("row[_ 0,0 0.375x1, a 0.375,0 0.25x1, _ 0.625,0 0.375x1]");
+        expect(frame(t.window("a"))).toEqual({ x: 604, y: 8, width: 392, height: 884 });
+        expect(t.driver.want("a")).toEqual(frame(t.window("a")));
+        expect(t.apply(), "applying it again").toEqual([]);
+        expect(t.engine.apply([t.driver.readBack(KEY)!]), "its own writes read back as no change").toEqual(new Set());
+    });
+
+    it("rewrites the spacers as the layout grows, keeping their tiles, and drops them once it fills the work area", () => {
+        const t = setup("row[a, b, c, d]", {}, {}, WIDE);
+        const steps: [LayoutNode | null, Rect | null][] = [];
+        for (const win of ["d", "c", "b"]) {
+            steps.unshift([t.engine.layout(KEY), t.engine.layoutArea(KEY)]);
+            t.run({ kind: "remove", win });
+        }
+        t.apply();
+        const [left, right] = [t.root.tiles[0], t.root.tiles[2]];
+        const wrapped = [
+            "row[_ 0,0 0.25x1, row[a 0.25,0 0.25x1, b 0.5,0 0.25x1], _ 0.75,0 0.25x1]",
+            "row[_ 0,0 0.125x1, row[a 0.125,0 0.25x1, b 0.375,0 0.25x1, c 0.625,0 0.25x1], _ 0.875,0 0.125x1]",
+        ];
+        for (const [i, [layout, area]] of steps.entries()) {
+            const writes = t.apply(KEY, layout, area);
+            if (i < 2) {
+                expect(writes.filter((w) => w.endsWith("remove")), `step ${i}`).toEqual([]);
+                expect([t.root.tiles[0], t.root.tiles[2]]).toEqual([left, right]);
+                expect(show(t.root)).toBe(wrapped[i]);
+            } else expect(t.check(layout)).toEqual([]);
+        }
+        expect(show(t.root.tiles[0]!)).toBe("a 0,0 0.25x1");
+        // b's tile: 400 px from 200 to 600 in row[_, row[a, b, c], _] before, here from 400 to 800.
+        expect(frame(t.window("b"))).toEqual({ x: 404, y: 8, width: 392, height: 884 });
+    });
+
+    it("caps the height with a column of spacers, and both with a row inside it", () => {
+        const t = setup("column[a, b]", {}, {}, { width: 0, height: 300 });
+        t.apply();
+        expect(show(t.root)).toBe("column[_ 0,0 1x0.1667, column[a 0,0.1667 1x0.3333, b 0,0.5 1x0.3333], _ 0,0.8333 1x0.1667]");
+        expect(frame(t.window("a"))).toEqual({ x: 8, y: 154, width: 1584, height: 292 });
+        const u = setup("a", {}, {}, { width: 400, height: 300 });
+        u.apply();
+        expect(show(u.root)).toBe("column[_ 0,0 1x0.3333, row[_ 0,0.3333 0.375x0.3333, a 0.375,0.3333 0.25x0.3333, _ 0.625,0.3333 0.375x0.3333], _ 0,0.6667 1x0.3333]");
+        expect(frame(u.window("a"))).toEqual({ x: 604, y: 304, width: 392, height: 292 });
+    });
+
+    it("puts monocle's window in one window's size at the cap, centred", () => {
+        const t = setup("row[a*, b]", {}, {}, WIDE);
+        t.apply();
+        t.run({ kind: "toggleMonocle", ws: KEY });
+        t.apply();
+        expect(show(t.root)).toBe("row[_ 0,0 0.375x1, a+b 0.375,0 0.25x1, _ 0.625,0 0.375x1]");
+        expect(frame(t.window("a"))).toEqual({ x: 604, y: 8, width: 392, height: 884 });
+        expect(t.window("b").minimized).toBe(true);
+    });
+
+    it("reads a drag of an inner edge back into weights, the spacers no node's", () => {
+        const t = setup("row[a, b]", {}, {}, WIDE);
+        t.apply();
+        t.root.tiles[1]!.tiles[0]!.resizeByPixels(40, Edge.RightEdge);
+        expect(t.engine.apply([t.driver.readBack(KEY)!])).toEqual(new Set([wsKey(KEY)]));
+        expect(t.tree()).toBe("row[a:0.55, b:0.45]");
+        expect(t.apply()).toEqual([]);
+    });
+
+    it("holds the layout's outer edges: KWin refuses a drag of them, a lone window's from its left edge too, and anything that moves them anyway is put back", () => {
+        const MIN = { width: 200, height: 200 };
+        const t = setup("row[a, b]", {}, { minimumSize: MIN }, WIDE);
+        t.apply();
+        const before = show(t.root);
+        const [a, b] = t.root.tiles[1]!.tiles as [Tile, Tile];
+        t.driver.resizing("a", { x: t.window("a").frameGeometry.x, y: 400 });
+        expect(a.minimumSize.width).toBe(0);
+        a.resizeByPixels(80, Edge.LeftEdge);
+        a.resizeByPixels(-80, Edge.LeftEdge);
+        b.resizeByPixels(80, Edge.RightEdge);
+        b.resizeByPixels(-80, Edge.RightEdge);
+        expect(show(t.root)).toBe(before);
+        const u = setup("a", {}, { minimumSize: MIN }, WIDE);
+        u.apply();
+        u.driver.resizing("a", { x: u.window("a").frameGeometry.x, y: 400 });
+        expect(u.root.tiles[1]!.minimumSize.width).toBe(0.25);
+        u.root.tiles[1]!.resizeByPixels(80, Edge.LeftEdge);
+        expect(u.root.tiles[1]!.relativeGeometry.x).toBe(0.375);
+        // The minimums off (as by another script), the left spacer moved: no read-back, and the next apply puts it back.
+        t.root.tiles.forEach((tile) => (tile.minimumSize = { width: 0, height: 0 }));
+        t.root.tiles[0]!.relativeGeometry = { x: 0, y: 0, width: 0.3, height: 1 };
+        expect(show(t.root)).not.toBe(before);
+        expect(t.driver.readBack(KEY)).toBeNull();
+        t.apply();
+        expect(show(t.root)).toBe(before);
+    });
+
+    it("takes a window KWin puts in a spacer out: a tiled one back to its tile, a floating one untiled", () => {
+        const t = setup("row[a, b]", {}, {}, WIDE);
+        t.apply();
+        const spacer = t.root.tiles[0]!;
+        const f = t.window("f");
+        const at = frame(f);
+        spacer.manage(t.window("a"));
+        t.root.tiles[2]!.manage(f);
+        t.kwin.flush();
+        expect(t.driver.holder(spacer)).toEqual(KEY);
+        expect(t.driver.holder(t.window("f").tile)).toEqual(KEY);
+        expect(t.driver.holder(null)).toBeNull();
+        t.apply();
+        expect(show(t.root)).toBe("row[_ 0,0 0.25x1, row[a 0.25,0 0.25x1, b 0.5,0 0.25x1], _ 0.75,0 0.25x1]");
+        expect([f.tile, frame(f)]).toEqual([null, at]);
+    });
+
+    it("leaves no spacer when it gives the root back", () => {
+        const t = setup("row[a, b]", {}, {}, WIDE);
+        t.apply();
+        t.driver.restore();
+        expect(t.root.tiles).toEqual([]);
+        const u = setup("row[a, b]", {}, {}, WIDE);
+        u.apply();
+        u.driver.release(KEY);
+        expect(u.root.tiles).toEqual([]);
     });
 });

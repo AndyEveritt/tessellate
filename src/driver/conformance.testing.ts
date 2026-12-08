@@ -3,7 +3,7 @@
 //
 // Test data (not shipped): KWin tile-API scenarios with the state KWin
 // 6.8.3 reaches after each step, as recorded by spikes S1 and S8
-// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70), by the controller ticket (80), the resize ticket (102-104) and the stack-resize fix (168). The same table runs against the
+// (KWIN-NOTES.md 1-6, 21-26, 51, 66-70), by the controller ticket (80), the resize ticket (102-104), the spacer wrapper (206) and the stack-resize fix (168). The same table runs against the
 // fake (fake-kwin.test.ts) and against a headless KWin
 // (test/integration/tile-conformance.itest.ts), so a KWin change or a fake
 // bug fails CI. Output 1600x900, default padding 4.
@@ -133,6 +133,40 @@ const MIRROR: Step[] = [
     { op: "setDirection", at: [1], dir: "h" },
     { op: "setGeometry", at: [1, 0], rel: col(0.5, 0.25) },
     { op: "setGeometry", at: [1, 1], rel: col(0.75, 0.25) },
+];
+
+/**
+ * row[spacer, row[a, b], spacer] at 0.25/0.25/0.25/0.25, as the driver wraps
+ * a layout narrower than the work area (shape.ts), with the minimums it
+ * gives them between writes (minimums.ts): each spacer and the group their
+ * own width, a 0 (its left edge dragged: Driver.resizing), b 0.1.
+ */
+const WRAPPED: Step[] = [
+    { op: "setMinimumSize", at: [], width: 0, height: 0 },
+    { op: "split", at: [], dir: "h" },
+    { op: "split", at: [1], dir: "h" },
+    { op: "setGeometry", at: [0], rel: col(0, 0.25) },
+    { op: "setGeometry", at: [1], rel: col(0.25, 0.5) },
+    { op: "split", at: [1], dir: "v" },
+    { op: "setDirection", at: [1], dir: "h" },
+    { op: "setGeometry", at: [1, 0], rel: col(0.25, 0.25) },
+    { op: "setGeometry", at: [1, 1], rel: col(0.5, 0.25) },
+    { op: "manage", at: [1, 0], window: "a", returns: true },
+    { op: "manage", at: [1, 1], window: "b", returns: true },
+    { op: "setMinimumSize", at: [0], width: 0.25, height: 0 },
+    { op: "setMinimumSize", at: [1], width: 0.5, height: 0 },
+    { op: "setMinimumSize", at: [2], width: 0.25, height: 0 },
+    { op: "setMinimumSize", at: [1, 1], width: 0.1, height: 0 },
+];
+const WRAPPED_STATE = [
+    MIN0,
+    "  h 0,0 0.25x1 min 0.25x0",
+    "  h 0.25,0 0.5x1 min 0.5x0",
+    "    v 0.25,0 0.25x1 min 0x0 [a]",
+    "    v 0.5,0 0.25x1 min 0.1x0 [b]",
+    "  h 0.75,0 0.25x1 min 0.25x0",
+    "a [1,0] 402,4 396x892",
+    "b [1,1] 802,4 396x892",
 ];
 
 export const SCENARIOS: Scenario[] = [
@@ -956,6 +990,52 @@ export const SCENARIOS: Scenario[] = [
             { op: "expect", state: [MIN0, "  h 0,0 0.5x1", "  v 0.5,0 0.5x1 min 0.4x0", "    v 0.5,0 0.5x0.5 min 0x0", "    v 0.5,0.5 0.5x0.5 min 0x0"] },
             { op: "resizeByPixels", at: [1, 1], delta: 80, edge: "left" },
             { op: "expect", state: [MIN0, "  h 0,0 0.55x1", "  v 0.55,0 0.45x1 min 0.4x0", "    v 0.55,0 0.45x0.5 min 0x0", "    v 0.55,0.5 0.45x0.5 min 0x0"] },
+        ],
+    },
+    {
+        name: "minimum sizes: row[spacer, row[a, b], spacer] with each spacer and the group at their own width hold the group's outer edges against drags from inside, by either edge, while the a|b split moves",
+        notes: [102, 206],
+        windows: ["a", "b"],
+        steps: [
+            ...WRAPPED,
+            // a's left edge is the group's, and a's own minimum is 0 (the driver drops it as a drag of that edge starts).
+            { op: "resizeByPixels", at: [1, 0], delta: 80, edge: "left" },
+            { op: "resizeByPixels", at: [1, 0], delta: -80, edge: "left" },
+            { op: "resizeByPixels", at: [1, 1], delta: 80, edge: "right" },
+            { op: "resizeByPixels", at: [1, 1], delta: -80, edge: "right" },
+            { op: "expect", state: WRAPPED_STATE },
+            { op: "resizeByPixels", at: [1, 0], delta: 80, edge: "right" },
+            { op: "expect", state: [
+                MIN0,
+                "  h 0,0 0.25x1 min 0.25x0",
+                "  h 0.25,0 0.5x1 min 0.5x0",
+                "    v 0.25,0 0.3x1 min 0x0 [a]",
+                "    v 0.55,0 0.2x1 min 0.1x0 [b]",
+                "  h 0.75,0 0.25x1 min 0.25x0",
+                "a [1,0] 402,4 476x892",
+                "b [1,1] 882,4 316x892",
+            ] },
+        ],
+    },
+    {
+        name: "minimum sizes: row[spacer, a, spacer] with each spacer and a at their own width hold a's edges, with a's own minimum along the row kept",
+        notes: [102, 206],
+        windows: ["a"],
+        steps: [
+            { op: "setMinimumSize", at: [], width: 0, height: 0 },
+            { op: "split", at: [], dir: "h" },
+            { op: "split", at: [1], dir: "h" },
+            { op: "setGeometry", at: [0], rel: col(0, 0.25) },
+            { op: "setGeometry", at: [1], rel: col(0.25, 0.5) },
+            { op: "manage", at: [1], window: "a", returns: true },
+            { op: "setMinimumSize", at: [0], width: 0.25, height: 0 },
+            { op: "setMinimumSize", at: [1], width: 0.5, height: 0 },
+            { op: "setMinimumSize", at: [2], width: 0.25, height: 0 },
+            { op: "resizeByPixels", at: [1], delta: 80, edge: "left" },
+            { op: "resizeByPixels", at: [1], delta: -80, edge: "left" },
+            { op: "resizeByPixels", at: [1], delta: 80, edge: "right" },
+            { op: "resizeByPixels", at: [1], delta: -80, edge: "right" },
+            { op: "expect", state: [MIN0, "  h 0,0 0.25x1 min 0.25x0", "  h 0.25,0 0.5x1 min 0.5x0 [a]", "  h 0.75,0 0.25x1 min 0.25x0", "a [1] 402,4 796x892"] },
         ],
     },
     {

@@ -9,7 +9,10 @@
 // tab bar's height) and a body tile that manages every member (PLAN.md,
 // "Window stacks"). The root tile always stands for the top node; a layout
 // that is one plain slot gets one child under the root, because the root
-// can't be a leaf.
+// can't be a leaf. A layout smaller than the work area (the engine's
+// layoutArea, with a maximum window size) is wrapped in spacer tiles,
+// empty leaves round it: row[spacer, content, spacer], inside
+// column[spacer, ..., spacer] for its height (PLAN.md, Maximum window size).
 
 import type { Axis, LayoutNode, NodeId } from "../engine/index.js";
 
@@ -28,6 +31,12 @@ export interface GroupShape {
     /** weights: one per child; header: a stack's fixed-height header, then the body. */
     sizes: { kind: "weights"; weights: number[] } | { kind: "header" };
     children: Shape[];
+    /**
+     * Part of the spacer wrapper: its children's extents along its axis are
+     * the layout area's, which KWin's tile minimums hold (minimums.ts) and
+     * read-back checks (Driver.readBack). Absent otherwise.
+     */
+    fixed?: true;
 }
 
 export interface LeafShape {
@@ -38,12 +47,54 @@ export interface LeafShape {
     slot: Slot | null;
 }
 
-/** The root tile's shape for a layout; a group with no children for null. */
-export function rootShape(layout: LayoutNode | null): GroupShape {
+/**
+ * The empty space round a layout that fills less than the work area, each
+ * side's relative to the root's extent that way; 0 on a side: no spacer
+ * there (none is ever 0 px wide).
+ */
+export interface Margins {
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+}
+
+/**
+ * Keys of the spacer wrapper's tiles start with it: no engine node id (nN,
+ * monocle) nor a key derived from one does, so reconcile matches spacers
+ * with spacers across applies, and a layout growing rewrites their extents
+ * rather than rebuilding them.
+ */
+const WRAPPER = "~";
+
+/** Whether shape is one of the spacer wrapper's tiles: a spacer, or a group of the wrapper. */
+export function isWrapper(shape: Shape | null): boolean {
+    return !!shape && shape.key.startsWith(WRAPPER);
+}
+
+/**
+ * The root tile's shape for a layout; a group with no children for null.
+ * With margins, the layout is wrapped in spacers on each side that has one.
+ */
+export function rootShape(layout: LayoutNode | null, margins: Margins | null = null): GroupShape {
     if (!layout) return { kind: "group", key: "", id: null, axis: "row", sizes: { kind: "weights", weights: [] }, children: [] };
     const top = shapeOf(layout);
-    if (top.kind === "group") return top;
-    return { kind: "group", key: "", id: null, axis: "row", sizes: { kind: "weights", weights: [1] }, children: [top] };
+    const m = margins ?? { left: 0, right: 0, top: 0, bottom: 0 };
+    const wrapped = wrap(wrap(top, "row", m.left, m.right), "column", m.top, m.bottom);
+    if (wrapped.kind === "group") return wrapped;
+    return { kind: "group", key: "", id: null, axis: "row", sizes: { kind: "weights", weights: [1] }, children: [wrapped] };
+}
+
+/** content between a spacer before it and one after it along axis (each left out at 0); content itself with neither. */
+function wrap(content: Shape, axis: Axis, before: number, after: number): Shape {
+    if (!(before > 0) && !(after > 0)) return content;
+    const [first, last] = axis === "row" ? ["left", "right"] : ["top", "bottom"];
+    const spacer = (side: string): Shape => ({ kind: "leaf", key: `${WRAPPER}${side}`, id: null, slot: null });
+    const parts: [number, Shape][] = [];
+    if (before > 0) parts.push([before, spacer(first as string)]);
+    parts.push([1 - Math.max(0, before) - Math.max(0, after), content]);
+    if (after > 0) parts.push([after, spacer(last as string)]);
+    return { kind: "group", key: `${WRAPPER}${axis}`, id: null, axis, sizes: { kind: "weights", weights: parts.map((p) => p[0]) }, children: parts.map((p) => p[1]), fixed: true };
 }
 
 function shapeOf(node: LayoutNode): Shape {

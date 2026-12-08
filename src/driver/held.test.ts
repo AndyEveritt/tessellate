@@ -80,6 +80,19 @@ describe("held roots", () => {
         }
     });
 
+    it("recognise a tree built in part of the work area, its spacer tiles included (PLAN.md, Maximum window size)", () => {
+        const t = setup();
+        const first = t.driver();
+        first.apply(KEY, ROW, { x: 400, y: 0, width: 800, height: 900 });
+        expect(t.root.tiles).toHaveLength(3);
+        expect(first.heldRoots()[0]?.built.at(-1)?.tree).toEqual({ d: LayoutDirection.Horizontal, c: [[0.25, 0], [0.5, { d: LayoutDirection.Horizontal, c: [[0.25, 0], [0.25, 0]] }], [0.25, 0]] });
+        const second = t.driver(serialiseHeld(first.heldRoots()));
+        expect(second.heldRoots()).toHaveLength(1);
+        second.release(KEY);
+        t.kwin.flush();
+        expect(layoutOf(t.root)).toEqual(t.before);
+    });
+
     it("put the user's layout back when tiling is off there in the later run", () => {
         const t = setup();
         const first = t.driver();
