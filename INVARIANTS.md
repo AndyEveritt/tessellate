@@ -22,7 +22,7 @@ Terms are those of PLAN.md's engine types and "Engine interface": a *workspace* 
 
 ## Geometry
 
-6. **Leaves tile the work area exactly.** For a workspace with a non-null root and monocle off, `rects(ws)` has a rectangle for every tiled window, and the members of a stack share one. Taking one rectangle per leaf or stack: each lies inside the work area, no two overlap (their intersection has zero area), and their areas add up to the work area's area. Together these mean they cover it with no gaps.
+6. **Leaves tile the tree area exactly.** For a workspace with a non-null root and monocle off, `rects(ws)` has a rectangle for every tiled window, and the members of a stack share one. Taking one rectangle per leaf or stack: each lies inside the tree area, no two overlap (their intersection has zero area), and their areas add up to the tree area's area. Together these mean they cover it with no gaps. The tree area is the work area, or with `maxWindowSize` the part of it the tree's natural size takes, centred (`treeArea`, PLAN.md, Maximum window size).
 
 ## Selection
 
