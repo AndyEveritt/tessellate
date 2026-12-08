@@ -87,9 +87,9 @@ describe("Driver.apply", () => {
         const t = setup("row[a, b]");
         t.apply();
         t.root.padding = 12;
-        t.driver.configure({ gap: 8, minimumSize: { width: 0, height: 0 } });
+        t.driver.configure({ gap: 8 });
         expect(t.apply()).not.toContain("[] padding");
-        t.driver.configure({ gap: 20, minimumSize: { width: 0, height: 0 } });
+        t.driver.configure({ gap: 20 });
         expect(t.apply()).toContain("[] padding");
         expect(t.window("b").frameGeometry).toEqual({ x: 810, y: 20, width: 770, height: 860 });
         t.root.padding = 6;
@@ -163,7 +163,7 @@ describe("Driver.apply", () => {
         // written as the column's height less the header's would end a
         // rounding error short of the output's edge, which KWin puts back
         // at 1 (KWIN-NOTES.md 24), so every apply wrote it again.
-        const t = setup("column[a:0.465, stack[b, +c]]", {}, { minimumSize: { width: 360, height: 240 } });
+        const t = setup("column[a:0.465, stack[b, +c]]", {}, { minimumSize: () => ({ width: 360, height: 240 }) });
         t.apply();
         expect(t.check()).toEqual([]);
         expect(t.apply(), "applying it again").toEqual([]);
@@ -292,8 +292,13 @@ describe("minimum sizes (KWIN-NOTES.md 102, 103)", () => {
     const mins = (tile: Tile): unknown => ({ min: [tile.minimumSize.width, tile.minimumSize.height].map((x) => Math.round(x * 1e4) / 1e4), tiles: tile.tiles.map(mins) });
 
     it("gives each tile its windows' minimum between writes, capped at its size, and takes them off before the next change", () => {
-        const t = setup("row[a*, row[b:0.8, c], stack[d, +e]]", {}, { minimumSize: MIN });
+        const asked: WorkspaceKey[] = [];
+        const t = setup("row[a*, row[b:0.8, c], stack[d, +e]]", {}, { minimumSize: (ws) => {
+            asked.push(ws);
+            return MIN;
+        } });
         t.apply();
+        expect(asked, "the minimum of the workspace applied").toEqual([KEY]);
         expect(t.check()).toEqual([]);
         // c is 0.0667 wide, below the minimum: it keeps that; the stack's header and body get 0.
         expect(mins(t.root)).toEqual({ min: [0, 0], tiles: [
@@ -309,7 +314,7 @@ describe("minimum sizes (KWIN-NOTES.md 102, 103)", () => {
     });
 
     it("so KWin refuses a drag that would take a window below it, and the driver still writes anything", () => {
-        const t = setup("row[a, b]", {}, { minimumSize: MIN });
+        const t = setup("row[a, b]", {}, { minimumSize: () => MIN });
         t.apply();
         t.root.tiles[0]!.resizeByPixels(500, Edge.RightEdge);
         expect(t.root.tiles[0]!.relativeGeometry.width).toBe(0.5);
@@ -321,7 +326,7 @@ describe("minimum sizes (KWIN-NOTES.md 102, 103)", () => {
     });
 
     it("resizing() drops the dragged tile's own minimum along each axis whose leading edge the pointer is nearer; the next apply puts it back", () => {
-        const t = setup("row[a, b]", {}, { minimumSize: MIN });
+        const t = setup("row[a, b]", {}, { minimumSize: () => MIN });
         t.apply();
         const b = t.window("b");
         t.driver.resizing("b", { x: b.frameGeometry.x - 1, y: b.frameGeometry.y + 700 });
@@ -337,7 +342,7 @@ describe("minimum sizes (KWIN-NOTES.md 102, 103)", () => {
     });
 
     it("restore() puts the user's own minimum sizes back", () => {
-        const t = setup("row[a, b]", {}, { minimumSize: MIN });
+        const t = setup("row[a, b]", {}, { minimumSize: () => MIN });
         t.root.split(1 as never);
         t.root.tiles[0]!.minimumSize = { width: 0.1, height: 0.2 };
         const before = mins(t.root);
@@ -458,7 +463,7 @@ describe("the spacer wrapper (PLAN.md, Maximum window size)", () => {
 
     it("holds the layout's outer edges: KWin refuses a drag of them, a lone window's from its left edge too, and anything that moves them anyway is put back", () => {
         const MIN = { width: 200, height: 200 };
-        const t = setup("row[a, b]", {}, { minimumSize: MIN }, WIDE);
+        const t = setup("row[a, b]", {}, { minimumSize: () => MIN }, WIDE);
         t.apply();
         const before = show(t.root);
         const [a, b] = t.root.tiles[1]!.tiles as [Tile, Tile];
@@ -469,7 +474,7 @@ describe("the spacer wrapper (PLAN.md, Maximum window size)", () => {
         b.resizeByPixels(80, Edge.RightEdge);
         b.resizeByPixels(-80, Edge.RightEdge);
         expect(show(t.root)).toBe(before);
-        const u = setup("a", {}, { minimumSize: MIN }, WIDE);
+        const u = setup("a", {}, { minimumSize: () => MIN }, WIDE);
         u.apply();
         u.driver.resizing("a", { x: u.window("a").frameGeometry.x, y: 400 });
         expect(u.root.tiles[1]!.minimumSize.width).toBe(0.25);

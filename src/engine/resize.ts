@@ -6,10 +6,10 @@
 // through KWin.
 
 import type { ResizeCommand, ResizedCommand } from "./commands.js";
-import { rects, treeArea } from "./geometry.js";
+import { rects, sizesOn, treeArea, type Size } from "./geometry.js";
 import { selectedNode } from "./selection.js";
 import { climb, renormalise } from "./tree.js";
-import { axisOf, isForward, wsKey, type Axis, type EngineOptions, type Node, type NodeId, type EngineState, type Rect } from "./types.js";
+import { axisOf, isForward, wsKey, type Axis, type Node, type NodeId, type EngineState, type Rect } from "./types.js";
 
 /**
  * Moves one split of the selected node's ancestors step px in cmd.dir. The
@@ -25,10 +25,11 @@ import { axisOf, isForward, wsKey, type Axis, type EngineOptions, type Node, typ
 export function resize(state: EngineState, cmd: ResizeCommand): string[] {
     const ws = state.workspaces.get(wsKey(cmd.ws));
     const from = ws && selectedNode(state, ws);
-    const frame = ws && treeArea(ws, state.options.maxWindowSize, ws.area ?? ws.outputGeometry);
+    const sizes = ws && sizesOn(state.options, ws);
+    const frame = ws && sizes && treeArea(ws, sizes.max, ws.area ?? ws.outputGeometry);
     const step = cmd.step ?? 48;
     // In monocle one window fills the screen: there is no visible split to move.
-    if (!ws || ws.monocle || !from || !frame || !(step > 0 && Number.isFinite(step))) return [];
+    if (!ws || !sizes || ws.monocle || !from || !frame || !(step > 0 && Number.isFinite(step))) return [];
     const axis = axisOf(cmd.dir);
     const forward = isForward(cmd.dir);
     const grow = climb(ws.root, from, axis, forward);
@@ -40,7 +41,7 @@ export function resize(state: EngineState, cmd: ResizeCommand): string[] {
     const g = at.parent;
     const r = rects(ws.root, frame).get(g.id) as Rect;
     const length = axis === "row" ? r.width : r.height;
-    const room = (g.weights[loser] as number) * length - minExtent(g.children[loser] as Node, axis, state.options);
+    const room = (g.weights[loser] as number) * length - minExtent(g.children[loser] as Node, axis, sizes.min);
     const px = Math.min(step, room);
     if (!(px > 0)) return [];
     g.weights[gainer] = (g.weights[gainer] as number) + px / length;
@@ -54,9 +55,9 @@ export function resize(state: EngineState, cmd: ResizeCommand): string[] {
  * checks only the two children at the split; checking their windows too
  * means a group never squeezes a nested window below the minimum.
  */
-function minExtent(node: Node, axis: Axis, options: EngineOptions): number {
-    if (node.kind !== "group") return Math.max(1, axis === "row" ? options.minWindowSize.width : options.minWindowSize.height);
-    const mins = node.children.map((c) => minExtent(c, axis, options));
+function minExtent(node: Node, axis: Axis, min: Size): number {
+    if (node.kind !== "group") return Math.max(1, axis === "row" ? min.width : min.height);
+    const mins = node.children.map((c) => minExtent(c, axis, min));
     return node.axis === axis ? mins.reduce((a, b) => a + b, 0) : Math.max(...mins);
 }
 
@@ -101,7 +102,8 @@ export function resized(state: EngineState, cmd: ResizedCommand): string[] {
     };
     const top = measure(ws.root);
     // The report's top box is the tree area's, not the whole work area's when the layout is capped.
-    const frame = treeArea(ws, state.options.maxWindowSize, ws.area ?? ws.outputGeometry);
+    const { min, max } = sizesOn(state.options, ws);
+    const frame = treeArea(ws, max, ws.area ?? ws.outputGeometry);
     // Report units to logical px along each axis, for the minimum sizes.
     const scale = top && frame ? { row: frame.width / top.width, column: frame.height / top.height } : null;
     let changed = false;
@@ -120,7 +122,7 @@ export function resized(state: EngineState, cmd: ResizedCommand): string[] {
                 const sizes = fit(
                     weights.map((w) => w * along(after, node.axis) * px),
                     befores.map((r) => along(r, node.axis) * px),
-                    node.children.map((c, i) => floor(c, befores[i] as Rect, node.axis, px, state.options)),
+                    node.children.map((c, i) => floor(c, befores[i] as Rect, node.axis, px, min)),
                     !rescaled,
                 );
                 weights = renormalise(sizes);
@@ -144,9 +146,9 @@ export function resized(state: EngineState, cmd: ResizedCommand): string[] {
  * so a window already below the minimum keeps its size. The driver gives
  * KWin's tiles the same minimums.
  */
-function floor(node: Node, r: Rect, axis: Axis, px: number, options: EngineOptions): number {
-    if (node.kind !== "group") return Math.min(minExtent(node, axis, options), along(r, axis) * px);
-    const parts = divide(r, node.axis, node.weights).map((c, i) => floor(node.children[i] as Node, c, axis, px, options));
+function floor(node: Node, r: Rect, axis: Axis, px: number, min: Size): number {
+    if (node.kind !== "group") return Math.min(minExtent(node, axis, min), along(r, axis) * px);
+    const parts = divide(r, node.axis, node.weights).map((c, i) => floor(node.children[i] as Node, c, axis, px, min));
     return node.axis === axis ? parts.reduce((a, b) => a + b, 0) : Math.max(...parts);
 }
 

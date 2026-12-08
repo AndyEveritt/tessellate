@@ -129,22 +129,37 @@ export interface Selection {
     path: NodeId[];
 }
 
+/**
+ * One axis of a window size: logical px, or a fraction of the work area's
+ * extent along that axis (the share of a tile, gap included: 0.5 is two
+ * windows filling the work area). Resolved per workspace (windowSizes).
+ */
+export type Extent = number | { fraction: number };
+
+/** A window size given per axis, resolved per workspace (geometry.ts windowSizes). */
+export interface SizeSpec {
+    width: Extent;
+    height: Extent;
+}
+
 export interface EngineOptions {
     /** New windows join the most recently focused stack (PLAN.md D4). */
     joinActiveStack: boolean;
     /**
      * Keyboard resize never shrinks a window below this, in logical px
-     * (rules doc §6 rule 4: COSMIC's 360×240).
+     * (rules doc §6 rule 4: COSMIC's 360×240), measured against the
+     * windows' tile rectangles.
      */
-    minWindowSize: { width: number; height: number };
+    minWindowSize: SizeSpec;
     /**
      * The most each window's share of the layout spans, in logical px; 0 on
      * an axis: no cap there (the default). It sizes the layout, centred in
      * the work area (geometry.ts treeArea), never a window directly. In tile
      * px: KWin's padding (the gap) is inside the tiles, so the controller,
      * which knows the gap, adds it to the setting for frames of that size.
+     * Resolved, it is never below minWindowSize on an axis it caps.
      */
-    maxWindowSize: { width: number; height: number };
+    maxWindowSize: SizeSpec;
 }
 
 /** All engine state. Commands change it; nothing else does. */

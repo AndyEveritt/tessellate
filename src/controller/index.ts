@@ -247,7 +247,7 @@ export class Controller {
             ref: (w) => (this.tracked.has(refOf(w)) ? refOf(w) : null),
             gap: this.settings.gap,
             // KWin's tiles then stop a user's edge drag at COSMIC's minimum window size (PLAN.md, Sizes).
-            minimumSize: this.engine.state.options.minWindowSize,
+            minimumSize: (key) => this.engine.windowSizes(key).min,
             hideTitleBars: this.settings.hideTitleBars,
             kwinHidesTitleBar: (ref) => (this.tracked.get(ref)?.parked.indexOf("maximised") ?? -1) >= 0 && !!this.options.borderlessMaximized?.(),
             hiders: this.hiders,
@@ -356,7 +356,7 @@ export class Controller {
             this.settings = settings;
             if (settings.debug) console.info(`Tessellate debug: settings ${JSON.stringify(settings)}`);
             this.engine.setOptions(engineOptions(settings));
-            this.driver.configure({ gap: settings.gap, minimumSize: this.engine.state.options.minWindowSize, hideTitleBars: settings.hideTitleBars });
+            this.driver.configure({ gap: settings.gap, hideTitleBars: settings.hideTitleBars });
             const relaid: (keyof Settings)[] = ["hideTitleBars", "gap", "minimumWindowWidth", "minimumWindowHeight", "maxWindowWidth", "maxWindowHeight"];
             if (relaid.some((key) => before[key] !== settings[key])) this.screensDirty = true;
             if (dimsInactive(before.highlight) !== dimsInactive(settings.highlight)) {

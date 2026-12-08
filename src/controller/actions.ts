@@ -17,7 +17,7 @@
 
 import type { Output, VirtualDesktop, Window } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
-import { findWindow, isForward, treeWindows, wsKey, type Command, type Direction, type Engine, type Rect, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
+import { findWindow, isForward, treeWindows, windowSizes, wsKey, type Command, type Direction, type Engine, type Rect, type WinRef, type Workspace as EngineWorkspace, type WorkspaceKey } from "../engine/index.js";
 import type { OsdMessage } from "../ui/index.js";
 import { desktopInDirection, outputInDirection } from "./directions.js";
 import type { Places } from "./places.js";
@@ -479,7 +479,7 @@ export class Actions {
         if (this.unstep(w, "resize", dir, r)) return;
         const area = this.workArea(w);
         const across = dir === "left" || dir === "right";
-        const least = this.host.engine.state.options.minWindowSize;
+        const least = windowSizes(this.host.engine.state.options, area).min;
         const min = across ? Math.max(w.minSize.width, least.width) : Math.max(w.minSize.height, least.height);
         let [start, size] = across ? [r.x, r.width] : [r.y, r.height];
         const [lo, hi] = across ? [area.x, area.x + area.width] : [area.y, area.y + area.height];

@@ -40,11 +40,12 @@ export interface DriverOptions {
     /** A stack's tab-bar height in logical px (default DEFAULT_HEADER_HEIGHT). */
     headerHeight?: number;
     /**
-     * The least size of a window, in logical px, that KWin's tiles keep
-     * between the driver's writes, so a user's edge drag stops there
-     * (minimums.ts; the engine's minWindowSize). Default: none (0).
+     * The least size of a window on a workspace, in logical px, that KWin's
+     * tiles keep between the driver's writes, so a user's edge drag stops
+     * there (minimums.ts; the engine's minWindowSize, resolved on that
+     * workspace: Engine.windowSizes). Asked at each apply. Default: none (0).
      */
-    minimumSize?: { width: number; height: number };
+    minimumSize?(ws: WorkspaceKey): { width: number; height: number };
     /** The WinRef of a KWin window, or null if it isn't one of the controller's (default: none is). */
     ref?(window: Window): WinRef | null;
     /**
@@ -156,14 +157,13 @@ export class Driver {
      * New settings (Tessellate's settings page): the gap goes on every root
      * the driver has built the next time it writes it, over the padding the
      * user may have set in the Meta+T editor, as the gap was set
-     * meanwhile; the minimum size on the next write of each. Title bars
+     * meanwhile (the minimum size is asked at each write). Title bars
      * hidden go on each window applied from now on, and come back on every
      * window at the end of the batch (finish) when they no longer are.
      */
-    configure(settings: { gap: number; minimumSize: { width: number; height: number }; hideTitleBars?: boolean }): void {
+    configure(settings: { gap: number; hideTitleBars?: boolean }): void {
         if (settings.gap !== (this.options.gap ?? DEFAULT_GAP)) this.built.forEach((_, key) => this.regap.add(key));
         this.options.gap = settings.gap;
-        this.options.minimumSize = settings.minimumSize;
         this.options.hideTitleBars = settings.hideTitleBars ?? false;
     }
 
@@ -270,7 +270,7 @@ export class Driver {
             const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? area;
             // The user's own layout put back (tight false) keeps its windows' title bars.
             this.assign(ws, rootKey(ws), built, output, tight);
-            const min = this.options.minimumSize;
+            const min = this.options.minimumSize?.(ws);
             if (tight && min && area.width > 0 && area.height > 0) tighten(built.tree, { width: min.width / area.width, height: min.height / area.height });
         } finally {
             this.applyingNow = false;

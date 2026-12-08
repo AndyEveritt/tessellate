@@ -3,12 +3,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { commandArb } from "./arbitraries.testing.js";
-import { naturalSize, rects } from "./geometry.js";
+import { naturalSize, rects, windowSizes } from "./geometry.js";
 import { Engine } from "./index.js";
 import { checkInvariants } from "./invariants.js";
 import { canon, scenario } from "./notation.testing.js";
 import { findWindow, treeWindows } from "./tree.js";
-import { createState, group, leaf, stack, type Node } from "./types.js";
+import { createState, group, leaf, stack, type EngineOptions, type Node } from "./types.js";
 
 const s = createState();
 const area = { x: 10, y: 20, width: 1001, height: 600 };
@@ -39,6 +39,44 @@ describe("rects", () => {
         expect(r.get(b.id)).toEqual({ x: 300, y: 0, width: 699, height: 167 });
         expect(r.get(c.id)).toEqual({ x: 300, y: 167, width: 699, height: 166 });
         expect(r.get(col.id)).toEqual({ x: 300, y: 0, width: 699, height: 333 });
+    });
+});
+
+describe("windowSizes: the window sizes resolved on a work area", () => {
+    const frame = { x: 0, y: 0, width: 5120, height: 1440 };
+    const options = (min: EngineOptions["minWindowSize"], max: EngineOptions["maxWindowSize"]) => createState({ minWindowSize: min, maxWindowSize: max }).options;
+
+    it("takes px as given, 0 for no cap, whatever the area", () => {
+        const o = options({ width: 360, height: 240 }, { width: 1608, height: 0 });
+        expect(windowSizes(o, frame)).toEqual({ min: { width: 360, height: 240 }, max: { width: 1608, height: 0 } });
+        expect(windowSizes(o, null)).toEqual({ min: { width: 360, height: 240 }, max: { width: 1608, height: 0 } });
+    });
+    it("resolves a fraction as its share of the area's extent along its axis, in whole px", () => {
+        const o = options({ width: { fraction: 0.1 }, height: 240 }, { width: { fraction: 1 / 3 }, height: { fraction: 0.5 } });
+        expect(windowSizes(o, frame)).toEqual({ min: { width: 512, height: 240 }, max: { width: 1707, height: 720 } });
+        expect(windowSizes(o, { ...frame, width: 1920 })).toEqual({ min: { width: 192, height: 240 }, max: { width: 640, height: 720 } });
+    });
+    it("resolves a fraction with no area to 0: no minimum, no cap", () => {
+        const o = options({ width: { fraction: 0.1 }, height: 240 }, { width: { fraction: 0.5 }, height: 0 });
+        expect(windowSizes(o, null)).toEqual({ min: { width: 0, height: 240 }, max: { width: 0, height: 0 } });
+    });
+    it("raises a cap below the minimum to it, per axis and per area, and leaves no cap alone", () => {
+        const o = options({ width: 800, height: { fraction: 0.5 } }, { width: { fraction: 0.25 }, height: 600 });
+        expect(windowSizes(o, frame).max).toEqual({ width: 1280, height: 720 });
+        expect(windowSizes(o, { ...frame, width: 1920, height: 1080 }).max).toEqual({ width: 800, height: 600 });
+        expect(windowSizes(options({ width: 800, height: 600 }, { width: 0, height: { fraction: 0 } }), frame).max).toEqual({ width: 0, height: 0 });
+    });
+    it("is resolved per workspace by the engine, over each one's work area", () => {
+        const engine = new Engine({ maxWindowSize: { width: { fraction: 0.5 }, height: 0 } });
+        const wide = { activity: "a", output: "wide", desktop: "1" };
+        const small = { ...wide, output: "small" };
+        engine.apply([
+            { kind: "setArea", ws: wide, area: frame, output: frame },
+            { kind: "setArea", ws: small, area: { x: 5120, y: 0, width: 1920, height: 1080 }, output: { x: 5120, y: 0, width: 1920, height: 1080 } },
+        ]);
+        expect(engine.windowSizes(wide).max).toEqual({ width: 2560, height: 0 });
+        expect(engine.windowSizes(small).max).toEqual({ width: 960, height: 0 });
+        expect(engine.windowSizes({ ...wide, output: "none" }).max).toEqual({ width: 0, height: 0 });
     });
 });
 

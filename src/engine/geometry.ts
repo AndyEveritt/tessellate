@@ -4,10 +4,48 @@
 // Rectangles from the tree. Directional queries and the UI use them.
 
 import { forEachNode, nodeWindows } from "./tree.js";
-import type { EngineOptions, Node, NodeId, Rect, WinRef, Workspace } from "./types.js";
+import type { EngineOptions, Extent, Node, NodeId, Rect, WinRef, Workspace } from "./types.js";
 
-/** EngineOptions.maxWindowSize: per axis, 0 for no cap. */
-export type Cap = EngineOptions["maxWindowSize"];
+/** A size in logical px. */
+export interface Size {
+    width: number;
+    height: number;
+}
+
+/** EngineOptions.maxWindowSize resolved: per axis, tile px, 0 for no cap. */
+export type Cap = Size;
+
+/**
+ * The window sizes on one workspace: min, the least extent of a window's
+ * tile in logical px (EngineOptions.minWindowSize), and max, the cap on
+ * each window's share of the layout in tile px (maxWindowSize; 0: none).
+ */
+export interface WindowSizes {
+    min: Size;
+    max: Cap;
+}
+
+/**
+ * The options' window sizes resolved against a work area (frame): px as
+ * given, a fraction as Math.round(fraction * the area's extent) along its
+ * axis (0 with no area). A cap is never below the minimum on its axis, so a
+ * screen where a fraction resolves smaller still fits one window.
+ */
+export function windowSizes(options: EngineOptions, frame: Rect | null): WindowSizes {
+    const px = (e: Extent, extent: number | undefined): number => (typeof e === "number" ? e : extent === undefined ? 0 : Math.round(e.fraction * extent));
+    const { minWindowSize: least, maxWindowSize: most } = options;
+    const min = { width: px(least.width, frame?.width), height: px(least.height, frame?.height) };
+    const cap = (e: Extent, extent: number | undefined, floor: number): number => {
+        const v = px(e, extent);
+        return v > 0 ? Math.max(v, floor) : 0;
+    };
+    return { min, max: { width: cap(most.width, frame?.width, min.width), height: cap(most.height, frame?.height, min.height) } };
+}
+
+/** windowSizes over ws's work area, else its output. */
+export function sizesOn(options: EngineOptions, ws: Workspace): WindowSizes {
+    return windowSizes(options, ws.area ?? ws.outputGeometry);
+}
 
 /**
  * The rectangle of every node below root, groups included; the leaves and
