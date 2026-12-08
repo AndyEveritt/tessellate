@@ -89,6 +89,18 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <min>100</min>
             <max>2000</max>
         </entry>
+        <entry name="maxWindowWidth" type="Int">
+            <label>Largest width a tiled window is laid out at, in logical pixels; 0 for no limit</label>
+            <default>0</default>
+            <min>0</min>
+            <max>16384</max>
+        </entry>
+        <entry name="maxWindowHeight" type="Int">
+            <label>Largest height a tiled window is laid out at, in logical pixels; 0 for no limit</label>
+            <default>0</default>
+            <min>0</min>
+            <max>16384</max>
+        </entry>
         <entry name="debug" type="Bool">
             <label>Log every layout command to KWin's output</label>
             <default>false</default>

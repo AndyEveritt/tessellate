@@ -74,7 +74,7 @@ describeWithKWin("the settings page", () => {
         expect(values).toEqual({
             gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1,
             hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: "", keyboardResizeStep: 48, minimumWindowWidth: 360,
-            minimumWindowHeight: 240, debug: false,
+            minimumWindowHeight: 240, maxWindowWidth: 0, maxWindowHeight: 0, debug: false,
         });
         // The colour field is off while the accent colour is used (config.ui's connection).
         expect(loaded.widgets.borderColor?.enabled).toBe(false);

@@ -326,6 +326,21 @@ export const SCENARIOS: Scenario[] = [
         },
     },
     {
+        // The largest tiled window on a wide screen (21:9, shown smaller in the README):
+        // one window opens centred at that width, a second widens the layout to two, and a
+        // third fills the screen.
+        name: "wide",
+        takes: ["wide"],
+        stage: { name: "wide", width: 1248, height: 520, kwinrc: ["[Script-tessellate]", "maxWindowWidth=440"] },
+        async run(stage) {
+            await stage.clip("wide", stage.screen, async (clip) => {
+                await clip.hold(700);
+                for (const w of [EDITOR, TERMINAL, NOTES]) await newWindow(clip, stage, w);
+                await clip.hold(600);
+            });
+        },
+    },
+    {
         name: "screens",
         takes: ["screens"],
         // Two screens side by side, filmed together.

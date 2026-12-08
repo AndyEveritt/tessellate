@@ -42,7 +42,7 @@ describe("settings", () => {
         expect(DEFAULT_SETTINGS).toEqual({
             gap: 8, highlight: "Border", borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1,
             hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360,
-            minimumWindowHeight: 240, debug: false,
+            minimumWindowHeight: 240, maxWindowWidth: 0, maxWindowHeight: 0, debug: false,
         });
     });
 
@@ -51,19 +51,21 @@ describe("settings", () => {
             gap: "12", highlight: "diminactive", borderWidth: 4, useAccentColor: "false", borderColor: "#E91E63", borderRadius: "0",
             hideTitleBars: "yes", joinActiveStack: "False",
             moveCrossesScreens: "true", pointerFollowsFocus: "yes", floatingClasses: "Steam\norg.kde.kcalc", keyboardResizeStep: "100",
-            minimumWindowWidth: "400", minimumWindowHeight: 300, debug: true,
+            minimumWindowWidth: "400", minimumWindowHeight: 300, maxWindowWidth: "1200", maxWindowHeight: 900, debug: true,
         };
         expect(readSettings((k) => kwinrc[k])).toEqual({
             gap: 12, highlight: "DimInactive", borderWidth: 4, useAccentColor: false, borderColor: "#e91e63", borderRadius: 0,
             hideTitleBars: true, joinActiveStack: false, moveCrossesScreens: true, pointerFollowsFocus: true,
-            floatingClasses: ["steam", "org.kde.kcalc"], keyboardResizeStep: 100, minimumWindowWidth: 400, minimumWindowHeight: 300, debug: true,
+            floatingClasses: ["steam", "org.kde.kcalc"], keyboardResizeStep: 100, minimumWindowWidth: 400, minimumWindowHeight: 300,
+            maxWindowWidth: 1200, maxWindowHeight: 900, debug: true,
         });
     });
 
     it("clamp numbers to main.xml's ranges, round them, and take the default for anything else", () => {
         const read = (value: unknown) => readSettings((k) => (k === "highlight" || k === "floatingClasses" ? undefined : value));
         expect(read("5000")).toMatchObject({ gap: 64, borderWidth: 16, borderRadius: 32, keyboardResizeStep: 400, minimumWindowWidth: 2000, minimumWindowHeight: 2000 });
-        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, borderRadius: -1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
+        expect(read("20000")).toMatchObject({ maxWindowWidth: 16384, maxWindowHeight: 16384 });
+        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, borderRadius: -1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100, maxWindowWidth: 0, maxWindowHeight: 0 });
         expect(read(" 50.6 ")).toMatchObject({ gap: 51, borderWidth: 16, keyboardResizeStep: 51 });
         for (const junk of ["", "wide", null, Infinity, {}, "maybe"]) expect(read(junk)).toEqual(DEFAULT_SETTINGS);
         expect(read("1")).toMatchObject({ hideTitleBars: true, joinActiveStack: true, debug: true });
@@ -73,6 +75,16 @@ describe("settings", () => {
     it("keep the gap at least the border width plus 2 px, as the border is drawn in the gap", () => {
         const gap = (gap: unknown, borderWidth: unknown) => readSettings((k) => ({ gap, borderWidth })[k]).gap;
         expect([gap(4, 3), gap(0, 3), gap(-3, 3), gap(5, 3), gap(8, 10), gap(8, 4), gap(0, 1)]).toEqual([5, 5, 5, 5, 12, 8, 3]);
+    });
+
+    it("keep a maximum window size at least the minimum, and 0 as no limit", () => {
+        const max = (raw: Record<string, unknown>) => {
+            const s = readSettings((k) => raw[k]);
+            return [s.maxWindowWidth, s.maxWindowHeight];
+        };
+        expect(max({ maxWindowWidth: 200, maxWindowHeight: 100 })).toEqual([360, 240]);
+        expect(max({ maxWindowWidth: 0, maxWindowHeight: 1000, minimumWindowHeight: 1200 })).toEqual([0, 1200]);
+        expect(max({ maxWindowWidth: 1000, maxWindowHeight: 700 })).toEqual([1000, 700]);
     });
 
     it("take a colour as #rrggbb, #rgb or KConfig's r,g,b, in lower case; anything else is the default", () => {

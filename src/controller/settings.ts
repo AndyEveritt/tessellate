@@ -36,11 +36,18 @@ export interface Settings {
     /** The least size a tiled window is resized to, in logical px. */
     minimumWindowWidth: number;
     minimumWindowHeight: number;
+    /**
+     * The most a tiled window's frame spans, in logical px, as its share of
+     * a layout centred on the screen (PLAN.md, Maximum window size); 0: no
+     * limit. Never below the matching minimum.
+     */
+    maxWindowWidth: number;
+    maxWindowHeight: number;
     /** Log every engine command (`Tessellate debug: <json>`) and each tick's time (`Tessellate debug: tick <ms> ms`). */
     debug: boolean;
 }
 
-type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight";
+type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | "minimumWindowWidth" | "minimumWindowHeight" | "maxWindowWidth" | "maxWindowHeight";
 type BoolKey = "useAccentColor" | "hideTitleBars" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "debug";
 
 /** Each setting's kwinrc key, KConfigXT type, default and range, as main.xml declares them. */
@@ -61,6 +68,9 @@ export const SETTINGS = {
     keyboardResizeStep: { type: "Int", default: 48, min: 8, max: 400 },
     minimumWindowWidth: { type: "Int", default: 360, min: 100, max: 2000 },
     minimumWindowHeight: { type: "Int", default: 240, min: 100, max: 2000 },
+    // 0: no limit.
+    maxWindowWidth: { type: "Int", default: 0, min: 0, max: 16384 },
+    maxWindowHeight: { type: "Int", default: 0, min: 0, max: 16384 },
     debug: { type: "Bool", default: false },
 } as const;
 
@@ -111,9 +121,16 @@ export function classesFor(raw: unknown): string[] {
     return out;
 }
 
+/** A maximum: 0 (no limit), or at least the matching minimum. */
+function atLeast(max: number, min: number): number {
+    return max === 0 ? 0 : Math.max(max, min);
+}
+
 /** Every setting from read(key) (a raw kwinrc value, or undefined when unset), checked and clamped. */
 export function readSettings(read: (key: string) => unknown): Settings {
     const borderWidth = int("borderWidth", read("borderWidth"));
+    const minimumWindowWidth = int("minimumWindowWidth", read("minimumWindowWidth"));
+    const minimumWindowHeight = int("minimumWindowHeight", read("minimumWindowHeight"));
     return {
         gap: Math.max(int("gap", read("gap")), borderWidth + 2),
         highlight: highlightFor(read("highlight")),
@@ -127,8 +144,10 @@ export function readSettings(read: (key: string) => unknown): Settings {
         pointerFollowsFocus: bool("pointerFollowsFocus", read("pointerFollowsFocus")),
         floatingClasses: classesFor(read("floatingClasses")),
         keyboardResizeStep: int("keyboardResizeStep", read("keyboardResizeStep")),
-        minimumWindowWidth: int("minimumWindowWidth", read("minimumWindowWidth")),
-        minimumWindowHeight: int("minimumWindowHeight", read("minimumWindowHeight")),
+        minimumWindowWidth,
+        minimumWindowHeight,
+        maxWindowWidth: atLeast(int("maxWindowWidth", read("maxWindowWidth")), minimumWindowWidth),
+        maxWindowHeight: atLeast(int("maxWindowHeight", read("maxWindowHeight")), minimumWindowHeight),
         debug: bool("debug", read("debug")),
     };
 }

@@ -18,6 +18,7 @@ Automatic tiling for KDE Plasma 6.7 and later, on Wayland. Tessellate is a KWin 
 - **Stacks.** Meta+S turns a window, or a selected group, into a stack of tabs, and dropping a window on the middle of another stacks them. Windows can move in and out of stacks. Each stack has a tab bar in your colour scheme: click a tab to show it, middle-click to close it, scroll to switch, drag to reorder or drag it out to put it elsewhere. New windows join the active stack (a setting).
 - **Monocle.** Meta+M shows one window at a time, filling the screen; Meta+/ and Meta+Shift+/ go through the others. The layout is restored when monocle is turned off.
 - **Selection.** Meta+U selects the group around the active window, again for the next group up; Meta+Shift+U selects less. Moves, swaps, stacking, floating and resizing then act on the whole selection, and rotating turns the group around it.
+- **Wide screens.** A largest window size (a setting) keeps a window or two centred at a comfortable width instead of stretched across an ultrawide screen.
 - **Floating windows.** Meta+F floats a tiled window and tiles it again. Dialogs, utility windows, splash screens and fixed-size windows always float. Apps you list in the settings open floating by default. Floating windows stay above the tiled ones, and can be focused, moved, and resized with mouse and keyboard.
 - **Layouts remembered.** Tiling off, monocle, and each desktop's arrangement of windows (sizes and stacks included) are kept across logins.
 - **Looks like Plasma.** A border in your accent colour round the active window, with corners matching Breeze's (or Plasma's Dim Inactive effect, or both, or neither); messages on Plasma's on-screen display ("Tiling off", "Monocle 2 of 5", "3 windows selected"). Tiled windows keep their title bars, or lose them if you'd rather (a setting): Meta+drag still moves them, and floating windows keep theirs.
@@ -89,6 +90,10 @@ With a group selected, Meta+S stacks every window in it. Meta+Shift+arrows move 
 Or drag the edge between two windows with the mouse.
 
 ![The edge between the Editor and the windows on its right dragged to the left: the Editor narrows and the Terminal and Notes widen](docs/images/resize-drag.gif)
+
+**Wide screens**: with a largest tiled window set (Settings, below), a window opens in the middle of the screen at that width, a second widens the layout to two, and once there are enough windows they fill the screen.
+
+![On a wide screen, the Editor opens alone in the middle at the largest width; a new window, the Terminal, widens the layout to two windows, still centred; a third, the Notes, fills the screen](docs/images/wide.gif)
 
 **Tiling off and on**: Meta+Y gives the desktop back its own arrangement, with the windows you had snapped snapped again; Meta+Y tiles it again.
 
@@ -231,6 +236,7 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 | Gap between windows and at the screen's edges, 0 to 64 px | `gap` | 8 |
 | Keyboard resize step, 8 to 400 px | `keyboardResizeStep` | 48 |
 | Smallest tiled window, 100 to 2000 px each way | `minimumWindowWidth`, `minimumWindowHeight` | 360, 240 |
+| Largest tiled window, up to 16384 px each way, 0 for no limit (never less than the smallest): for wide screens, the layout takes at most this much room per window, centred: one window is this size, two side by side twice as wide, and enough of them fill the screen; monocle shows its window at this size, and a maximised window still fills the screen. Resizing with the keyboard or by dragging the edge between two windows still works, and can make a window larger than this; the layout's outer edges stay where they are | `maxWindowWidth`, `maxWindowHeight` | 0, 0 (no limit) |
 | New windows join the active stack | `joinActiveStack` | `true` |
 | Moving a window past the layout's edge moves it to the next screen | `moveCrossesScreens` | `false` |
 | Move the pointer to the focused window: after Tessellate's keys focus another window or move the focused one, after any desktop switch, and when focus goes to a window on another screen (Alt+Tab, Switch to Screen, a new window), the pointer goes to its centre, unless it is over it already; with no window to focus there, to the screen's centre, unless it is on that screen already (a click never moves it) | `pointerFollowsFocus` | `false` |

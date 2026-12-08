@@ -74,6 +74,28 @@ describe("Controller: settings", () => {
         expect(w.frameGeometry).toEqual({ x: 100, y: 100, width: 600, height: 400 });
     });
 
+    it("caps each window's frame at the maximum size, adding the gap for the tile, at once on screen and on another desktop when shown", () => {
+        const t = setup(TWO_DESKTOPS);
+        const [one, two] = t.kwin.desktops;
+        const a = t.open("a");
+        t.settle();
+        t.kwin.setCurrentDesktop(two!);
+        const b = t.open("b", { desktops: [two!] });
+        t.settle();
+        t.kwin.setCurrentDesktop(one!);
+        t.settle();
+        t.controller.configure({ ...DEFAULT_SETTINGS, maxWindowWidth: 1000, maxWindowHeight: 600 });
+        t.settle();
+        expect(t.controller.engine.state.options.maxWindowSize).toEqual({ width: 1008, height: 608 });
+        expect(a.frameGeometry).toEqual({ x: 300, y: 150, width: 1000, height: 600 });
+        t.kwin.setCurrentDesktop(two!);
+        t.settle();
+        expect(b.frameGeometry).toEqual({ x: 300, y: 150, width: 1000, height: 600 });
+        t.controller.configure(DEFAULT_SETTINGS);
+        t.settle();
+        expect(b.frameGeometry).toEqual({ x: 8, y: 8, width: 1584, height: 884 });
+    });
+
     it("logs every engine command and each tick's time with debug on, and nothing with it off", () => {
         const t = setup();
         const info = vi.mocked(console.info);
