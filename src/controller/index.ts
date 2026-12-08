@@ -341,8 +341,9 @@ export class Controller {
 
     /**
      * New settings, from the settings page (Config.qml rereads kwinrc when
-     * it changes): each takes effect at once. A new gap or minimum size
-     * goes on every workspace on screen now and on the others when shown;
+     * it changes): each takes effect at once. A new gap, minimum or
+     * maximum window size goes on every workspace on screen now and on the
+     * others when shown;
      * a new list of floating classes floats or tiles the windows it
      * concerns; the highlight frames, and loads or unloads Dim Inactive.
      * Hidden title bars go on the tiled windows of every workspace on
@@ -356,9 +357,8 @@ export class Controller {
             if (settings.debug) console.info(`Tessellate debug: settings ${JSON.stringify(settings)}`);
             this.engine.setOptions(engineOptions(settings));
             this.driver.configure({ gap: settings.gap, minimumSize: this.engine.state.options.minWindowSize, hideTitleBars: settings.hideTitleBars });
-            if (before.hideTitleBars !== settings.hideTitleBars || before.gap !== settings.gap || before.minimumWindowWidth !== settings.minimumWindowWidth || before.minimumWindowHeight !== settings.minimumWindowHeight) {
-                this.screensDirty = true;
-            }
+            const relaid: (keyof Settings)[] = ["hideTitleBars", "gap", "minimumWindowWidth", "minimumWindowHeight", "maxWindowWidth", "maxWindowHeight"];
+            if (relaid.some((key) => before[key] !== settings[key])) this.screensDirty = true;
             if (dimsInactive(before.highlight) !== dimsInactive(settings.highlight)) {
                 this.dim?.stop();
                 this.dim = this.dimFor(settings);
@@ -1613,9 +1613,19 @@ export class Controller {
 
 type Slot = Extract<LayoutNode, { kind: "slot" }>;
 
-/** The engine's options from the settings. */
+/**
+ * The engine's options from the settings. The maximum window size is in
+ * tile px, with KWin's padding (the gap) inside each tile, so the gap is
+ * added for frames of about the setting's size (PLAN.md, Maximum window
+ * size); 0 stays 0, no limit.
+ */
 function engineOptions(s: Settings): Partial<EngineOptions> {
-    return { joinActiveStack: s.joinActiveStack, minWindowSize: { width: s.minimumWindowWidth, height: s.minimumWindowHeight } };
+    const tile = (frame: number) => (frame === 0 ? 0 : frame + s.gap);
+    return {
+        joinActiveStack: s.joinActiveStack,
+        minWindowSize: { width: s.minimumWindowWidth, height: s.minimumWindowHeight },
+        maxWindowSize: { width: tile(s.maxWindowWidth), height: tile(s.maxWindowHeight) },
+    };
 }
 
 /** The slot in layout with that id, if any. */

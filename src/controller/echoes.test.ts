@@ -114,10 +114,10 @@ describe("Controller: echoes and read-back", () => {
 });
 
 describe("Controller: a layout smaller than the work area (PLAN.md, Maximum window size)", () => {
-    // Two windows at a cap of 400 px: 800 px in the middle of 1600.
+    // Two windows at a cap of 392 px, 400 px tiles with the gap: 800 px in the middle of 1600.
+    const CAP = { maxWindowWidth: 392 };
     function capped() {
-        const t = setup();
-        t.controller.engine.setOptions({ maxWindowSize: { width: 400, height: 0 } });
+        const t = setup({}, undefined, { settings: CAP });
         const a = t.open("a");
         const b = t.open("b");
         t.settle();
@@ -147,7 +147,7 @@ describe("Controller: a layout smaller than the work area (PLAN.md, Maximum wind
     it("takes a floating window KWin tiles into one of its tiles out again, a spacer or a window's", () => {
         const t = capped();
         const f = t.open("f", { type: { resourceClass: "float-me" }, frame: { x: 200, y: 100, width: 300, height: 300 } });
-        t.controller.configure({ ...DEFAULT_SETTINGS, floatingClasses: ["float-me"] });
+        t.controller.configure({ ...DEFAULT_SETTINGS, ...CAP, floatingClasses: ["float-me"] });
         t.settle();
         for (const tile of [t.root.tiles[0]!, t.root.tiles[1]!.tiles[1]!]) {
             t.kwin.dropInTile(tile, f);
