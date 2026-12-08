@@ -25,6 +25,22 @@ describe("rootShape", () => {
     });
 });
 
+describe("rootShape with margins (PLAN.md, Maximum window size)", () => {
+    it("wraps the layout in spacers, leaving out a side with none; keys start with ~ so spacers match spacers", () => {
+        const none = { left: 0, right: 0, top: 0, bottom: 0 };
+        expect(rootShape(slot("1"), none)).toEqual(rootShape(slot("1")));
+        expect(rootShape(slot("1"), { ...none, left: 0.25, right: 0.25 })).toMatchObject({
+            key: "~row", id: null, axis: "row", fixed: true, sizes: { weights: [0.25, 0.5, 0.25] },
+            children: [{ kind: "leaf", key: "~left", id: null, slot: null }, { kind: "leaf", key: "1", id: "1" }, { kind: "leaf", key: "~right", slot: null }],
+        });
+        const both = rootShape({ kind: "split", id: "g", axis: "row", weights: [0.5, 0.5], children: [slot("1"), slot("2")] }, { left: 0.1, right: 0, top: 0.2, bottom: 0.2 });
+        expect(both).toMatchObject({
+            key: "~column", axis: "column", fixed: true, sizes: { weights: [0.2, expect.closeTo(0.6, 9), 0.2] },
+            children: [{ key: "~top" }, { key: "~row", fixed: true, sizes: { weights: [0.1, 0.9] }, children: [{ key: "~left" }, { key: "g", id: "g" }] }, { key: "~bottom" }],
+        });
+    });
+});
+
 describe("align", () => {
     it("keeps tiles with the same keys, and inserts and deletes where the count changes", () => {
         expect(ops([old("a"), old("b"), old("c")], [leaf("a"), leaf("c")])).toEqual(["0>0", "-1", "2>1"]);

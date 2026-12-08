@@ -8,6 +8,7 @@
 import { Edge, LayoutDirection } from "kwin-api";
 import { describe, expect, it, vi } from "vitest";
 import { wsKey } from "../engine/index.js";
+import { DEFAULT_SETTINGS } from "./settings.js";
 import { setup } from "./setup.testing.js";
 
 const KEY = { activity: "activity-1", output: "Virtual-0", desktop: "desktop-1" };
@@ -109,6 +110,50 @@ describe("Controller: echoes and read-back", () => {
         t.settle();
         expect([t.a.frameGeometry, t.b.frameGeometry]).toEqual([a, b]);
         expect(t.weights()).toEqual([0.5, 0.5]);
+    });
+});
+
+describe("Controller: a layout smaller than the work area (PLAN.md, Maximum window size)", () => {
+    // Two windows at a cap of 400 px: 800 px in the middle of 1600.
+    function capped() {
+        const t = setup();
+        t.controller.engine.setOptions({ maxWindowSize: { width: 400, height: 0 } });
+        const a = t.open("a");
+        const b = t.open("b");
+        t.settle();
+        const root = t.kwin.rootTile(t.kwin.outputs[0]!, t.kwin.currentDesktop);
+        const widths = () => root.tiles.map((x) => x.relativeGeometry.width);
+        return { ...t, a, b, root, widths };
+    }
+
+    it("puts it in spacer tiles, reads a drag between its windows back through them, and puts back an outer edge KWin moved anyway", () => {
+        const t = capped();
+        expect([t.tree(), t.widths()]).toEqual(["row[_, row[a, b], _]", [0.25, 0.5, 0.25]]);
+        t.kwin.editGeometry(t.root.tiles[1]!.tiles[0]!, { x: 0.25, y: 0, width: 0.27, height: 1 });
+        t.settle();
+        const weights = () => {
+            const layout = t.controller.engine.layout(KEY);
+            return layout?.kind === "split" ? layout.weights : null;
+        };
+        expect(weights()).toEqual([expect.closeTo(0.54, 9), expect.closeTo(0.46, 9)]);
+        // As if KWin's minimums hadn't held: the spacer's edge goes back, and the weights stay.
+        t.root.tiles.forEach((x) => t.kwin.editMinimumSize(x, { width: 0, height: 0 }));
+        t.kwin.editGeometry(t.root.tiles[0]!, { x: 0, y: 0, width: 0.3, height: 1 });
+        t.settle();
+        expect([t.tree(), t.widths()]).toEqual(["row[_, row[a, b], _]", [0.25, 0.5, 0.25]]);
+        expect(weights()).toEqual([expect.closeTo(0.54, 9), expect.closeTo(0.46, 9)]);
+    });
+
+    it("takes a floating window KWin tiles into one of its tiles out again, a spacer or a window's", () => {
+        const t = capped();
+        const f = t.open("f", { type: { resourceClass: "float-me" }, frame: { x: 200, y: 100, width: 300, height: 300 } });
+        t.controller.configure({ ...DEFAULT_SETTINGS, floatingClasses: ["float-me"] });
+        t.settle();
+        for (const tile of [t.root.tiles[0]!, t.root.tiles[1]!.tiles[1]!]) {
+            t.kwin.dropInTile(tile, f);
+            t.settle();
+            expect([t.tree(), f.tile]).toEqual(["row[_, row[a, b], _]", null]);
+        }
     });
 });
 

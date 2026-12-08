@@ -10,11 +10,11 @@
 import type { Tile, Window } from "kwin-api";
 import type { QRect } from "kwin-api/qt";
 import type { Workspace } from "kwin-api/qml";
-import type { LayoutNode, NodeId, Rect, ResizedCommand, WinRef, WorkspaceKey } from "../engine/index.js";
+import type { Axis, LayoutNode, NodeId, Rect, ResizedCommand, WinRef, WorkspaceKey } from "../engine/index.js";
 import type {} from "./kwin.js";
 import { lower, tighten } from "./minimums.js";
-import { forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, unmanageWindows, type Mirror } from "./reconcile.js";
-import { rootShape, type Slot } from "./shape.js";
+import { divide, forEachMirror, forEachTile, fresh, matches, MINIMUM_SIZE, Reconciler, removeTile, unmanageWindows, type Mirror } from "./reconcile.js";
+import { rootShape, type Margins, type Slot } from "./shape.js";
 import { BUILT_KEPT, builtFrom, builtOf, sameBuilt, type Held } from "./held.js";
 import { minimumsOf, takeSnapshot, type Snapshot } from "./snapshot.js";
 import type { Hider, Hiders } from "./hiders.js";
@@ -247,14 +247,17 @@ export class Driver {
      * tiles that the layout doesn't hold are unmanaged. The root is rebuilt
      * from scratch the first time, when it holds another activity's layout,
      * and when its tiles changed behind the driver (the Meta+T editor).
-     * Does nothing for an output or desktop KWin doesn't have.
+     * Does nothing for an output or desktop KWin doesn't have. area is
+     * the rectangle the layout fills (the engine's layoutArea, in global
+     * logical px): smaller than the work area, the layout goes there,
+     * wrapped in spacer tiles (shape.ts); null or the work area: none.
      */
-    apply(ws: WorkspaceKey, layout: LayoutNode | null): void {
-        this.write(ws, layout, true);
+    apply(ws: WorkspaceKey, layout: LayoutNode | null, area: Rect | null = null): void {
+        this.write(ws, layout, true, area);
     }
 
     /** apply(), giving the tiles their minimum sizes afterwards if tight (not when putting back the user's layout). */
-    private write(ws: WorkspaceKey, layout: LayoutNode | null, tight: boolean): void {
+    private write(ws: WorkspaceKey, layout: LayoutNode | null, tight: boolean, fills: Rect | null = null): void {
         const root = this.rootTile(ws);
         if (!root) return;
         if (this.applyingNow) throw new Error("Driver.apply: called while applying (from a tile signal?)");
@@ -263,7 +266,7 @@ export class Driver {
             const built = this.prepare(ws, root);
             const area = root.absoluteGeometry;
             // The tiles' minimums come off before the first change and go back on after (minimums.ts).
-            new Reconciler(area.height > 0 ? (this.options.headerHeight ?? DEFAULT_HEADER_HEIGHT) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout));
+            new Reconciler(area.height > 0 ? (this.options.headerHeight ?? DEFAULT_HEADER_HEIGHT) / area.height : 0, () => lower(root)).root(built.tree, rootShape(layout, fills && marginsOf(fills, area)));
             const output = this.workspace.screens.find((o) => o.name === ws.output)?.geometry ?? area;
             // The user's own layout put back (tight false) keeps its windows' title bars.
             this.assign(ws, rootKey(ws), built, output, tight);
@@ -307,9 +310,11 @@ export class Driver {
         const frame = this.options.window(win)?.frameGeometry;
         if (!tile || !frame || this.applyingNow) return;
         const min = tile.minimumSize;
+        // Not along the spacer wrapper's axis for a tile of its own (a lone window's): that edge is the layout's.
+        const held = this.wrapperAxis(win, tile);
         const size = {
-            width: at.x < frame.x + frame.width / 2 ? 0 : min.width,
-            height: at.y < frame.y + frame.height / 2 ? 0 : min.height,
+            width: at.x < frame.x + frame.width / 2 && held !== "row" ? 0 : min.width,
+            height: at.y < frame.y + frame.height / 2 && held !== "column" ? 0 : min.height,
         };
         if (size.width === min.width && size.height === min.height) return;
         this.applyingNow = true;
@@ -318,6 +323,17 @@ export class Driver {
         } finally {
             this.applyingNow = false;
         }
+    }
+
+    /** The axis of the spacer wrapper's group the tile is a child of (shape.ts), if it is. */
+    private wrapperAxis(win: WinRef, tile: Tile): Axis | null {
+        const root = this.assigned.get(win)?.root;
+        const built = root === undefined ? undefined : this.built.get(root);
+        let axis: Axis | null = null;
+        if (built) forEachMirror(built.tree, (m) => {
+            if (m.shape?.kind === "group" && m.shape.fixed && m.children.some((c) => c.tile === tile)) axis = m.shape.axis;
+        });
+        return axis;
     }
 
     /**
@@ -356,6 +372,25 @@ export class Driver {
      */
     forgetFits(): void {
         this.fitted.clear();
+    }
+
+    /**
+     * The workspace whose tiles, as the driver built them, hold tile (a
+     * window's Window.tile); null for any other tile. A window there that
+     * isn't the driver's to put there (KWin's own tiling of a floating
+     * window: a Shift drop, a spacer included) goes when that workspace is
+     * applied again, which unmanages every window its layout doesn't hold.
+     */
+    holder(tile: Tile | null): WorkspaceKey | null {
+        let top = tile;
+        while (top?.parent) top = top.parent;
+        let key: WorkspaceKey | null = null;
+        this.built.forEach((b, rk) => {
+            if (!top || b.root !== top) return;
+            const [output, desktop] = JSON.parse(rk) as [string, string];
+            key = { activity: b.activity, output, desktop };
+        });
+        return key;
     }
 
     /** The windows the driver last managed into ws's tiles. */
@@ -429,12 +464,17 @@ export class Driver {
      * keyed by the LayoutNode id the driver built it for (a stack's is its
      * whole column, header included). Send it after the user resized tiles.
      * Null if the driver holds no layout of ws there, or the tiles changed
-     * shape behind it (apply then rebuilds).
+     * shape behind it (apply then rebuilds), or an edge of the spacer
+     * wrapper (shape.ts) moved, which nothing should move (its minimums,
+     * minimums.ts): the layout's outer edges are fixed, as the screen's
+     * are, so apply puts them back, with the weights the engine has. The
+     * wrapper's tiles are no engine node's: the layout's top node is
+     * reported at its own tile's geometry, inside them.
      */
     readBack(ws: WorkspaceKey): ResizedCommand | null {
         const root = this.rootTile(ws);
         const built = root && this.intact(ws, root);
-        if (!built) return null;
+        if (!built || wrapperMoved(built.tree)) return null;
         const geometry = new Map<NodeId, Rect>();
         forEachMirror(built.tree, (m) => {
             const id = m.shape?.id;
@@ -941,6 +981,33 @@ export class Driver {
             if (snap.root === key && snap.activity === ws.activity && !inLayout.has(ref)) this.snaps.delete(ref);
         });
     }
+}
+
+/**
+ * The spacers round a layout filling `fills` of the work area `area` (the
+ * root's absolute geometry): each side's empty space relative to the
+ * area, 0 under half a pixel; null if there is none.
+ */
+function marginsOf(fills: Rect, area: QRect): Margins | null {
+    const px = (n: number) => (n >= 0.5 ? n : 0);
+    const left = px(fills.x - area.x);
+    const right = px(area.x + area.width - (fills.x + fills.width));
+    const top = px(fills.y - area.y);
+    const bottom = px(area.y + area.height - (fills.y + fills.height));
+    if (left + right >= area.width || top + bottom >= area.height || left + right + top + bottom === 0) return null;
+    return { left: left / area.width, right: right / area.width, top: top / area.height, bottom: bottom / area.height };
+}
+
+/** Whether a tile of the spacer wrapper isn't where the driver put it: its edges are the layout's, which nothing should move. */
+function wrapperMoved(tree: Mirror): boolean {
+    let moved = false;
+    forEachMirror(tree, (m) => {
+        const shape = m.shape;
+        if (moved || shape?.kind !== "group" || !shape.fixed || shape.sizes.kind !== "weights") return;
+        const want = divide(m.tile.relativeGeometry, shape.axis, shape.sizes.weights);
+        moved = m.children.some((c, i) => !sameRelative(c.tile.relativeGeometry, want[i] as QRect));
+    });
+    return moved;
 }
 
 /** Tile::windowGeometry, which scripts can't read: the tile in the output, less the padding, full at the output's edges and half between tiles (KWIN-NOTES.md 6). */

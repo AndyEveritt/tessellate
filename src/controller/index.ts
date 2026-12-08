@@ -840,6 +840,12 @@ export class Controller {
         return shown === undefined ? this.engine.layout(k) : shown;
     }
 
+    /** The rectangle layout(k) fills (Engine.layoutArea): the drag's preview's where it shows one. */
+    private layoutArea(k: string): Rect | null {
+        const drag = this.drag;
+        return drag && drag.layout(k) !== undefined ? drag.area(k) : this.engine.layoutArea(k);
+    }
+
     /**
      * A dragged window is released (PLAN.md, Mouse interaction, step 4).
      * KWin's own drop-time tiling (an edge snap, Shift) happened before
@@ -1400,7 +1406,7 @@ export class Controller {
         }
         // Only the windows in this root's tiles: each read of a window's property is a call into KWin.
         const fullscreen = this.driver.assignedIn(ws.key).map((ref) => this.tracked.get(ref)).filter((t): t is Tracked => !!t && t.window.fullScreen);
-        this.driver.apply(ws.key, this.layout(wsKey(ws.key)));
+        this.driver.apply(ws.key, this.layout(wsKey(ws.key)), this.layoutArea(wsKey(ws.key)));
         for (const t of fullscreen) {
             const w = t.window;
             if (!this.driver.assignedTile(t.ref)) w.frameGeometry = this.workspace.clientArea(FULL_SCREEN_AREA, w.output, this.workspace.currentDesktop);
@@ -1450,6 +1456,9 @@ export class Controller {
      * KWin or the user (a drop, a quick tile): unless it is parked, floating
      * or still being dragged, its workspace is applied again, which puts it
      * back. Echoes of the driver's own writes match and change nothing.
+     * One that isn't tiled (floating, parked) that KWin put in one of the
+     * driver's tiles (a Shift drop, into a spacer too) has the workspace
+     * of that tile applied again, which takes it out (Driver.holder).
      */
     private checkSuspects(): void {
         this.suspects.forEach((ref) => {
@@ -1457,6 +1466,12 @@ export class Controller {
             // An arrival is over once the window has caught up (place), also when no output change says so.
             if (t && this.expected.has(ref) && this.arrived(t)) this.place(t);
             const ws = t && !t.moving ? this.tiledOn(ref) : null;
+            if (t && !t.moving && !ws) {
+                const tile = t.window.tile;
+                const holder = tile && tile !== this.driver.assignedTile(ref) ? this.driver.holder(tile) : null;
+                if (holder && this.places.visible(holder)) this.stale.add(wsKey(holder));
+                return;
+            }
             if (!t || !ws || !this.places.visible(ws.key) || t.window.tile === this.driver.assignedTile(ref)) return;
             // The active window untiled by KWin, not into another tile, KWin's active screen another one:
             // Window to Screen (sendToOutput makes the window's new screen the active one, KWIN-NOTES.md

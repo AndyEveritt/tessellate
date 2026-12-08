@@ -1497,6 +1497,11 @@ export class FakeKWin {
         tile.split(direction);
     }
 
+    /** Another script writes a tile's minimum size: Tessellate's tiles then hold what they would refuse (KWIN-NOTES.md 102). */
+    editMinimumSize(tile: Tile, size: QSize): void {
+        tile.minimumSize = size;
+    }
+
     /** The user drops a window in a custom tile with Shift held (KWIN-NOTES.md 8). */
     dropInTile(tile: Tile, window: Window): void {
         tile.manage(window);
