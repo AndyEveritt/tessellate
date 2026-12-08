@@ -231,6 +231,7 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 | Gap between windows and at the screen's edges, 0 to 64 px | `gap` | 8 |
 | Keyboard resize step, 8 to 400 px | `keyboardResizeStep` | 48 |
 | Smallest tiled window, 100 to 2000 px each way | `minimumWindowWidth`, `minimumWindowHeight` | 360, 240 |
+| Largest tiled window, up to 16384 px each way, 0 for no limit (never less than the smallest): for wide screens, a few windows are laid out at most this size each, centred, and fill the screen once there are enough of them; monocle shows its window at this size, and a maximised window still fills the screen. Resizing with the keyboard or by dragging the edge between two windows still works, and can make a window larger than this; the layout's outer edges stay where they are | `maxWindowWidth`, `maxWindowHeight` | 0, 0 (no limit) |
 | New windows join the active stack | `joinActiveStack` | `true` |
 | Moving a window past the layout's edge moves it to the next screen | `moveCrossesScreens` | `false` |
 | Move the pointer to the focused window: after Tessellate's keys focus another window or move the focused one, after any desktop switch, and when focus goes to a window on another screen (Alt+Tab, Switch to Screen, a new window), the pointer goes to its centre, unless it is over it already; with no window to focus there, to the screen's centre, unless it is on that screen already (a click never moves it) | `pointerFollowsFocus` | `false` |
