@@ -9,7 +9,7 @@ import { applyCommand, type Command } from "./commands.js";
 import { movingWindows, viewDestination, type MovingCommand } from "./destination.js";
 import { dragPreview, dropTarget, type DragPreview, type DragView, type DropTarget, type Point } from "./drop.js";
 import type { FloatingFrames } from "./floating.js";
-import { windowRects } from "./geometry.js";
+import { layoutArea, windowRects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
 import { moveTarget, type MoveTarget } from "./move.js";
 import { cycleTarget, focusTarget, type CycleDirection, type FocusTarget } from "./navigation.js";
@@ -25,7 +25,7 @@ export type { CycleDirection, FocusTarget } from "./navigation.js";
 export type { FloatingFrames } from "./floating.js";
 export type { MoveTarget } from "./move.js";
 export type { DragPreview, DragView, DropTarget, DropZone, Point } from "./drop.js";
-export { rects } from "./geometry.js";
+export { naturalSize, rects, type Cap } from "./geometry.js";
 export { checkInvariants, type Violation } from "./invariants.js";
 export type { SelectionView } from "./selection.js";
 export type { MovingCommand } from "./destination.js";
@@ -58,13 +58,27 @@ export class Engine {
     }
 
     /**
-     * Each tiled window's rectangle in the work area (stack members share
+     * Each tiled window's rectangle in the tree area (stack members share
      * one); empty before setArea. In monocle every tiled window has the
-     * whole work area, where the driver puts it, not its tree rectangle.
+     * one slot's rectangle, where the driver puts it, not its tree rectangle.
      */
     rects(key: WorkspaceKey | string): Map<WinRef, Rect> {
         const ws = this.find(key);
-        return ws ? windowRects(ws) : new Map();
+        return ws ? windowRects(ws, this.state.options.maxWindowSize) : new Map();
+    }
+
+    /**
+     * The rectangle layout() fills, in the work area's coordinates: with a
+     * maxWindowSize, the work area shrunk on each axis to the tree's
+     * natural size (each window at most the cap: a row's widths add up, a
+     * column's widest counts, and the other way for heights) and centred;
+     * in monocle one window's size at the cap, centred. The work area
+     * itself with no cap; null before setArea. The driver puts the layout
+     * there, leaving the rest of the work area empty.
+     */
+    layoutArea(key: WorkspaceKey | string): Rect | null {
+        const ws = this.find(key);
+        return ws ? layoutArea(ws, this.state.options.maxWindowSize) : null;
     }
 
     /**
@@ -164,7 +178,7 @@ export class Engine {
      */
     destination(key: WorkspaceKey | string, windows: readonly WinRef[]): SelectionView | null {
         const ws = this.find(key);
-        return ws ? viewDestination(ws, windows) : null;
+        return ws ? viewDestination(ws, windows, this.state.options.maxWindowSize) : null;
     }
 
     private find(key: WorkspaceKey | string): Workspace | undefined {

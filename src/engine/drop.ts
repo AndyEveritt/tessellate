@@ -10,7 +10,7 @@
 
 import type { DropCommand } from "./commands.js";
 import { showInMonocle } from "./focus.js";
-import { rects, windowRects } from "./geometry.js";
+import { layoutArea, rects, treeArea, windowRects } from "./geometry.js";
 import { layoutOf, type LayoutNode } from "./layout.js";
 import { transfer } from "./move.js";
 import { place, put, wrap } from "./placement.js";
@@ -79,6 +79,8 @@ export interface DragPreview {
      * tiles nothing. The window's slot in it is the placeholder.
      */
     readonly layouts: ReadonlyMap<string, LayoutNode | null>;
+    /** The rectangle each of those layouts fills (Engine.layoutArea, of the layout shown). */
+    readonly areas: ReadonlyMap<string, Rect | null>;
     /** Those workspaces as shown (copies), for dropTarget. */
     readonly shown: ReadonlyMap<string, Workspace>;
 }
@@ -200,12 +202,13 @@ export function dragPreview(state: EngineState, view: DragView): DragPreview {
     let target: DropTarget | null = null;
     if (from && effect && effect.ws.activity === view.activity) {
         const dropped = dropOnCopy(state, from.key, effect.ws, view.win, effect.zone);
-        const rect = windowRects(dropped.workspaces.get(wsKey(effect.ws)) as Workspace).get(view.win);
+        const rect = windowRects(dropped.workspaces.get(wsKey(effect.ws)) as Workspace, state.options.maxWindowSize).get(view.win);
         target = rect ? { zone: effect.zone, rect } : null;
         shown = effect.zone.kind === "stack" ? closed(state, from.key, view.win) : dropped;
     } else if (from && view.closed) shown = closed(state, from.key, view.win);
     const layouts = new Map<string, LayoutNode | null>();
     const copies = new Map<string, Workspace>();
+    const areas = new Map<string, Rect | null>();
     shown.workspaces.forEach((ws, key) => {
         const real = state.workspaces.get(key);
         if (ws === real || ws.monocle) return;
@@ -213,8 +216,9 @@ export function dragPreview(state: EngineState, view: DragView): DragPreview {
         if (JSON.stringify(layout) === JSON.stringify(real ? layoutOf(real) : null)) return;
         copies.set(key, ws);
         layouts.set(key, layout);
+        areas.set(key, layoutArea(ws, state.options.maxWindowSize));
     });
-    return { view, target, layouts, shown: copies };
+    return { view, target, layouts, areas, shown: copies };
 }
 
 /**
@@ -224,7 +228,7 @@ export function dragPreview(state: EngineState, view: DragView): DragPreview {
  * - An empty workspace: initial placement (Z17). In monocle the work area is
  *   one slot: initial placement, and the workspace's own windows cancel.
  * - Otherwise COSMIC's zones (Z-1 to Z-4) on the rectangles of ws as the
- *   preview shows it: a point outside the work area counts as the nearest
+ *   preview shows it: a point outside its tree area counts as the nearest
  *   point inside it. Its own slot, before it has closed, and the gaps beside
  *   it cancel (Z16; COSMIC's InitialPlaceholder). The placeholder, the gaps
  *   beside it and the nodes only the preview has (a group a split or wrap
@@ -246,20 +250,21 @@ export function dropTarget(state: EngineState, preview: DragPreview, ws: Workspa
     const held = effect && wsKey(effect.ws) === key ? preview.target : null;
     const shown = preview.shown.get(key) ?? ws;
     const initial: DropZone = { kind: "initial" };
-    const inside = { x: Math.min(Math.max(point.x, area.x), area.x + area.width - 1), y: Math.min(Math.max(point.y, area.y), area.y + area.height - 1) };
+    const tree = treeArea(shown, state.options.maxWindowSize) as Rect;
+    const inside = { x: Math.min(Math.max(point.x, tree.x), tree.x + tree.width - 1), y: Math.min(Math.max(point.y, tree.y), tree.y + tree.height - 1) };
     let zone: DropZone | null = initial;
     const found: { area?: Rect } = {};
     if (ws.monocle) zone = from.ws === ws ? null : initial;
     else if (shown.root) {
         const loc = findWindow(shown.root, win);
-        zone = hit(shown.root, area, rects(shown.root, area), inside, loc && ownSlot(loc), held?.zone ?? null, found);
+        zone = hit(shown.root, tree, rects(shown.root, tree), inside, loc && ownSlot(loc), held?.zone ?? null, found);
         if (held && (!zone || !named(ws.root, zone))) return held;
     }
     if (!zone) return null;
     const same = (t: DropTarget | null | undefined): t is DropTarget => !!t && JSON.stringify(t.zone) === JSON.stringify(zone);
     if (same(held)) return held;
     if (same(previous)) return previous;
-    const rect = windowRects(dropOnCopy(state, from.key, ws.key, win, zone).workspaces.get(key) as Workspace).get(win);
+    const rect = windowRects(dropOnCopy(state, from.key, ws.key, win, zone).workspaces.get(key) as Workspace, state.options.maxWindowSize).get(win);
     if (!rect) return null;
     return found.area ? { zone, rect, area: found.area } : { zone, rect };
 }

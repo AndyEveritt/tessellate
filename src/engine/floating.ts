@@ -19,7 +19,7 @@
 // (the controller's stacking order, topmost first), then tiled ones in tree
 // order; a floating window before a tiled one, since it is drawn above.
 
-import { rects } from "./geometry.js";
+import { layoutArea, rects, type Cap } from "./geometry.js";
 import { monocleVisible } from "./layout.js";
 import { findWindow, forEachNode } from "./tree.js";
 import type { Direction, Rect, WinRef, Workspace } from "./types.js";
@@ -51,10 +51,11 @@ export function floatingOn(ws: Workspace, frames: FloatingFrames): Candidate[] {
 /**
  * The tiled windows of ws that show, with their rectangles, in tree order:
  * each leaf, each stack by its active member (PLAN.md D10), and in monocle
- * only the window it shows, over the whole area. Empty with no area yet.
+ * only the window it shows, over the layout's area (layoutArea). Empty
+ * with no area yet.
  */
-export function tiledOn(ws: Workspace): Candidate[] {
-    const frame = ws.area ?? ws.outputGeometry;
+export function tiledOn(ws: Workspace, cap: Cap): Candidate[] {
+    const frame = layoutArea(ws, cap, ws.area ?? ws.outputGeometry);
     if (!frame) return [];
     if (ws.monocle) {
         const shown = monocleVisible(ws);
@@ -101,8 +102,8 @@ function nearest(from: Rect, candidates: readonly Candidate[], dir: Direction): 
  * way among ws's other floating windows and its tiled ones; none, the edge
  * (the controller then goes on to the screen that way, as from the tree).
  */
-export function fromFloating(ws: Workspace, win: WinRef, from: Rect, dir: Direction, frames: FloatingFrames): Target {
-    const candidates = floatingOn(ws, frames).filter((c) => c.win !== win).concat(tiledOn(ws));
+export function fromFloating(ws: Workspace, win: WinRef, from: Rect, dir: Direction, frames: FloatingFrames, cap: Cap): Target {
+    const candidates = floatingOn(ws, frames).filter((c) => c.win !== win).concat(tiledOn(ws, cap));
     const best = nearest(from, candidates, dir);
     return best ? { kind: "window", win: best.win } : { kind: "edge", dir };
 }
@@ -114,10 +115,10 @@ export function fromFloating(ws: Workspace, win: WinRef, from: Rect, dir: Direct
  * rectangle (monocle's next window, under the one it shows). With no
  * rectangle for win (no area yet), target stands.
  */
-export function nearerFloating(ws: Workspace, win: WinRef, target: Target, dir: Direction, frames: FloatingFrames): Target {
+export function nearerFloating(ws: Workspace, win: WinRef, target: Target, dir: Direction, frames: FloatingFrames, cap: Cap): Target {
     const floating = floatingOn(ws, frames);
     if (floating.length === 0) return target;
-    const tiled = tiledOn(ws);
+    const tiled = tiledOn(ws, cap);
     const rectOf = (w: WinRef): Rect | undefined => {
         const node = findWindow(ws.root, w)?.node;
         const shown = node?.kind === "stack" ? node.windows[node.active] : w;

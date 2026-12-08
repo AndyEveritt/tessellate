@@ -68,7 +68,7 @@ describe("Controller: settings", () => {
         const next: Settings = { ...DEFAULT_SETTINGS, joinActiveStack: false, minimumWindowWidth: 500, minimumWindowHeight: 300, keyboardResizeStep: 100 };
         t.controller.configure(next);
         t.settle();
-        expect(t.controller.engine.state.options).toEqual({ joinActiveStack: false, minWindowSize: { width: 500, height: 300 } });
+        expect(t.controller.engine.state.options).toEqual({ joinActiveStack: false, minWindowSize: { width: 500, height: 300 }, maxWindowSize: { width: 0, height: 0 } });
         t.controller.trigger("Tessellate Resize Right");
         t.settle();
         expect(w.frameGeometry).toEqual({ x: 100, y: 100, width: 600, height: 400 });

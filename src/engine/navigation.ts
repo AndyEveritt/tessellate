@@ -11,7 +11,7 @@
 // activation comes back as a plain focus command.
 
 import { fromFloating, nearerFloating, type FloatingFrames } from "./floating.js";
-import { rects } from "./geometry.js";
+import { rects, treeArea, type Cap } from "./geometry.js";
 import { monocleVisible } from "./layout.js";
 import { selectedNode } from "./selection.js";
 import { climb, findNode, findWindow, treeWindows, type Location } from "./tree.js";
@@ -46,41 +46,43 @@ export type FocusTarget = { kind: "window"; win: WinRef } | { kind: "edge"; dir:
  */
 export function focusTarget(state: EngineState, ws: Workspace, dir: Direction, floating: FloatingFrames = new Map()): FocusTarget {
     const head = ws.focusHistory[0];
+    const cap = state.options.maxWindowSize;
     if (head !== undefined && ws.floating.has(head)) {
         const frame = floating.get(head);
-        return frame ? fromFloating(ws, head, frame, dir, floating) : { kind: "edge", dir };
+        return frame ? fromFloating(ws, head, frame, dir, floating, cap) : { kind: "edge", dir };
     }
     if (ws.monocle) {
         const win = cycleTarget(ws, dir === "right" || dir === "down" ? "next" : "previous");
         const shown = monocleVisible(ws);
         const target: FocusTarget = win === null ? { kind: "edge", dir } : { kind: "window", win };
-        return shown === null ? target : nearerFloating(ws, shown, target, dir, floating);
+        return shown === null ? target : nearerFloating(ws, shown, target, dir, floating, cap);
     }
     const sel = state.selection;
     if (sel?.ws === wsKey(ws.key)) {
         const selected = selectedNode(state, ws);
-        const target = selected && focusFrom(ws, selected, dir);
+        const target = selected && focusFrom(ws, selected, dir, cap);
         if (target?.kind === "window") return target;
-        if (selected) return { kind: "window", win: narrow(ws, selected.node, sel.focus, dir) };
+        if (selected) return { kind: "window", win: narrow(ws, selected.node, sel.focus, dir, cap) };
     }
     const from = head === undefined ? null : findWindow(ws.root, head);
-    return from && head !== undefined ? nearerFloating(ws, head, focusFrom(ws, from, dir), dir, floating) : { kind: "edge", dir };
+    return from && head !== undefined ? nearerFloating(ws, head, focusFrom(ws, from, dir, cap), dir, floating, cap) : { kind: "edge", dir };
 }
 
 /**
  * §4 rules 2-4 from node `from` (a leaf, a stack, or a selected group). A
  * stack is left as one node here, and entering one gives its active
- * member. Reference points use rects() of the work area (else the output's
- * geometry); with neither yet, every candidate ties and the first wins.
+ * member. Reference points use rects() of the tree area in the work area
+ * (else the output's geometry); with neither yet, every candidate ties and
+ * the first wins.
  */
-export function focusFrom(ws: Workspace, from: Location, dir: Direction): FocusTarget {
+export function focusFrom(ws: Workspace, from: Location, dir: Direction, cap: Cap): FocusTarget {
     const axis = axisOf(dir);
     const forward = isForward(dir);
     const at = climb(ws.root, from, axis, forward);
     if (!at) return { kind: "edge", dir };
     let node = at.parent.children[at.index + (forward ? 1 : -1)] as Node;
 
-    const frame = ws.area ?? ws.outputGeometry;
+    const frame = treeArea(ws, cap, ws.area ?? ws.outputGeometry);
     const geo = frame ? rects(ws.root, frame) : null;
     const origin = geo && point(geo.get(from.node.id), dir, true);
     while (node.kind === "group") {
@@ -110,9 +112,9 @@ export function focusFrom(ws: Workspace, from: Location, dir: Direction): FocusT
  * tie, or no rectangles yet, gives the first in tree order. A stack gives
  * its active member.
  */
-function narrow(ws: Workspace, node: Node, focus: NodeId, dir: Direction): WinRef {
+function narrow(ws: Workspace, node: Node, focus: NodeId, dir: Direction, cap: Cap): WinRef {
     const axis = axisOf(dir);
-    const frame = ws.area ?? ws.outputGeometry;
+    const frame = treeArea(ws, cap, ws.area ?? ws.outputGeometry);
     const geo = frame ? rects(ws.root, frame) : null;
     const f = geo?.get(findNode(ws.root, focus)?.node.id ?? "");
     // Across a row, positions are ys; across a column, xs.

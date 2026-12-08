@@ -16,7 +16,7 @@
 // - 9-12 are postconditions of removal, comparing states before and after:
 //   see checkRemoval in postconditions.testing.ts.
 
-import { rects } from "./geometry.js";
+import { rects, treeArea } from "./geometry.js";
 import { findNode, forEachNode } from "./tree.js";
 import type { EngineState, Rect, Selection, WinRef } from "./types.js";
 
@@ -73,13 +73,14 @@ export function checkInvariants(state: EngineState): Violation[] {
         ws.floating.forEach((win) => place(win, `floating of ${key}`, true));
         ws.parked.forEach((_hint, win) => place(win, `parked of ${key}`));
 
-        if (ws.area && ws.root) {
-            const byNode = rects(ws.root, ws.area);
+        const area = treeArea(ws, state.options.maxWindowSize);
+        if (area && ws.root) {
+            const byNode = rects(ws.root, area);
             const slots: Rect[] = [];
             forEachNode(ws.root, ({ node }) => {
                 if (node.kind !== "group") slots.push(byNode.get(node.id) as Rect);
             });
-            checkTiling(ws.area, slots, (m) => fail(6, `${key}: ${m}`));
+            checkTiling(area, slots, (m) => fail(6, `${key}: ${m}`));
         }
     }
     if (state.selection) checkSelection(state, (m) => fail(7, m));

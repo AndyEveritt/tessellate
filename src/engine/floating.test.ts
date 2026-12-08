@@ -91,7 +91,7 @@ describe("property: directional focus with floating windows", () => {
                 const floating = rects.map((_, i) => `f${i}`);
                 const s = scenario(tree, { floating });
                 const f = new Map(rects.map((r, i) => [`f${i}`, r] as [WinRef, Rect]));
-                const tiled = tiledOn(s.ws);
+                const tiled = tiledOn(s.ws, s.engine.state.options.maxWindowSize);
                 const all = [...f].map(([w, rect]) => ({ win: w, rect })).concat(tiled);
                 const from = all[pick % all.length]!;
                 s.engine.apply([{ kind: "focus", win: from.win }]);

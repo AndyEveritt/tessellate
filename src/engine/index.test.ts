@@ -49,8 +49,8 @@ describe("Engine", () => {
     it("takes new options for the commands that follow, keeping the others", () => {
         const engine = new Engine({ minWindowSize: { width: 100, height: 100 } });
         engine.setOptions({ joinActiveStack: false });
-        expect(engine.state.options).toEqual({ joinActiveStack: false, minWindowSize: { width: 100, height: 100 } });
+        expect(engine.state.options).toEqual({ joinActiveStack: false, minWindowSize: { width: 100, height: 100 }, maxWindowSize: { width: 0, height: 0 } });
         engine.setOptions({ minWindowSize: { width: 400, height: 300 } });
-        expect(engine.state.options).toEqual({ joinActiveStack: false, minWindowSize: { width: 400, height: 300 } });
+        expect(engine.state.options).toEqual({ joinActiveStack: false, minWindowSize: { width: 400, height: 300 }, maxWindowSize: { width: 0, height: 0 } });
     });
 });

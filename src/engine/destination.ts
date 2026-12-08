@@ -5,6 +5,7 @@
 // integration): the windows a move, swap or moveTo carries, asked before it
 // runs, and afterwards the node they went into.
 
+import type { Cap } from "./geometry.js";
 import { tabbed } from "./move.js";
 import { selectedNode, viewNode, type SelectionView } from "./selection.js";
 import { treeWindows, type Location } from "./tree.js";
@@ -33,11 +34,11 @@ export function movingWindows(state: EngineState, ws: Workspace, command: Moving
  * that being the moved node itself, its parent group, or the node itself
  * at the root. Null if ws's tree doesn't hold them all.
  */
-export function viewDestination(ws: Workspace, windows: readonly WinRef[]): SelectionView | null {
+export function viewDestination(ws: Workspace, windows: readonly WinRef[], cap: Cap): SelectionView | null {
     const at = smallest(ws.root, windows);
     if (!at) return null;
     const whole = treeWindows(at.node).length === windows.length;
-    return viewNode(ws, whole && at.parent ? at.parent : at.node);
+    return viewNode(ws, whole && at.parent ? at.parent : at.node, cap);
 }
 
 /** The smallest node below root holding every one of windows; null if there are none, or root doesn't hold them all. */

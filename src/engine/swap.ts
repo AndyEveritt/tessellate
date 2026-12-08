@@ -24,7 +24,7 @@ import { wsKey, type Direction, type EngineState, type Group, type Workspace } f
  */
 export function swapTarget(state: EngineState, ws: Workspace, dir: Direction): (Location & { parent: Group }) | null {
     const from = ws.monocle ? null : selectedNode(state, ws);
-    const target = from ? focusFrom(ws, from, dir) : null;
+    const target = from ? focusFrom(ws, from, dir, state.options.maxWindowSize) : null;
     const to = target?.kind === "window" ? findWindow(ws.root, target.win) : null;
     return to?.parent ? { ...to, parent: to.parent } : null;
 }
