@@ -99,6 +99,12 @@ soon as the page saves them (contents/ui/Config.qml).
        <layout class="QHBoxLayout" name="minimumWindowWidthLayout">
         <item>
          <widget class="QStackedWidget" name="minimumWindowWidthStack">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
           <widget class="QSpinBox" name="kcfg_minimumWindowWidth">
            <property name="accessibleName">
             <string>Smallest width in pixels</string>
@@ -160,6 +166,12 @@ soon as the page saves them (contents/ui/Config.qml).
        <layout class="QHBoxLayout" name="minimumWindowHeightLayout">
         <item>
          <widget class="QStackedWidget" name="minimumWindowHeightStack">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
           <widget class="QSpinBox" name="kcfg_minimumWindowHeight">
            <property name="accessibleName">
             <string>Smallest height in pixels</string>
@@ -213,7 +225,7 @@ soon as the page saves them (contents/ui/Config.qml).
       <item row="5" column="1">
        <widget class="QLabel" name="minimumNote">
         <property name="text">
-         <string>Resizing with the keyboard or by dragging an edge stops at this size. A percentage is of the screen without its panels, as each window's share with its gap: at least 25% wide, resizing stops at a quarter of the screen.</string>
+         <string>Resizing with the keyboard or by dragging an edge stops at this size. A percentage is of the screen less its panels, as a window's share with its gap.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
@@ -259,6 +271,12 @@ soon as the page saves them (contents/ui/Config.qml).
            </property>
            <item>
             <widget class="QStackedWidget" name="maxWindowWidthStack">
+             <property name="sizePolicy">
+              <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+               <horstretch>0</horstretch>
+               <verstretch>0</verstretch>
+              </sizepolicy>
+             </property>
              <widget class="QSpinBox" name="kcfg_maxWindowWidth">
               <property name="accessibleName">
                <string>Largest width in pixels</string>
@@ -354,6 +372,12 @@ soon as the page saves them (contents/ui/Config.qml).
            </property>
            <item>
             <widget class="QStackedWidget" name="maxWindowHeightStack">
+             <property name="sizePolicy">
+              <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+               <horstretch>0</horstretch>
+               <verstretch>0</verstretch>
+              </sizepolicy>
+             </property>
              <widget class="QSpinBox" name="kcfg_maxWindowHeight">
               <property name="accessibleName">
                <string>Largest height in pixels</string>
@@ -413,7 +437,7 @@ soon as the page saves them (contents/ui/Config.qml).
       <item row="8" column="1">
        <widget class="QLabel" name="maximumNote">
         <property name="text">
-         <string>For wide screens: the layout takes at most this much room per window, centred. One window is this size, two side by side are twice as wide, and enough of them fill the screen: at most 50% of the screen, two do. Resizing moves the split between windows; the layout's outer edges stay where they are. A value below the smallest tiled window counts as the smallest.</string>
+         <string>For wide screens: the layout takes at most this much room per window, centred. One window is this size, two side by side are twice as wide, and enough of them fill the screen: at 50% of the screen, two. Resizing moves the split between windows; the layout's outer edges stay where they are. A value below the smallest tiled window counts as the smallest.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
