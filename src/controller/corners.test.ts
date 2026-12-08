@@ -15,7 +15,7 @@ function undecorated(x: number, y: number, width: number, height: number, noBord
 }
 
 const BREEZE: Decoration = { top: 5, bottom: 5 };
-const MATCH = { radius: -1, decoration: BREEZE };
+const MATCH = { match: true, radius: 8, decoration: BREEZE };
 
 describe("readDecoration", () => {
     const kwinrc = (values: Record<string, unknown>) => (key: string) => values[key];
@@ -62,13 +62,13 @@ describe("frameCorners", () => {
     const c = decorated(644, 404, 628, 388);
 
     it("with a radius set, rounds every corner by it, whatever the windows", () => {
-        expect(frameCorners(a.frameGeometry, [a], { radius: 12, decoration: BREEZE })).toEqual({ topLeft: 12, topRight: 12, bottomRight: 12, bottomLeft: 12 });
-        expect(frameCorners(a.frameGeometry, [undecorated(8, 8, 628, 784)], { radius: 0, decoration: BREEZE })).toEqual(SQUARE);
+        expect(frameCorners(a.frameGeometry, [a], { match: false, radius: 12, decoration: BREEZE })).toEqual({ topLeft: 12, topRight: 12, bottomRight: 12, bottomLeft: 12 });
+        expect(frameCorners(a.frameGeometry, [undecorated(8, 8, 628, 784)], { match: false, radius: 0, decoration: BREEZE })).toEqual(SQUARE);
     });
 
     it("matching the windows, takes the decoration's corners for a decorated window", () => {
         expect(frameCorners(a.frameGeometry, [a], MATCH)).toEqual({ topLeft: 5, topRight: 5, bottomRight: 5, bottomLeft: 5 });
-        expect(frameCorners(a.frameGeometry, [a], { radius: -1, decoration: { top: 5, bottom: 0 } })).toEqual({ topLeft: 5, topRight: 5, bottomRight: 0, bottomLeft: 0 });
+        expect(frameCorners(a.frameGeometry, [a], { ...MATCH, decoration: { top: 5, bottom: 0 } })).toEqual({ topLeft: 5, topRight: 5, bottomRight: 0, bottomLeft: 0 });
         // Fractional frames (scale 1.25) and rounding: within a pixel.
         expect(frameCorners({ x: 7.6, y: 8, width: 628.8, height: 784 }, [a], MATCH)).toEqual({ topLeft: 5, topRight: 5, bottomRight: 5, bottomLeft: 5 });
     });
@@ -77,7 +77,7 @@ describe("frameCorners", () => {
         expect(frameCorners(a.frameGeometry, [undecorated(8, 8, 628, 784)], MATCH)).toEqual(SQUARE);
         const borderless = { ...a, noBorder: true } as CornerWindow;
         expect(frameCorners(a.frameGeometry, [borderless], MATCH)).toEqual(SQUARE);
-        expect(frameCorners(a.frameGeometry, [a], { radius: -1, decoration: { top: 0, bottom: 0 } })).toEqual(SQUARE);
+        expect(frameCorners(a.frameGeometry, [a], { ...MATCH, decoration: { top: 0, bottom: 0 } })).toEqual(SQUARE);
     });
 
     it("rounds a floating window's corners as a tiled one's: Breeze's round, its own title bar's square", () => {

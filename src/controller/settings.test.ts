@@ -40,23 +40,23 @@ describe("settings", () => {
 
     it("default to main.xml's defaults", () => {
         expect(DEFAULT_SETTINGS).toEqual({
-            gap: 8, highlight: "Border", borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", borderRadius: -1,
-            hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360,
+            gap: 8, highlight: "Border", borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", matchWindowCorners: true,
+            borderRadius: 8, hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360,
             minimumWindowHeight: 240, maxWindowWidth: 0, maxWindowHeight: 0, debug: false,
         });
     });
 
     it("read kwinrc's text (QSettings gives strings), and numbers and booleans", () => {
         const kwinrc: Record<string, unknown> = {
-            gap: "12", highlight: "diminactive", borderWidth: 4, useAccentColor: "false", borderColor: "#E91E63", borderRadius: "0",
-            hideTitleBars: "yes", joinActiveStack: "False",
+            gap: "12", highlight: "diminactive", borderWidth: 4, useAccentColor: "false", borderColor: "#E91E63", matchWindowCorners: "false",
+            borderRadius: "0", hideTitleBars: "yes", joinActiveStack: "False",
             moveCrossesScreens: "true", pointerFollowsFocus: "yes", floatingClasses: "Steam\norg.kde.kcalc", keyboardResizeStep: "100",
             minimumWindowWidth: "400", minimumWindowHeight: 300, limitWindowWidth: "true", maxWindowWidth: "1200", limitWindowHeight: true, maxWindowHeight: 900,
             debug: true,
         };
         expect(readSettings((k) => kwinrc[k])).toEqual({
-            gap: 12, highlight: "DimInactive", borderWidth: 4, useAccentColor: false, borderColor: "#e91e63", borderRadius: 0,
-            hideTitleBars: true, joinActiveStack: false, moveCrossesScreens: true, pointerFollowsFocus: true,
+            gap: 12, highlight: "DimInactive", borderWidth: 4, useAccentColor: false, borderColor: "#e91e63", matchWindowCorners: false,
+            borderRadius: 0, hideTitleBars: true, joinActiveStack: false, moveCrossesScreens: true, pointerFollowsFocus: true,
             floatingClasses: ["steam", "org.kde.kcalc"], keyboardResizeStep: 100, minimumWindowWidth: 400, minimumWindowHeight: 300,
             maxWindowWidth: 1200, maxWindowHeight: 900, debug: true,
         });
@@ -67,7 +67,7 @@ describe("settings", () => {
         expect(read("5000")).toMatchObject({ gap: 64, borderWidth: 16, borderRadius: 32, keyboardResizeStep: 400, minimumWindowWidth: 2000, minimumWindowHeight: 2000 });
         const limited = (value: unknown) => readSettings((k) => (k.startsWith("limit") ? "true" : k === "highlight" || k === "floatingClasses" ? undefined : value));
         expect(limited("20000")).toMatchObject({ maxWindowWidth: 16384, maxWindowHeight: 16384 });
-        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, borderRadius: -1, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
+        expect(read(-5)).toMatchObject({ gap: 3, borderWidth: 1, borderRadius: 0, keyboardResizeStep: 8, minimumWindowWidth: 100, minimumWindowHeight: 100 });
         expect(limited(-5)).toMatchObject({ minimumWindowWidth: 100, minimumWindowHeight: 100, maxWindowWidth: 100, maxWindowHeight: 100 });
         expect(read(" 50.6 ")).toMatchObject({ gap: 51, borderWidth: 16, keyboardResizeStep: 51 });
         for (const junk of ["", "wide", null, Infinity, {}, "maybe"]) expect(read(junk)).toEqual(DEFAULT_SETTINGS);
@@ -96,6 +96,21 @@ describe("settings", () => {
         // Below the minimum (written with kwriteconfig6, say): raised to it.
         expect(max({ ...on, maxWindowWidth: 200, maxWindowHeight: 100 })).toEqual([360, 240]);
         expect(max({ ...on, maxWindowHeight: 1000, minimumWindowHeight: 1200 })).toEqual([1600, 1200]);
+    });
+
+    it("match the windows' corners by default, and take an old borderRadius=-1 (matching, before the checkbox) as the page shows it", () => {
+        const corners = (raw: Record<string, unknown>) => {
+            const s = readSettings((k) => raw[k]);
+            return [s.matchWindowCorners, s.borderRadius];
+        };
+        expect(corners({})).toEqual([true, 8]);
+        expect(corners({ matchWindowCorners: "false", borderRadius: "12" })).toEqual([false, 12]);
+        // The page shows -1 as 0 with Match the windows checked (unset: the default), and so does Tessellate: matching.
+        expect(corners({ borderRadius: "-1" })).toEqual([true, 0]);
+        // Should -1 stay with matching off (written so, or by a page that kept it): square, as the page shows 0.
+        expect(corners({ matchWindowCorners: "false", borderRadius: "-1" })).toEqual([false, 0]);
+        // A radius set before the checkbox: matching, as the page shows it checked by default.
+        expect(corners({ borderRadius: "12" })).toEqual([true, 12]);
     });
 
     it("take a colour as #rrggbb, #rgb or KConfig's r,g,b, in lower case; anything else is the default", () => {

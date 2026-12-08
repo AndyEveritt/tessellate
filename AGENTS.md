@@ -97,7 +97,8 @@ Tessellate's settings page is System Settings → Window Management → KWin Scr
 | `borderWidth` | the focus frame's width, 1 to 16 logical px (the selection's band is twice it) | 3 |
 | `useAccentColor` | the focus frame and the selection highlight are in the colour scheme's accent colour (following it), else in `borderColor` | `true` |
 | `borderColor` | their colour otherwise, `#rrggbb` (a String, not a KConfigXT Color: KConfig writes a Color as `r,g,b`, and its page widget would be KDE's KColorButton) | `#3daee9` |
-| `borderRadius` | their corner radius, 0 to 32 logical px, or -1, "Match the windows": as round as the windows' own corners as Breeze draws them, square for another decoration and for windows that draw their own title bar (`src/controller/corners.ts`, `KWIN-NOTES.md` 145, 146) | -1 |
+| `matchWindowCorners` | their corners are as round as the windows' own corners as Breeze draws them, square for another decoration and for windows that draw their own title bar (`src/controller/corners.ts`, `KWIN-NOTES.md` 145, 146); the page's checkbox turns the radius off. Before it (v0.1.0), `borderRadius=-1` meant matching: unset, as the page shows it, that still matches | `true` |
+| `borderRadius` | their corner radius with matching off, 0 to 32 logical px | 8 |
 | `hideTitleBars` | tiled windows (stack members and the monocle window too) lose their title bars (`Window.noBorder`); floating, parked and untiled windows keep theirs, and each window gets back the one it had as it leaves the layouts, as the setting goes off and as Tessellate stops. Only windows KWin decorates whose title bar nobody else hid (`src/driver/index.ts`, `KWIN-NOTES.md` 193-195) | `false` |
 | `joinActiveStack` | new windows join the active stack (`PLAN.md` D4) | `true` |
 | `moveCrossesScreens` | Meta+Shift+arrow at the edge of the layout moves on to the next screen (D8) | `false` |

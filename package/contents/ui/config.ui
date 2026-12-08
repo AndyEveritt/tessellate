@@ -10,10 +10,11 @@ widget to that setting (KConfigDialogManager; KWIN-NOTES.md 131), so only
 Qt's own widgets are used: KDE's would need Qt Designer plugins that not
 every distribution installs: the border colour is a text field for #rrggbb
 (KDE's KColorButton is such a widget), turned off while the accent colour
-is used, and each largest size while it isn't limited (the connections
-below; a spin box's setMinimum isn't a slot, so the largest size can't
-follow the smallest here: settings.ts raises it). Tessellate rereads the
-settings as soon as the page saves them (contents/ui/Config.qml).
+is used, the corner radius while the windows' corners are matched, and
+each largest size while it isn't limited (the connections below; a spin
+box's setMinimum isn't a slot, so the largest size can't follow the
+smallest here: settings.ts raises it). Tessellate rereads the settings as
+soon as the page saves them (contents/ui/Config.qml).
 -->
 <ui version="4.0">
  <class>TessellateConfig</class>
@@ -421,30 +422,54 @@ settings as soon as the page saves them (contents/ui/Config.qml).
          <string>Corner &amp;radius:</string>
         </property>
         <property name="buddy">
-         <cstring>kcfg_borderRadius</cstring>
+         <cstring>kcfg_matchWindowCorners</cstring>
         </property>
        </widget>
       </item>
       <item row="4" column="1">
-       <widget class="QSpinBox" name="kcfg_borderRadius">
-        <property name="specialValueText">
-         <string>Match the windows</string>
-        </property>
-        <property name="suffix">
-         <string> px</string>
-        </property>
-        <property name="minimum">
-         <number>-1</number>
-        </property>
-        <property name="maximum">
-         <number>32</number>
-        </property>
-       </widget>
+       <layout class="QHBoxLayout" name="borderRadiusLayout">
+        <item>
+         <widget class="QCheckBox" name="kcfg_matchWindowCorners">
+          <property name="text">
+           <string>Match the windows</string>
+          </property>
+          <property name="checked">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QSpinBox" name="kcfg_borderRadius">
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="accessibleName">
+           <string>Corner radius</string>
+          </property>
+          <property name="suffix">
+           <string> px</string>
+          </property>
+          <property name="minimum">
+           <number>0</number>
+          </property>
+          <property name="maximum">
+           <number>32</number>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="borderRadiusSpacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+         </spacer>
+        </item>
+       </layout>
       </item>
       <item row="5" column="1">
        <widget class="QLabel" name="borderRadiusNote">
         <property name="text">
-         <string>Matching the windows follows the Breeze window decoration's rounded corners. With another decoration, and round windows that draw their own title bar, the corners are square: set a radius instead.</string>
+         <string>Matching the windows follows the Breeze window decoration's rounded corners. With another decoration, and round windows that draw their own title bar, the corners are square: turn matching off and set a radius instead.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
@@ -511,6 +536,12 @@ settings as soon as the page saves them (contents/ui/Config.qml).
    <sender>kcfg_useAccentColor</sender>
    <signal>toggled(bool)</signal>
    <receiver>kcfg_borderColor</receiver>
+   <slot>setDisabled(bool)</slot>
+  </connection>
+  <connection>
+   <sender>kcfg_matchWindowCorners</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>kcfg_borderRadius</receiver>
    <slot>setDisabled(bool)</slot>
   </connection>
   <connection>

@@ -244,7 +244,7 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 | Highlight: border round the active window, dim the other windows (KWin's Dim Inactive effect, which dims every desktop), both, or none | `highlight`: `Border`, `DimInactive`, `Both`, `Off` | `Border` |
 | Border width, 1 to 16 px (the selection's is twice it) | `borderWidth` | 3 |
 | Border colour: the accent colour, or your own | `useAccentColor`; `borderColor` (`#rrggbb`) | `true`; `#3daee9` |
-| Corner radius: match the windows (-1), or 0 to 32 px | `borderRadius` | -1 |
+| Corner radius: match the windows, or 0 to 32 px | `matchWindowCorners`; `borderRadius` | `true`; 8 |
 | Windows that default to floating (Meta+F tiles one): window classes, such as `org.kde.kcalc` (Window Rules → Detect Window Properties shows a window's), one per line or comma-separated | `floatingClasses` | none |
 | Log every layout change, for bug reports | `debug` | `false` |
 

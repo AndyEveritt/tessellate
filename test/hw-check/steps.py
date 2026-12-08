@@ -1014,11 +1014,12 @@ def set_settings(c: Check, **settings: str) -> None:
 
 
 def ui_border_style(c: Check) -> None:
-    """The frames' colour and corners (useAccentColor, borderColor, borderRadius; as
-    border-style.itest.ts and settings.itest.ts check them), and the focus frame never
-    travelling between windows (frame-motion.itest.ts): Tessellate from build/, in place of
-    any running copy, with a Breeze-decorated window and one drawing its own title bar."""
-    restart_tessellate(c, useAccentColor="true", borderRadius="-1")
+    """The frames' colour and corners (useAccentColor, borderColor, matchWindowCorners,
+    borderRadius; as border-style.itest.ts and settings.itest.ts check them), and the focus
+    frame never travelling between windows (frame-motion.itest.ts): Tessellate from build/,
+    in place of any running copy, with a Breeze-decorated window and one drawing its own
+    title bar."""
+    restart_tessellate(c, useAccentColor="true", matchWindowCorners="true")
     breeze, own = f"{PREFIX}-border-1", f"{PREFIX}-border-2"
     c.open(breeze, f"--tw-color={COLORS[0]}")
     wait_for(f"Tessellate to tile {breeze}", partial(tiled, c, breeze))
@@ -1040,7 +1041,7 @@ def ui_border_style(c: Check) -> None:
         "once it is in its tile, not where it first showed.",
     )
     c.ui.ask("ui-frame-motion", "The frame never travels or zooms between windows; it appears in place")
-    set_settings(c, useAccentColor="false", borderColor="#e91e63", borderRadius="12")
+    set_settings(c, useAccentColor="false", borderColor="#e91e63", matchWindowCorners="false", borderRadius="12")
     c.ui.say(
         "Now a custom colour, pink (#e91e63), and a 12 px radius: within a second the frame is",
         "pink with round corners. Meta+U selects both windows: the selection highlight is pink and",
@@ -1093,7 +1094,8 @@ def ui_settings(c: Check) -> None:
         "  Gap 24: wider gaps between the two windows and at the screen's edges.",
         "  Border width 8: a thicker focus frame (and the gap at least 10).",
         "  Border colour: Accent colour off, #27ae60: a green frame; on again: the accent colour.",
-        "  Corner radius 16: round corners; Match the windows: as round as the windows' corners.",
+        "  Corner radius: Match the windows off and 16 px (greyed out until then): round corners;",
+        "    Match the windows on again: as round as the windows' corners.",
         "  Highlight: Dim the other windows (no frame, the other window dimmed), then None.",
         "  Keyboard resize step 200: Meta+Alt+Shift+Right moves the edge between them further.",
         "  Smallest tiled window 800 px wide: Meta+Alt+Shift+arrows stop sooner.",

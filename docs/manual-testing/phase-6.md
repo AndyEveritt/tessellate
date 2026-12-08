@@ -56,7 +56,7 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 - [ ] Every setting is there and reads clearly: gap, highlight, border width, accent colour or your own, corner radius, animations, join the active stack, moving across screens, floating classes, keyboard resize step, minimum window size, largest window size (a checkbox per axis, off by default, its size greyed out while off), debug.
 - [ ] Apply takes effect within about a second, with no restart and no layout lost.
 - [ ] A custom border colour (untick "Accent colour", type `#rrggbb`) and a radius (say 12) apply to the focus frame, the selection and the move flash.
-- [ ] With "Match the windows", the frame's corners match Breeze's rounded windows, and are square round apps that draw their own title bar (Firefox, GNOME apps). Try a larger title font too.
+- [ ] With "Match the windows" checked (the radius greyed out), the frame's corners match Breeze's rounded windows, and are square round apps that draw their own title bar (Firefox, GNOME apps). Try a larger title font too.
 
 ### Focus frame
 

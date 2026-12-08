@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tessellate contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The frames' corners with the default borderRadius, "match the windows"
+// The frames' corners with the default matchWindowCorners, "match the windows"
 // (src/controller/corners.ts, KWIN-NOTES.md 145, 146), in Tessellate as
 // installed: Breeze rounds the corners of the windows it decorates, tiled
 // ones too, and the focus frame goes round them; a window that draws its
