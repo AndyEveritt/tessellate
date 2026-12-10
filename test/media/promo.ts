@@ -24,7 +24,7 @@ import { parseArgs, promisify } from "node:util";
 import { REPO_ROOT } from "../harness/index.js";
 import { ffmpeg, framesWithCues } from "./encode.js";
 import { checkMusicTools, makeMusic, type MusicCut } from "./music.js";
-import type { MusicPlan } from "./music-score.js";
+import type { MusicPlan, Section } from "./music-score.js";
 import { PROMO_SCENES, SNAP_MS, STACK_MS, take, type PromoScene } from "./promo-scenes.js";
 import { Stage, WORK_DIR, type Take } from "./stage.js";
 import { timelineWithCues } from "./timeline.js";
@@ -60,6 +60,8 @@ interface Caption {
 type Shot =
     | {
         take: string; bars: number;
+        /** The section of the music it belongs to (music-score.ts). */
+        music: Section;
         /** Where in the take's playback the shot starts, ms. */
         from?: number;
         caption?: Caption;
@@ -68,7 +70,7 @@ type Shot =
         /** The take is two screens side by side, of equal width: a dark bezel this wide (device px) goes between them. */
         bezel?: number;
     }
-    | { card: "title" | "end"; bars: number };
+    | { card: "title" | "end"; bars: number; music: Section };
 
 interface Cut {
     file: string;
@@ -87,21 +89,21 @@ interface Cut {
 const MAIN: Cut = {
     file: "tessellate-1.0", width: 1920, height: 1080, captionSize: 64,
     shots: [
-        { take: take("chaos"), bars: 2, caption: { text: "One key tiles every window", from: SNAP_MS / 1000 } },
-        { card: "title", bars: 2 },
-        { take: take("arrange"), bars: 5, caption: { text: "Arrange windows any way you like, no preset layouts" } },
-        { take: take("mouse"), bars: 2, caption: { text: "Drag windows and borders with the mouse" } },
-        { take: take("stacks-select"), bars: 2, caption: { text: "Select and move groups of windows" } },
-        { take: take("stacks"), bars: 3, caption: { text: "Stack windows as tabs" } },
-        { take: take("monocle"), bars: 2, caption: { text: "Focus on a single window", at: "top" } },
-        { take: take("floating"), bars: 2, caption: { text: "Float any window" } },
-        { take: take("title-bars"), bars: 1, caption: { text: "Hide title bars on tiled windows" } },
-        { take: take("new-windows"), bars: 2, caption: { text: "New windows tile automatically" } },
-        { take: take("desktops"), bars: 1, caption: { text: "Move windows between desktops" } },
-        { take: take("applet"), bars: 2, caption: { text: "Panel applet with quick settings", at: "top" } },
-        { take: take("screens"), bars: 3, dark: true, bezel: 60, caption: { text: "Move windows between screens", half: "left" } },
-        { take: take("wide"), bars: 2, dark: true, caption: { text: "Limit window width for wide screens", at: "below" } },
-        { card: "end", bars: 2 },
+        { take: take("chaos"), bars: 2, music: "intro", caption: { text: "One key tiles every window", from: SNAP_MS / 1000 } },
+        { card: "title", bars: 2, music: "A" },
+        { take: take("arrange"), bars: 5, music: "A", caption: { text: "Arrange windows any way you like, no preset layouts" } },
+        { take: take("mouse"), bars: 2, music: "A", caption: { text: "Drag windows and borders with the mouse" } },
+        { take: take("stacks-select"), bars: 2, music: "B", caption: { text: "Select and move groups of windows" } },
+        { take: take("stacks"), bars: 3, music: "B", caption: { text: "Stack windows as tabs" } },
+        { take: take("monocle"), bars: 2, music: "B", caption: { text: "Focus on a single window", at: "top" } },
+        { take: take("floating"), bars: 2, music: "C", caption: { text: "Float any window" } },
+        { take: take("title-bars"), bars: 1, music: "C", caption: { text: "Hide title bars on tiled windows" } },
+        { take: take("new-windows"), bars: 2, music: "C", caption: { text: "New windows tile automatically" } },
+        { take: take("desktops"), bars: 1, music: "C", caption: { text: "Move windows between desktops" } },
+        { take: take("applet"), bars: 2, music: "pre", caption: { text: "Panel applet with quick settings", at: "top" } },
+        { take: take("screens"), bars: 3, music: "peak", dark: true, bezel: 60, caption: { text: "Move windows between screens", half: "left" } },
+        { take: take("wide"), bars: 2, music: "peak", dark: true, caption: { text: "Limit window width for wide screens", at: "below" } },
+        { card: "end", bars: 2, music: "end" },
     ],
 };
 
@@ -109,13 +111,13 @@ const MAIN: Cut = {
 const TEASER: Cut = {
     file: "tessellate-1.0-teaser", width: 1080, height: 1080, captionSize: 72,
     shots: [
-        { take: take("chaos-square"), bars: 2, caption: { text: "One key tiles\nevery window", from: SNAP_MS / 1000 } },
-        { card: "title", bars: 1 },
-        { take: take("stacks-square"), bars: 1, caption: { text: "Select a group\nof windows" } },
-        { take: take("stacks-square"), bars: 2, from: STACK_MS, caption: { text: "Stack windows\nas tabs" } },
-        { take: take("monocle-square"), bars: 1, caption: { text: "Focus on\na single window", at: "top" } },
-        { take: take("new-windows-square"), bars: 2, caption: { text: "New windows\ntile automatically" } },
-        { card: "end", bars: 2 },
+        { take: take("chaos-square"), bars: 2, music: "intro", caption: { text: "One key tiles\nevery window", from: SNAP_MS / 1000 } },
+        { card: "title", bars: 1, music: "A" },
+        { take: take("stacks-square"), bars: 1, music: "A", caption: { text: "Select a group\nof windows" } },
+        { take: take("stacks-square"), bars: 2, music: "B", from: STACK_MS, caption: { text: "Stack windows\nas tabs" } },
+        { take: take("monocle-square"), bars: 1, music: "pre", caption: { text: "Focus on\na single window", at: "top" } },
+        { take: take("new-windows-square"), bars: 2, music: "peak", caption: { text: "New windows\ntile automatically" } },
+        { card: "end", bars: 2, music: "end" },
     ],
 };
 
@@ -353,13 +355,13 @@ async function edit(cut: Cut): Promise<string> {
  * frame that changes after the first shot's Meta+Y cue comes on.
  */
 function musicPlan(cut: Cut): MusicPlan {
-    const cuts: number[] = [];
+    const shots: MusicPlan["shots"] = [];
     const dark: number[] = [];
     let at = 0;
     let title = 0;
     let end = 0;
     for (const shot of cut.shots) {
-        cuts.push(at);
+        shots.push({ at, bars: shot.bars, section: shot.music });
         if ("card" in shot && shot.card === "title") title = at;
         if ("card" in shot && shot.card === "end") end = at;
         if ("take" in shot && shot.dark) dark.push(at);
@@ -384,7 +386,7 @@ function musicPlan(cut: Cut): MusicPlan {
     }
     if (snap === undefined) throw new Error(`nothing moves after Meta+Y in ${first.take}`);
     // The video shows the change from its first frame at or after that time.
-    return { seconds: at, snap: Math.ceil(((snap - (first.from ?? 0)) * FPS) / 1000 - 1e-6) / FPS, title, end, dark, cuts };
+    return { seconds: at, snap: Math.ceil(((snap - (first.from ?? 0)) * FPS) / 1000 - 1e-6) / FPS, title, end, dark, shots };
 }
 
 /** s as m:ss.mmm. */

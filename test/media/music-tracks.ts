@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The four tracks of the release video's music, each written for any cut
-// (music-score.ts's MusicPlan): a held-back intro while the windows open,
-// a hit as Meta+Y tiles them and the groove from there, an accent on the
-// title card, A and B sections in turn, a breakdown before each fade
-// through dark, a build over the last shot, and a final chord on the end
-// card that dies away as the video ends. All four are original.
+// (music-score.ts's MusicPlan). Each one follows the shots' sections: a
+// held-back intro while the windows open, a hit as Meta+Y tiles them, a
+// first groove (A), a second with the hook (B), a lighter section in other
+// chords (C), a build into a key change (pre), the biggest section with the
+// hook at its strongest (peak), and a final chord on the end card that dies
+// away as the video ends. Something changes at every shot, and at least
+// every 4 bars: a layer, the drum pattern, the bass rhythm or the chords'
+// rhythm. The beat goes on through the fades through dark, which build into
+// the next shot on an unresolved chord. All four tracks are original.
 
-import { progression, type Chord, type Song } from "./music-score.js";
+import { inOctave, tonesIn, type Bar, type Part, type Song } from "./music-score.js";
 
 export interface Style {
     name: string;
@@ -26,116 +30,229 @@ function* beats(from: number, to: number, step = 1): Generator<number> {
     for (let t = from; t < to - 1e-9; t += step) yield t;
 }
 
-/** The first beat of each bar from the hit's bar up to the end card. */
-function* bars(song: Song): Generator<[number, number]> {
-    for (let bar = Math.floor(song.snap / 4); bar * 4 < song.end; bar++) yield [bar, bar * 4];
+/** A hook: for each bar of the progression, its notes as [beat in the bar, length, degree], a degree being a chord tone counted up from the melody's lowest note. */
+type Hook = [number, number, number][][];
+
+interface Line { base: number; vel: number; below?: number; swing?: (t: number) => number; which?: number; shorten?: number; }
+
+/**
+ * The hook's bar for `b` (or bar `which` of it) on `part`: each note the
+ * chord tone `degree` steps up from `base` in the chord at its time, or
+ * `below` steps under it for a harmony; so the same hook fits any chords
+ * and comes back in the new key by itself.
+ */
+function melody(s: Song, part: Part, b: Bar, hook: Hook, o: Line): void {
+    for (const [at, len, degree] of hook[(o.which ?? b.idx) % hook.length]!) {
+        const t = b.at + at;
+        const tones = tonesIn(s.harmony(t).chord, o.base, o.base + 30);
+        const key = tones[Math.max(0, Math.min(tones.length - 1, degree - (o.below ?? 0)))]!;
+        part.note(o.swing ? o.swing(t) : t, key, len * (o.shorten ?? 0.95), o.vel + (at === 0 ? 6 : 0));
+    }
 }
 
-/** Where a section starts and a crash belongs: the title card, each change between A and B, and each cut through dark. */
-function accents(song: Song): number[] {
-    const out = new Set<number>([song.title, ...song.dark]);
-    for (const [bar, t] of bars(song)) if (t > song.title && song.sectionB(bar) !== song.sectionB(bar - 1)) out.add(t);
-    return [...out].filter((t) => t < song.end - 8).sort((a, b) => a - b);
+/** Chord tones rising in 8ths over the bar from `base`: a run into what comes next. */
+function run(s: Song, part: Part, b: Bar, base: number, vel: number): void {
+    let i = 0;
+    for (const t of beats(b.at, b.at + 4, 0.5)) {
+        const tones = tonesIn(s.harmony(t).chord, base, base + 36);
+        part.note(t, tones[Math.min(i++, tones.length - 1)]!, 0.45, vel + i * 3);
+    }
 }
+
+/** The bar's chords held: one chord over the bar, or one per half. */
+function hold(part: Part, b: Bar, vel: number, shift = 0, len = 3.95): void {
+    if (b.chords[0] === b.chords[1]) part.chord(b.at, b.voicings[0].map((k) => k + shift), len, vel);
+    else b.voicings.forEach((v, h) => part.chord(b.at + 2 * h, v.map((k) => k + shift), Math.min(len, 1.95), vel));
+}
+
+/** The bass note of the chord at `t`, in the octave from `lo`. */
+const bassAt = (s: Song, t: number, lo: number) => inOctave(s.harmony(t).chord.bass, lo);
+
+/** Velocity rising over a bar, for rolls: from v0 on its first beat to v1 on its last. */
+const rising = (b: Bar, t: number, v0: number, v1: number) => v0 + ((v1 - v0) * (t - b.at)) / 4;
+
+/** The bars where the band plays: from the title card's bar to the bar before the end card. */
+const band = (s: Song) => s.bars.filter((b) => b.section !== "intro" && b.section !== "end");
 
 const ARP = [0, 2, 4, 2, 1, 3, 5, 3, 0, 2, 4, 5, 4, 3, 2, 1];
 
 const electronic: Style = {
     name: "electronic",
-    about: ["Upbeat synth-pop house in A minor: four-on-the-floor kick, offbeat bass, a bright saw arpeggio and piano stabs.", "A filtered intro opens into the drop at the snap; the B sections add open hats, stabs and a square-lead hook."],
+    about: [
+        "Upbeat synth-pop house in A minor: four-on-the-floor kick, offbeat bass, a bright saw arpeggio, piano stabs and a square-lead hook answered by a saw lead.",
+        "Half-time for monocle, a lighter jazzy section in C major with a glockenspiel counter-melody, then a pre-chorus that lifts the peak up a tone to B minor.",
+    ],
     room: { size: 0.6, level: 0.7, width: 0.9, damp: 0.4 },
     compose(s) {
-        const am7: Chord = { bass: 45, voicing: [57, 60, 64, 67], tones: [57, 60, 64, 67, 69, 72] };
-        const fmaj7: Chord = { bass: 41, voicing: [57, 60, 64, 65], tones: [53, 57, 60, 64, 65, 69] };
-        const c: Chord = { bass: 36, voicing: [55, 60, 64, 67], tones: [55, 60, 64, 67, 72, 76] };
-        const g: Chord = { bass: 43, voicing: [55, 59, 62, 67], tones: [55, 59, 62, 67, 71, 74] };
-        const em7: Chord = { bass: 40, voicing: [55, 59, 62, 64], tones: [52, 55, 59, 62, 64, 67] };
-        const end: Chord = { bass: 33, voicing: [57, 60, 64, 71], tones: [57, 60, 64, 69, 71, 76] };
-        const chordAt = progression(s, { intro: am7, a: [am7, fmaj7, c, g], b: [fmaj7, g, em7, am7], build: [fmaj7, g], end });
+        s.arrange({
+            intro: "Amadd9",
+            A: ["Am7", "Fmaj7", "C", "G/B"],
+            B: ["F", "G", "Am7/C", "Em7/G"],
+            C: ["Dm9", "G9", "Cmaj9", "Am9"],
+            pre: ["Fmaj7 G", "Em7"],
+            lift: 2,
+            turn: { A: "E7sus4", B: "E7sus4", C: "E7sus4", pre: "F#7sus4", peak: "F#7sus4" },
+            build: ["G", "A"],
+            end: "Bmadd9",
+        });
+        const hook: Hook = [
+            [[0, 0.5, 2], [0.5, 0.5, 2], [1, 1, 3], [2.5, 0.5, 2], [3, 1, 1]],
+            [[0, 0.5, 2], [0.5, 0.5, 2], [1, 1, 3], [2.5, 0.5, 4], [3, 1, 3]],
+            [[0, 0.5, 4], [0.5, 0.5, 3], [1, 1, 2], [2.5, 0.5, 1], [3, 1, 2]],
+            [[0, 1.5, 1], [1.5, 0.5, 2], [2, 2, 3]],
+        ];
         const kit = 24;
         const kick = s.part("kick", { program: kit, drums: true, gain: -1, filter: "highpass=f=28,equalizer=f=58:t=q:w=1:g=2", human: { time: 0, vel: 3 } });
         const clap = s.part("clap", { program: kit, drums: true, gain: -7, reverb: 45, human: { time: 0.004, vel: 5 } });
-        const snare = s.part("snare", { program: kit, drums: true, gain: -7, reverb: 40, filter: "highpass=f=180" });
+        const snare = s.part("snare", { program: kit, drums: true, gain: -8, reverb: 40, filter: "highpass=f=180" });
         const hats = s.part("hats", { program: kit, drums: true, gain: -14, pan: 0.3, filter: "highpass=f=4000", human: { time: 0.008, vel: 8 } });
+        const shaker = s.part("shaker", { program: kit, drums: true, gain: -17, pan: -0.35, filter: "highpass=f=3000", human: { time: 0.01, vel: 10 } });
         const crash = s.part("crash", { program: kit, drums: true, gain: -12, pan: -0.25, reverb: 50, filter: "highpass=f=2500" });
         const bass = s.part("bass", { program: 38, gain: -4, filter: "highpass=f=35,lowpass=f=2200" });
         const pad = s.part("pad", { program: 89, gain: -12, reverb: 80, chorus: 60, filter: "highpass=f=200,lowpass=f=9000" });
-        const arp = s.part("arp", { program: 81, gain: -16, pan: 0.2, reverb: 60, chorus: 30, filter: "highpass=f=350,lowpass=f=6500", human: { time: 0, vel: 6 } });
+        const arp = s.part("arp", { program: 81, gain: -17, pan: 0.2, reverb: 60, chorus: 30, filter: "highpass=f=350,lowpass=f=6500", human: { time: 0, vel: 6 } });
         const keys = s.part("keys", { program: 0, gain: -9, pan: -0.2, reverb: 55, filter: "highpass=f=180", human: { time: 0.006, vel: 6 } });
-        const lead = s.part("lead", { program: 80, gain: -15, pan: 0.05, reverb: 75, chorus: 50, filter: "highpass=f=300,lowpass=f=6000" });
-        s.filterSweep(320, 450);
-        s.riser([[0.6, s.plan.snap], [s.plan.end - 4, s.plan.end]], -14);
-        s.boom([s.plan.snap, s.plan.end], -7);
+        const lead = s.part("lead", { program: 80, gain: -12, pan: 0.05, reverb: 70, chorus: 50, filter: "highpass=f=300,lowpass=f=7000" });
+        const answer = s.part("answer", { program: 81, gain: -14, pan: -0.15, reverb: 70, chorus: 40, filter: "highpass=f=300,lowpass=f=6500" });
+        const glock = s.part("glockenspiel", { program: 9, gain: -15, pan: 0.3, reverb: 80, human: { time: 0.005, vel: 6 } });
+        s.filterSweep(320);
+        s.riser([[0.6, s.plan.snap], ...s.lifts()], -15);
+        s.boom([s.plan.snap, s.plan.end, ...s.bars.filter((b) => b.section === "peak" && b.sectionStart).map((b) => b.at / 2)], -8);
 
         // The intro: the pad, filtered, and a pluck on each beat as the windows open, quickening into the hit.
-        pad.chord(0, am7.voicing, s.snap, 58);
+        const am = s.bars[0]!;
+        pad.chord(0, am.voicings[0], s.snap, 58);
         let i = 0;
-        for (let t = 1; t < s.snap - 0.2; t += t < 4 ? 1 : 0.5) arp.note(t, am7.tones[(i++ * 2) % am7.tones.length]! + 12, 0.3, 54 + t * 7);
-        // The hit, and the stabs on each accent.
-        const stab = (t: number, len: number, vel: number) => keys.chord(t, chordAt(Math.floor(t / 4)).voicing.map((k) => k + 12), len, vel);
+        for (let t = 1; t < s.snap - 0.2; t += t < 4 ? 1 : 0.5) arp.note(t, am.voicings[0][i++ % 4]! + 12, 0.3, 54 + t * 7);
         crash.note(s.snap, 49, 2, 120);
         kick.note(s.snap, 36, 1, 127);
-        bass.note(s.snap, am7.bass, s.groove - s.snap, 112);
-        stab(s.snap, 1.6, 112);
-        for (const t of accents(s)) {
-            crash.note(t, 49, 2, 112);
-            stab(t, 1.2, 104);
-        }
-        for (const [bar, t0] of bars(s)) {
-            const at = Math.max(t0, s.snap);
-            pad.chord(at, chordAt(bar).voicing, t0 + 4 - at - 0.05, 72);
-        }
-        for (const t of beats(s.groove, s.end)) {
-            const bar = Math.floor(t / 4), beat = t % 4, ch = chordAt(bar), b = s.sectionB(bar), lift = s.inBuild(t) && t >= s.end - 4 ? 12 : 0;
-            for (let k = 0; k < 4; k++) arp.note(t + k / 4, ch.tones[ARP[(beat * 4 + k) % 16]!]! + 12 + lift, 0.22, [92, 62, 76, 62][k]!);
-            if (!s.grooving(t)) continue;
-            if (t !== s.end - 1) kick.note(t, 36, 0.5, beat === 0 ? 120 : 108);
-            if (beat % 2 === 1 && !s.inBuild(t)) clap.note(t, 39, 0.5, 100);
-            if (!s.inBuild(t)) {
-                for (let k = 0; k < 4; k++) hats.note(t + k / 4, 42, 0.2, [50, 30, 82, 30][k]!);
-                if (b) hats.note(t + 0.5, 46, 0.45, 72);
+        bass.note(s.snap, bassAt(s, s.snap, 33), s.groove - s.snap, 112);
+        keys.chord(s.snap, am.voicings[0].map((k) => k + 12), 1.6, 112);
+        for (const t of beats(s.groove, s.title)) kick.note(t, 36, 0.5, 112);
+        for (const t of beats(s.groove, s.title, 0.25)) snare.note(t, 38, 0.2, 60 + (t - s.groove) * 14);
+
+        for (const b of band(s)) {
+            const { section: sec, phrase: p, at: t0 } = b;
+            const half = sec === "B" && p === 2;
+            const light = sec === "C" && p < 2;
+            const peak = sec === "peak";
+            const roll = b.intoDark || b.intoEnd || (sec === "pre" && b.sectionEnd);
+            if (b.phraseStart && !(sec === "C" && p === 0)) crash.note(t0, 49, 2, peak ? 124 : 112);
+            if (sec === "C" && p === 0) crash.note(t0, 55, 2, 96);
+            // Pad: the chords held, an octave up in the peak.
+            hold(pad, b, sec === "C" ? 66 : 72, peak ? 12 : 0);
+            if (peak) hold(pad, b, 60);
+            // Kick: four on the floor; half-time for monocle; a broken beat while the C section is light; 8ths in the last bar of the build.
+            for (const t of beats(t0, t0 + 4, sec === "pre" && b.sectionEnd ? 0.5 : 1)) {
+                const beat = t - t0;
+                if (half && beat !== 0 && beat !== 2.5) continue;
+                if (light && beat !== 0 && beat !== 1.5 && beat !== 2.5) continue;
+                kick.note(t, 36, 0.5, beat === 0 ? 122 : 108);
             }
-            bass.note(t + 0.5, ch.bass + (beat === 3 ? 12 : 0), 0.42, 104);
-            if (b) bass.note(t, ch.bass, 0.28, 82);
-            if (b && beat % 2 === 1) keys.chord(t + 0.5, ch.voicing.map((k) => k + 12), 0.35, 86);
-            // The hook, over the B sections: chord tones from the top down.
-            if (b && beat === 0 && !s.inBuild(t)) {
-                const top = ch.tones.slice(-3).map((k) => k + 12);
-                for (const [d, k, len] of [[0, 2, 1], [1.5, 1, 0.5], [2, 0, 1], [3, 1, 0.5], [3.5, 2, 0.5]] as const) lead.note(t + d, top[k]!, len, 96);
+            if (half) kick.note(t0 + 2.5, 36, 0.5, 104);
+            if (light) for (const beat of [1.5, 2.5]) kick.note(t0 + beat, 36, 0.5, 100);
+            // Clap on 2 and 4 (on 3 in half-time), not under the rolls' last beats.
+            for (const beat of half ? [2] : light ? [3] : [1, 3]) if (!(roll && beat === 3)) clap.note(t0 + beat, 39, 0.5, 100);
+            // Hats: offbeat 8ths, then 16ths from the second phrase, open hats in B and the peak; a shaker while C is light.
+            const sixteenths = p > 0 || sec !== "A";
+            for (const t of beats(t0, t0 + 4, light ? 0.5 : 0.25)) {
+                const k = Math.round((t - t0) * 4) % 4;
+                if (light) shaker.note(t, 70, 0.2, k === 2 ? 80 : 56);
+                else if (sixteenths || k === 2) hats.note(t, 42, 0.2, [50, 30, 82, 30][k]!);
+                if ((sec === "B" || peak) && k === 2 && !half) hats.note(t, 46, 0.45, 70);
             }
+            if (sec === "C" && p >= 2) for (const t of beats(t0, t0 + 4, 0.25)) shaker.note(t, 70, 0.2, 48);
+            // Rolls into the next section, a cut through dark or the end card, and a short fill at each other phrase's end.
+            if (roll) {
+                for (const t of beats(t0, t0 + 2, 0.5)) snare.note(t, 38, 0.25, rising(b, t, 54, 90));
+                for (const t of beats(t0 + 2, t0 + 4, 0.25)) snare.note(t, 38, 0.2, rising(b, t, 80, 122));
+            } else if (b.phraseEnd) for (const t of beats(t0 + 3, t0 + 4, 0.25)) snare.note(t, 38, 0.2, 70 + (t - t0 - 3) * 40);
+            // Bass: offbeat 8ths; a syncopated line with octave jumps from the last phrase of A and in B; long notes in C; straight 8ths in the build; rolling in the peak.
+            const syncopated = (sec === "A" && p >= 3) || (sec === "B" && !half);
+            for (const t of beats(t0, t0 + 4, 0.25)) {
+                const beat = t - t0;
+                const low = bassAt(s, t, 33);
+                if (sec === "C") {
+                    if (beat === 0 || beat === 2.5) bass.note(t, low, beat === 0 ? 2.3 : 1.4, 100);
+                } else if (sec === "pre") {
+                    if (beat % 0.5 === 0) bass.note(t, low, 0.4, beat % 1 === 0 ? 108 : 92);
+                } else if (half) {
+                    if (beat === 0 || beat === 2.5) bass.note(t, low, 1.4, 108);
+                } else if (syncopated) {
+                    const at = [0, 0.75, 1.5, 2, 2.5, 3.25, 3.5].indexOf(beat);
+                    if (at >= 0) bass.note(t, low + (at === 2 || at === 5 ? 12 : 0), 0.3, at === 0 ? 112 : 96);
+                } else if (beat % 1 === 0.5 || (peak && beat % 1 === 0.75)) bass.note(t, low + (peak && beat % 1 === 0.75 ? 12 : 0), 0.4, 104);
+            }
+            // Arpeggio: through A, quieter under the hook in B's later phrases, up an octave in the peak; in C the piano arpeggiates instead.
+            if (sec === "A" || (sec === "B" && p >= 1 && !half) || sec === "pre" || peak) {
+                for (const t of beats(t0, t0 + 4, 0.25)) {
+                    const v = s.harmony(t).voicing;
+                    const k = Math.round((t - t0) * 4);
+                    const tones = [...v, ...v.map((x) => x + 12)];
+                    arp.note(t, tones[ARP[k % 16]! % tones.length]! + (peak || (sec === "pre" && b.sectionEnd) ? 12 : 0), 0.22, ([92, 62, 76, 62][k % 4]! - (sec === "B" ? 12 : 0)));
+                }
+            }
+            if (sec === "C") for (const t of beats(t0, t0 + 4, 0.5)) {
+                const v = s.harmony(t).voicing;
+                keys.note(t, v[Math.round((t - t0) * 2) % v.length]! + 12, 0.45, 70 + (t % 1 === 0 ? 8 : 0));
+            }
+            // Piano stabs: from A's third phrase on the offbeats, in B on the chord changes, in the peak on every offbeat.
+            if ((sec === "A" && p >= 2) || peak) for (const beat of [0.5, 1.5, 2.5, 3.5]) keys.chord(t0 + beat, s.harmony(t0 + beat).voicing.map((k) => k + 12), 0.3, peak ? 96 : 86);
+            if (sec === "B" && !half) keys.chord(t0, b.voicings[0].map((k) => k + 12), 0.6, 92);
+            // The hook: hinted on the glockenspiel in A's last phrase; stated in B, call on the square lead and answer on the saw; a counter-melody in C; in the peak an octave up, in two parts.
+            if (sec === "A" && p >= 3) melody(s, glock, b, hook, { base: 81, vel: 80 });
+            if (sec === "B") melody(s, b.idx < 2 ? lead : answer, b, hook, { base: b.idx < 2 ? 69 : 64, vel: half ? 88 : 96 });
+            if (sec === "C" && p >= 1) melody(s, glock, b, hook, { base: 76, vel: 74, which: 2 + (b.inSection % 2) });
+            if (peak && !b.intoEnd) {
+                melody(s, lead, b, hook, { base: 81, vel: 104 });
+                melody(s, answer, b, hook, { base: 69, vel: 92, below: 1 });
+            }
+            if (b.intoEnd || (sec === "pre" && b.sectionEnd)) run(s, lead, b, 69, 84);
         }
-        // The build: a snare roll quickening into the end card.
-        for (const t of beats(s.end - 8, s.end, 0.5)) snare.note(t, 38, 0.25, 50 + (t - s.end + 8) * 6);
-        for (const t of beats(s.end - 4, s.end, 0.25)) snare.note(t, 38, 0.2, 80 + (t - s.end + 4) * 10);
+
         // The end: one hit, and the chord left to die away.
         const e = s.end;
+        const end = s.bar(e);
         crash.note(e, 49, 4, 122).note(e, 57, 4, 110);
         kick.note(e, 36, 1, 127);
-        bass.note(e, end.bass + 12, 7, 112).ramp(e + 4, e + 7.4, 11, 127, 0);
-        pad.chord(e, end.voicing, 7.6, 100).ramp(e + 3.5, e + 7.6, 11, 127, 0);
-        keys.chord(e, [45, 57, 64, 69, 71, 76], 7.5, 106, 0.015);
-        end.tones.slice().reverse().forEach((k, n) => arp.note(e + n * 0.25, k + 24, 0.5, 90 - n * 9));
+        bass.note(e, bassAt(s, e, 33) + 12, 7, 112).ramp(e + 4, e + 7.4, 11, 127, 0);
+        pad.chord(e, end.voicings[0], 7.6, 100).ramp(e + 3.5, e + 7.6, 11, 127, 0);
+        keys.chord(e, [bassAt(s, e, 33) + 12, ...end.voicings[0], end.voicings[0][0]! + 12], 7.5, 106, 0.015);
+        tonesIn(end.chords[0], 71, 90).reverse().forEach((k, n) => arp.note(e + n * 0.25, k, 0.5, 90 - n * 9));
     },
 };
 
 const lofi: Style = {
     name: "lofi",
-    about: ["Chill lo-fi with a synthwave tint in D major: half-time swung drums, warm Rhodes ninth chords and a round bass.", "Vinyl crackle under a muffled intro; vibraphone and a soft polysynth arpeggio carry the B sections."],
+    about: [
+        "Chill lo-fi with a synthwave tint in D major: swung half-time drums, warm Rhodes ninth chords, a round bass and a lazy vibraphone hook answered by a flute.",
+        "A stop-time bar for monocle, a lighter nylon-guitar section that drifts to F major, then a pre-chorus that lifts the peak up a tone to E major.",
+    ],
     room: { size: 0.5, level: 0.6, width: 0.8, damp: 0.6 },
     bus: "lowpass=f=11000",
     compose(s) {
-        const gmaj9: Chord = { bass: 43, voicing: [59, 62, 66, 69], tones: [55, 59, 62, 66, 69, 74] };
-        const fsm7: Chord = { bass: 42, voicing: [57, 61, 64, 69], tones: [54, 57, 61, 64, 69, 73] };
-        const em9: Chord = { bass: 40, voicing: [55, 59, 62, 66], tones: [52, 55, 59, 62, 66, 71] };
-        const a13: Chord = { bass: 45, voicing: [55, 59, 61, 66], tones: [57, 61, 64, 67, 69, 73] };
-        const bm9: Chord = { bass: 47, voicing: [57, 61, 62, 66], tones: [54, 57, 61, 62, 66, 69] };
-        const dmaj9: Chord = { bass: 38, voicing: [54, 57, 61, 64, 69], tones: [57, 61, 62, 64, 66, 69] };
-        const chordAt = progression(s, { intro: dmaj9, a: [gmaj9, fsm7, em9, a13], b: [bm9, gmaj9, em9, a13], build: [em9, a13], end: dmaj9 });
+        s.arrange({
+            intro: "Dmaj9",
+            A: ["Gmaj9", "F#m7", "Em9", "A13"],
+            B: ["Bm9", "Bm9/A", "Gmaj9", "A13"],
+            C: ["Gm9", "C9", "Fmaj9", "Bbmaj7"],
+            pre: ["Gmaj9", "Amaj7"],
+            lift: 2,
+            turn: { A: "A7sus4", B: "A7sus4", C: "A7sus4", pre: "B7sus4", peak: "B7sus4" },
+            build: ["Amaj9", "B13"],
+            end: "Emaj9",
+        });
         // A lazy swing: offbeat 8ths and 16ths land late.
         const sw = (t: number) => {
             const f = ((t % 1) + 1) % 1;
             return t + (Math.abs(f - 0.5) < 1e-6 ? 0.07 : Math.abs(f - 0.25) < 1e-6 || Math.abs(f - 0.75) < 1e-6 ? 0.035 : 0);
         };
+        const hook: Hook = [
+            [[0.5, 0.5, 3], [1, 0.5, 2], [1.5, 1, 1], [3, 0.5, 2], [3.5, 0.5, 3]],
+            [[0.5, 0.5, 3], [1, 0.5, 2], [1.5, 1.5, 4], [3.5, 0.5, 3]],
+            [[0, 0.5, 4], [0.5, 0.5, 3], [1, 1, 2], [2.5, 0.5, 1], [3, 1, 2]],
+            [[0.5, 1, 1], [1.5, 2, 0]],
+        ];
         const kit = 32;
         const kick = s.part("kick", { program: kit, drums: true, gain: -2, filter: "highpass=f=30,lowpass=f=4000", human: { time: 0.012, vel: 6 } });
         const snare = s.part("snare", { program: kit, drums: true, gain: -7, reverb: 55, filter: "highpass=f=150,lowpass=f=7000", human: { time: 0.012, vel: 6 } });
@@ -144,181 +261,287 @@ const lofi: Style = {
         const rhodes = s.part("rhodes", { program: 4, gain: -5, reverb: 45, chorus: 70, filter: "highpass=f=90,lowpass=f=4500,vibrato=f=0.6:d=0.02", human: { time: 0.01, vel: 6 } });
         const bass = s.part("bass", { program: 33, gain: -5, filter: "highpass=f=35,lowpass=f=1400", human: { time: 0.01, vel: 5 } });
         const pad = s.part("pad", { program: 89, gain: -15, reverb: 70, chorus: 50, filter: "highpass=f=200,lowpass=f=3200" });
-        const vibes = s.part("vibes", { program: 11, gain: -12, pan: -0.3, reverb: 80, chorus: 30, filter: "highpass=f=250,lowpass=f=6000", human: { time: 0.01, vel: 6 } });
+        const vibes = s.part("vibes", { program: 11, gain: -9, pan: -0.2, reverb: 70, chorus: 30, filter: "highpass=f=250,lowpass=f=6000", human: { time: 0.01, vel: 6 } });
+        const flute = s.part("flute", { program: 73, gain: -14, pan: 0.25, reverb: 75, filter: "highpass=f=300,lowpass=f=6000", human: { time: 0.012, vel: 5 } });
+        const guitar = s.part("guitar", { program: 24, gain: -9, pan: 0.3, reverb: 55, filter: "highpass=f=150,lowpass=f=6000", human: { time: 0.012, vel: 6 } });
         const synth = s.part("synth", { program: 90, gain: -19, pan: 0.35, reverb: 60, chorus: 60, filter: "highpass=f=300,lowpass=f=3500" });
-        s.filterSweep(650, 500);
+        s.filterSweep(650);
         s.vinyl(-31);
-        s.riser([[1, s.plan.snap], [s.plan.end - 4, s.plan.end]], -24);
+        s.riser([[1, s.plan.snap], ...s.lifts()], -23);
         s.boom([s.plan.snap], -14);
 
         // The intro: the Rhodes picks out the chord a note a beat as the windows open, the pad swelling under it.
-        dmaj9.voicing.forEach((k, n) => rhodes.note(n, k, s.snap - n, 52));
-        pad.chord(0, dmaj9.voicing, s.snap, 60).ramp(0, s.snap, 11, 50, 120);
+        const intro = s.bars[0]!.voicings[0];
+        intro.forEach((k, n) => rhodes.note(n, k, s.snap - n, 52));
+        pad.chord(0, intro, s.snap, 60).ramp(0, s.snap, 11, 50, 120);
         pad.cc(s.snap, 11, 127);
-        // The hit.
         kick.note(s.snap, 36, 1, 116);
         snare.note(s.snap, 38, 1, 90);
         cymbal.note(s.snap, 49, 4, 72);
-        rhodes.chord(s.snap, chordAt(1).voicing, 4 - (s.snap % 4), 84, 0.03);
-        bass.note(s.snap, chordAt(1).bass, s.groove - s.snap + 1, 96);
-        cymbal.note(s.title, 53, 2, 74);
-        vibes.note(s.title, chordAt(s.title / 4).tones.at(-1)! + 12, 2, 76);
-        for (const t of accents(s).filter((t) => t !== s.title)) cymbal.note(t, 49, 3, 66);
-        for (const [bar, t0] of bars(s)) {
-            const ch = chordAt(bar), next = chordAt(bar + 1), b = s.sectionB(bar);
-            if (t0 >= s.groove - 1) {
-                rhodes.chord(t0, ch.voicing, 1.7, 66, 0.025);
-                rhodes.chord(sw(t0 + 2.5), ch.voicing.slice(1), 1.3, 54, 0.02);
-                pad.chord(t0, ch.voicing, 3.95, 50);
-                if (b) for (const t of beats(t0, t0 + 4, 0.5)) synth.note(sw(t), ch.voicing[(t * 2) % ch.voicing.length]! + 12, 0.4, 46);
-                if (b && t0 + 4 <= s.end - 8) {
-                    const top = ch.tones.slice(-3).map((k) => k + 12);
-                    vibes.note(sw(t0 + 0.5), top[1]!, 1, 72).note(t0 + 2, top[2]!, 0.5, 66).note(sw(t0 + 2.5), top[0]!, 1.25, 70);
+        rhodes.chord(s.snap, s.harmony(8).voicing, s.title - s.snap, 84, 0.03);
+        bass.note(s.snap, bassAt(s, 8, 36), s.title - s.snap, 96);
+        for (const t of beats(s.groove, s.title, 0.5)) hats.note(sw(t), 42, 0.2, 44);
+
+        for (const b of band(s)) {
+            const { section: sec, phrase: p, at: t0 } = b;
+            const stop = sec === "B" && p === 2 && b.phraseStart;
+            const light = sec === "C" && p < 2;
+            const peak = sec === "peak";
+            const roll = b.intoDark || b.intoEnd || (sec === "pre" && b.sectionEnd);
+            if (b.phraseStart) cymbal.note(t0, b.sectionStart ? 49 : 53, 3, b.sectionStart ? 74 : 62);
+            // Keys: Rhodes chords on 1 and the "and" of 3 (in C the nylon guitar picks the chords instead), 8th pulses in the pre-chorus.
+            if (stop) {
+                for (const beat of [0, 1.5]) rhodes.chord(t0 + beat, s.harmony(t0 + beat).voicing, 0.4, 80, 0.02);
+            } else if (light) {
+                for (const t of beats(t0, t0 + 4, 0.5)) {
+                    const v = s.harmony(t).voicing;
+                    guitar.note(sw(t), [v[0]! - 12, v[2]!, v[1]!, v[3] ?? v[2]!][Math.round((t - t0) * 2) % 4]!, 0.9, t % 1 === 0 ? 74 : 62);
                 }
+            } else if (sec === "pre") {
+                for (const t of beats(t0, t0 + 4, 0.5)) rhodes.chord(sw(t), s.harmony(t).voicing, 0.4, rising(b, t, 48, 72), 0.015);
+            } else {
+                rhodes.chord(t0, b.voicings[0], 1.7, peak ? 84 : 68, 0.025);
+                rhodes.chord(sw(t0 + 2.5), b.voicings[1].slice(1), 1.3, peak ? 72 : 56, 0.02);
+                if (peak) for (const t of beats(t0, t0 + 4, 0.5)) synth.note(sw(t), s.harmony(t).voicing[Math.round((t - t0) * 2) % 4]! + 12, 0.4, 70);
+                if (sec === "C" || peak) guitar.chord(sw(t0 + 1.5), b.voicings[0].map((k) => k + 12), 0.4, 58, 0.02);
             }
-            const play = (t: number) => s.grooving(Math.floor(t));
-            for (const [t, vel] of [[t0, 100], [t0 + 1.75, 70], [sw(t0 + 2.5), 88]] as const) if (play(t)) kick.note(t, 36, 0.5, vel);
-            if (play(t0 + 2)) snare.note(t0 + 2, 38, 0.5, 96);
-            if (play(t0 + 3.75)) snare.note(sw(t0 + 3.75), 37, 0.25, 36);
-            for (const t of beats(t0, t0 + 4, b || s.inBuild(t0) ? 0.25 : 0.5)) if (t >= s.groove && t < s.end) hats.note(sw(t), 42, 0.2, (t % 0.5 === 0 ? 52 : 34) + (s.inBuild(t) ? (t - s.end + 8) * 3 : 0));
-            if (play(t0)) bass.note(t0, ch.bass, 1.4, 92);
-            if (play(t0 + 1.75)) bass.note(t0 + 1.75, ch.bass, 0.25, 58);
-            if (play(t0 + 2.5)) bass.note(sw(t0 + 2.5), ch.bass + 7, 0.9, 80);
-            if (play(t0 + 3.5)) bass.note(sw(t0 + 3.5), next.bass - 1, 0.4, 70);
+            hold(pad, b, peak ? 62 : 50);
+            // Drums: a swung boom-bap, a rimshot groove while C is light, a stop-time bar for monocle; 16th hats from B on.
+            const play = !stop;
+            if (play && !light) for (const [beat, vel] of [[0, 100], [1.75, 70], [2.5, 88]] as const) kick.note(sw(t0 + beat), 36, 0.5, vel);
+            if (stop) kick.note(t0, 36, 0.5, 104).note(sw(t0 + 1.5), 36, 0.5, 92);
+            if (light) kick.note(t0, 36, 0.5, 90);
+            if (play && !roll) snare.note(t0 + 2, light ? 37 : 38, 0.5, light ? 80 : 96);
+            if (play && !light && !roll) snare.note(sw(t0 + 3.75), 37, 0.25, 36);
+            const step = sec === "A" && p < 1 ? 0.5 : 0.25;
+            for (const t of beats(t0, t0 + 4, step)) if (!(stop && t >= t0 + 2)) hats.note(sw(t), light ? 44 : 42, 0.2, (t % 0.5 === 0 ? 52 : 34) + (peak ? 6 : 0));
+            if (sec === "A" && p >= 2) snare.note(sw(t0 + 1.25), 37, 0.25, 34);
+            if (roll) for (const t of beats(t0 + 2, t0 + 4, 0.25)) snare.note(sw(t), 38, 0.2, rising(b, t, 40, 100));
+            else if (b.phraseEnd) for (const t of beats(t0 + 3.5, t0 + 4, 0.25)) snare.note(sw(t), 38, 0.2, 60);
+            // Bass: on 1, a pickup and the fifth; walking up through B; long notes while C is light; 8ths in the pre-chorus.
+            const low = (t: number) => bassAt(s, t, 36);
+            if (stop) bass.note(t0, low(t0), 1.4, 96).note(sw(t0 + 1.5), low(t0), 0.4, 80);
+            else if (light) bass.note(t0, low(t0), 1.9, 90).note(t0 + 2, low(t0 + 2) + 7, 1.9, 78);
+            else if (sec === "pre") for (const t of beats(t0, t0 + 4, 0.5)) bass.note(sw(t), low(t), 0.4, t % 1 === 0 ? 84 : 70);
+            else {
+                bass.note(t0, low(t0), 1.4, 94);
+                bass.note(t0 + 1.75, low(t0), 0.25, 58);
+                bass.note(sw(t0 + 2.5), low(t0 + 2.5) + (b.chords[1] === b.chords[0] ? 7 : 0), 0.9, 82);
+                const next = s.bars[b.n + 1];
+                if (next && (sec === "B" || peak)) bass.note(sw(t0 + 3.5), inOctave(next.chords[0].bass, 36) - 1, 0.4, 70);
+            }
+            // The hook: hinted on the vibraphone in A's last phrase; in B the vibraphone calls and the flute answers; the synth answers as a counter-melody in C; in the peak vibraphone and flute together in octaves.
+            if (sec === "A" && p >= 3) melody(s, vibes, b, hook, { base: 69, vel: 64, swing: sw });
+            if (sec === "B" && !stop) melody(s, b.idx < 2 ? vibes : flute, b, hook, { base: b.idx < 2 ? 69 : 74, vel: 84, swing: sw });
+            if (stop) melody(s, vibes, b, hook, { base: 69, vel: 84, swing: sw, which: 0 });
+            if (sec === "C" && p >= 1) melody(s, synth, b, hook, { base: 62, vel: 60, swing: sw, which: 2 + (b.inSection % 2) });
+            if (peak && !b.intoEnd) {
+                melody(s, vibes, b, hook, { base: 69, vel: 92, swing: sw });
+                melody(s, flute, b, hook, { base: 81, vel: 84, swing: sw });
+            }
+            if (b.intoEnd || (sec === "pre" && b.sectionEnd)) run(s, vibes, b, 69, 70);
         }
-        // The build: ghost snares growing, the pad swelling.
-        for (const t of beats(s.end - 4, s.end, 0.25)) snare.note(sw(t), 38, 0.2, 30 + (t - s.end + 4) * 11);
-        pad.ramp(s.end - 8, s.end - 0.25, 11, 90, 127);
-        // The end: the D major ninth, slowly strummed, left to ring.
+
+        // The end: the major ninth, slowly strummed, left to ring.
         const e = s.end;
+        const end = s.bar(e);
         kick.note(e, 36, 1, 100);
         cymbal.note(e, 49, 6, 64);
-        rhodes.chord(e, [...dmaj9.voicing, 74], 7.4, 78, 0.08);
-        bass.note(e, dmaj9.bass, 7, 94).ramp(e + 3, e + 7.2, 11, 127, 0);
-        pad.chord(e, dmaj9.voicing, 7.6, 64).ramp(e + 2, e + 7.6, 11, 127, 0);
-        vibes.note(e + 0.5, 81, 6, 72);
+        rhodes.chord(e, [...end.voicings[0], end.voicings[0][0]! + 12], 7.4, 78, 0.08);
+        bass.note(e, bassAt(s, e, 36), 7, 94).ramp(e + 3, e + 7.2, 11, 127, 0);
+        pad.chord(e, end.voicings[0], 7.6, 64).ramp(e + 2, e + 7.6, 11, 127, 0);
+        vibes.note(e + 0.5, tonesIn(end.chords[0], 79, 90)[1]!, 6, 72);
     },
 };
 
 const rock: Style = {
     name: "rock",
-    about: ["Driving indie rock in E minor: two overdriven guitars panned wide, pick bass and a live-feel kit with fills.", "A palm-muted guitar builds the intro; the B sections open up on the ride with a singing lead line."],
+    about: [
+        "Driving indie rock in E minor: two overdriven guitars panned wide, pick bass, a live-feel kit with fills, and a lead-guitar hook answered by a second guitar.",
+        "Half-time for monocle, a clean-guitar section in G major on the rims and floor tom, then a pre-chorus that climbs to the peak a tone up in F sharp minor.",
+    ],
     room: { size: 0.45, level: 0.5, width: 0.9, damp: 0.5 },
     compose(s) {
-        const power = (root: number): Chord => ({ bass: root - 12 >= 28 ? root - 12 : root, voicing: [root, root + 7, root + 12], tones: [root, root + 7, root + 12] });
-        const e5 = power(40), c5 = power(48), g5 = power(43), d5 = power(50), b5 = power(47);
-        const end: Chord = { bass: 28, voicing: [40, 47, 52, 55, 59, 64], tones: [64, 67, 71, 76] };
-        const chordAt = progression(s, { intro: e5, a: [e5, c5, g5, d5], b: [c5, d5, g5, b5], build: [c5, d5], end });
-        const lines = new Map<Chord, [number, number, number][]>([
-            [c5, [[0, 72, 1.5], [1.5, 71, 0.5], [2, 67, 2]]],
-            [d5, [[0, 74, 1.5], [1.5, 72, 0.5], [2, 69, 2]]],
-            [g5, [[0, 71, 1], [1, 74, 1], [2, 79, 2]]],
-            [b5, [[0, 78, 1.5], [1.5, 75, 0.5], [2, 71, 2]]],
-        ]);
+        s.arrange({
+            intro: "E5",
+            A: ["E5", "C5", "G5", "D5/F#"],
+            B: ["C5", "D5", "G5", "B5"],
+            C: ["G", "D/F#", "Em7", "Cmaj7"],
+            pre: ["A5", "B5"],
+            lift: 2,
+            turn: { A: "B5", B: "D5", C: "Dsus4", pre: "C#5", peak: "C#5" },
+            build: ["D5", "E5"],
+            end: "F#m",
+        });
+        const hook: Hook = [
+            [[0, 0.75, 2], [0.75, 0.75, 2], [1.5, 0.5, 3], [2, 1, 4], [3, 1, 3]],
+            [[0, 0.75, 2], [0.75, 0.75, 2], [1.5, 0.5, 3], [2, 1, 5], [3, 1, 4]],
+            [[0, 1, 4], [1, 0.5, 3], [1.5, 0.5, 2], [2, 2, 3]],
+            [[0, 0.75, 2], [0.75, 0.75, 1], [1.5, 2.5, 0]],
+        ];
         const kit = 16;
         const drums = s.part("drums", { program: kit, drums: true, gain: -2, reverb: 25, filter: "highpass=f=35", human: { time: 0.02, vel: 7 } });
         const cymbals = s.part("cymbals", { program: kit, drums: true, gain: -13, pan: 0.2, reverb: 30, filter: "highpass=f=3000", human: { time: 0.02, vel: 8 } });
         const gtrL = s.part("guitar-left", { program: 30, pan: -0.8, gain: -8, reverb: 25, filter: "highpass=f=100,lowpass=f=6000,equalizer=f=400:t=q:w=1:g=-3", human: { time: 0.015, vel: 6 } });
         const gtrR = s.part("guitar-right", { program: 29, pan: 0.8, gain: -8, reverb: 25, filter: "highpass=f=100,lowpass=f=6000,equalizer=f=400:t=q:w=1:g=-3", human: { time: 0.015, vel: 6 } });
+        const clean = s.part("clean", { program: 27, pan: -0.3, gain: -8, reverb: 50, chorus: 40, filter: "highpass=f=150", human: { time: 0.01, vel: 6 } });
         const bass = s.part("bass", { program: 34, gain: -4, filter: "highpass=f=40,lowpass=f=3200", human: { time: 0.012, vel: 5 } });
-        const lead = s.part("lead", { program: 29, pan: 0.1, gain: -10, reverb: 65, filter: "highpass=f=200,lowpass=f=6000", human: { time: 0.01, vel: 5 } });
-        const guitars = (t: number, keys: number[], len: number, vel: number) => {
-            gtrL.chord(t, keys, len, vel);
-            gtrR.chord(t, keys, len, vel - 4);
+        const lead = s.part("lead", { program: 30, pan: 0.1, gain: -11, reverb: 60, filter: "highpass=f=200,lowpass=f=6000", human: { time: 0.01, vel: 5 } });
+        const answer = s.part("answer", { program: 29, pan: -0.2, gain: -12, reverb: 60, filter: "highpass=f=200,lowpass=f=6000", human: { time: 0.01, vel: 5 } });
+        const organ = s.part("organ", { program: 16, gain: -12, reverb: 50, filter: "highpass=f=200,lowpass=f=5000" });
+        const power = (t: number) => {
+            const root = inOctave(s.harmony(t).chord.root, 40);
+            return [root, root + 7, root + 12];
         };
-        s.filterSweep(260, 400);
+        const guitars = (t: number, len: number, vel: number) => {
+            gtrL.chord(t, power(t), len, vel);
+            gtrR.chord(t, power(t), len, vel - 4);
+        };
+        s.filterSweep(260);
+        s.riser(s.lifts(), -17);
 
         // The intro: a palm-muted guitar alone, louder each 8th, hats coming in, and a snare pickup into the hit.
         for (const t of beats(0, s.snap - 0.2, 0.5)) gtrL.chord(t, [40, 47], 0.3, 40 + (t / s.snap) * 55);
         for (const t of beats(2, s.snap - 0.2, 0.5)) cymbals.note(t, 42, 0.2, 50 + (t % 1 === 0 ? 14 : 0));
         for (const t of beats(3, s.snap - 0.2, 0.5)) drums.note(t, 38, 0.2, 50 + (t - 3) * 22);
-        // The hit.
         cymbals.note(s.snap, 49, 4, 127);
         drums.note(s.snap, 36, 1, 127).note(s.snap, 38, 1, 112);
-        guitars(s.snap, e5.voicing, s.groove - s.snap + 0.4, 116);
-        bass.note(s.snap, e5.bass, s.groove - s.snap, 110);
-        for (const t of accents(s)) cymbals.note(t, 49, 3, 118);
-        for (const t of beats(s.groove, s.end)) {
-            const bar = Math.floor(t / 4), beat = t % 4, ch = chordAt(bar), b = s.sectionB(bar), build = s.inBuild(t);
-            const phrase = Math.floor((bar - s.title / 4) % 4);
-            if (s.inDip(t)) {
-                // The breakdown: one chord left ringing, fading, and the drums out.
-                if (s.dark.includes(t + 2)) {
-                    guitars(t, ch.voicing, 2, 104);
-                    gtrL.ramp(t, t + 1.9, 11, 127, 60).cc(t + 2, 11, 127);
-                    gtrR.ramp(t, t + 1.9, 11, 127, 60).cc(t + 2, 11, 127);
-                }
-                continue;
-            }
-            for (const half of [0, 0.5]) {
-                const accent = half === 0 && beat === 0;
-                guitars(t + half, ch.voicing, b || build ? 0.48 : 0.36, (b || build ? 100 : 88) + (accent ? 14 : 0) + (build ? (t - s.end + 8) * 2 : 0));
-                bass.note(t + half, ch.bass, 0.45, accent ? 108 : 94);
-            }
-            const fill = phrase === 3 && beat === 3 && !build;
-            if (beat === 0 || beat === 2) drums.note(t, 36, 0.5, 118);
-            if (beat === 2 || (b && beat === 3)) drums.note(t + 0.5, 36, 0.4, 100);
-            if (build) {
-                for (const k of beats(0, 1, t >= s.end - 4 ? 0.25 : 0.5)) drums.note(t + k, 38, 0.2, 70 + (t - s.end + 8) * 7);
-                if (beat === 0) cymbals.note(t, 49, 2, 110);
-                if (t === s.end - 1) for (const [k, tom] of [48, 47, 45, 43].entries()) drums.note(t + k * 0.25, tom, 0.25, 112);
-                continue;
-            }
-            if (fill) {
-                for (const [k, tom] of [48, 47, 45, 43].entries()) drums.note(t + k * 0.25, tom, 0.25, 100 + k * 5);
-                continue;
-            }
-            if (beat % 2 === 1) drums.note(t, 38, 0.5, 112);
-            if (beat === 3) drums.note(t + 0.75, 38, 0.2, 40);
-            for (const half of [0, 0.5]) cymbals.note(t + half, b ? 51 : 42, 0.3, (b ? 96 : 88) - (half ? 24 : 0));
-            if (b && beat === 0) for (const [d, key, len] of lines.get(ch) ?? []) lead.note(t + d, key, len, 100);
+        guitars(s.snap, s.groove - s.snap + 0.4, 116);
+        bass.note(s.snap, 40, s.groove - s.snap, 110);
+        for (const t of beats(s.groove, s.title, 0.5)) {
+            guitars(t, 0.3, 96);
+            bass.note(t, 40, 0.4, 96);
         }
+        for (const t of beats(s.title - 1, s.title, 0.25)) drums.note(t, 38, 0.2, 80 + (t - s.title + 1) * 30);
+
+        for (const b of band(s)) {
+            const { section: sec, phrase: p, at: t0 } = b;
+            const half = sec === "B" && p === 2;
+            const light = sec === "C" && p < 2;
+            const peak = sec === "peak";
+            const roll = b.intoDark || b.intoEnd || (sec === "pre" && b.sectionEnd);
+            if (b.phraseStart && !light) cymbals.note(t0, 49, 3, peak ? 124 : 116);
+            if (light && b.phraseStart) cymbals.note(t0, 55, 2, 90);
+            // Guitars: palm-muted 8ths in A's first phrase, open 8ths after it, held chords in half-time, out while C is light (the clean guitar picks instead), pumping in the pre-chorus.
+            if (half) {
+                guitars(t0, 1.9, 108);
+                guitars(t0 + 2, 1.9, 100);
+            } else if (light) {
+                for (const t of beats(t0, t0 + 4, 0.5)) {
+                    const v = s.harmony(t).voicing;
+                    clean.note(t, [v[0]! - 12, v[1]!, v[2]!, v[3] ?? v[1]!, v[2]! + 12, v[2]!, v[1]!, v[3] ?? v[2]!][Math.round((t - t0) * 2)]!, 0.9, t % 1 === 0 ? 86 : 72);
+                }
+            } else {
+                const muted = sec === "A" && p === 0;
+                for (const t of beats(t0, t0 + 4, 0.5)) guitars(t, muted ? 0.28 : 0.46, (muted ? 86 : 98) + ((t - t0) % 2 === 0 ? 12 : 0) + (sec === "pre" ? -12 + (t - b.at) * 3 : peak ? 12 : 0));
+                if (sec === "C") for (const t of beats(t0, t0 + 4, 1)) clean.chord(t, s.harmony(t).voicing.map((k) => k + 12), 0.9, 64);
+            }
+            if (peak) hold(organ, b, 72);
+            // Drums: kick on 1 and 3, snare on 2 and 4, hats then ride; a kick on the "and" of 3 from the second phrase; half-time for monocle; side stick and floor tom while C is light.
+            for (const t of beats(t0, t0 + 4)) {
+                const beat = t - t0;
+                if (roll && beat >= 2) continue;
+                if (light) {
+                    if (beat === 0 || beat === 2) drums.note(t, 36, 0.5, 100);
+                    if (beat === 1 || beat === 3) drums.note(t, 37, 0.3, 92);
+                    drums.note(t + 0.5, 43, 0.3, 76);
+                    continue;
+                }
+                if (half) {
+                    if (beat === 0) drums.note(t, 36, 0.5, 118);
+                    if (beat === 2) drums.note(t, 38, 0.5, 116);
+                    cymbals.note(t, 51, 0.5, 90);
+                    continue;
+                }
+                if (beat === 0 || beat === 2 || (sec === "pre" && beat % 1 === 0)) drums.note(t, 36, 0.5, 118);
+                if (beat === 2 && (p > 0 || sec !== "A")) drums.note(t + 0.5, 36, 0.4, 100);
+                if (sec === "B" && beat === 3) drums.note(t + 0.5, 36, 0.4, 96);
+                if (beat === 1 || beat === 3) drums.note(t, 38, 0.5, 112);
+                const ride = (sec === "A" && p >= 2) || sec === "B" || peak;
+                for (const h of [0, 0.5]) cymbals.note(t + h, ride ? 51 : 42, 0.3, (ride ? 96 : 88) - (h ? 24 : 0));
+            }
+            // Rolls into each new section, cut through dark and the end card; tom fills at other phrases' ends.
+            if (roll) {
+                for (const t of beats(t0 + 2, t0 + 3.5, 0.25)) drums.note(t, 38, 0.2, rising(b, t, 80, 120));
+                for (const [k, tom] of [48, 45].entries()) drums.note(t0 + 3.5 + k * 0.25, tom, 0.25, 116);
+            } else if (b.phraseEnd && !light) for (const [k, tom] of [48, 47, 45, 43].entries()) drums.note(t0 + 3 + k * 0.25, tom, 0.25, 100 + k * 5);
+            // Bass: 8ths on the root; long notes while C is light; in half-time on 1 and 3.
+            for (const t of beats(t0, t0 + 4, 0.5)) {
+                const low = bassAt(s, t, 28);
+                if (light) {
+                    if (t === t0 || t === t0 + 2) bass.note(t, low, 1.9, 96);
+                } else if (half) {
+                    if (t === t0 || t === t0 + 2) bass.note(t, low, 1.8, 104);
+                } else bass.note(t, low + ((sec === "A" && p >= 3) || peak ? ((t - t0) % 2 === 1.5 ? 12 : 0) : 0), 0.45, (t - t0) % 2 === 0 ? 108 : 94);
+            }
+            // The hook: the lead guitar calls and the second guitar answers in B; in C the clean guitar plays the answer high as a counter-melody; in the peak both guitars play it in harmony, the lead an octave up.
+            if (sec === "A" && p >= 3) melody(s, answer, b, hook, { base: 64, vel: 86, which: b.inSection % 2 });
+            if (sec === "B") melody(s, b.idx < 2 ? lead : answer, b, hook, { base: b.idx < 2 ? 64 : 59, vel: 100 });
+            if (sec === "C" && p >= 1) melody(s, clean, b, hook, { base: 72, vel: 80, which: 2 + (b.inSection % 2) });
+            if (peak && !b.intoEnd) {
+                melody(s, lead, b, hook, { base: 76, vel: 108 });
+                melody(s, answer, b, hook, { base: 64, vel: 100, below: -1 });
+            }
+            if (b.intoEnd || (sec === "pre" && b.sectionEnd)) run(s, lead, b, 64, 92);
+        }
+
         // The end: the big chord, everything hit together, then let ring.
         const e = s.end;
+        const end = s.bar(e);
         cymbals.note(e, 49, 6, 127).note(e, 57, 6, 120);
         drums.note(e, 36, 1, 127).note(e, 38, 1, 120);
-        guitars(e, end.voicing, 7.5, 120);
-        gtrL.ramp(e + 3, e + 7.5, 11, 127, 0);
-        gtrR.ramp(e + 3, e + 7.5, 11, 127, 0);
-        bass.note(e, end.bass, 7.5, 112).ramp(e + 3, e + 7.5, 11, 127, 0);
-        lead.note(e, 76, 7, 102).ramp(e + 2, e + 7, 11, 127, 0);
+        const full = [42, 49, 54, 57, 61, 66];
+        gtrL.chord(e, full, 7.5, 120).ramp(e + 3, e + 7.5, 11, 127, 0);
+        gtrR.chord(e, full, 7.5, 116).ramp(e + 3, e + 7.5, 11, 127, 0);
+        bass.note(e, bassAt(s, e, 28), 7.5, 112).ramp(e + 3, e + 7.5, 11, 127, 0);
+        lead.note(e, tonesIn(end.chords[0], 76, 90)[0]!, 7, 102).ramp(e + 2, e + 7, 11, 127, 0);
+        organ.chord(e, end.voicings[0], 7.5, 80).ramp(e + 2, e + 7.5, 11, 127, 0);
     },
 };
 
 const cinematic: Style = {
     name: "cinematic",
-    about: ["Orchestral in D minor: driving cello ostinato, short violin figures, timpani and bass drum, brass and horns.", "Low strings and a timpani roll build the intro; the B sections add brass, a horn theme and choir, ending on D major."],
-    room: { size: 0.85, level: 0.85, width: 1, damp: 0.3 },
+    about: [
+        "Orchestral in D minor: a driving cello ostinato, spiccato strings, timpani and bass drum, brass, and a heroic horn theme answered by the violins.",
+        "Half-time for monocle, a lighter harp, flute and pizzicato section in F major, then a pre-chorus that lifts the peak up a tone to E minor, with trumpets and choir, ending on E major.",
+    ],
+    room: { size: 0.78, level: 0.8, width: 1, damp: 0.35 },
     compose(s) {
-        const dm: Chord = { bass: 38, voicing: [57, 62, 65, 69], tones: [62, 65, 69, 74, 77, 81] };
-        const bb: Chord = { bass: 34, voicing: [58, 62, 65, 70], tones: [58, 62, 65, 70, 74, 77] };
-        const f: Chord = { bass: 41, voicing: [57, 60, 65, 69], tones: [60, 65, 69, 72, 77, 81] };
-        const c: Chord = { bass: 36, voicing: [55, 60, 64, 67], tones: [60, 64, 67, 72, 76, 79] };
-        const gm: Chord = { bass: 43, voicing: [55, 58, 62, 67], tones: [55, 58, 62, 67, 70, 74] };
-        const a: Chord = { bass: 33, voicing: [57, 61, 64, 69], tones: [57, 61, 64, 69, 73, 76] };
-        const dMajor: Chord = { bass: 38, voicing: [57, 62, 66, 69], tones: [62, 66, 69, 74, 78, 81] };
-        const chordAt = progression(s, { intro: dm, a: [dm, bb, f, c], b: [gm, bb, dm, a], build: [bb, a], end: dMajor });
-        const theme = new Map<Chord, [number, number, number][]>([
-            [gm, [[0, 67, 1.5], [1.5, 70, 0.5], [2, 74, 2]]],
-            [bb, [[0, 74, 1], [1, 72, 1], [2, 70, 2]]],
-            [dm, [[0, 69, 1.5], [1.5, 72, 0.5], [2, 74, 2]]],
-            [a, [[0, 73, 2], [2, 76, 2]]],
-        ]);
+        s.arrange({
+            intro: "Dm",
+            A: ["Dm", "Bb", "F/A", "C"],
+            B: ["Gm", "Bb", "Dm/F", "A"],
+            C: ["Bb", "F/A", "Gm7", "C"],
+            pre: ["C", "D"],
+            lift: 2,
+            turn: { A: "Asus4", B: "Asus4", C: "Csus4", pre: "B7sus4", peak: "B7sus4" },
+            build: ["C", "D"],
+            end: "E",
+        });
+        const hook: Hook = [
+            [[0, 1.5, 2], [1.5, 0.5, 3], [2, 2, 4]],
+            [[0, 1, 5], [1, 1, 4], [2, 2, 3]],
+            [[0, 1.5, 4], [1.5, 0.5, 3], [2, 1, 2], [3, 1, 3]],
+            [[0, 3, 2], [3, 1, 1]],
+        ];
         const cello = s.part("cello", { program: 42, gain: -6, pan: -0.2, reverb: 70, filter: "highpass=f=40", human: { time: 0.008, vel: 5 } });
         const contrabass = s.part("contrabass", { program: 43, gain: -8, pan: 0.1, reverb: 60, filter: "highpass=f=28,lowpass=f=2000" });
         const strings = s.part("strings", { program: 48, gain: -7, reverb: 85, chorus: 20, filter: "highpass=f=120", human: { time: 0.01, vel: 4 } });
-        const violins = s.part("violins", { program: 49, gain: -10, pan: 0.25, reverb: 85, filter: "highpass=f=250" });
+        const violins = s.part("violins", { program: 49, gain: -9, pan: 0.25, reverb: 85, filter: "highpass=f=250" });
         const ostinato = s.part("ostinato", { program: 48, gain: -10, pan: -0.3, reverb: 60, filter: "highpass=f=200", human: { time: 0.006, vel: 8 } });
-        const pizz = s.part("pizzicato", { program: 45, gain: -11, pan: 0.35, reverb: 65 });
+        const pizz = s.part("pizzicato", { program: 45, gain: -10, pan: 0.35, reverb: 65 });
+        const harp = s.part("harp", { program: 46, gain: -10, pan: -0.35, reverb: 75, human: { time: 0.006, vel: 6 } });
+        const flute = s.part("flute", { program: 73, gain: -12, pan: 0.3, reverb: 80, human: { time: 0.008, vel: 4 } });
         const brass = s.part("brass", { program: 61, gain: -9, pan: 0.15, reverb: 75, filter: "highpass=f=90", human: { time: 0.01, vel: 5 } });
-        const horns = s.part("horns", { program: 60, gain: -8, pan: -0.25, reverb: 85 });
+        const horns = s.part("horns", { program: 60, gain: -7, pan: -0.25, reverb: 85 });
+        const trumpet = s.part("trumpet", { program: 56, gain: -12, pan: 0.2, reverb: 80, filter: "highpass=f=200" });
         const choir = s.part("choir", { program: 52, gain: -14, reverb: 90 });
         const timpani = s.part("timpani", { program: 47, gain: -5, reverb: 70, filter: "highpass=f=35", human: { time: 0.01, vel: 6 } });
         const perc = s.part("percussion", { program: 48, drums: true, gain: -8, reverb: 75, human: { time: 0.01, vel: 6 } });
-        s.filterSweep(1600, 800);
-        s.riser([[s.plan.end - 4, s.plan.end]], -24);
-        s.boom([s.plan.snap, s.plan.end], -9);
-        const tuned = (bass: number) => 36 + ((((bass - 36) % 12) + 12) % 12);
+        s.filterSweep(1600);
+        s.riser(s.lifts(), -22);
+        s.boom([s.plan.snap, s.plan.end, ...s.bars.filter((b) => b.section === "peak" && b.sectionStart).map((b) => b.at / 2)], -9);
+        const tuned = (t: number) => bassAt(s, t, 36);
 
         // The intro: a low D swelling, a high A held over it, pizzicato notes as the windows open, and a timpani roll into the hit.
         contrabass.note(0, 26, s.snap, 80).ramp(0, s.snap, 11, 50, 120);
@@ -327,62 +550,93 @@ const cinematic: Style = {
         [62, 65, 69, 74].forEach((k, n) => pizz.note(n + 1, k, 0.5, 70 + n * 6));
         for (const t of beats(3, s.snap - 0.1, 0.125)) timpani.note(t, 38, 0.125, 30 + ((t - 3) / (s.snap - 3)) * 75);
         for (const p of [contrabass, cello, violins]) p.cc(s.snap, 11, 127);
-        // The hit.
         perc.note(s.snap, 35, 2, 127).note(s.snap, 49, 4, 118);
         timpani.note(s.snap, 38, 2, 127);
         brass.chord(s.snap, [50, 57, 62, 65], 1.5, 116);
-        strings.chord(s.snap, [...dm.voicing, 74], 4 - (s.snap % 4), 100);
-        contrabass.note(s.snap, 26, 2, 110);
-        cello.note(s.snap, 38, 1, 110);
-        for (const t of accents(s)) {
-            perc.note(t, 49, 4, t === s.title ? 104 : 96);
-            timpani.note(t, tuned(chordAt(t / 4).bass), 1, 112);
+        strings.chord(s.snap, [57, 62, 65, 69, 74], s.title - s.snap, 100);
+        contrabass.note(s.snap, 26, s.title - s.snap, 110);
+        for (const t of beats(s.groove, s.title, 0.5)) cello.note(t, 38, 0.42, 90);
+
+        for (const b of band(s)) {
+            const { section: sec, phrase: p, at: t0 } = b;
+            const half = sec === "B" && p === 2;
+            const light = sec === "C" && p < 2;
+            const peak = sec === "peak";
+            const roll = b.intoDark || b.intoEnd || (sec === "pre" && b.sectionEnd);
+            if (b.phraseStart && !light) {
+                perc.note(t0, 49, 4, peak ? 112 : 96);
+                timpani.note(t0, tuned(t0), 1, 112);
+            }
+            if (light && b.phraseStart) perc.note(t0, 81, 2, 80);
+            // Strings and low strings hold the chords; the choir from B's later phrases on and in the peak.
+            hold(strings, b, light ? 60 : peak ? 92 : sec === "B" ? 82 : 74, light ? 12 : 0);
+            contrabass.note(t0, inOctave(b.chords[0].bass, 26), 1.95, 86).note(t0 + 2, inOctave(b.chords[1].bass, 26), 1.95, 82);
+            if ((sec === "B" && p >= 1) || peak || sec === "pre") hold(choir, b, peak ? 72 : 58, 12);
+            // The cello's 8ths and the high strings' 16ths drive it; half-time for monocle; the harp and pizzicato carry the light part of C.
+            for (const t of beats(t0, t0 + 4, 0.5)) {
+                const low = bassAt(s, t, 36);
+                if (light) {
+                    if ((t - t0) % 1 === 0) pizz.note(t, low + 12, 0.5, 74);
+                    continue;
+                }
+                if (half && (t - t0) % 2 !== 0) continue;
+                cello.note(t, low + ((t - t0) % 2 === 1 ? 12 : 0), half ? 1.8 : 0.42, (t - t0) % 1 === 0 ? 92 : 72);
+            }
+            if ((sec === "A" && p >= 1) || (sec === "B" && !half) || sec === "pre" || peak || (sec === "C" && p >= 2)) {
+                for (const t of beats(t0, t0 + 4, 0.25)) {
+                    const tones = tonesIn(s.harmony(t).chord, 62, 86);
+                    const k = Math.round((t - t0) * 4);
+                    ostinato.note(t, tones[ARP[k % 16]! % tones.length]!, 0.2, [92, 60, 74, 60][k % 4]!);
+                }
+            }
+            if (sec === "C") for (const t of beats(t0, t0 + 4, 0.25)) {
+                const tones = tonesIn(s.harmony(t).chord, 55, 84);
+                harp.note(t, tones[Math.round((t - t0) * 4) % tones.length]!, 1, 66);
+            }
+            if (sec === "A" && p >= 2) for (const beat of [0, 1, 2, 3]) pizz.note(t0 + beat, tonesIn(s.harmony(t0 + beat).chord, 62, 80)[beat % 3]!, 0.5, 70);
+            // Percussion: timpani on 1, the bass drum and timpani driving in B and the peak; brass stabs in B.
+            if (!light && !roll) timpani.note(t0, tuned(t0), 1, 100);
+            if ((sec === "B" && !half) || peak) {
+                perc.note(t0, 35, 1, 100).note(t0 + 2.5, 35, 1, 92);
+                timpani.note(t0 + 1.5, tuned(t0), 0.5, 84).note(t0 + 2, tuned(t0 + 2), 0.5, 88);
+                for (const [d, len] of [[0, 1], [1.5, 0.45], [2, 1.9]] as const) brass.chord(t0 + d, s.harmony(t0 + d).voicing.map((k) => k - 12), len, peak ? 104 : 92);
+            }
+            if (half) {
+                perc.note(t0, 35, 2, 110);
+                brass.chord(t0, b.voicings[0].map((k) => k - 12), 1.9, 100);
+            }
+            // Rolls into each new section, each cut through dark and the end card.
+            if (roll) {
+                for (const t of beats(t0, t0 + 4, 0.25)) timpani.note(t, tuned(t), 0.25, rising(b, t, 60, 118));
+                for (const t of beats(t0 + 2, t0 + 4, 0.125)) perc.note(t, 38, 0.125, rising(b, t, 50, 120));
+                brass.chord(t0, s.harmony(t0).voicing.map((k) => k - 12), 3.9, 80).ramp(t0, t0 + 3.75, 11, 70, 127).cc(t0 + 4, 11, 127);
+            } else if (b.phraseEnd && !light) for (const t of beats(t0 + 3, t0 + 4, 0.25)) perc.note(t, 38, 0.2, 70 + (t - t0 - 3) * 40);
+            // The theme: hinted by the horns in A's last phrase; in B the horns call and the violins answer; the flute sings the answer as a counter-melody in C; in the peak trumpets and horns in octaves.
+            if (sec === "A" && p >= 3) melody(s, horns, b, hook, { base: 57, vel: 84, which: b.inSection % 2 });
+            if (sec === "B") melody(s, b.idx < 2 ? horns : violins, b, hook, { base: b.idx < 2 ? 57 : 69, vel: 100 });
+            if (sec === "C" && p >= 1) melody(s, flute, b, hook, { base: 74, vel: 84, which: 2 + (b.inSection % 2) });
+            if (peak && !b.intoEnd) {
+                melody(s, trumpet, b, hook, { base: 69, vel: 108 });
+                melody(s, horns, b, hook, { base: 57, vel: 104 });
+                melody(s, violins, b, hook, { base: 81, vel: 90 });
+            }
+            if (b.intoEnd || (sec === "pre" && b.sectionEnd)) run(s, violins, b, 69, 84);
         }
-        horns.note(s.title, chordAt(s.title / 4).tones[0]!, 1, 92).note(s.title + 1, chordAt(s.title / 4).tones[1]!, 1, 96).note(s.title + 2, chordAt(s.title / 4).tones[3]!, 2, 100);
-        for (const [bar, t0] of bars(s)) {
-            if (t0 < s.groove - 1) continue;
-            const ch = chordAt(bar), b = s.sectionB(bar), build = s.inBuild(t0);
-            strings.chord(t0, ch.voicing, 3.95, b || build ? 84 : 72);
-            contrabass.note(t0, ch.bass - 12 >= 24 ? ch.bass - 12 : ch.bass, 3.95, 86);
-            if (b || build) choir.chord(t0, ch.voicing.map((k) => k + 12), 3.95, 60);
-            if (b) for (const [d, key, len] of theme.get(ch) ?? []) horns.note(t0 + d, key, len, 98);
-            if (b) for (const [d, len] of [[0, 1], [1.5, 0.45], [2, 1.9]] as const) if (s.grooving(t0 + d)) brass.chord(t0 + d, ch.voicing.map((k) => k - 12), len, 96);
-        }
-        for (const t of beats(s.groove, s.end)) {
-            const bar = Math.floor(t / 4), beat = t % 4, ch = chordAt(bar), b = s.sectionB(bar);
-            if (!s.grooving(t)) continue;
-            for (const half of [0, 0.5]) cello.note(t + half, [ch.bass, ch.bass, ch.bass + 12, ch.bass][(beat * 2 + half * 2) % 4]!, 0.42, half ? 70 : 90);
-            for (let k = 0; k < 4; k++) ostinato.note(t + k / 4, ch.tones[ARP[(beat * 4 + k) % 16]! % ch.tones.length]!, 0.2, [92, 60, 74, 60][k]!);
-            if (!b && !s.inBuild(t)) pizz.note(t, ch.tones[beat % ch.tones.length]! - 12, 0.5, 72);
-            if (s.inBuild(t)) continue;
-            if (beat === 0) timpani.note(t, tuned(ch.bass), 1, 100);
-            if (b && beat === 1) timpani.note(t + 0.5, tuned(ch.bass), 0.5, 84);
-            if (b && beat === 2) timpani.note(t, tuned(ch.bass), 0.5, 84);
-            if (b && (beat === 0 || beat === 2)) perc.note(t + (beat === 2 ? 0.5 : 0), 35, 1, 96);
-        }
-        // The build: a timpani roll and a snare roll growing, the violins climbing, the brass swelling.
-        for (const t of beats(s.end - 8, s.end, 0.25)) timpani.note(t, tuned(chordAt(Math.floor(t / 4)).bass), 0.25, 60 + (t - s.end + 8) * 7);
-        for (const t of beats(s.end - 4, s.end, 0.125)) perc.note(t, 38, 0.125, 40 + (t - s.end + 4) * 18);
-        for (const [n, t] of [...beats(s.end - 8, s.end, 0.5)].entries()) {
-            const ch = chordAt(Math.floor(t / 4));
-            violins.note(t, ch.tones[n % 6]! + (n >= 6 ? 12 : 0), 0.5, 70 + n * 3);
-        }
-        brass.chord(s.end - 8, bb.voicing.map((k) => k - 12), 3.95, 90).chord(s.end - 4, a.voicing.map((k) => k - 12), 3.95, 100);
-        brass.ramp(s.end - 8, s.end - 0.25, 11, 60, 127);
-        horns.note(s.end - 8, 77, 2, 96).note(s.end - 6, 74, 2, 96).note(s.end - 4, 76, 2, 100).note(s.end - 2, 73, 2, 104);
-        // The end: D major, the whole orchestra, then dying away.
+
+        // The end: E major, the whole orchestra, then dying away, faded out most of a second before the video ends so the hall's reverb dies away with it.
         const e = s.end;
+        const v = s.bar(e).voicings[0];
         perc.note(e, 35, 2, 127).note(e, 49, 6, 124).note(e, 57, 6, 116);
-        timpani.note(e, 38, 3, 127);
-        contrabass.note(e, 26, 7.5, 110);
-        cello.note(e, 38, 7.5, 108);
-        strings.chord(e, [...dMajor.voicing, 74, 78], 7.6, 104);
-        violins.chord(e, [81, 86, 90], 7.6, 96);
-        brass.chord(e, [50, 57, 62, 66], 7, 112);
-        horns.chord(e, [66, 69, 74], 7, 104);
-        choir.chord(e, [62, 66, 69, 74], 7.6, 84);
-        // Faded out half a second before the video ends, so the hall's reverb dies away with it.
-        for (const p of [contrabass, cello, strings, violins, brass, horns, choir]) p.ramp(e + 2.5, e + 7, 11, 127, 0);
+        timpani.note(e, tuned(e), 3, 127);
+        contrabass.note(e, bassAt(s, e, 28), 7.5, 110);
+        cello.note(e, bassAt(s, e, 40), 7.5, 108);
+        strings.chord(e, [...v, v[0]! + 12, v[1]! + 12], 7.6, 104);
+        violins.chord(e, tonesIn(s.bar(e).chords[0], 80, 92), 7.6, 96);
+        brass.chord(e, v.map((k) => k - 12), 7, 112);
+        horns.chord(e, v, 7, 104);
+        trumpet.note(e, tonesIn(s.bar(e).chords[0], 76, 88)[0]!, 7, 100);
+        choir.chord(e, v.map((k) => k + 12), 7.6, 84);
+        for (const p of [contrabass, cello, strings, violins, brass, horns, trumpet, choir]) p.ramp(e + 2, e + 5.6, 11, 127, 0);
     },
 };
 

@@ -5,7 +5,7 @@
 // music-tracks.ts is composed to each cut (its MusicPlan), each part
 // rendered to a stem with fluidsynth and the FluidR3 GM soundfont, the
 // stems mixed with ffmpeg (levels, panning, EQ, the bus's filter sweep and
-// dips, gentle compression), mastered to -14 LUFS integrated with true
+// gentle compression), mastered to -14 LUFS integrated with true
 // peaks below -1 dBTP, and muxed with the video (the picture copied, not
 // encoded again), into test-artifacts/promo/music/.
 
@@ -92,12 +92,6 @@ function sweepCommands(song: Song): string {
     return lines.join("\n") + "\n";
 }
 
-/** The bus level over time as an ffmpeg expression: down by each dip's depth in its last half second, back up at its end. */
-function dipLevel(song: Song): string {
-    if (song.dips.length === 0) return "1";
-    return song.dips.map((d) => `(1-${d.depth}*min(clip((t-${d.from.toFixed(3)})/0.5,0,1),clip((${d.to.toFixed(3)}-t)/0.06,0,1)))`).join("*");
-}
-
 /** The song mixed from its stems and effects to a float WAV, before mastering. */
 async function mix(song: Song, style: Style, dir: string): Promise<string> {
     const stems: string[] = [];
@@ -120,7 +114,7 @@ async function mix(song: Song, style: Style, dir: string): Promise<string> {
     const commands = path.join(dir, "sweep.cmd");
     writeFileSync(commands, sweepCommands(song));
     graph.push(`${Array.from({ length: n }, (_, i) => `[s${i}]`).join("")}amix=inputs=${n}:normalize=0:duration=first[mix]`);
-    graph.push(`[mix]asendcmd=f=${commands},lowpass@sweep=f=20000:p=2,volume='${dipLevel(song)}':eval=frame${style.bus ? `,${style.bus}` : ""}`
+    graph.push(`[mix]asendcmd=f=${commands},lowpass@sweep=f=20000:p=2${style.bus ? `,${style.bus}` : ""}`
         + `,acompressor=threshold=0.125:ratio=2.5:attack=15:release=200:knee=4,atrim=0:${seconds}[bus]`);
     const out = path.join(dir, "premaster.wav");
     await ffmpeg([...inputs, "-filter_complex", graph.join(";"), "-map", "[bus]", "-c:a", "pcm_f32le", "-ar", String(RATE), out]);
@@ -146,11 +140,11 @@ async function master(premaster: string, seconds: number, out: string): Promise<
     return measured!;
 }
 
-/** A picture of the track for checking it: its waveform over its spectrogram, with the hit, the title card, the fades through dark and the end card marked. */
+/** A picture of the track for checking it: its waveform over its spectrogram, with every cut marked (grey), and the hit, the title card, the fades through dark and the end card in colour. */
 async function picture(wav: string, plan: MusicPlan, out: string): Promise<void> {
     const width = 1600;
     const x = (s: number) => Math.round((s / plan.seconds) * width);
-    const marks = [[plan.snap, "red"], [plan.title, "yellow"], ...plan.dark.map((d) => [d, "cyan"] as const), [plan.end, "lime"]] as const;
+    const marks = [...plan.shots.map((s) => [s.at, "gray"] as const), [plan.snap, "red"], [plan.title, "yellow"], ...plan.dark.map((d) => [d, "cyan"] as const), [plan.end, "lime"]] as const;
     const boxes = marks.map(([s, colour]) => `drawbox=x=${x(s)}:y=0:w=2:h=ih:color=${colour}@0.9:t=fill`).join(",");
     await ffmpeg(["-i", wav, "-filter_complex",
         `[0:a]asplit[a][b];[a]showwavespic=s=${width}x300:colors=white[w];[b]showspectrumpic=s=${width}x400:legend=0:scale=log[sp];[w][sp]vstack,${boxes}[v]`,
@@ -188,7 +182,8 @@ export async function makeMusic(cuts: MusicCut[], outDir: string, workDir: strin
 }
 
 function readme(cuts: MusicCut[], rows: string[]): string {
-    const at = (c: MusicCut) => `\`${c.file}.mp4\`: the hit at ${c.plan.snap.toFixed(3)} s (Meta+Y's result), an accent on the title card at ${c.plan.title} s${c.plan.dark.length ? `, a breakdown before each fade through dark (${c.plan.dark.map((d) => `${d} s`).join(", ")})` : ""}, the final hit on the end card at ${c.plan.end} s and the last chord dying away by the end, ${c.plan.seconds} s.`;
+    const sections = (c: MusicCut) => c.plan.shots.map((s) => `${s.section} ${s.at} s`).join(", ");
+    const at = (c: MusicCut) => `\`${c.file}.mp4\`: the hit at ${c.plan.snap.toFixed(3)} s (Meta+Y's result), then each shot's section (${sections(c)})${c.plan.dark.length ? `, the beat going on and building through each fade through dark (${c.plan.dark.map((d) => `${d} s`).join(", ")})` : ""}, the final hit on the end card at ${c.plan.end} s and the last chord dying away by the end, ${c.plan.seconds} s.`;
     return [
         "# Tessellate 1.0 release video: music",
         "",
@@ -202,7 +197,7 @@ function readme(cuts: MusicCut[], rows: string[]): string {
         "",
         ...STYLES.flatMap((s) => [`- **${s.name}**: ${s.about[0]} ${s.about[1]}`]),
         "",
-        "Where the music follows the picture:",
+        "Each track goes intro, A, B (the hook), C (other chords, lighter), pre (the build into a key change up a tone), peak (the hook at its strongest, in the new key) and end. Where the music follows the picture:",
         "",
         ...cuts.map((c) => `- ${at(c)}`),
         "",
