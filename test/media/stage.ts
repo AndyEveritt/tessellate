@@ -58,6 +58,8 @@ export interface Take {
     segments: Segment[];
     /** The animation factor it was filmed at. */
     slowdown: number;
+    /** Device pixels per logical pixel (the stage's scale), if not 1. */
+    scale?: number;
     /** An area to draw attention to (comparisons), in the take's pixels. */
     highlight?: Rect;
 }
@@ -67,6 +69,8 @@ export interface StageOptions {
     /** Logical size of the one output. Default 832x520: about as wide as GitHub shows a README image, so it shows 1:1, and small enough for small GIFs. */
     width?: number;
     height?: number;
+    /** The output's scale: frames are its logical size times this, in device pixels. Default 1. */
+    scale?: number;
     /** Several outputs instead, each at its place and size (KWinSession's layout); the stage films them all. */
     layout?: OutputLayout[];
     /** Virtual desktops, in one row. Default 1. */
@@ -136,6 +140,8 @@ export class Stage {
         readonly outputs: Rect[],
         private readonly mainQml: string,
         readonly slowdown: number,
+        /** Device pixels per logical pixel: the outputs' scale. */
+        readonly scale: number,
     ) {}
 
     static async start(o: StageOptions): Promise<Stage> {
@@ -161,7 +167,7 @@ export class Stage {
         const desktops = o.desktops ? ["[Desktops]", `Number=${o.desktops}`, "Rows=1", ""] : [];
         const session = await KWinSession.start({
             name: `media-${o.name}`, animations: slowdown,
-            ...(o.layout ? { layout: o.layout } : { outputs: 1, width: screen.width, height: screen.height }),
+            ...(o.layout ? { layout: o.layout } : { outputs: 1, width: screen.width, height: screen.height, scale: o.scale }),
             kdeglobals: [KDEGLOBALS, ...(o.kdeglobals ?? [])].join("\n"), keyPresetDialog: o.keyPresetDialog, kwinrc: [...desktops, ...(o.kwinrc ?? [])],
             // Installed packages are listed when KWin starts (KWIN-NOTES.md 61): the effect must be there by then.
             extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}`, ...o.extraEnv },
@@ -174,7 +180,7 @@ export class Stage {
             installDemoApps(session);
             const probe = await Probe.load(session);
             const input = await inputFor(session);
-            const stage = new Stage(o.name, session, probe, input, await recorderFor(session), screen, outputs, mainQml, slowdown);
+            const stage = new Stage(o.name, session, probe, input, await recorderFor(session), screen, outputs, mainQml, slowdown, o.layout?.[0]?.scale ?? o.scale ?? 1);
             if (effect.id !== "none") {
                 const [loaded] = await session.bus.call("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.loadEffect", [gvString(effect.id)]);
                 if (loaded !== true) throw new Error(`KWin didn't load the effect ${effect.id}: is it installed? (--effect ${effect.id}=<package>)`);
@@ -306,12 +312,17 @@ export class Stage {
         await this.recorder.settle(area, path.join(WORK_DIR, ".settle"), quietMs);
     }
 
+    /** A length in logical pixels as device pixels. */
+    private px(logical: number): number {
+        return Math.round(logical * this.scale);
+    }
+
     /** Saves one frame of the area, once the screen has settled. */
     async still(name: string, area: Rect = this.screen, opts: { cursor?: boolean } = {}): Promise<void> {
         rmSync(path.join(WORK_DIR, name), { recursive: true, force: true });
         await this.settle(area);
         const hash = await shotInto(this.recorder, area, path.join(WORK_DIR, name, "frames"), opts);
-        this.takes.push({ name, kind: "still", width: area.width, height: area.height, segments: [{ kind: "hold", hash, ms: 0 }], slowdown: this.slowdown });
+        this.takes.push({ name, kind: "still", width: this.px(area.width), height: this.px(area.height), segments: [{ kind: "hold", hash, ms: 0 }], slowdown: this.slowdown, ...(this.scale === 1 ? {} : { scale: this.scale }) });
     }
 
     /** Films a clip of the area: `body` holds frames and records actions on the Clip it is given. */
@@ -326,7 +337,7 @@ export class Stage {
         } finally {
             this.recordingClip = false;
         }
-        this.takes.push({ name, kind: "clip", width: area.width, height: area.height, segments: clip.segments, slowdown: this.slowdown, highlight: clip.highlight });
+        this.takes.push({ name, kind: "clip", width: this.px(area.width), height: this.px(area.height), segments: clip.segments, slowdown: this.slowdown, ...(this.scale === 1 ? {} : { scale: this.scale }), highlight: clip.highlight });
     }
 }
 

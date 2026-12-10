@@ -46,8 +46,8 @@ export function timeline(segments: Segment[], slowdown: number): Shown[] {
     return timelineWithCues(segments, slowdown).frames;
 }
 
-/** The frames to show, and the cues over them, each until the next or the clip's end. */
-export function timelineWithCues(segments: Segment[], slowdown: number): { frames: Shown[]; cues: ShownCue[] } {
+/** The frames to show, and the cues over them, each until the next or the clip's end; recordings sampled every `stepMs`. */
+export function timelineWithCues(segments: Segment[], slowdown: number, stepMs = STEP_MS): { frames: Shown[]; cues: ShownCue[] } {
     const out: Shown[] = [];
     const cues: ShownCue[] = [];
     let now = 0;
@@ -69,7 +69,7 @@ export function timelineWithCues(segments: Segment[], slowdown: number): { frame
             show(s.hash, s.ms);
             continue;
         }
-        for (const f of motionFrames(s.frames, slowdown)) show(f.hash, f.ms);
+        for (const f of motionFrames(s.frames, slowdown, stepMs)) show(f.hash, f.ms);
     }
     if (open) open.end = now;
     return { frames: out.filter((f) => f.ms > 0), cues: cues.filter((c) => c.end > c.start) };
@@ -118,19 +118,19 @@ export function tooSlow(frames: RecordedFrame[], slowdown: number): number | nul
 }
 
 /**
- * A motion segment's frames at normal speed, a frame every STEP_MS (repeats
+ * A motion segment's frames at normal speed, a frame every `stepMs` (repeats
  * not merged), from its first change to TAIL_MS after its last; one frame
  * if nothing changed.
  */
-function motionFrames(frames: RecordedFrame[], slowdown: number): Shown[] {
+function motionFrames(frames: RecordedFrame[], slowdown: number, stepMs = STEP_MS): Shown[] {
     const at = frames.map((f) => ({ hash: f.hash, at: (f.ms - frames[0]!.ms) / slowdown }));
     const changes = at.filter((f, i) => i > 0 && f.hash !== at[i - 1]!.hash);
     const start = changes[0]?.at ?? 0;
     const end = changes.length > 0 ? changes.at(-1)!.at + TAIL_MS : 0;
     const out: Shown[] = [];
-    for (let t = start, i = 0; t <= end; t += STEP_MS) {
+    for (let t = start, i = 0; t <= end; t += stepMs) {
         while (i + 1 < at.length && at[i + 1]!.at <= t) i++;
-        out.push({ hash: at[i]!.hash, ms: STEP_MS });
+        out.push({ hash: at[i]!.hash, ms: stepMs });
     }
     return out;
 }
