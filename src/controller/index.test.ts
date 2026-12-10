@@ -69,6 +69,29 @@ describe("Controller: windows", () => {
         expect(t.tree()).toBe("row[a, b]");
     });
 
+    it("floats a shell surface where it was put, and re-places a window as its client or the user changes both skip flags", () => {
+        const t = setup();
+        t.open("a");
+        const settings = t.open("panel settings", { frame: { x: 500, y: 600, width: 400, height: 250 }, type: { skipTaskbar: true, skipSwitcher: true } });
+        t.settle();
+        expect(t.tree()).toBe("a");
+        expect(settings.tile).toBeNull();
+        expect(settings.frameGeometry).toEqual({ x: 500, y: 600, width: 400, height: 250 });
+        // Set after it maps: it floats once both are set, and tiles again once one is cleared.
+        const b = t.open("b");
+        t.settle();
+        expect(t.tree()).toBe("row[a, b]");
+        b.skipTaskbar = true;
+        t.settle();
+        expect(t.tree()).toBe("row[a, b]");
+        b.skipSwitcher = true;
+        t.settle();
+        expect(t.tree()).toBe("a");
+        b.skipTaskbar = false;
+        t.settle();
+        expect(t.tree()).toBe("row[a, b]");
+    });
+
     it("leaves an invisible window alone until it becomes visible, then tiles it as a window just opened; one fading out stays", () => {
         const t = setup({}, (kwin) => {
             kwin.addWindow({ caption: "adopted", desktops: [kwin.currentDesktop], opacity: 0 });
