@@ -80,6 +80,11 @@ function shape(s: ProbeState): string {
     return root ? text(root) : "";
 }
 
+/** The leaves of shape(s): each a window's name, or a stack's names joined by "+". */
+function leaves(s: ProbeState): string[] {
+    return shape(s).split(/[[\], ]+/).filter((n) => n !== "" && n !== "row" && n !== "col");
+}
+
 /** How long the clip plays so far, ms. */
 function playback(clip: Clip, stage: Stage): number {
     return timeline(clip.segments, stage.slowdown).reduce((sum, f) => sum + f.ms, 0);
@@ -111,14 +116,43 @@ async function chaos(stage: Stage, name: string): Promise<void> {
     }, PACE);
 }
 
-/** The active window's group stacked as tabs, and the next tab shown. */
-async function stacks(stage: Stage, name: string): Promise<void> {
-    await stage.clip(take(name), stage.screen, async (clip) => {
-        await clip.hold(200);
-        await clip.press("U", ["Meta"]);
-        await clip.press("S", ["Meta"], 500);
-        await clip.press(SLASH, ["Meta"], 500);
+/**
+ * Two clips. `name`-select: Meta+U selects the active window's group of two,
+ * and again the group of three around it, each held so the highlight reads;
+ * then Meta+Shift+`move` moves the group of three as one, past the fourth
+ * window, still selected. `name`: Meta+S stacks those three, the fourth window still tiled beside the
+ * stack; then Meta+/ shows each tab in turn, back to the first.
+ */
+async function stacks(stage: Stage, name: string, move: "Right" | "Up"): Promise<void> {
+    await stage.clip(take(`${name}-select`), stage.screen, async (clip) => {
+        await clip.hold(100);
+        await clip.press("U", ["Meta"], 700);
+        await clip.press("U", ["Meta"], 700);
+        // The group of three to the other side of the fourth window: the same order, the fourth at the other end.
+        const before = leaves(stage.probe.latest());
+        await clip.press(move, ["Meta", "Shift"], 800);
+        await stage.until((s) => {
+            const after = leaves(s).join();
+            return after === [before[3], ...before.slice(0, 3)].join() || after === [...before.slice(1), before[0]].join();
+        }, "the selected group moved past the fourth window");
     }, PACE);
+    await stage.clip(take(name), stage.screen, async (clip) => {
+        await clip.hold(100);
+        await clip.press("S", ["Meta"], 700);
+        // One stack of three and one window beside it, whichever side.
+        await stage.until((s) => leaves(s).map((l) => l.split("+").length).sort().join() === "1,3", "three windows stacked, the fourth beside them");
+        for (let i = 0; i < 3; i++) await clip.press(SLASH, ["Meta"], 800);
+        // The last tab out of the bar onto the lower part of the window beside the stack: it tiles there on its own,
+        // under that window, and the stack keeps two tabs (as the README's stacks scenario drags one).
+        const bar = stage.probe.latest().windows.find((w) => w.caption === "Tabs")!.frame;
+        const alone = leaves(stage.probe.latest()).find((l) => !l.includes("+"))!;
+        const other = stage.probe.latest().windows.find((w) => w.caption.endsWith(` ${alone}`))!;
+        const tab = { x: Math.round(bar.x + (bar.width * 5) / 6), y: Math.round(bar.y + bar.height / 2) };
+        await clip.drag(tab, [{ x: centre(other.frame).x, y: Math.round(other.frame.y + other.frame.height * 0.8) }], 900, { dropAfterMs: 700 });
+        // Two tabs left, and two windows tiled on their own.
+        await stage.until((s) => leaves(s).map((l) => l.split("+").length).sort().join() === "1,1,2", "a tab dragged out beside the stack");
+    }, { ...PACE, cursor: true });
+    await stage.park();
 }
 
 /** Monocle on (Plasma's OSD says which window of how many), then unless `short`, the next window and monocle off again. */
@@ -161,7 +195,7 @@ async function setting(stage: Stage, key: string, value: string): Promise<void> 
  */
 const DESKTOP: PromoScene = {
     name: "desktop",
-    takes: ["chaos", "arrange", "mouse", "stacks", "monocle", "floating", "title-bars", "new-windows", "desktops", "applet"].map(take),
+    takes: ["chaos", "arrange", "mouse", "stacks-select", "stacks", "monocle", "floating", "title-bars", "new-windows", "desktops", "applet"].map(take),
     stage: {
         name: take("desktop"), ...WIDE, scale: SCALE, plasma: true, desktops: 2,
         kwinrc: [...NO_MINIMISE_ANIMATION, "[Script-tessellate]", ...SMALL_MINIMUMS],
@@ -197,24 +231,26 @@ const DESKTOP: PromoScene = {
 
         await stage.clip(take("mouse"), stage.screen, async (clip) => {
             await clip.hold(200);
-            // The rightmost window by its title bar onto the leftmost one's left part: the leftmost makes room.
-            const windows = tiled(stage.probe.latest());
-            const byX = [...windows].sort((a, b) => a.frame.x - b.frame.x || a.frame.y - b.frame.y);
-            const [target, moved] = [byX[0]!, byX.at(-1)!];
-            const to = { x: Math.round(target.frame.x + target.frame.width * 0.12), y: centre(target.frame).y };
+            // The Files window by its title bar onto the Terminal's right part: the Terminal makes room beside it,
+            // so the two are a group of their own, for the stacks shot to select.
+            const moved = stage.window(FILES.title);
+            const target = stage.window(TERMINAL.title);
+            const to = { x: Math.round(target.frame.x + target.frame.width * 0.8), y: centre(target.frame).y };
             await clip.drag(titleBar(moved), [to], 500, { dropAfterMs: 400 });
-            await stage.until((s) => windowByCaption(s, moved.caption)!.frame.x < target.frame.x + target.frame.width / 2, `${moved.caption} dropped`);
+            await layout("row[col[Editor, row[Terminal, Files]], Notes]");
             await stage.settle();
-            // The border between the two widest windows side by side, dragged into the wider one: both resize.
-            const { a, b, edge } = border(tiled(stage.probe.latest()));
-            const dx = a.frame.width > b.frame.width ? -180 : 180;
-            await clip.drag(edge, [{ x: edge.x + dx, y: edge.y }], 700, { steps: 20, stepMs: 35 });
+            // The border between the left column and the Notes, dragged right: the column grows, the Notes shrinks.
+            const { a, b, edge } = border(tiled(stage.probe.latest()).filter((w) => w.caption === EDITOR.title || w.caption === NOTES.title));
+            await clip.drag(edge, [{ x: edge.x + 150, y: edge.y }], 700, { steps: 20, stepMs: 35 });
             const change = (s: ProbeState, w: ProbeWindow) => Math.abs(windowByCaption(s, w.caption)!.frame.width - w.frame.width);
             await stage.until((s) => change(s, a) + change(s, b) > 150, "the border dragged");
+            // A click on the Files window: the stacks shot selects its group from there.
+            await clip.click(centre(stage.window(FILES.title).frame), 300);
+            await stage.until((s) => s.activeWindow === stage.window(FILES.title).id, "the Files window active");
         }, { ...PACE, cursor: true });
         await stage.park();
 
-        await stacks(stage, "stacks");
+        await stacks(stage, "stacks", "Right");
         await monocle(stage, "monocle");
 
         await stage.clip(take("floating"), stage.screen, async (clip) => {
@@ -232,12 +268,12 @@ const DESKTOP: PromoScene = {
             await clip.act(async () => {
                 await setting(stage, "hideTitleBars", "true");
                 await bars(true);
-            }, 900);
+            }, 600);
             await clip.cue({ text: "Setting: Show title bars" });
             await clip.act(async () => {
                 await setting(stage, "hideTitleBars", "false");
                 await bars(false);
-            }, 400);
+            }, 300);
         }, PACE);
 
         await newDesktop(stage, "new-windows", [SECOND_TERMINAL, SECOND_NOTES, SECOND_FILES]);
@@ -357,7 +393,7 @@ const ULTRAWIDE: PromoScene = {
     async run(stage) {
         await stage.clip(take("wide"), stage.screen, async (clip) => {
             await clip.hold(300);
-            for (const w of [EDITOR, TERMINAL, NOTES]) await newWindow(clip, stage, w, 500);
+            for (const w of [EDITOR, TERMINAL, NOTES]) await newWindow(clip, stage, w, 300);
             await clip.hold(500);
         }, PACE);
     },
@@ -366,11 +402,11 @@ const ULTRAWIDE: PromoScene = {
 /** The teaser's session, square: chaos and the snap, stacks, monocle on (and left on), and new windows on desktop 2. */
 const SQUARE_DESKTOP: PromoScene = {
     name: "square",
-    takes: ["chaos-square", "stacks-square", "monocle-square", "new-windows-square"].map(take),
+    takes: ["chaos-square", "stacks-square-select", "stacks-square", "monocle-square", "new-windows-square"].map(take),
     stage: { name: take("square"), ...SQUARE, scale: SCALE, plasma: true, desktops: 2, kwinrc: NO_MINIMISE_ANIMATION },
     async run(stage) {
         await chaos(stage, "chaos-square");
-        await stacks(stage, "stacks-square");
+        await stacks(stage, "stacks-square", "Up");
         await monocle(stage, "monocle-square", true);
         await newDesktop(stage, "new-windows-square", [SECOND_TERMINAL, SECOND_NOTES]);
     },
