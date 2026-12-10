@@ -328,14 +328,16 @@ export class KWinSession {
     /**
      * Start a client process against this session; it is killed on stop().
      * Its output goes to kwin.log, the lines `log` keeps (default: all);
-     * `stdin: true` gives it a stdin pipe.
+     * `stdin: true` gives it a stdin pipe, and `cwd` sets its working
+     * folder (default: this process's).
      */
     spawnClient(
         command: string, args: string[], extraEnv: Record<string, string> = {},
-        opts: { stdin?: boolean; log?: (line: string) => boolean } = {},
+        opts: { stdin?: boolean; log?: (line: string) => boolean; cwd?: string } = {},
     ): ChildProcess {
         const child = spawn(command, args, {
             env: { ...this.clientEnv, ...extraEnv },
+            cwd: opts.cwd,
             stdio: [opts.stdin ? "pipe" : "ignore", "pipe", "pipe"],
         });
         this.children.add(child);
@@ -432,7 +434,9 @@ export class KWinSession {
         await terminate(this.dbusDaemon, 2_000);
         await new Promise<void>((resolve) => this.log.end(resolve));
         if (process.env.TESSELLATE_KEEP_SESSION !== "1") {
-            await rm(this.dirs.root, { recursive: true, force: true });
+            // An app that plasmashell started isn't one of the session's children. It can
+            // still be saving its state into the home folder as it quits, so retry.
+            await rm(this.dirs.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
         }
     }
 

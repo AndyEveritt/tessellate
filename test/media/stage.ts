@@ -19,7 +19,7 @@ import {
     evaluatePlasmaScript, GEOMETRY_CHANGE, globalShortcuts, gvString, installGeometryChange, inputFor, KWinSession, Probe, recorderFor, REPO_ROOT, setShortcutKeys, sleep, startPlasmaShell, tilesFilled, untilStill, windowByCaption,
     type InputClient, type Modifier, type OutputLayout, type Point, type ProbeState, type ProbeWindow, type Rect, type ScreenRecorder,
 } from "../harness/index.js";
-import { installApplet, installPackage, run, STARTED, until } from "../harness/package.js";
+import { downloadPackage, installApplet, installPackage, run, STARTED, until } from "../harness/package.js";
 import { SHORTCUTS } from "../../src/controller/shortcuts.js";
 import { installDemoApps, KDEGLOBALS, openDemoWindow, startWallpaper, type DemoWindowOptions } from "./demo.js";
 import { neededRate, tooSlow, type Cue, type Segment } from "./timeline.js";
@@ -79,6 +79,12 @@ export interface StageOptions {
     plasma?: boolean;
     /** Load Tessellate. Default true. */
     tessellate?: boolean;
+    /**
+     * Don't install Tessellate. Put the downloaded file, tessellate.kwinscript,
+     * in the session's ~/Downloads instead, for the scenario to install.
+     * Needs `tessellate: false`. Default false.
+     */
+    downloaded?: boolean;
     /** Apply the tiling keys (Meta+arrows and so on). Default true. */
     tilingKeys?: boolean;
     /** Show wallpaper.qml. Default true; plasmashell draws its own. */
@@ -86,6 +92,8 @@ export interface StageOptions {
     /** Extra session options. */
     keyPresetDialog?: boolean;
     kwinrc?: string[];
+    /** Lines added to the stage's kdeglobals (demo.ts's KDEGLOBALS). */
+    kdeglobals?: string[];
     extraEnv?: Record<string, string>;
     /** The effect that animates layout changes. Default Geometry Change. */
     effect?: Effect;
@@ -133,8 +141,11 @@ export class Stage {
     static async start(o: StageOptions): Promise<Stage> {
         const data = path.join(REPO_ROOT, `test-artifacts/.build/media-${o.name}-data`);
         rmSync(data, { recursive: true, force: true });
-        let mainQml: string;
-        if (o.build) {
+        if (o.downloaded && (o.tessellate ?? true)) throw new Error("a downloaded stage needs tessellate: false");
+        let mainQml = "";
+        if (o.downloaded) {
+            // Installed later, if at all, into the session's own data folder (below).
+        } else if (o.build) {
             await run("kpackagetool6", ["--type=KWin/Script", "--install", path.join(o.build, "tessellate.kwinscript")], { XDG_DATA_HOME: data });
             mainQml = path.join(data, "kwin/scripts/tessellate/contents/ui/main.qml");
         } else {
@@ -151,11 +162,15 @@ export class Stage {
         const session = await KWinSession.start({
             name: `media-${o.name}`, animations: slowdown,
             ...(o.layout ? { layout: o.layout } : { outputs: 1, width: screen.width, height: screen.height }),
-            kdeglobals: KDEGLOBALS, keyPresetDialog: o.keyPresetDialog, kwinrc: [...desktops, ...(o.kwinrc ?? [])],
+            kdeglobals: [KDEGLOBALS, ...(o.kdeglobals ?? [])].join("\n"), keyPresetDialog: o.keyPresetDialog, kwinrc: [...desktops, ...(o.kwinrc ?? [])],
             // Installed packages are listed when KWin starts (KWIN-NOTES.md 61): the effect must be there by then.
             extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}`, ...o.extraEnv },
         });
         try {
+            if (o.downloaded) {
+                await downloadPackage(path.join(session.dirs.home, "Downloads"));
+                mainQml = path.join(session.dirs.data, "kwin/scripts/tessellate/contents/ui/main.qml");
+            }
             installDemoApps(session);
             const probe = await Probe.load(session);
             const input = await inputFor(session);
@@ -356,6 +371,26 @@ export class Clip {
         await this.cue({ text: "Click" });
         await this.act(async () => {
             await this.stage.input.click(at);
+        }, holdMs);
+    }
+
+    /** The pointer glides to `at`, the cue says "Scroll", then the wheel turns `notches` (positive scrolls down), recorded until the screen settles. */
+    async scroll(at: Point, notches: number, holdMs = this.holdMs): Promise<void> {
+        this.segments.push({ kind: "cue", cue: null });
+        await this.act(() => this.stage.glide(at), 0);
+        await this.cue({ text: "Scroll" });
+        await this.act(() => this.stage.input.scroll(notches), holdMs);
+    }
+
+    /** The cue shows the text, then it is typed a key at a time, recorded until the screen settles. Letters and spaces only. */
+    async type(text: string, holdMs = this.holdMs): Promise<void> {
+        if (!/^[a-z ]+$/i.test(text)) throw new Error(`can only type letters and spaces, not "${text}"`);
+        await this.cue({ text: `Type "${text}"` });
+        await this.act(async () => {
+            for (const c of text) {
+                await this.stage.key(c === " " ? "Space" : c.toUpperCase());
+                await sleep(60);
+            }
         }, holdMs);
     }
 

@@ -77,7 +77,7 @@ Tick each, or note what happened.
 
 ## Known gaps (not bugs at this tag)
 
-- Meta+S, Meta+/ and Meta+M (stacks, monocle) change the layout, but every member stays visible: hiding inactive members is Phase 4. Apps that raise their own windows (Chromium-based X11 apps such as Vivaldi) can bring the wrong window to the front in monocle until then. Check whether your Vivaldi runs under Xwayland (KWin's debug console, `qdbus6 org.kde.KWin /KWin showDebugConsole`); `--ozone-platform=wayland` makes it much rarer.
+- Meta+S, Meta+/ and Meta+M (stacks, monocle) change the layout, but every member stays visible: hiding inactive members is Phase 4. Apps that raise their own windows (Chromium-based X11 apps such as Vivaldi) can bring the wrong window to the front in monocle until then. Check whether your Vivaldi runs under Xwayland (KWin's debug console: type "KWin" in KRunner and choose Open KWin debug console); `--ozone-platform=wayland` makes it much rarer.
 - Esc doesn't clear a selection (a script can only take Esc globally).
 - Swap mode (Meta+X) is Phase 5.
 - After `unload`, a window tiled on a desktop you weren't viewing may keep its tile size.

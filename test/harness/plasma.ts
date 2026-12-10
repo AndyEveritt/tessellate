@@ -23,11 +23,13 @@ export async function evaluatePlasmaScript(session: KWinSession, script: string,
 /**
  * Starts plasmashell (after kactivitymanagerd, which it needs for its
  * desktops) with Qt arguments such as `-reverse`, and waits until its
- * default panel is there. Killed with the session.
+ * default panel is there. Killed with the session. It runs in the
+ * session's home folder, as in a real session, so the apps it starts and
+ * their file dialogs start there too.
  */
 export async function startPlasmaShell(session: KWinSession, args: string[] = [], timeoutMs = 120_000): Promise<ChildProcess> {
     if (!(await session.bus.nameHasOwner("org.kde.ActivityManager"))) await session.startActivityManager();
-    const shell = session.spawnClient("plasmashell", ["--no-respawn", ...args]);
+    const shell = session.spawnClient("plasmashell", ["--no-respawn", ...args], {}, { cwd: session.dirs.home });
     const deadline = Date.now() + timeoutMs;
     for (;;) {
         // It answers only once it has loaded its layout, which on a loaded host can take long.
