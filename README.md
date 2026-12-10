@@ -113,27 +113,30 @@ Install it one way only. A copy from the KDE Store or from a downloaded file goe
 sudo dnf copr enable tessellate/tessellate && sudo dnf install kwin-tessellate
 ```
 
-**From a downloaded file:** download `tessellate.kwinscript`, and `tessellate-toggle.plasmoid` for the panel applet, from the [latest release](https://github.com/AndyEveritt/tessellate/releases/latest). Then, in a terminal, in the folder you saved them to:
+**From a downloaded file:** download `tessellate.kwinscript`, and `tessellate-toggle.plasmoid` for the panel applet, from the [latest release](https://github.com/AndyEveritt/tessellate/releases/latest). To install the script, open System Settings → Window Management → KWin Scripts, press Install from File…, and choose `tessellate.kwinscript`. The clip under [Turning it on](#turning-it-on) shows how. To install both files from a terminal instead, run these commands in the folder you saved them to:
 
 ```sh
 kpackagetool6 --type=KWin/Script --install tessellate.kwinscript
 kpackagetool6 --type=Plasma/Applet --install tessellate-toggle.plasmoid
 ```
 
-**A nightly build**, with the latest changes, not yet released: see [Nightly builds](#nightly-builds).
+**A nightly build**, with the latest changes: see [Nightly builds](#nightly-builds).
 
 **From a build:** `make package` builds the same two files in `build/` ([CONTRIBUTING.md](CONTRIBUTING.md) says how); install them as a downloaded file.
 
 ### Turning it on
 
-Tick Tessellate under System Settings → Window Management → KWin Scripts and Apply. Or, from a terminal:
+Open System Settings → Window Management → KWin Scripts. Tick Tessellate and press Apply. Every desktop and screen then tiles. The first time Tessellate starts, it asks whether to take the [tiling keys](#the-tiling-keys).
+
+![System Settings is opened from the application launcher. On its KWin Scripts page, Install from File… installs tessellate.kwinscript from the Downloads folder. Tessellate is ticked and applied, and the open windows tile, System Settings too.](docs/images/installing.gif)
+
+If nothing tiles, log out and back in. Plasma starts every enabled script when you log in. If Tessellate still doesn't start, see [Troubleshooting](#troubleshooting).
+
+To turn it on from a terminal instead, run this command, then log out and back in:
 
 ```sh
 kwriteconfig6 --file kwinrc --group Plugins --key tessellateEnabled true
-qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start   # or log out and in
 ```
-
-Every desktop and screen tiles at once. The first time, Tessellate also asks whether to take the [tiling keys](#the-tiling-keys).
 
 ### Animations
 
@@ -145,12 +148,11 @@ We recommend turning off Plasma's minimise animation. Tessellate hides a stack's
 
 ![System Settings' Animations page, with Window minimize set to None](docs/images/minimise-animation.png)
 
-Or, from a terminal:
+To do this from a terminal instead, run these commands, then log out and back in:
 
 ```sh
 kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled false
 kwriteconfig6 --file kwinrc --group Plugins --key magiclampEnabled false
-qdbus6 org.kde.KWin /KWin reconfigure
 ```
 
 Minimising a window yourself then hides it at once, everywhere, not only with Tessellate.
@@ -175,9 +177,23 @@ A click on the applet's icon toggles tiling, as Meta+Y does: on the active windo
 
 ![A click on the applet's icon in the panel turns tiling off, another turns it on again](docs/images/applet.gif)
 
-### Checking it runs
+### Troubleshooting
 
-The applet's icon shows outlined tiles while Tessellate isn't running. In a terminal, `journalctl --user -b -g Tessellate` lists `Tessellate started` (and `Tessellate stopped`) each time it started and stopped since the computer started, or `Tessellate not started:` and why. If it doesn't start, check that the session is Wayland (`echo $XDG_SESSION_TYPE` prints `wayland`), that Plasma is 6.7 or later (System Settings → About this System), and that Tessellate is installed one way only.
+While Tessellate isn't running, the applet's icon shows outlined tiles. To see what happened, run `journalctl --user -b -g Tessellate` in a terminal. It lists `Tessellate started` and `Tessellate stopped` for each time Tessellate started and stopped since the computer started. If Tessellate refused to start, it lists `Tessellate not started:` and the reason.
+
+If Tessellate doesn't start, try these steps:
+
+1. Log out and back in, or restart the computer. Plasma starts every enabled script when you log in. Ticking Tessellate in System Settings starts it straight away only when KWin is working normally.
+2. Check that the session is Wayland. `echo $XDG_SESSION_TYPE` should print `wayland`. Check that Plasma is 6.7 or later, in System Settings → About this System.
+3. Check that Tessellate is installed only once. `kpackagetool6 --type=KWin/Script --list | grep -i tessellate` shows a copy in your home folder, from the KDE Store or a downloaded file. `ls /usr/share/kwin/scripts/` shows a copy from a distro package as `tessellate`. If you have both, remove one.
+4. Check that Tessellate is enabled. `kreadconfig6 --file kwinrc --group Plugins --key tessellateEnabled` should print `true`.
+
+If Tessellate still doesn't start after you log in again, please [report a bug](#reporting-bugs). Attach the output of these commands:
+
+```sh
+journalctl --user -b | grep -iE 'kwin|tessellate'
+busctl --user status org.kde.KWin
+```
 
 ### Nightly builds
 
