@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Tessellate contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Assigns every issue and pull request to the maintainer when it is opened or
+# reopened, so none goes unowned. It needs no secret: the job's own token may
+# edit issues and pull requests.
+#
+# Pull requests use pull_request_target, so that one from a fork also gets a
+# token that can write. That is safe only because this job never checks out
+# or runs the pull request's code: keep it that way.
+name: assign
+
+on:
+  issues:
+    types: [opened, reopened]
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    steps:
+      # The issues API assigns pull requests too: each one is also an issue.
+      - name: Assign it to the maintainer
+        run: gh api --method POST "repos/$REPO/issues/$NUMBER/assignees" -f "assignees[]=AndyEveritt" --silent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
