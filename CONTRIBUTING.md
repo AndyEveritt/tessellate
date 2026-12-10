@@ -50,6 +50,8 @@ The ones you use most; [AGENTS.md](AGENTS.md#commands) lists them all.
 | `make hw-check` | on your own Plasma desktop, outside the container, for what only a person can judge |
 | `make media` | after any visual change: regenerates the README's screenshots and GIFs in `docs/images/` |
 
+A change that touches only documentation or CI workflows (`.github/`) needs only `make lint`, because it can't change what the tests see. This doesn't cover `docs/plasma-shortcuts.md`, which tests read. Any other change needs the tests too.
+
 To try a build on your own desktop with no logout, run `make package` in the container, then on the host `python3 tools/kwinscript.py load`, and `unload` to stop it ([AGENTS.md](AGENTS.md#trying-it-on-your-desktop)).
 
 ## How work is organised
@@ -64,10 +66,10 @@ To try a build on your own desktop with no logout, run `make package` in the con
   ```
 
   Remove it (`git worktree remove`) and delete the branch once merged.
-- **Commits**: commit as you go, each one a step that passes `make test` and `make lint`. The subject names the area and what changed (`controller: …`, `driver: …`, `test(harness): …`, `docs(plan): …`); the body says why. Commits carry no `Co-Authored-By` or other attribution trailers.
+- **Commits**: commit as you go, each one a step that passes `make test` and `make lint` (only `make lint` for documentation or CI workflows, as Make targets says). The subject names the area and what changed (`controller: …`, `driver: …`, `test(harness): …`, `docs(plan): …`); the body says why. Commits carry no `Co-Authored-By` or other attribution trailers.
 - **Pull requests** stay under about 400 changed lines and include their tests. Split anything bigger into PRs that each make sense alone. Attach screenshots of any visual change (the integration tests save them under `test-artifacts/`), and say what you tried on a real desktop.
 - **The README's screenshots and GIFs** (`docs/images/`) are generated: after any visual change, run `make media`, look at what changed, and commit it with the change ([AGENTS.md](AGENTS.md#the-docs-media) says how it works).
-- **Merging**: the branch is rebased onto `master`, `make test`, `make lint` and `make itest` run again on the result, and it is merged with one merge commit (`git merge --no-ff`): one merge per branch, never a branch merged in parts. The merge commit's message is a full pull-request description: the subject "Merge branch '<branch>': <what it brings>", then the reason for the change (the bug or request behind it), what changed, why this implementation was chosen over the alternatives, how it was tested, and anything left open (questions, limits, follow-ups). A single-commit branch may be fast-forwarded, its commit message then carrying the same. Before merging, check the comparison with other tilers (`docs/comparison.md`) and update it in the branch if needed: any row the change makes wrong, the lists of what Tessellate does that the others don't and the reverse, and a new row in the table of tiling scripts for a new core feature. Merging needs green CI and a maintainer's review.
+- **Merging**: the branch is rebased onto `master`, `make test`, `make lint` and `make itest` run again on the result (only `make lint` for a branch that changes only documentation or CI workflows), and it is merged with one merge commit (`git merge --no-ff`): one merge per branch, never a branch merged in parts. The merge commit's message is a full pull-request description: the subject "Merge branch '<branch>': <what it brings>", then the reason for the change (the bug or request behind it), what changed, why this implementation was chosen over the alternatives, how it was tested, and anything left open (questions, limits, follow-ups). A single-commit branch may be fast-forwarded, its commit message then carrying the same. Before merging, check the comparison with other tilers (`docs/comparison.md`) and update it in the branch if needed: any row the change makes wrong, the lists of what Tessellate does that the others don't and the reverse, and a new row in the table of tiling scripts for a new core feature. Merging needs green CI and a maintainer's review.
 
 When a change alters behaviour that a doc describes (README, AGENTS.md, PLAN.md, known issues), update the doc in the same PR.
 
