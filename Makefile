@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-.PHONY: install typecheck lint build package dist dev test itest ci session shortcuts-doc media hw-check clean
+.PHONY: install typecheck lint build package dist dev test itest ci session shortcuts-doc media promo hw-check clean
 
 # Installs exactly what package-lock.json pins. Use `npm install` yourself
 # when changing dependencies.
@@ -84,6 +84,15 @@ KWIN_LOCK ?= test-artifacts/.build/kwin-sessions.lock
 media: package
 	@mkdir -p $(dir $(KWIN_LOCK))
 	flock $(KWIN_LOCK) npm run --silent media -- $(if $(ONLY),--only $(ONLY)) $(if $(FORCE),--force) $(if $(EFFECT),--effect $(EFFECT))
+
+# The release video, test-artifacts/promo/ (test/media/promo.ts): filmed in
+# headless KWin sessions like media, under the same lock. ONLY=scene[,scene]
+# films just those and reuses the others' last takes; REUSE=1 films nothing
+# and only cuts the videos again. MUSIC=1 then adds four music tracks
+# (test/media/music.ts, with fluidsynth) to both videos, in promo/music/.
+promo: package
+	@mkdir -p $(dir $(KWIN_LOCK))
+	flock $(KWIN_LOCK) npm run --silent media:promo -- $(if $(ONLY),--only $(ONLY)) $(if $(REUSE),--reuse) $(if $(MUSIC),--music)
 
 # Real-hardware checks of spikes S3, S4 and S7: run in a terminal on a Plasma
 # Wayland desktop, outside the devcontainer (AGENTS.md, Real-hardware checks).

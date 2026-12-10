@@ -36,6 +36,8 @@ RUN find /tmp/extra-ca -name '*.crt' -exec cp {} /etc/ca-certificates/trust-sour
 #                      older Plasma versions' roots with it
 #   bubblewrap       - bwrap, which runs the tests in those roots (it needs
 #                      user namespaces: devcontainer.json's seccomp option)
+#   fluidsynth, soundfont-fluid - render the release video's music with the
+#                      FluidR3 GM soundfont (make promo MUSIC=1)
 # Publishing (tools/release.py, docs/publishing.md); makepkg is base-devel's:
 #   rpm-tools        - rpmbuild, for the source RPM COPR builds
 #   copr-cli         - submits it to COPR
@@ -43,6 +45,7 @@ COPY .devcontainer/packages.txt /tmp/packages.txt
 RUN pacman -Syu --noconfirm --needed \
         $(sed -e 's/#.*//' /tmp/packages.txt) \
         openssh github-cli reuse mypy ruff sudo bubblewrap \
+        fluidsynth soundfont-fluid \
         rpm-tools copr-cli \
     && pacman -Scc --noconfirm \
     && rm /tmp/packages.txt \

@@ -66,7 +66,7 @@ async function film(c: Comparison, side: "left" | "right", effect: Effect, build
 /** One side at one speed, its cues and highlight drawn: an intermediate MP4. */
 async function side(take: Take, shown: ReturnType<typeof alignedTimelines>, which: "a" | "b", out: string): Promise<void> {
     const frames = path.join(WORK_DIR, take.name, "frames");
-    const { inputs, graph } = await framesWithCues(frames, shown[which], shown.cues, take.width, take.height, `list-${path.basename(out, ".mp4")}`);
+    const { inputs, graph } = await framesWithCues(frames, shown[which], shown.cues, take.width, take.height, { name: `list-${path.basename(out, ".mp4")}` });
     const h = take.highlight;
     graph.push(h ? `[out]drawbox=x=${h.x}:y=${h.y}:w=${h.width}:h=${h.height}:color=${HIGHLIGHT}:t=4[v]` : "[out]null[v]");
     await ffmpeg([...inputs, "-filter_complex", graph.join(";"), "-map", "[v]", "-c:v", "libx264", "-crf", "12", "-preset", "fast", "-pix_fmt", "yuv444p", out]);

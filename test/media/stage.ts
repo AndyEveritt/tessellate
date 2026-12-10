@@ -58,6 +58,8 @@ export interface Take {
     segments: Segment[];
     /** The animation factor it was filmed at. */
     slowdown: number;
+    /** Device pixels per logical pixel (the stage's scale), if not 1. */
+    scale?: number;
     /** An area to draw attention to (comparisons), in the take's pixels. */
     highlight?: Rect;
 }
@@ -67,6 +69,8 @@ export interface StageOptions {
     /** Logical size of the one output. Default 832x520: about as wide as GitHub shows a README image, so it shows 1:1, and small enough for small GIFs. */
     width?: number;
     height?: number;
+    /** The output's scale: frames are its logical size times this, in device pixels. Default 1. */
+    scale?: number;
     /** Several outputs instead, each at its place and size (KWinSession's layout); the stage films them all. */
     layout?: OutputLayout[];
     /** Virtual desktops, in one row. Default 1. */
@@ -136,6 +140,8 @@ export class Stage {
         readonly outputs: Rect[],
         private readonly mainQml: string,
         readonly slowdown: number,
+        /** Device pixels per logical pixel: the outputs' scale. */
+        readonly scale: number,
     ) {}
 
     static async start(o: StageOptions): Promise<Stage> {
@@ -161,7 +167,7 @@ export class Stage {
         const desktops = o.desktops ? ["[Desktops]", `Number=${o.desktops}`, "Rows=1", ""] : [];
         const session = await KWinSession.start({
             name: `media-${o.name}`, animations: slowdown,
-            ...(o.layout ? { layout: o.layout } : { outputs: 1, width: screen.width, height: screen.height }),
+            ...(o.layout ? { layout: o.layout } : { outputs: 1, width: screen.width, height: screen.height, scale: o.scale }),
             kdeglobals: [KDEGLOBALS, ...(o.kdeglobals ?? [])].join("\n"), keyPresetDialog: o.keyPresetDialog, kwinrc: [...desktops, ...(o.kwinrc ?? [])],
             // Installed packages are listed when KWin starts (KWIN-NOTES.md 61): the effect must be there by then.
             extraEnv: { XDG_DATA_DIRS: `${data}:${process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share"}`, ...o.extraEnv },
@@ -174,7 +180,7 @@ export class Stage {
             installDemoApps(session);
             const probe = await Probe.load(session);
             const input = await inputFor(session);
-            const stage = new Stage(o.name, session, probe, input, await recorderFor(session), screen, outputs, mainQml, slowdown);
+            const stage = new Stage(o.name, session, probe, input, await recorderFor(session), screen, outputs, mainQml, slowdown, o.layout?.[0]?.scale ?? o.scale ?? 1);
             if (effect.id !== "none") {
                 const [loaded] = await session.bus.call("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.loadEffect", [gvString(effect.id)]);
                 if (loaded !== true) throw new Error(`KWin didn't load the effect ${effect.id}: is it installed? (--effect ${effect.id}=<package>)`);
@@ -306,27 +312,32 @@ export class Stage {
         await this.recorder.settle(area, path.join(WORK_DIR, ".settle"), quietMs);
     }
 
+    /** A length in logical pixels as device pixels. */
+    private px(logical: number): number {
+        return Math.round(logical * this.scale);
+    }
+
     /** Saves one frame of the area, once the screen has settled. */
     async still(name: string, area: Rect = this.screen, opts: { cursor?: boolean } = {}): Promise<void> {
         rmSync(path.join(WORK_DIR, name), { recursive: true, force: true });
         await this.settle(area);
         const hash = await shotInto(this.recorder, area, path.join(WORK_DIR, name, "frames"), opts);
-        this.takes.push({ name, kind: "still", width: area.width, height: area.height, segments: [{ kind: "hold", hash, ms: 0 }], slowdown: this.slowdown });
+        this.takes.push({ name, kind: "still", width: this.px(area.width), height: this.px(area.height), segments: [{ kind: "hold", hash, ms: 0 }], slowdown: this.slowdown, ...(this.scale === 1 ? {} : { scale: this.scale }) });
     }
 
     /** Films a clip of the area: `body` holds frames and records actions on the Clip it is given. */
-    async clip(name: string, area: Rect, body: (clip: Clip) => Promise<void>, opts: { cursor?: boolean; holdMs?: number } = {}): Promise<void> {
+    async clip(name: string, area: Rect, body: (clip: Clip) => Promise<void>, opts: { cursor?: boolean; holdMs?: number; cueMs?: number } = {}): Promise<void> {
         if (this.recordingClip) throw new Error("clips don't nest");
         this.recordingClip = true;
         rmSync(path.join(WORK_DIR, name), { recursive: true, force: true });
-        const clip = new Clip(this, name, area, opts.cursor ?? false, opts.holdMs ?? HOLD_MS);
+        const clip = new Clip(this, name, area, opts.cursor ?? false, opts.holdMs ?? HOLD_MS, opts.cueMs ?? CUE_MS);
         try {
             await this.settle(area);
             await body(clip);
         } finally {
             this.recordingClip = false;
         }
-        this.takes.push({ name, kind: "clip", width: area.width, height: area.height, segments: clip.segments, slowdown: this.slowdown, highlight: clip.highlight });
+        this.takes.push({ name, kind: "clip", width: this.px(area.width), height: this.px(area.height), segments: clip.segments, slowdown: this.slowdown, ...(this.scale === 1 ? {} : { scale: this.scale }), highlight: clip.highlight });
     }
 }
 
@@ -340,6 +351,8 @@ export class Clip {
         private readonly stage: Stage, readonly name: string, readonly area: Rect, private readonly cursor: boolean,
         /** How long a step's result shows before the next cue, unless the step says. */
         readonly holdMs = HOLD_MS,
+        /** How long a cue shows before its input. */
+        readonly cueMs = CUE_MS,
     ) {
         this.dir = path.join(WORK_DIR, name, "frames");
     }
@@ -355,13 +368,14 @@ export class Clip {
      * keys first, then the press is recorded until the screen settles, and
      * the result held for `holdMs`. With `times`, it is pressed that many
      * times under the one cue (which shows the count), each result held
-     * `betweenMs` before the next press.
+     * `betweenMs` before the next press. With `forMs`, each press is
+     * recorded for that long (playback ms) instead (act says why).
      */
-    async press(key: string | number, modifiers: Modifier[] = [], holdMs = this.holdMs, opts: { times?: number; betweenMs?: number } = {}): Promise<void> {
+    async press(key: string | number, modifiers: Modifier[] = [], holdMs = this.holdMs, opts: { times?: number; betweenMs?: number; forMs?: number } = {}): Promise<void> {
         const name = typeof key === "number" ? (KEY_NAMES[key] ?? String(key)) : key;
         const times = opts.times ?? 1;
         await this.cue({ keys: [...modifiers, name].join("+"), ...(times > 1 ? { times } : {}) });
-        for (let i = 1; i <= times; i++) await this.act(() => this.stage.key(key, modifiers), i < times ? (opts.betweenMs ?? BETWEEN_MS) : holdMs);
+        for (let i = 1; i <= times; i++) await this.act(() => this.stage.key(key, modifiers), i < times ? (opts.betweenMs ?? BETWEEN_MS) : holdMs, opts.forMs);
     }
 
     /** The pointer glides to `at`, the cue says "Click", then the click, recorded until the screen settles. */
@@ -421,19 +435,26 @@ export class Clip {
     /**
      * Shows at the bottom of the screen what causes the next change, instead
      * of any cue before (make.ts lays cue.qml's picture over the frames),
-     * and holds CUE_MS before it.
+     * and holds the clip's cueMs (CUE_MS unless it says) before it.
      */
     async cue(cue: Cue): Promise<void> {
         this.segments.push({ kind: "cue", cue });
-        await this.hold(CUE_MS);
+        await this.hold(this.cueMs);
     }
 
-    /** Records `action` and what follows until the screen has settled, then holds the result for `holdMs`. */
-    async act(action: () => Promise<void>, holdMs = this.holdMs): Promise<void> {
+    /**
+     * Records `action` and what follows until the screen has settled, then
+     * holds the result for `holdMs`. With `forMs`, it records for that long
+     * (playback ms) after the action instead, whether or not the screen has
+     * settled: for a step whose layout settles while something else still
+     * moves, such as Plasma's OSD fading out, which the next step needn't wait for.
+     */
+    async act(action: () => Promise<void>, holdMs = this.holdMs, forMs?: number): Promise<void> {
         const recording = this.stage.recorder.record(this.area, this.dir, { cursor: this.cursor });
         try {
             await action();
-            await untilStill(recording.frames, QUIET_MS * this.stage.slowdown);
+            if (forMs === undefined) await untilStill(recording.frames, QUIET_MS * this.stage.slowdown);
+            else await sleep(forMs * this.stage.slowdown);
         } finally {
             await recording.stop();
         }
