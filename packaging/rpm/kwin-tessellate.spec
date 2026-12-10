@@ -66,6 +66,18 @@ python3 tools/dist.py install --destdir %{buildroot} --datadir %{_datadir}
 %{_datadir}/plasma/plasmoids/org.tessellate.toggle/
 
 %changelog
+* Thu Dec 10 2026 AndyEveritt <38423143+AndyEveritt@users.noreply.github.com> - 1.0.0-1
+- Tessellate needs Plasma 6.7 or later on Wayland. On an older Plasma or on X11 it doesn't start, and says why on screen.
+- New setting: hide the title bars of tiled windows. Floating windows keep theirs, and every window gets its title bar back when it leaves the layout or Tessellate stops.
+- A window that comes back without the title bar Tessellate hid, such as one Plasma restores at login, gets it back.
+- New setting: the pointer follows keyboard focus, to the focused window's centre, also after a desktop switch and when focus goes to another screen.
+- New setting: a largest size for tiled windows, per direction, for wide screens. The layout is centred and grows with the number of windows up to the screen's size.
+- Window sizes, smallest and largest, can be set in pixels or as a percentage of the screen.
+- The focus frame's corners match the windows' own with a checkbox, or take a radius of your own.
+- The focus frame no longer misses the window by a pixel at some sizes.
+- Tessellate's own windows no longer show in Overview.
+- Plasma's panel settings window floats instead of tiling.
+
 * Fri Dec 04 2026 AndyEveritt <38423143+AndyEveritt@users.noreply.github.com> - 0.1.0-1
 - Initial plan
 - Initial project setup

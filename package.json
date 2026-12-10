@@ -1,6 +1,6 @@
 {
   "name": "tessellate",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Auto-tiling for KDE Plasma, on KWin's own tile layout (KWin script)",
   "license": "GPL-2.0-or-later",
