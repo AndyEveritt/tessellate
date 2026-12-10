@@ -5,8 +5,8 @@
 // its own headless KWin, then cuts the footage on a 120 BPM grid (a beat
 // is 0.5 s, a bar 2 s, and every shot is a whole number of bars) into two
 // silent H.264 videos, with captions, the keys' cues and title cards:
-//   tessellate-1.0.mp4         1920x1080, 70 s
-//   tessellate-1.0-teaser.mp4  1080x1080, 22 s
+//   tessellate-1.0.mp4         1920x1080, 72 s
+//   tessellate-1.0-teaser.mp4  1080x1080, 20 s
 // with beats.txt (each cut's time), README.md (how to add music) and
 // stills/ (a frame a second, for checking), in test-artifacts/promo/.
 // Each session films a chain of takes, each starting where the one before
@@ -47,7 +47,11 @@ const BOLD = "/usr/share/fonts/noto/NotoSans-Bold.ttf";
  * the lower third, or where that would hide what the shot shows, at the top
  * or (a letterboxed shot) in the band below the picture.
  */
-interface Caption { text: string; from?: number; to?: number; at?: "top" | "below"; }
+interface Caption {
+    text: string; from?: number; to?: number; at?: "top" | "below";
+    /** Over one half of the picture only (one of two screens), smaller, so the bezel between them stays clear. */
+    half?: "left" | "right";
+}
 
 type Shot =
     | {
@@ -79,10 +83,9 @@ interface Cut {
 const MAIN: Cut = {
     file: "tessellate-1.0", width: 1920, height: 1080, captionSize: 64,
     shots: [
-        { take: take("chaos"), bars: 2 },
-        { take: take("chaos"), bars: 1, from: SNAP_MS, caption: { text: "Meta+Y turns tiling on" } },
+        { take: take("chaos"), bars: 2, caption: { text: "One key tiles every window", from: SNAP_MS / 1000 } },
         { card: "title", bars: 2 },
-        { take: take("keyboard"), bars: 4, caption: { text: "Focus, move, rotate and resize with the keyboard" } },
+        { take: take("arrange"), bars: 6, caption: { text: "Arrange windows any way you like, no preset layouts" } },
         { take: take("mouse"), bars: 3, caption: { text: "Drag windows and borders with the mouse" } },
         { take: take("stacks"), bars: 2, caption: { text: "Stack windows as tabs" } },
         { take: take("monocle"), bars: 3, caption: { text: "Monocle: one window fills the screen", at: "top" } },
@@ -91,7 +94,7 @@ const MAIN: Cut = {
         { take: take("new-windows"), bars: 3, caption: { text: "New windows tile automatically" } },
         { take: take("desktops"), bars: 1, caption: { text: "Move windows between desktops" } },
         { take: take("applet"), bars: 2, caption: { text: "Panel applet with quick settings", at: "top" } },
-        { take: take("screens"), bars: 3, dark: true, bezel: 60, caption: { text: "Move windows between screens" } },
+        { take: take("screens"), bars: 3, dark: true, bezel: 60, caption: { text: "Move windows between screens", half: "left" } },
         { take: take("wide"), bars: 3, dark: true, caption: { text: "Limit window width on wide screens", at: "below" } },
         { card: "end", bars: 2 },
     ],
@@ -101,7 +104,7 @@ const MAIN: Cut = {
 const TEASER: Cut = {
     file: "tessellate-1.0-teaser", width: 1080, height: 1080, captionSize: 72,
     shots: [
-        { take: take("chaos-square"), bars: 2, from: SNAP_MS - 2 * 1000, caption: { text: "Meta+Y turns tiling on", from: 2 } },
+        { take: take("chaos-square"), bars: 2, caption: { text: "One key tiles\nevery window", from: SNAP_MS / 1000 } },
         { card: "title", bars: 1 },
         { take: take("stacks-square"), bars: 2, caption: { text: "Stack windows as tabs" } },
         { take: take("monocle-square"), bars: 1, caption: { text: "Monocle: one window\nfills the screen", at: "top" } },
@@ -191,7 +194,10 @@ async function footage(shot: Extract<Shot, { take: string }>, slot: Slot, cut: C
         // A letterboxed picture's band below it, and the caption's size there: as big as fits.
         const band = Math.floor((cut.height - Math.round(filmed.height * Math.min(cut.width / width, cut.height / filmed.height))) / 2);
         const below = shot.caption.at === "below";
-        const height = await captionImage(shot.caption.text, cut, image, below ? Math.min(cut.captionSize, Math.floor((band - 8) / 2.7)) : cut.captionSize);
+        const size = below ? Math.min(cut.captionSize, Math.floor((band - 8) / 2.7)) : shot.caption.half ? Math.round(cut.captionSize * 0.8) : cut.captionSize;
+        const height = await captionImage(shot.caption.text, cut, image, size);
+        // The caption picture is as wide as the video, its words centred: moved by a quarter of the width, they centre on one half.
+        const x = shot.caption.half === "left" ? -cut.width / 4 : shot.caption.half === "right" ? cut.width / 4 : 0;
         const start = slot.head + (shot.caption.from ?? 0);
         const end = slot.head + (shot.caption.to ?? slot.seconds);
         const fadeIn = fades.in || shot.caption.from !== undefined ? `fade=t=in:st=${start.toFixed(3)}:d=${CAPTION_FADE}:alpha=1,` : "";
@@ -200,7 +206,7 @@ async function footage(shot: Extract<Shot, { take: string }>, slot: Slot, cut: C
         // The lower third, above the keys' cues at the bottom; the top, clear of Plasma's OSD and the applet's popup; or the band below the picture.
         const y = below ? cut.height - band + Math.round((band - height) / 2) : Math.round(cut.height * (shot.caption.at === "top" ? 0.14 : 0.72) - height / 2);
         graph.push(`[${cues.length + 1}:v]format=rgba,${fadeIn}${fadeOut}null[cap]`,
-            `[shot][cap]overlay=x=0:y=${y}:enable='between(t,${start.toFixed(3)},${end.toFixed(3)})'[captioned]`);
+            `[shot][cap]overlay=x=${Math.round(x)}:y=${y}:enable='between(t,${start.toFixed(3)},${end.toFixed(3)})'[captioned]`);
         last = "captioned";
     }
     graph.push(`[${last}]format=yuv420p[v]`);

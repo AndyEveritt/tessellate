@@ -10,13 +10,14 @@
 // scenarios (scenarios.ts), with shorter holds so the video moves briskly.
 
 import {
-    a11yApp, a11yBus, A11Y_ENV, addToPanel, eventually, extentsOf, findA11y, showing, sleep, windowByCaption,
+    a11yApp, a11yBus, A11Y_ENV, addToPanel, evaluatePlasmaScript, eventually, extentsOf, findA11y, showing, sleep, windowByCaption,
     type A11yNode, type Point, type ProbeState, type ProbeWindow, type Rect,
 } from "../harness/index.js";
 import { APPLET_ID, run } from "../harness/package.js";
 import type { DemoWindowOptions } from "./demo.js";
 import { EDITOR, FILES, NOTES, TERMINAL } from "./scenarios.js";
 import { titleBar, type Clip, type Stage, type StageOptions } from "./stage.js";
+import { timeline } from "./timeline.js";
 
 /** One session: its stage, and the takes it films, in order (each `promo-<name>`). */
 export interface PromoScene {
@@ -34,7 +35,7 @@ const SCALE = 1.5;
 /** How long each step's result shows before the next cue, in playback ms: brisker than the README's clips. */
 const HOLD_MS = 300;
 /** Where the chaos take's snap starts, in ms of playback: on a bar (promo.ts cuts on it). */
-export const SNAP_MS = 4000;
+export const SNAP_MS = 2500;
 /** How long a cue shows before its input, in playback ms: shorter than the README's clips (the cue stays up through the result). */
 const CUE_MS = 300;
 /** Every clip's pace. */
@@ -61,55 +62,51 @@ async function newWindow(clip: Clip, stage: Stage, w: DemoWindowOptions, holdMs?
     await clip.act(() => stage.open(w), holdMs);
 }
 
-/** The screen less Plasma's panel, if any. */
-function workArea(stage: Stage): Rect {
-    const panel = stage.panel;
-    return panel ? { ...stage.screen, height: panel.y - stage.screen.y } : stage.screen;
-}
-
 /** The tiled windows on the current desktop. */
 function tiled(s: ProbeState): ProbeWindow[] {
     return s.windows.filter((w) => w.normal && w.tile !== null && !w.minimized && (s.currentDesktop === null || w.desktops.includes(s.currentDesktop)));
 }
 
 /**
- * Opens the windows with tiling turned off on the desktop (Meta+Y after the
- * first), each at its place and size in fractions of the work area
- * ([x, y, width, height]), each above the one before; the last one is active.
+ * The first output's tile tree as text, each window by the last word of its
+ * caption: "row[Editor, col[Notes, Files]]". For checking that a sequence of
+ * moves made the layout it should.
  */
-async function untiled(stage: Stage, windows: [DemoWindowOptions, [number, number, number, number]][]): Promise<void> {
-    const area = workArea(stage);
-    for (const [i, [w]] of windows.entries()) {
-        await stage.open(w);
-        if (i > 0) continue;
-        // Tiling off on this desktop, so the others open where KWin puts them.
-        await stage.key("Y", ["Meta"]);
-        await stage.until((s) => windowByCaption(s, w.title)?.tile === null, "tiling off");
-    }
-    for (const [w, [x, y, width, height]] of windows) {
-        const rect = { x: Math.round(area.x + x * area.width), y: Math.round(area.y + y * area.height), width: Math.round(width * area.width), height: Math.round(height * area.height) };
-        await stage.probe.invoke("setFrame", { caption: w.title, rect });
-    }
-    // Activated in order, so each is above the one before (a click on a title bar could land on another window).
-    for (const [w] of windows) {
-        await stage.probe.invoke("activate", { caption: w.title });
-        await stage.until((s) => s.activeWindow === windowByCaption(s, w.title)?.id, `${w.title} active`);
-    }
+function shape(s: ProbeState): string {
+    interface Tile { dir: string; windows: string[]; children: Tile[] }
+    const name = (id: string) => s.windows.find((w) => w.id === id)?.caption.split(" ").at(-1) ?? "?";
+    const text = (t: Tile): string => t.children.length > 0 ? `${t.dir === "h" ? "row" : "col"}[${t.children.map(text).join(", ")}]` : t.windows.map(name).join("+");
+    const root = Object.values(s.tiles)[0] as unknown as Tile | undefined;
+    return root ? text(root) : "";
 }
 
-/** Four windows overlapping at assorted sizes and places, tiling off; the clip's Meta+Y tiles them all at SNAP_MS. */
+/** How long the clip plays so far, ms. */
+function playback(clip: Clip, stage: Stage): number {
+    return timeline(clip.segments, stage.slowdown).reduce((sum, f) => sum + f.ms, 0);
+}
+
+/**
+ * The cold open: with tiling off on the empty desktop, four windows open one
+ * after another, landing on top of each other where KWin places them; then
+ * Meta+Y tiles them all, its motion starting at SNAP_MS, on the beat after
+ * the last one.
+ */
 async function chaos(stage: Stage, name: string): Promise<void> {
-    await untiled(stage, [
-        [EDITOR, [0.04, 0.05, 0.5, 0.62]],
-        [NOTES, [0.6, 0.07, 0.36, 0.56]],
-        [FILES, [0.14, 0.42, 0.44, 0.5]],
-        [TERMINAL, [0.46, 0.36, 0.46, 0.5]],
-    ]);
-    await stage.park();
+    await stage.key("Y", ["Meta"]);
     // Until Plasma's OSD from turning tiling off has gone: it isn't a window the probe sees, so the screen must stay still for a while.
     await stage.settle(stage.screen, 5000);
+    const windows = [{ ...EDITOR, width: 640, height: 440 }, { ...NOTES, width: 460, height: 400 }, { ...FILES, width: 560, height: 380 }, { ...TERMINAL, width: 600, height: 360 }];
     await stage.clip(take(name), stage.screen, async (clip) => {
-        await clip.hold(SNAP_MS - CUE_MS);
+        // One window a beat, all in one recording: a cue, a step and a hold for each would take twice as long.
+        await clip.cue({ text: "New window" });
+        const beat = 500 * stage.slowdown;
+        await clip.act(() => Promise.all(windows.map(async (w, i) => {
+            await new Promise((resolve) => setTimeout(resolve, i * beat));
+            await stage.open(w);
+        })).then(() => undefined), 0);
+        const wait = SNAP_MS - CUE_MS - playback(clip, stage);
+        if (wait < 0) throw new Error(`the windows took ${-wait} ms too long to open before the snap`);
+        await clip.hold(wait);
         await clip.press("Y", ["Meta"], 1500);
     }, PACE);
 }
@@ -164,7 +161,7 @@ async function setting(stage: Stage, key: string, value: string): Promise<void> 
  */
 const DESKTOP: PromoScene = {
     name: "desktop",
-    takes: ["chaos", "keyboard", "mouse", "stacks", "monocle", "floating", "title-bars", "new-windows", "desktops", "applet"].map(take),
+    takes: ["chaos", "arrange", "mouse", "stacks", "monocle", "floating", "title-bars", "new-windows", "desktops", "applet"].map(take),
     stage: {
         name: take("desktop"), ...WIDE, scale: SCALE, plasma: true, desktops: 2,
         kwinrc: [...NO_MINIMISE_ANIMATION, "[Script-tessellate]", ...SMALL_MINIMUMS],
@@ -175,11 +172,26 @@ const DESKTOP: PromoScene = {
         await addToPanel(stage.session, APPLET_ID, "Meta+Alt+J");
         await chaos(stage, "chaos");
 
-        await stage.clip(take("keyboard"), stage.screen, async (clip) => {
+        // The same four windows rearranged with the keyboard into one layout after another, each held a
+        // moment; every step's tree is checked (docs/cosmic-tiling-rules.md §3 says why each move does what it does).
+        const layout = (want: string) => stage.until((s) => shape(s) === want, want);
+        await layout("row[Editor, col[Notes, row[Files, Terminal]]]");
+        await stage.clip(take("arrange"), stage.screen, async (clip) => {
             await clip.hold(200);
-            for (const key of ["Left", "Up", "Right"]) await clip.press(key, ["Meta"]);
-            await clip.press("Left", ["Meta", "Shift"], 500);
-            await clip.press("O", ["Meta"], 500);
+            // The Terminal down out of its row: one big window on the left, three stacked on the right.
+            await clip.press("Down", ["Meta", "Shift"], 600);
+            await layout("row[Editor, col[Notes, col[Files, Terminal]]]");
+            // Up to the Notes, then left twice: three columns, the last one split.
+            await clip.press("Up", ["Meta"], 150, { times: 2, betweenMs: 120 });
+            await clip.press("Left", ["Meta", "Shift"], 600, { times: 2, betweenMs: 350 });
+            await layout("row[Editor, Notes, col[Files, Terminal]]");
+            // Left again, beside the Editor, then down under it: a 2x2 grid.
+            await clip.press("Left", ["Meta", "Shift"], 150);
+            await clip.press("Down", ["Meta", "Shift"], 600);
+            await layout("row[col[Editor, Notes], col[Files, Terminal]]");
+            // The Notes swaps places with the Terminal, then the left column grows.
+            await clip.press("Right", ["Meta", "Ctrl", "Alt", "Shift"], 400);
+            await layout("row[col[Editor, Terminal], col[Files, Notes]]");
             await clip.press("Right", ["Meta", "Alt", "Shift"], 500, { times: 2, betweenMs: 150 });
         }, PACE);
 
@@ -197,7 +209,8 @@ const DESKTOP: PromoScene = {
             const { a, b, edge } = border(tiled(stage.probe.latest()));
             const dx = a.frame.width > b.frame.width ? -180 : 180;
             await clip.drag(edge, [{ x: edge.x + dx, y: edge.y }], 700, { steps: 20, stepMs: 35 });
-            await stage.until((s) => Math.abs(windowByCaption(s, a.caption)!.frame.width - a.frame.width) > 100, "the border dragged");
+            const change = (s: ProbeState, w: ProbeWindow) => Math.abs(windowByCaption(s, w.caption)!.frame.width - w.frame.width);
+            await stage.until((s) => change(s, a) + change(s, b) > 150, "the border dragged");
         }, { ...PACE, cursor: true });
         await stage.park();
 
@@ -281,6 +294,22 @@ function border(windows: ProbeWindow[]): { a: ProbeWindow; b: ProbeWindow; edge:
 }
 
 /**
+ * A panel on the second screen too, as on the first: Plasma's shell gives a
+ * new screen none of its own. The launcher, the pager and the task manager,
+ * at the bottom; resolves once KWin has it and the screen has settled.
+ */
+async function secondPanel(stage: Stage, screen: Rect): Promise<void> {
+    await evaluatePlasmaScript(stage.session, [
+        "var p = new Panel;",
+        "p.screen = 1;",
+        "p.location = 'bottom';",
+        "['org.kde.plasma.kickoff', 'org.kde.plasma.pager', 'org.kde.plasma.icontasks'].forEach(function (w) { p.addWidget(w); });",
+    ].join("\n"));
+    await stage.until((s) => s.windows.some((w) => w.resourceClass === "plasmashell" && w.frame.x >= screen.x && w.frame.y > screen.y + screen.height / 2), "the second screen's panel");
+    await stage.settle();
+}
+
+/**
  * Two screens side by side, 900x1080 device pixels each (promo.ts puts a
  * bezel between them): windows open on the left one, then one more on the
  * right; focus goes to the left one's other window, which then moves out
@@ -292,10 +321,12 @@ const SCREENS: PromoScene = {
     stage: {
         name: take("screens"),
         layout: [{ x: 0, y: 0, width: 600, height: 720, scale: SCALE }, { x: 600, y: 0, width: 600, height: 720, scale: SCALE }],
+        plasma: true,
         kwinrc: [...NO_MINIMISE_ANIMATION, "[Script-tessellate]", "moveCrossesScreens=true"],
     },
     async run(stage) {
         const right = stage.outputs[1]!;
+        await secondPanel(stage, right);
         await stage.clip(take("screens"), stage.screen, async (clip) => {
             await clip.hold(150);
             // A new window opens on the pointer's screen (KWIN-NOTES.md 173).
@@ -320,7 +351,7 @@ const ULTRAWIDE: PromoScene = {
     name: "wide",
     takes: [take("wide")],
     stage: {
-        name: take("wide"), width: 1680, height: 720, scale: SCALE,
+        name: take("wide"), width: 1680, height: 720, scale: SCALE, plasma: true,
         kwinrc: [...NO_MINIMISE_ANIMATION, "[Script-tessellate]", "limitWindowWidth=true", "maxWindowWidth=400"],
     },
     async run(stage) {
