@@ -88,10 +88,11 @@ media: package
 # The release video, test-artifacts/promo/ (test/media/promo.ts): filmed in
 # headless KWin sessions like media, under the same lock. ONLY=scene[,scene]
 # films just those and reuses the others' last takes; REUSE=1 films nothing
-# and only cuts the videos again.
+# and only cuts the videos again. MUSIC=1 then adds four music tracks
+# (test/media/music.ts, with fluidsynth) to both videos, in promo/music/.
 promo: package
 	@mkdir -p $(dir $(KWIN_LOCK))
-	flock $(KWIN_LOCK) npm run --silent media:promo -- $(if $(ONLY),--only $(ONLY)) $(if $(REUSE),--reuse)
+	flock $(KWIN_LOCK) npm run --silent media:promo -- $(if $(ONLY),--only $(ONLY)) $(if $(REUSE),--reuse) $(if $(MUSIC),--music)
 
 # Real-hardware checks of spikes S3, S4 and S7: run in a terminal on a Plasma
 # Wayland desktop, outside the devcontainer (AGENTS.md, Real-hardware checks).

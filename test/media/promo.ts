@@ -11,9 +11,11 @@
 // stills/ (a frame a second, for checking), in test-artifacts/promo/.
 // Each session films a chain of takes, each starting where the one before
 // ended, and a new session opens through dark:
-//   npm run media:promo -- [--only SCENE,...] [--reuse]
+//   npm run media:promo -- [--only SCENE,...] [--reuse] [--music | --music-only]
 // --only films just those scenes and reuses the others' last takes;
-// --reuse films nothing and only cuts again.
+// --reuse films nothing and only cuts again; --music then adds the four
+// music tracks of music.ts to both videos, in music/; --music-only does
+// only that, with the videos as they are.
 
 import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -21,6 +23,8 @@ import path from "node:path";
 import { parseArgs, promisify } from "node:util";
 import { REPO_ROOT } from "../harness/index.js";
 import { ffmpeg, framesWithCues } from "./encode.js";
+import { checkMusicTools, makeMusic, type MusicCut } from "./music.js";
+import type { MusicPlan } from "./music-score.js";
 import { PROMO_SCENES, SNAP_MS, STACK_MS, take, type PromoScene } from "./promo-scenes.js";
 import { Stage, WORK_DIR, type Take } from "./stage.js";
 import { timelineWithCues } from "./timeline.js";
@@ -344,6 +348,45 @@ async function edit(cut: Cut): Promise<string> {
     return out;
 }
 
+/**
+ * Where the cut's music has to follow the picture: the snap is the first
+ * frame that changes after the first shot's Meta+Y cue comes on.
+ */
+function musicPlan(cut: Cut): MusicPlan {
+    const cuts: number[] = [];
+    const dark: number[] = [];
+    let at = 0;
+    let title = 0;
+    let end = 0;
+    for (const shot of cut.shots) {
+        cuts.push(at);
+        if ("card" in shot && shot.card === "title") title = at;
+        if ("card" in shot && shot.card === "end") end = at;
+        if ("take" in shot && shot.dark) dark.push(at);
+        at += shot.bars * BAR;
+    }
+    const first = cut.shots[0]!;
+    if (!("take" in first)) throw new Error(`${cut.file} doesn't open on footage`);
+    const filmed = readTake(first.take);
+    const { frames, cues } = timelineWithCues(filmed.segments, filmed.slowdown, 1000 / FPS);
+    const cue = cues.find((c) => "keys" in c.cue && c.cue.keys === "Meta+Y");
+    if (!cue) throw new Error(`no Meta+Y in ${first.take}`);
+    let now = 0;
+    let before: string | undefined;
+    let snap: number | undefined;
+    for (const f of frames) {
+        if (now >= cue.start && before !== undefined && f.hash !== before) {
+            snap = now;
+            break;
+        }
+        before = f.hash;
+        now += f.ms;
+    }
+    if (snap === undefined) throw new Error(`nothing moves after Meta+Y in ${first.take}`);
+    // The video shows the change from its first frame at or after that time.
+    return { seconds: at, snap: Math.ceil(((snap - (first.from ?? 0)) * FPS) / 1000 - 1e-6) / FPS, title, end, dark, cuts };
+}
+
 /** s as m:ss.mmm. */
 function clock(s: number): string {
     return `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0")}`;
@@ -360,6 +403,7 @@ function readme(cuts: Cut[]): string {
         ...cuts.map((c) => `- \`${c.file}.mp4\`: ${c.width}x${c.height}, ${FPS} fps, ${length(c)} s, silent. Its cuts are listed in \`${c.file}.beats.txt\`.`),
         "- `beats.txt`: both videos' cuts.",
         "- `stills/`: one frame a second of each video.",
+        "- `music/`: made by `make promo MUSIC=1`, both videos with each of four music tracks composed to the cut; its README.md lists them.",
         "",
         "## Adding music",
         "",
@@ -374,21 +418,36 @@ function readme(cuts: Cut[]): string {
     ].join("\n");
 }
 
+function musicCut(cut: Cut): MusicCut {
+    return { file: cut.file, video: path.join(OUT_DIR, `${cut.file}.mp4`), plan: musicPlan(cut) };
+}
+
 async function main(): Promise<void> {
-    const { values } = parseArgs({ options: { only: { type: "string" }, reuse: { type: "boolean", default: false } } });
+    const { values } = parseArgs({ options: {
+        only: { type: "string" }, reuse: { type: "boolean", default: false },
+        music: { type: "boolean", default: false }, "music-only": { type: "boolean", default: false },
+    } });
     const only = values.only?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
     const unknown = only.filter((n) => !PROMO_SCENES.some((s) => s.name === n));
     if (unknown.length) throw new Error(`unknown scenes: ${unknown.join(", ")}; known: ${PROMO_SCENES.map((s) => s.name).join(", ")}`);
     const started = Date.now();
+    const cuts = [MAIN, TEASER];
+    // Checked first, so a missing tool fails before the filming rather than after it.
+    if (values.music || values["music-only"]) await checkMusicTools();
+    if (values["music-only"]) {
+        await makeMusic(cuts.map(musicCut), OUT_DIR, WORK);
+        console.log(`done in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+        return;
+    }
     if (!values.reuse) {
         for (const scene of PROMO_SCENES.filter((s) => only.length === 0 || only.includes(s.name))) await film(scene);
     }
     mkdirSync(OUT_DIR, { recursive: true });
-    const cuts = [MAIN, TEASER];
     for (const cut of cuts) await edit(cut);
     const beats = cuts.map((c) => [`# ${c.file}.mp4`, readFileSync(path.join(OUT_DIR, `${c.file}.beats.txt`), "utf8")].join("\n"));
     writeFileSync(path.join(OUT_DIR, "beats.txt"), beats.join("\n"));
     writeFileSync(path.join(OUT_DIR, "README.md"), readme(cuts));
+    if (values.music) await makeMusic(cuts.map(musicCut), OUT_DIR, WORK);
     console.log(`done in ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
 
