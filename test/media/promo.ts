@@ -5,10 +5,12 @@
 // its own headless KWin, then cuts the footage on a 120 BPM grid (a beat
 // is 0.5 s, a bar 2 s, and every shot is a whole number of bars) into two
 // silent H.264 videos, with captions, the keys' cues and title cards:
-//   tessellate-1.0.mp4         1920x1080, about a minute
-//   tessellate-1.0-teaser.mp4  1080x1080, 20 s
+//   tessellate-1.0.mp4         1920x1080, 70 s
+//   tessellate-1.0-teaser.mp4  1080x1080, 22 s
 // with beats.txt (each cut's time), README.md (how to add music) and
-// stills/ (a frame a second, for checking), in test-artifacts/promo/:
+// stills/ (a frame a second, for checking), in test-artifacts/promo/.
+// Each session films a chain of takes, each starting where the one before
+// ended, and a new session opens through dark:
 //   npm run media:promo -- [--only SCENE,...] [--reuse]
 // --only films just those scenes and reuses the others' last takes;
 // --reuse films nothing and only cuts again.
@@ -30,19 +32,34 @@ const FPS = 60;
 /** One bar at 120 BPM, s. */
 const BAR = 2;
 const BEAT = BAR / 4;
-/** A crossfade into or out of a card, s; every other cut is hard. */
+/** A crossfade into or out of a card, s; every other cut is hard, unless it fades through dark. */
 const XFADE = 0.2;
+/** A fade through dark into a new session, s. */
+const FADE_DARK = 0.6;
 const CAPTION_FADE = 0.25;
 const BACKGROUND = "0x1b1e20";
 const ACCENT = "0x3daee9";
 const FONT = "/usr/share/fonts/noto/NotoSans-Regular.ttf";
 const BOLD = "/usr/share/fonts/noto/NotoSans-Bold.ttf";
 
-/** Words over a shot, from `from` to `to` s into it (default: all of it), in the lower third or, where that would hide what the shot shows, at the top. */
-interface Caption { text: string; from?: number; to?: number; top?: boolean; }
+/**
+ * Words over a shot, from `from` to `to` s into it (default: all of it): in
+ * the lower third, or where that would hide what the shot shows, at the top
+ * or (a letterboxed shot) in the band below the picture.
+ */
+interface Caption { text: string; from?: number; to?: number; at?: "top" | "below"; }
 
 type Shot =
-    | { take: string; bars: number; /** Where in the take's playback the shot starts, ms. */ from?: number; caption?: Caption }
+    | {
+        take: string; bars: number;
+        /** Where in the take's playback the shot starts, ms. */
+        from?: number;
+        caption?: Caption;
+        /** The shot opens a new session: the cut into it fades through dark (FADE_DARK), as a break in the footage. */
+        dark?: boolean;
+        /** The take is two screens side by side, of equal width: a dark bezel this wide (device px) goes between them. */
+        bezel?: number;
+    }
     | { card: "title" | "end"; bars: number };
 
 interface Cut {
@@ -54,31 +71,41 @@ interface Cut {
     shots: Shot[];
 }
 
+/*
+ * The main video: one session from the chaos to the applet, each shot
+ * starting where the one before ended; then the two sessions with other
+ * screens, each opening through dark.
+ */
 const MAIN: Cut = {
     file: "tessellate-1.0", width: 1920, height: 1080, captionSize: 64,
     shots: [
-        { take: take("chaos"), bars: 2, caption: { text: "Your windows. Everywhere." } },
-        { take: take("chaos"), bars: 1, from: SNAP_MS },
+        { take: take("chaos"), bars: 2 },
+        { take: take("chaos"), bars: 1, from: SNAP_MS, caption: { text: "Meta+Y turns tiling on" } },
         { card: "title", bars: 2 },
-        { take: take("tiling"), bars: 3, caption: { text: "Every new window finds its place." } },
-        { take: take("keyboard"), bars: 4, caption: { text: "Drive it from the keyboard…" } },
-        { take: take("mouse"), bars: 2, caption: { text: "…or the mouse." } },
-        { take: take("stacks"), bars: 5, caption: { text: "Stack it. Focus it.", top: true } },
-        { take: take("floating"), bars: 3, caption: { text: "Float when you need to." } },
-        { take: take("screens"), bars: 2, caption: { text: "Every screen. Even the wide ones." } },
-        { take: take("wide"), bars: 2, caption: { text: "Every screen. Even the wide ones." } },
-        { take: take("looks"), bars: 4, caption: { text: "Built on KWin. Feels like Plasma.", top: true } },
+        { take: take("keyboard"), bars: 4, caption: { text: "Focus, move, rotate and resize with the keyboard" } },
+        { take: take("mouse"), bars: 3, caption: { text: "Drag windows and borders with the mouse" } },
+        { take: take("stacks"), bars: 2, caption: { text: "Stack windows as tabs" } },
+        { take: take("monocle"), bars: 3, caption: { text: "Monocle: one window fills the screen", at: "top" } },
+        { take: take("floating"), bars: 2, caption: { text: "Float any window" } },
+        { take: take("title-bars"), bars: 2, caption: { text: "Hide title bars on tiled windows" } },
+        { take: take("new-windows"), bars: 3, caption: { text: "New windows tile automatically" } },
+        { take: take("desktops"), bars: 1, caption: { text: "Move windows between desktops" } },
+        { take: take("applet"), bars: 2, caption: { text: "Panel applet with quick settings", at: "top" } },
+        { take: take("screens"), bars: 3, dark: true, bezel: 60, caption: { text: "Move windows between screens" } },
+        { take: take("wide"), bars: 3, dark: true, caption: { text: "Limit window width on wide screens", at: "below" } },
         { card: "end", bars: 2 },
     ],
 };
 
+/* The teaser: one square session, from the chaos to new windows on desktop 2. */
 const TEASER: Cut = {
     file: "tessellate-1.0-teaser", width: 1080, height: 1080, captionSize: 72,
     shots: [
-        { take: take("chaos-square"), bars: 2, from: SNAP_MS - 2 * 1000, caption: { text: "Your windows. Everywhere.", to: 2 } },
+        { take: take("chaos-square"), bars: 2, from: SNAP_MS - 2 * 1000, caption: { text: "Meta+Y turns tiling on", from: 2 } },
         { card: "title", bars: 1 },
-        { take: take("tiling-square"), bars: 2, caption: { text: "Every window\nfinds its place." } },
-        { take: take("stacks-square"), bars: 3, caption: { text: "Stack it.\nFocus it.", top: true } },
+        { take: take("stacks-square"), bars: 2, caption: { text: "Stack windows as tabs" } },
+        { take: take("monocle-square"), bars: 1, caption: { text: "Monocle: one window\nfills the screen", at: "top" } },
+        { take: take("new-windows-square"), bars: 2, caption: { text: "New windows\ntile automatically" } },
         { card: "end", bars: 2 },
     ],
 };
@@ -104,12 +131,12 @@ async function textWidth(s: string, font: string, size: number): Promise<number>
 const takeFile = (name: string) => path.join(WORK_DIR, name, "take.json");
 const readTake = (name: string) => JSON.parse(readFileSync(takeFile(name), "utf8")) as Take;
 
-/** Films the scene in a stage of its own; its take is saved as test-artifacts/media/<take>/take.json. */
+/** Films the scene in a stage of its own; its takes are saved as test-artifacts/media/<take>/take.json. */
 async function film(scene: PromoScene): Promise<void> {
     const t = Date.now();
     const stage = await Stage.start(scene.stage);
     try {
-        await scene.run(stage, take(scene.name));
+        await scene.run(stage);
     } finally {
         await stage.stop();
     }
@@ -118,15 +145,15 @@ async function film(scene: PromoScene): Promise<void> {
 }
 
 /** The caption as a transparent picture as wide as the video: bold white words over a dark translucent band, with a shadow. */
-async function captionImage(caption: string, cut: Cut, out: string): Promise<number> {
+async function captionImage(caption: string, cut: Cut, out: string, size = cut.captionSize): Promise<number> {
     const lines = caption.split("\n").length;
     // drawtext's lines are as tall as the font's whole height, ascent and descent: they are drawn a quarter of the size closer together.
-    const height = Math.round(cut.captionSize * (1.1 * lines + 1.6));
-    const pad = Math.round(cut.captionSize * 0.45);
+    const height = Math.round(size * (1.1 * lines + 1.6));
+    const pad = Math.round(size * 0.45);
     await ffmpeg(["-f", "lavfi", "-i", `color=c=black@0.0:s=${cut.width}x${height}:d=1`, "-vf", [
         // The colour source has no alpha of its own: it is cleared here.
         "format=rgba,colorchannelmixer=aa=0",
-        `drawtext=fontfile=${BOLD}:${text(caption)}:fontsize=${cut.captionSize}:fontcolor=white:text_align=center:line_spacing=${-Math.round(cut.captionSize * 0.25)}`
+        `drawtext=fontfile=${BOLD}:${text(caption)}:fontsize=${size}:fontcolor=white:text_align=center:line_spacing=${-Math.round(size * 0.25)}`
             + `:x=(w-tw)/2:y=(h-th)/2:box=1:boxcolor=${BACKGROUND}@0.6:boxborderw=${pad}|${pad * 2}:shadowcolor=black@0.5:shadowx=2:shadowy=3`,
     ].join(","), "-frames:v", "1", out]);
     return height;
@@ -140,26 +167,38 @@ async function footage(shot: Extract<Shot, { take: string }>, slot: Slot, cut: C
     const filmed = readTake(shot.take);
     const frames = path.join(WORK_DIR, filmed.name, "frames");
     const { frames: shown, cues } = timelineWithCues(filmed.segments, filmed.slowdown, 1000 / FPS);
-    const { inputs, graph, seconds } = await framesWithCues(frames, shown, cues, filmed.width, filmed.height, { name: `promo-${path.basename(out, ".mp4")}`, scale: filmed.scale, fps: FPS });
+    // Two screens get a bezel between them before the cues go over the picture, which is then as much wider.
+    const bezel = shot.bezel ?? 0;
+    const width = filmed.width + bezel;
+    const prepare = bezel === 0 ? undefined : (input: string, output: string) => [
+        `[${input}]split[left][right]`,
+        `[left]crop=iw/2:ih:0:0,pad=iw+${bezel}:ih:0:0:color=${BACKGROUND}[padded]`,
+        `[right]crop=iw/2:ih:iw/2:0[second]`,
+        `[padded][second]hstack[${output}]`,
+    ];
+    const { inputs, graph, seconds } = await framesWithCues(frames, shown, cues, width, filmed.height, { name: `promo-${path.basename(out, ".mp4")}`, scale: filmed.scale, fps: FPS, prepare });
     const from = (shot.from ?? 0) / 1000;
     const natural = seconds - from;
     const note = natural > slot.seconds + 0.05 ? `, ${(natural - slot.seconds).toFixed(2)} s trimmed` : `, ${(slot.seconds - natural).toFixed(2)} s held`;
     console.log(`  ${shot.take} from ${from.toFixed(2)} s: ${natural.toFixed(2)} s of footage in ${slot.seconds} s${note}`);
     const total = slot.head + slot.seconds + slot.tail;
-    const fit = filmed.width === cut.width && filmed.height === cut.height ? "null"
+    const fit = width === cut.width && filmed.height === cut.height ? "null"
         : `scale=${cut.width}:${cut.height}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${cut.width}:${cut.height}:(ow-iw)/2:(oh-ih)/2:color=${BACKGROUND},setsar=1`;
     graph.push(`[out]trim=start=${from.toFixed(3)},setpts=PTS-STARTPTS,tpad=start_mode=clone:start_duration=${slot.head}:stop_mode=clone:stop_duration=${total},trim=duration=${total.toFixed(3)},${fit},format=rgb24[shot]`);
     let last = "shot";
     if (shot.caption) {
         const image = path.join(WORK, `${path.basename(out, ".mp4")}-caption.png`);
-        const height = await captionImage(shot.caption.text, cut, image);
+        // A letterboxed picture's band below it, and the caption's size there: as big as fits.
+        const band = Math.floor((cut.height - Math.round(filmed.height * Math.min(cut.width / width, cut.height / filmed.height))) / 2);
+        const below = shot.caption.at === "below";
+        const height = await captionImage(shot.caption.text, cut, image, below ? Math.min(cut.captionSize, Math.floor((band - 8) / 2.7)) : cut.captionSize);
         const start = slot.head + (shot.caption.from ?? 0);
         const end = slot.head + (shot.caption.to ?? slot.seconds);
         const fadeIn = fades.in || shot.caption.from !== undefined ? `fade=t=in:st=${start.toFixed(3)}:d=${CAPTION_FADE}:alpha=1,` : "";
         const fadeOut = fades.out || shot.caption.to !== undefined ? `fade=t=out:st=${(end - CAPTION_FADE).toFixed(3)}:d=${CAPTION_FADE}:alpha=1,` : "";
         inputs.push("-framerate", String(FPS), "-loop", "1", "-t", total.toFixed(3), "-i", image);
-        // The lower third, above the keys' cues at the bottom; or the top, clear of Plasma's OSD and the applet's popup.
-        const y = Math.round(cut.height * (shot.caption.top ? 0.14 : 0.72) - height / 2);
+        // The lower third, above the keys' cues at the bottom; the top, clear of Plasma's OSD and the applet's popup; or the band below the picture.
+        const y = below ? cut.height - band + Math.round((band - height) / 2) : Math.round(cut.height * (shot.caption.at === "top" ? 0.14 : 0.72) - height / 2);
         graph.push(`[${cues.length + 1}:v]format=rgba,${fadeIn}${fadeOut}null[cap]`,
             `[shot][cap]overlay=x=0:y=${y}:enable='between(t,${start.toFixed(3)},${end.toFixed(3)})'[captioned]`);
         last = "captioned";
@@ -232,18 +271,24 @@ async function card(kind: "title" | "end", slot: Slot, cut: Cut, out: string): P
         "-c:v", "libx264", "-crf", "14", "-preset", "fast", out]);
 }
 
-/** Every shot of the cut, then the cut: hard cuts on the bar, crossfades into and out of cards. */
+/** Every shot of the cut, then the cut: hard cuts on the bar, crossfades into and out of cards, fades through dark into new sessions. */
 async function edit(cut: Cut): Promise<string> {
     const dir = path.join(WORK, cut.file);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const isCard = (s: Shot | undefined) => s !== undefined && "card" in s;
-    const crossfade = (i: number) => isCard(cut.shots[i]) || isCard(cut.shots[i + 1]);
+    /** The transition from shot i to the next: none (a hard cut), a crossfade around a card, or a fade through dark into a new session. */
+    const transition = (i: number): { kind: "fade" | "fadeblack"; seconds: number } | null => {
+        const next = cut.shots[i + 1];
+        if (i < 0 || next === undefined) return null;
+        if ("take" in next && next.dark) return { kind: "fadeblack", seconds: FADE_DARK };
+        return isCard(cut.shots[i]) || isCard(next) ? { kind: "fade", seconds: XFADE } : null;
+    };
     const parts: { file: string; length: number }[] = [];
     const beats: string[] = [];
     let at = 0;
     for (const [i, shot] of cut.shots.entries()) {
-        const slot: Slot = { seconds: shot.bars * BAR, head: i > 0 && crossfade(i - 1) ? XFADE / 2 : 0, tail: i < cut.shots.length - 1 && crossfade(i) ? XFADE / 2 : 0 };
+        const slot: Slot = { seconds: shot.bars * BAR, head: (transition(i - 1)?.seconds ?? 0) / 2, tail: (transition(i)?.seconds ?? 0) / 2 };
         const file = path.join(dir, `${String(i).padStart(2, "0")}.mp4`);
         const label = "card" in shot ? `${shot.card} card` : shot.take;
         console.log(`${cut.file} ${i}: ${label}, ${shot.bars} bars`);
@@ -256,7 +301,8 @@ async function edit(cut: Cut): Promise<string> {
                 in: caption(cut.shots[i - 1]) !== shot.caption?.text, out: caption(cut.shots[i + 1]) !== shot.caption?.text,
             }, file);
         }
-        beats.push(`${clock(at)}  bar ${String(at / BAR + 1).padStart(2)}  ${label} (${shot.bars} bars)${i > 0 ? (crossfade(i - 1) ? ", crossfade" : ", hard cut") : ""}`);
+        const into = i === 0 ? "" : `, ${{ none: "hard cut", fade: "crossfade", fadeblack: "fade through dark" }[transition(i - 1)?.kind ?? "none"]}`;
+        beats.push(`${clock(at)}  bar ${String(at / BAR + 1).padStart(2)}  ${label} (${shot.bars} bars)${into}`);
         parts.push({ file, length: slot.head + slot.seconds + slot.tail });
         at += shot.bars * BAR;
     }
@@ -267,9 +313,10 @@ async function edit(cut: Cut): Promise<string> {
     let length = parts[0]!.length;
     for (let i = 1; i < parts.length; i++) {
         const next = `s${i}`;
-        if (crossfade(i - 1)) {
-            graph.push(`[${current}][v${i}]xfade=transition=fade:duration=${XFADE}:offset=${(length - XFADE).toFixed(3)},settb=1/${FPS}[${next}]`);
-            length += parts[i]!.length - XFADE;
+        const t = transition(i - 1);
+        if (t) {
+            graph.push(`[${current}][v${i}]xfade=transition=${t.kind}:duration=${t.seconds}:offset=${(length - t.seconds).toFixed(3)},settb=1/${FPS}[${next}]`);
+            length += parts[i]!.length - t.seconds;
         } else {
             graph.push(`[${current}][v${i}]concat=n=2:v=1:a=0,settb=1/${FPS}[${next}]`);
             length += parts[i]!.length;

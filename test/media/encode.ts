@@ -49,6 +49,12 @@ export interface FramesOptions {
     scale?: number;
     /** The output's frames a second. Default one per STEP_MS. */
     fps?: number;
+    /**
+     * Filter graph lines that rework the frames, from the link labelled
+     * `input` to `output`, before the cues go over them; `width` x `height`
+     * is then the reworked frames' size.
+     */
+    prepare?: (input: string, output: string) => string[];
 }
 
 /**
@@ -74,7 +80,8 @@ export async function framesWithCues(frames: string, shown: Shown[], cues: Shown
     const seconds = total / 1000;
     const fps = opts.fps ?? 1000 / STEP_MS;
     const inputs: string[] = ["-f", "concat", "-safe", "0", "-i", listFile];
-    const graph = [`[0:v]fps=${fps},format=rgb24[b0]`];
+    const graph = [`[0:v]fps=${fps},format=rgb24[${opts.prepare ? "frames" : "b0"}]`];
+    if (opts.prepare) graph.push(...opts.prepare("frames", "b0"));
     for (const [i, c] of cues.entries()) {
         const image = await cueImage(c.cue, scale);
         inputs.push("-framerate", String(fps), "-loop", "1", "-t", seconds.toFixed(3), "-i", image.file);
