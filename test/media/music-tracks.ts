@@ -354,23 +354,26 @@ const lofi: Style = {
     },
 };
 
+/** A figure for one bar of the rock track: [beat, length, what to play, velocity], what to play being a letter each part reads in its own way. */
+type Figure = [number, number, string, number][];
+
 const rock: Style = {
     name: "rock",
     about: [
-        "Driving indie rock in E minor: two overdriven guitars panned wide, pick bass, a live-feel kit with fills, and a lead-guitar hook answered by a second guitar.",
-        "Half-time for monocle, a clean-guitar section in G major on the rims and floor tom, then a pre-chorus that climbs to the peak a tone up in F sharp minor.",
+        "Driving indie rock in E minor: a power-chord riff guitar with a moving top note on the left, a chord guitar with syncopated strums on the right, walking pick bass, a live-feel kit with fills, and a lead-guitar hook answered by the second guitar.",
+        "Chords change every bar or half bar over a walking bass; half-time for monocle, a clean-guitar section in G major, then a chromatic climb into the peak a tone up in F sharp minor.",
     ],
     room: { size: 0.45, level: 0.5, width: 0.9, damp: 0.5 },
     compose(s) {
         s.arrange({
             intro: "E5",
-            A: ["E5", "C5", "G5", "D5/F#"],
-            B: ["C5", "D5", "G5", "B5"],
-            C: ["G", "D/F#", "Em7", "Cmaj7"],
-            pre: ["A5", "B5"],
+            A: ["Em", "Em/D", "Cadd9", "G D/F#"],
+            B: ["Cadd9", "Dsus4 D", "G D/F#", "Bm7"],
+            C: ["G D/F#", "Em7", "Cadd9", "G/B D"],
+            pre: ["A G/B", "Cadd9"],
             lift: 2,
-            turn: { A: "B5", B: "D5", C: "Dsus4", pre: "C#5", peak: "C#5" },
-            build: ["D5", "E5"],
+            turn: { A: "Bsus4", B: "Dsus4", C: "Dsus4", pre: "C#sus4", peak: "C#sus4" },
+            build: ["D", "E"],
             end: "F#m",
         });
         const hook: Hook = [
@@ -382,36 +385,144 @@ const rock: Style = {
         const kit = 16;
         const drums = s.part("drums", { program: kit, drums: true, gain: -2, reverb: 25, filter: "highpass=f=35", human: { time: 0.02, vel: 7 } });
         const cymbals = s.part("cymbals", { program: kit, drums: true, gain: -13, pan: 0.2, reverb: 30, filter: "highpass=f=3000", human: { time: 0.02, vel: 8 } });
-        const gtrL = s.part("guitar-left", { program: 30, pan: -0.8, gain: -8, reverb: 25, filter: "highpass=f=100,lowpass=f=6000,equalizer=f=400:t=q:w=1:g=-3", human: { time: 0.015, vel: 6 } });
-        const gtrR = s.part("guitar-right", { program: 29, pan: 0.8, gain: -8, reverb: 25, filter: "highpass=f=100,lowpass=f=6000,equalizer=f=400:t=q:w=1:g=-3", human: { time: 0.015, vel: 6 } });
+        const riff = s.part("guitar-riff", { program: 30, pan: -0.75, gain: -8, reverb: 25, filter: "highpass=f=90,lowpass=f=6000,equalizer=f=400:t=q:w=1:g=-3", human: { time: 0.012, vel: 6 } });
+        const chords = s.part("guitar-chords", { program: 29, pan: 0.75, gain: -9, reverb: 30, filter: "highpass=f=160,lowpass=f=6500,equalizer=f=400:t=q:w=1:g=-3", human: { time: 0.015, vel: 6 } });
         const clean = s.part("clean", { program: 27, pan: -0.3, gain: -8, reverb: 50, chorus: 40, filter: "highpass=f=150", human: { time: 0.01, vel: 6 } });
         const bass = s.part("bass", { program: 34, gain: -4, filter: "highpass=f=40,lowpass=f=3200", human: { time: 0.012, vel: 5 } });
         const lead = s.part("lead", { program: 30, pan: 0.1, gain: -11, reverb: 60, filter: "highpass=f=200,lowpass=f=6000", human: { time: 0.01, vel: 5 } });
         const answer = s.part("answer", { program: 29, pan: -0.2, gain: -12, reverb: 60, filter: "highpass=f=200,lowpass=f=6000", human: { time: 0.01, vel: 5 } });
         const organ = s.part("organ", { program: 16, gain: -12, reverb: 50, filter: "highpass=f=200,lowpass=f=5000" });
-        const power = (t: number) => {
-            const root = inOctave(s.harmony(t).chord.root, 40);
-            return [root, root + 7, root + 12];
-        };
-        const guitars = (t: number, len: number, vel: number) => {
-            gtrL.chord(t, power(t), len, vel);
-            gtrR.chord(t, power(t), len, vel - 4);
-        };
         s.filterSweep(260);
         s.riser(s.lifts(), -17);
 
+        // The riff guitar's notes, from the chord's root in the octave from E2: P a power chord (root, fifth, octave), R the root alone (palm-muted when short),
+        // O the octave, F the fifth, T the top note (the third, or the suspended note), S the ninth, E the open low E as a pedal, A the next bar's power chord, early.
+        const root = (t: number) => inOctave(s.harmony(t).chord.root, 40);
+        const top = (t: number) => {
+            const c = s.harmony(t).chord;
+            const i = [3, 4, 5, 2].find((n) => c.pcs.includes((c.root + n) % 12));
+            return root(t) + 12 + (i ?? 0);
+        };
+        const riffKeys = (kind: string, t: number): number[] => {
+            const r = root(t);
+            return ({ P: [r, r + 7, r + 12], R: [r], O: [r + 12], F: [r + 7], T: [top(t)], S: [r + 14], E: [40] } as Record<string, number[]>)[kind]!;
+        };
+        // The chord guitar's: C the chord at the time, N the next bar's chord, early, a0 to a3 one note of the chord.
+        const chordKeys = (kind: string, t: number): number[] => {
+            const v = s.harmony(t).voicing;
+            return kind === "C" ? v : [v[Number(kind.slice(1)) % v.length]!];
+        };
+        // The bass's: r the bass note, o its octave, f the chord's note a fifth (or the nearest to it) above the bass,
+        // a a note leading into the next bar's bass note, in its nearest octave, a half step away.
+        const bassKeys = (kind: string, t: number, b: Bar): number[] => {
+            const r = bassAt(s, t, 28);
+            if (kind === "o") return [r + 12];
+            if (kind === "f") return [r + [7, 8, 9, 5, 4, 3].find((i) => s.harmony(t).chord.pcs.includes((r + i) % 12))!];
+            if (kind !== "a") return [r];
+            const next = s.bars[b.n + 1];
+            if (!next || next.section === "end") return [r];
+            const low = inOctave(next.chords[0].bass, 28);
+            const n = Math.abs(low + 12 - r) < Math.abs(low - r) ? low + 12 : low;
+            return [n === r ? n + 2 : n > r ? (n - 1 >= 28 ? n - 1 : n + 1) : n + 1];
+        };
+        // A bar whose first beat a guitar played early (on the "and" of 4 before it, held over the bar line) doesn't strike it again.
+        const tied = new Set<string>();
+        /**
+         * One bar of a figure on a part. A note held over the chord change in
+         * the bar's middle is struck again on the new chord. An early chord
+         * (A, N) only goes into a bar in the same phrase; otherwise it is the
+         * bar's own chord, short.
+         */
+        const play = (part: Part, b: Bar, figure: Figure, keys: (kind: string, t: number) => number[], boost = 0, strum = 0) => {
+            const change = b.chords[0] !== b.chords[1];
+            for (const [beat, len, kind, vel] of figure) {
+                const t = b.at + beat;
+                if (beat === 0 && tied.has(`${part.name}:${b.n}`)) continue;
+                const v = vel + boost;
+                if (kind === "A" || kind === "N") {
+                    if (b.phraseEnd) part.chord(t, keys(kind === "A" ? "P" : "C", t), 0.45, v, strum);
+                    else {
+                        part.chord(t, keys(kind === "A" ? "P" : "C", b.at + 4), len, v, strum);
+                        tied.add(`${part.name}:${b.n + 1}`);
+                    }
+                    continue;
+                }
+                if (change && beat < 2 && beat + len > 2) {
+                    part.chord(t, keys(kind, t), 2 - beat, v, strum);
+                    part.chord(b.at + 2, keys(kind, b.at + 2), beat + len - 2, v - 6, strum);
+                } else part.chord(t, keys(kind, t), len, v, strum);
+            }
+        };
+
+        // The riff guitar's figures.
+        const RIFF: Record<string, Figure> = {
+            // Palm-muted 8ths on the root, power chords accented 3-3-2.
+            chug: [[0, 0.45, "P", 112], [0.5, 0.2, "R", 70], [1, 0.2, "R", 74], [1.5, 0.45, "P", 110], [2, 0.2, "R", 70], [2.5, 0.2, "R", 74], [3, 0.45, "P", 112], [3.5, 0.2, "R", 76]],
+            // A power chord ringing, the top note stepping third, ninth, a muted root, a syncopated chord on the "and" of 3, the octave, and the next chord early.
+            move: [[0, 1, "P", 114], [1, 0.5, "T", 96], [1.5, 0.5, "S", 92], [2, 0.25, "R", 76], [2.5, 0.75, "P", 110], [3.25, 0.25, "O", 88], [3.5, 1, "A", 108]],
+            // Two dotted-8th power chords, then single notes: third, octave, ninth, third, fifth.
+            climb: [[0, 0.75, "P", 112], [0.75, 0.75, "P", 104], [1.5, 0.5, "T", 94], [2, 0.5, "O", 96], [2.5, 0.5, "S", 90], [3, 0.5, "T", 92], [3.5, 0.5, "F", 88]],
+            // The open low E as a pedal under the moving top notes.
+            pedal: [[0, 1, "P", 112], [1, 0.25, "E", 80], [1.5, 0.5, "T", 96], [2, 0.25, "E", 80], [2.5, 0.5, "S", 94], [3, 0.25, "E", 80], [3.5, 0.5, "O", 96]],
+            // Power chords left to ring, 3-3-2 in 8ths.
+            ring332: [[0, 1.5, "P", 112], [1.5, 1.5, "P", 106], [3, 1, "P", 108]],
+            // A power chord held over the bar.
+            whole: [[0, 3.9, "P", 110]],
+            // Power chords 3-3-2 in 16ths, twice a bar.
+            drive: [[0, 0.6, "P", 114], [0.75, 0.6, "P", 104], [1.5, 0.4, "P", 108], [2, 0.6, "P", 112], [2.75, 0.6, "P", 104], [3.5, 0.4, "P", 110]],
+            // Straight 8ths, for the bar into the end card only.
+            eighths: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((beat) => [beat, 0.45, "P", 96 + beat * 8] as [number, number, string, number]),
+        };
+        // The chord guitar's, higher up and in another rhythm.
+        const CHORDS: Record<string, Figure> = {
+            ring: [[0, 3.9, "C", 96]],
+            halves: [[0, 1.9, "C", 98], [2, 1.9, "C", 92]],
+            s332: [[0, 0.6, "C", 104], [1.5, 0.6, "C", 98], [3, 0.4, "C", 100]],
+            offbeat: [[0.5, 0.25, "C", 88], [1.5, 0.3, "C", 100], [2.5, 0.25, "C", 88], [3.5, 0.3, "C", 100]],
+            push: [[0, 0.9, "C", 104], [1.5, 0.4, "C", 94], [2.5, 1, "C", 100], [3.5, 1, "N", 104]],
+            arp: [[0, 0.9, "a0", 86], [0.5, 0.9, "a1", 76], [1, 0.9, "a2", 80], [1.5, 0.9, "a3", 76], [2, 0.9, "a0", 84], [2.5, 0.9, "a2", 76], [3, 0.9, "a1", 80], [3.5, 0.9, "a3", 76]],
+        };
+        // The clean guitar's picked pattern while C is light, notes left to ring.
+        const PICKED: Figure = [[0, 1.2, "a0", 86], [0.75, 1, "a2", 74], [1.5, 1, "a1", 78], [2, 1.2, "a3", 80], [2.75, 1, "a2", 72], [3.5, 0.75, "a1", 76]];
+        const BASS: Record<string, Figure> = {
+            b332: [[0, 1.4, "r", 108], [1.5, 1.4, "r", 100], [3, 0.45, "r", 104], [3.5, 0.45, "a", 96]],
+            walk: [[0, 0.45, "r", 108], [0.5, 0.2, "r", 84], [1, 0.45, "f", 96], [1.5, 0.45, "o", 100], [2, 0.45, "r", 106], [2.5, 0.45, "r", 90], [3, 0.45, "f", 96], [3.5, 0.45, "a", 98]],
+            octaves: [[0, 0.45, "r", 108], [0.5, 0.45, "o", 96], [1, 0.45, "r", 104], [1.5, 0.45, "o", 96], [2, 0.45, "r", 106], [2.5, 0.45, "o", 96], [3, 0.45, "r", 104], [3.5, 0.2, "o", 92], [3.75, 0.2, "a", 96]],
+            drive: [[0, 0.6, "r", 110], [0.75, 0.6, "r", 100], [1.5, 0.4, "o", 104], [2, 0.6, "r", 108], [2.75, 0.6, "r", 100], [3.5, 0.4, "a", 104]],
+            long: [[0, 1.4, "r", 100], [1.5, 0.45, "f", 86], [2, 1.4, "r", 96], [3.5, 0.45, "a", 88]],
+            half: [[0, 1.9, "r", 106], [2, 1.4, "r", 100], [3.5, 0.45, "a", 96]],
+            eighths: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((beat) => [beat, 0.45, "r", 100 + beat * 6] as [number, number, string, number]),
+        };
+        /** Which figures the riff guitar, the chord guitar and the bass play in a bar (null: that guitar rests). */
+        const figures = (b: Bar): [string | null, string | null, string] => {
+            const p = b.phrase;
+            switch (b.section) {
+                case "A": {
+                    const a: [string, string, string][] = [["chug", "ring", "b332"], ["move", "s332", "walk"], ["climb", "offbeat", "octaves"], ["pedal", "push", "walk"]];
+                    return a[Math.min(p, 3)]!;
+                }
+                case "B": return p === 2 ? ["whole", "arp", "half"] : p === 0 ? ["ring332", "offbeat", "drive"] : ["move", "halves", "drive"];
+                case "C": return p < 2 ? [null, null, "long"] : p === 2 ? ["climb", "s332", "walk"] : ["chug", "push", "walk"];
+                case "pre": return ["drive", "halves", "octaves"];
+                default:
+                    if (b.intoEnd) return ["eighths", "halves", "eighths"];
+                    if (b.intoDark) return ["ring332", "ring", "drive"];
+                    return p === 0 ? ["move", "push", "octaves"] : ["climb", "offbeat", "walk"];
+            }
+        };
+
         // The intro: a palm-muted guitar alone, louder each 8th, hats coming in, and a snare pickup into the hit.
-        for (const t of beats(0, s.snap - 0.2, 0.5)) gtrL.chord(t, [40, 47], 0.3, 40 + (t / s.snap) * 55);
+        for (const t of beats(0, s.snap - 0.2, 0.5)) riff.chord(t, [40, 47], 0.3, 40 + (t / s.snap) * 55);
         for (const t of beats(2, s.snap - 0.2, 0.5)) cymbals.note(t, 42, 0.2, 50 + (t % 1 === 0 ? 14 : 0));
         for (const t of beats(3, s.snap - 0.2, 0.5)) drums.note(t, 38, 0.2, 50 + (t - 3) * 22);
+        // The hit: both guitars, the chord guitar left ringing into the title card while the riff guitar chugs and the bass leads in.
         cymbals.note(s.snap, 49, 4, 127);
         drums.note(s.snap, 36, 1, 127).note(s.snap, 38, 1, 112);
-        guitars(s.snap, s.groove - s.snap + 0.4, 116);
-        bass.note(s.snap, 40, s.groove - s.snap, 110);
-        for (const t of beats(s.groove, s.title, 0.5)) {
-            guitars(t, 0.3, 96);
-            bass.note(t, 40, 0.4, 96);
-        }
+        riff.chord(s.snap, [40, 47, 52], s.groove - s.snap, 116);
+        chords.chord(s.snap, [52, 55, 59, 64], s.title - s.snap, 110, 0.012);
+        bass.note(s.snap, 28, s.groove - s.snap, 110);
+        for (const t of beats(s.groove, s.title, 0.5)) riff.chord(t, t % 1.5 === 0 ? [40, 47, 52] : [40], t % 1.5 === 0 ? 0.45 : 0.2, t % 1.5 === 0 ? 108 : 74);
+        for (const [t, key] of [[s.groove, 28], [s.groove + 1, 35], [s.title - 0.5, 38]] as const) if (t < s.title) bass.note(t, key, 0.45, 100);
         for (const t of beats(s.title - 1, s.title, 0.25)) drums.note(t, 38, 0.2, 80 + (t - s.title + 1) * 30);
 
         for (const b of band(s)) {
@@ -422,20 +533,14 @@ const rock: Style = {
             const roll = b.intoDark || b.intoEnd || (sec === "pre" && b.sectionEnd);
             if (b.phraseStart && !light) cymbals.note(t0, 49, 3, peak ? 124 : 116);
             if (light && b.phraseStart) cymbals.note(t0, 55, 2, 90);
-            // Guitars: palm-muted 8ths in A's first phrase, open 8ths after it, held chords in half-time, out while C is light (the clean guitar picks instead), pumping in the pre-chorus.
-            if (half) {
-                guitars(t0, 1.9, 108);
-                guitars(t0 + 2, 1.9, 100);
-            } else if (light) {
-                for (const t of beats(t0, t0 + 4, 0.5)) {
-                    const v = s.harmony(t).voicing;
-                    clean.note(t, [v[0]! - 12, v[1]!, v[2]!, v[3] ?? v[1]!, v[2]! + 12, v[2]!, v[1]!, v[3] ?? v[2]!][Math.round((t - t0) * 2)]!, 0.9, t % 1 === 0 ? 86 : 72);
-                }
-            } else {
-                const muted = sec === "A" && p === 0;
-                for (const t of beats(t0, t0 + 4, 0.5)) guitars(t, muted ? 0.28 : 0.46, (muted ? 86 : 98) + ((t - t0) % 2 === 0 ? 12 : 0) + (sec === "pre" ? -12 + (t - b.at) * 3 : peak ? 12 : 0));
-                if (sec === "C") for (const t of beats(t0, t0 + 4, 1)) clean.chord(t, s.harmony(t).voicing.map((k) => k + 12), 0.9, 64);
-            }
+            // The guitars and bass, each with its own figure; the clean guitar picks while C is light, and strums quietly over the band in the rest of C.
+            const [r, c, lo] = figures(b);
+            const boost = peak ? 12 : sec === "pre" ? -8 + b.inSection * 6 : 0;
+            if (r) play(riff, b, RIFF[r]!, riffKeys, boost);
+            if (c) play(chords, b, CHORDS[c]!, chordKeys, boost, 0.012);
+            play(bass, b, BASS[lo]!, (kind, t) => bassKeys(kind, t, b));
+            if (light) play(clean, b, PICKED, chordKeys);
+            if (sec === "C" && !light) play(clean, b, CHORDS.offbeat!, (kind, t) => chordKeys(kind, t).map((k) => k + 12), -24, 0.01);
             if (peak) hold(organ, b, 72);
             // Drums: kick on 1 and 3, snare on 2 and 4, hats then ride; a kick on the "and" of 3 from the second phrase; half-time for monocle; side stick and floor tom while C is light.
             for (const t of beats(t0, t0 + 4)) {
@@ -465,15 +570,6 @@ const rock: Style = {
                 for (const t of beats(t0 + 2, t0 + 3.5, 0.25)) drums.note(t, 38, 0.2, rising(b, t, 80, 120));
                 for (const [k, tom] of [48, 45].entries()) drums.note(t0 + 3.5 + k * 0.25, tom, 0.25, 116);
             } else if (b.phraseEnd && !light) for (const [k, tom] of [48, 47, 45, 43].entries()) drums.note(t0 + 3 + k * 0.25, tom, 0.25, 100 + k * 5);
-            // Bass: 8ths on the root; long notes while C is light; in half-time on 1 and 3.
-            for (const t of beats(t0, t0 + 4, 0.5)) {
-                const low = bassAt(s, t, 28);
-                if (light) {
-                    if (t === t0 || t === t0 + 2) bass.note(t, low, 1.9, 96);
-                } else if (half) {
-                    if (t === t0 || t === t0 + 2) bass.note(t, low, 1.8, 104);
-                } else bass.note(t, low + ((sec === "A" && p >= 3) || peak ? ((t - t0) % 2 === 1.5 ? 12 : 0) : 0), 0.45, (t - t0) % 2 === 0 ? 108 : 94);
-            }
             // The hook: the lead guitar calls and the second guitar answers in B; in C the clean guitar plays the answer high as a counter-melody; in the peak both guitars play it in harmony, the lead an octave up.
             if (sec === "A" && p >= 3) melody(s, answer, b, hook, { base: 64, vel: 86, which: b.inSection % 2 });
             if (sec === "B") melody(s, b.idx < 2 ? lead : answer, b, hook, { base: b.idx < 2 ? 64 : 59, vel: 100 });
@@ -490,9 +586,8 @@ const rock: Style = {
         const end = s.bar(e);
         cymbals.note(e, 49, 6, 127).note(e, 57, 6, 120);
         drums.note(e, 36, 1, 127).note(e, 38, 1, 120);
-        const full = [42, 49, 54, 57, 61, 66];
-        gtrL.chord(e, full, 7.5, 120).ramp(e + 3, e + 7.5, 11, 127, 0);
-        gtrR.chord(e, full, 7.5, 116).ramp(e + 3, e + 7.5, 11, 127, 0);
+        riff.chord(e, [42, 49, 54, 57], 7.5, 120).ramp(e + 3, e + 7.5, 11, 127, 0);
+        chords.chord(e, [54, 57, 61, 66, 69], 7.5, 116, 0.015).ramp(e + 3, e + 7.5, 11, 127, 0);
         bass.note(e, bassAt(s, e, 28), 7.5, 112).ramp(e + 3, e + 7.5, 11, 127, 0);
         lead.note(e, tonesIn(end.chords[0], 76, 90)[0]!, 7, 102).ramp(e + 2, e + 7, 11, 127, 0);
         organ.chord(e, end.voicings[0], 7.5, 80).ramp(e + 2, e + 7.5, 11, 127, 0);
