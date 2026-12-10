@@ -37,11 +37,13 @@ const HOLD_MS = 300;
 /** Where the chaos take's snap starts, in ms of playback: on a bar (promo.ts cuts on it). */
 export const SNAP_MS = 2500;
 /** Where the teaser's stacks clip presses Meta+S, ms of playback: its second shot starts there. */
-export const STACK_MS = 4000;
+export const STACK_MS = 2000;
 /** How long a cue shows before its input, in playback ms: shorter than the README's clips (the cue stays up through the result). */
 const CUE_MS = 300;
 /** Every clip's pace. */
 const PACE = { holdMs: HOLD_MS, cueMs: CUE_MS };
+/** How long a step with Plasma's OSD is recorded (playback ms): its layout has settled and the OSD shown; the next step doesn't wait for the OSD to fade. */
+const OSD_MS = 450;
 /**
  * KDE's minimise animations off, as the README recommends (The minimise
  * animation): stacks and monocle minimise windows, which would play them.
@@ -128,29 +130,29 @@ async function chaos(stage: Stage, name: string): Promise<void> {
 async function stacks(stage: Stage, name: string, move: "Right" | "Up"): Promise<void> {
     await stage.clip(take(`${name}-select`), stage.screen, async (clip) => {
         await clip.hold(100);
-        await clip.press("U", ["Meta"], 700);
-        await clip.press("U", ["Meta"], 700);
+        // Recorded only until the highlight has settled: Plasma's "N windows selected" message fades on its own.
+        await clip.press("U", ["Meta"], 400, { forMs: OSD_MS });
+        await clip.press("U", ["Meta"], 400, { forMs: OSD_MS });
         // The group of three to the other side of the fourth window: the same order, the fourth at the other end.
         const before = leaves(stage.probe.latest());
-        await clip.press(move, ["Meta", "Shift"], 800);
+        await clip.press(move, ["Meta", "Shift"], 500);
         await stage.until((s) => {
             const after = leaves(s).join();
             return after === [before[3], ...before.slice(0, 3)].join() || after === [...before.slice(1), before[0]].join();
         }, "the selected group moved past the fourth window");
     }, PACE);
     await stage.clip(take(name), stage.screen, async (clip) => {
-        await clip.hold(100);
-        await clip.press("S", ["Meta"], 700);
+        await clip.press("S", ["Meta"], 400);
         // One stack of three and one window beside it, whichever side.
         await stage.until((s) => leaves(s).map((l) => l.split("+").length).sort().join() === "1,3", "three windows stacked, the fourth beside them");
-        for (let i = 0; i < 3; i++) await clip.press(SLASH, ["Meta"], 800);
+        for (let i = 0; i < 3; i++) await clip.press(SLASH, ["Meta"], 450);
         // The last tab out of the bar onto the lower part of the window beside the stack: it tiles there on its own,
         // under that window, and the stack keeps two tabs (as the README's stacks scenario drags one).
         const bar = stage.probe.latest().windows.find((w) => w.caption === "Tabs")!.frame;
         const alone = leaves(stage.probe.latest()).find((l) => !l.includes("+"))!;
         const other = stage.probe.latest().windows.find((w) => w.caption.endsWith(` ${alone}`))!;
         const tab = { x: Math.round(bar.x + (bar.width * 5) / 6), y: Math.round(bar.y + bar.height / 2) };
-        await clip.drag(tab, [{ x: centre(other.frame).x, y: Math.round(other.frame.y + other.frame.height * 0.8) }], 900);
+        await clip.drag(tab, [{ x: centre(other.frame).x, y: Math.round(other.frame.y + other.frame.height * 0.8) }], 500);
         // Two tabs left, and two windows tiled on their own.
         await stage.until((s) => leaves(s).map((l) => l.split("+").length).sort().join() === "1,1,2", "a tab dragged out beside the stack");
     }, { ...PACE, cursor: true });
@@ -165,13 +167,13 @@ async function stacks(stage: Stage, name: string, move: "Right" | "Up"): Promise
 async function quickStacks(stage: Stage, name: string): Promise<void> {
     await stage.clip(take(name), stage.screen, async (clip) => {
         // Both presses under one cue: Plasma's "windows selected" message takes a while to fade after each.
-        await clip.press("U", ["Meta"], 300, { times: 2, betweenMs: 600 });
+        await clip.press("U", ["Meta"], 400, { times: 2, betweenMs: 400, forMs: OSD_MS });
         const wait = STACK_MS - CUE_MS - playback(clip, stage);
         if (wait < 0) throw new Error(`the selection took ${-wait} ms too long before the stack`);
         await clip.hold(wait);
-        await clip.press("S", ["Meta"], 500);
+        await clip.press("S", ["Meta"], 400);
         await stage.until((s) => leaves(s).map((l) => l.split("+").length).sort().join() === "1,3", "three windows stacked, the fourth beside them");
-        for (let i = 0; i < 2; i++) await clip.press(SLASH, ["Meta"], 700);
+        for (let i = 0; i < 2; i++) await clip.press(SLASH, ["Meta"], 600);
     }, PACE);
 }
 
@@ -184,10 +186,11 @@ async function quickStacks(stage: Stage, name: string): Promise<void> {
 async function monocle(stage: Stage, name: string, short = false): Promise<void> {
     await stage.clip(take(name), stage.screen, async (clip) => {
         await clip.hold(200);
-        await clip.press("M", ["Meta"], 700);
+        // Plasma's OSD says which window of how many: recorded until it has shown, not until it has faded.
+        await clip.press("M", ["Meta"], 500, { forMs: OSD_MS });
         if (short) return;
-        await clip.press(SLASH, ["Meta", "Shift"], 600);
-        await clip.press("M", ["Meta"], 500);
+        await clip.press(SLASH, ["Meta", "Shift"], 400, { forMs: OSD_MS });
+        await clip.press("M", ["Meta"], 400, { forMs: OSD_MS });
     }, PACE);
 }
 
@@ -195,11 +198,11 @@ async function monocle(stage: Stage, name: string, short = false): Promise<void>
 async function newDesktop(stage: Stage, name: string, windows: DemoWindowOptions[]): Promise<void> {
     const second = stage.probe.latest().desktops[1]!.id;
     await stage.clip(take(name), stage.screen, async (clip) => {
-        await clip.hold(200);
+        await clip.hold(100);
         await clip.press("Right", ["Meta", "Ctrl"], 300);
         await stage.until((s) => s.currentDesktop === second, "desktop 2");
-        for (const w of windows) await newWindow(clip, stage, w, 250);
-        await clip.hold(300);
+        for (const w of windows) await newWindow(clip, stage, w, 150);
+        await clip.hold(200);
     }, PACE);
 }
 
@@ -214,7 +217,7 @@ async function setting(stage: Stage, key: string, value: string): Promise<void> 
 /**
  * The main video's session: Plasma with its panel (the applet on it) and two
  * desktops. Four windows untiled, tiled with Meta+Y; driven with keys and
- * the mouse; stacked, monocle, floated, without title bars; then desktop 2,
+ * the mouse; stacked, monocle, floated, without title bars (left hidden from then on); then desktop 2,
  * where new windows tile and one moves back to desktop 1; and the applet's
  * popup, whose gap setting changes the layout as it is clicked.
  */
@@ -236,41 +239,41 @@ const DESKTOP: PromoScene = {
         const layout = (want: string) => stage.until((s) => shape(s) === want, want);
         await layout("row[Editor, col[Notes, row[Files, Terminal]]]");
         await stage.clip(take("arrange"), stage.screen, async (clip) => {
-            await clip.hold(200);
+            await clip.hold(100);
             // The Terminal down out of its row: one big window on the left, three stacked on the right.
-            await clip.press("Down", ["Meta", "Shift"], 600);
+            await clip.press("Down", ["Meta", "Shift"], 400);
             await layout("row[Editor, col[Notes, col[Files, Terminal]]]");
             // Up to the Notes, then left twice: three columns, the last one split.
             await clip.press("Up", ["Meta"], 150, { times: 2, betweenMs: 120 });
-            await clip.press("Left", ["Meta", "Shift"], 600, { times: 2, betweenMs: 350 });
+            await clip.press("Left", ["Meta", "Shift"], 400, { times: 2, betweenMs: 200 });
             await layout("row[Editor, Notes, col[Files, Terminal]]");
             // Left again, beside the Editor, then down under it: a 2x2 grid.
             await clip.press("Left", ["Meta", "Shift"], 150);
-            await clip.press("Down", ["Meta", "Shift"], 600);
+            await clip.press("Down", ["Meta", "Shift"], 400);
             await layout("row[col[Editor, Notes], col[Files, Terminal]]");
             // The Notes swaps places with the Terminal, then the left column grows.
-            await clip.press("Right", ["Meta", "Ctrl", "Alt", "Shift"], 400);
+            await clip.press("Right", ["Meta", "Ctrl", "Alt", "Shift"], 300);
             await layout("row[col[Editor, Terminal], col[Files, Notes]]");
-            await clip.press("Right", ["Meta", "Alt", "Shift"], 500, { times: 2, betweenMs: 150 });
+            await clip.press("Right", ["Meta", "Alt", "Shift"], 400, { times: 2, betweenMs: 150 });
         }, PACE);
 
         await stage.clip(take("mouse"), stage.screen, async (clip) => {
-            await clip.hold(200);
+            await clip.hold(100);
             // The Files window by its title bar onto the Terminal's right part: the Terminal makes room beside it,
             // so the two are a group of their own, for the stacks shot to select.
             const moved = stage.window(FILES.title);
             const target = stage.window(TERMINAL.title);
             const to = { x: Math.round(target.frame.x + target.frame.width * 0.8), y: centre(target.frame).y };
-            await clip.drag(titleBar(moved), [to], 500);
+            await clip.drag(titleBar(moved), [to], 300);
             await layout("row[col[Editor, row[Terminal, Files]], Notes]");
             await stage.settle();
             // The border between the left column and the Notes, dragged right: the column grows, the Notes shrinks.
             const { a, b, edge } = border(tiled(stage.probe.latest()).filter((w) => w.caption === EDITOR.title || w.caption === NOTES.title));
-            await clip.drag(edge, [{ x: edge.x + 150, y: edge.y }], 700, { steps: 20, stepMs: 35 });
+            await clip.drag(edge, [{ x: edge.x + 150, y: edge.y }], 300, { steps: 20, stepMs: 35 });
             const change = (s: ProbeState, w: ProbeWindow) => Math.abs(windowByCaption(s, w.caption)!.frame.width - w.frame.width);
             await stage.until((s) => change(s, a) + change(s, b) > 150, "the border dragged");
             // A click on the Files window: the stacks shot selects its group from there.
-            await clip.click(centre(stage.window(FILES.title).frame), 300);
+            await clip.click(centre(stage.window(FILES.title).frame), 200);
             await stage.until((s) => s.activeWindow === stage.window(FILES.title).id, "the Files window active");
         }, { ...PACE, cursor: true });
         await stage.park();
@@ -283,7 +286,7 @@ const DESKTOP: PromoScene = {
             const s0 = stage.probe.latest();
             await clip.press("F", ["Meta"], 400);
             await clip.press("Left", ["Meta", "Shift"], HOLD_MS, { times: 3, betweenMs: 80 });
-            await clip.press("F", ["Meta"], 500);
+            await clip.press("F", ["Meta"], 400);
             // Tiled again with room: no window under a quarter of the screen's width.
             const floated = s0.activeWindow;
             await stage.until((s) => tiled(s).some((w) => w.id === floated) && tiled(s).every((w) => w.frame.width >= stage.screen.width / 4), "the window tiled again, every tiled window at least a quarter of the screen wide");
@@ -292,17 +295,12 @@ const DESKTOP: PromoScene = {
         await stage.clip(take("title-bars"), stage.screen, async (clip) => {
             await clip.hold(200);
             const count = tiled(stage.probe.latest()).length;
-            const bars = (hidden: boolean) => stage.until((s) => tiled(s).filter((w) => w.noBorder === hidden).length === count, hidden ? "title bars hidden" : "title bars back");
+            // Left hidden for the rest of the session: the later shots show tiled windows without them.
             await clip.cue({ text: "Setting: Hide title bars" });
             await clip.act(async () => {
                 await setting(stage, "hideTitleBars", "true");
-                await bars(true);
+                await stage.until((s) => tiled(s).filter((w) => w.noBorder).length === count, "title bars hidden");
             }, 600);
-            await clip.cue({ text: "Setting: Show title bars" });
-            await clip.act(async () => {
-                await setting(stage, "hideTitleBars", "false");
-                await bars(false);
-            }, 300);
         }, PACE);
 
         await newDesktop(stage, "new-windows", [SECOND_TERMINAL, SECOND_NOTES, SECOND_FILES]);
@@ -311,7 +309,7 @@ const DESKTOP: PromoScene = {
         const first = stage.probe.latest().desktops[0]!.id;
         await stage.clip(take("desktops"), stage.screen, async (clip) => {
             await clip.hold(200);
-            await clip.press("Left", ["Meta", "Ctrl", "Shift"], 900);
+            await clip.press("Left", ["Meta", "Ctrl", "Shift"], 500);
             await stage.until((s) => s.currentDesktop === first, "back on desktop 1");
         }, PACE);
 
@@ -335,7 +333,7 @@ const DESKTOP: PromoScene = {
                     await stage.input.click(plus);
                     await sleep(120);
                 }
-            }, 1200);
+            }, 600);
         }, { ...PACE, cursor: true });
     },
 };
@@ -401,7 +399,7 @@ const SCREENS: PromoScene = {
             await stage.park();
             await clip.press("Left", ["Meta"]);
             // Out of its column beside the Editor, then past the layout's edge to the other screen.
-            await clip.press("Right", ["Meta", "Shift"], 700, { times: 2, betweenMs: 300 });
+            await clip.press("Right", ["Meta", "Shift"], 500, { times: 2, betweenMs: 300 });
         }, PACE);
     },
 };

@@ -5,8 +5,8 @@
 // its own headless KWin, then cuts the footage on a 120 BPM grid (a beat
 // is 0.5 s, a bar 2 s, and every shot is a whole number of bars) into two
 // silent H.264 videos, with captions, the keys' cues and title cards:
-//   tessellate-1.0.mp4         1920x1080, 78 s
-//   tessellate-1.0-teaser.mp4  1080x1080, 24 s
+//   tessellate-1.0.mp4         1920x1080, 66 s
+//   tessellate-1.0-teaser.mp4  1080x1080, 22 s
 // with beats.txt (each cut's time), README.md (how to add music) and
 // stills/ (a frame a second, for checking), in test-artifacts/promo/.
 // Each session films a chain of takes, each starting where the one before
@@ -85,14 +85,14 @@ const MAIN: Cut = {
     shots: [
         { take: take("chaos"), bars: 2, caption: { text: "One key tiles every window", from: SNAP_MS / 1000 } },
         { card: "title", bars: 2 },
-        { take: take("arrange"), bars: 6, caption: { text: "Arrange windows any way you like, no preset layouts" } },
-        { take: take("mouse"), bars: 3, caption: { text: "Drag windows and borders with the mouse" } },
-        { take: take("stacks-select"), bars: 3, caption: { text: "Select and move groups of windows" } },
-        { take: take("stacks"), bars: 4, caption: { text: "Stack windows as tabs" } },
-        { take: take("monocle"), bars: 3, caption: { text: "Focus on a single window", at: "top" } },
+        { take: take("arrange"), bars: 5, caption: { text: "Arrange windows any way you like, no preset layouts" } },
+        { take: take("mouse"), bars: 2, caption: { text: "Drag windows and borders with the mouse" } },
+        { take: take("stacks-select"), bars: 2, caption: { text: "Select and move groups of windows" } },
+        { take: take("stacks"), bars: 3, caption: { text: "Stack windows as tabs" } },
+        { take: take("monocle"), bars: 2, caption: { text: "Focus on a single window", at: "top" } },
         { take: take("floating"), bars: 2, caption: { text: "Float any window" } },
         { take: take("title-bars"), bars: 1, caption: { text: "Hide title bars on tiled windows" } },
-        { take: take("new-windows"), bars: 3, caption: { text: "New windows tile automatically" } },
+        { take: take("new-windows"), bars: 2, caption: { text: "New windows tile automatically" } },
         { take: take("desktops"), bars: 1, caption: { text: "Move windows between desktops" } },
         { take: take("applet"), bars: 2, caption: { text: "Panel applet with quick settings", at: "top" } },
         { take: take("screens"), bars: 3, dark: true, bezel: 60, caption: { text: "Move windows between screens", half: "left" } },
@@ -107,7 +107,7 @@ const TEASER: Cut = {
     shots: [
         { take: take("chaos-square"), bars: 2, caption: { text: "One key tiles\nevery window", from: SNAP_MS / 1000 } },
         { card: "title", bars: 1 },
-        { take: take("stacks-square"), bars: 2, caption: { text: "Select a group\nof windows" } },
+        { take: take("stacks-square"), bars: 1, caption: { text: "Select a group\nof windows" } },
         { take: take("stacks-square"), bars: 2, from: STACK_MS, caption: { text: "Stack windows\nas tabs" } },
         { take: take("monocle-square"), bars: 1, caption: { text: "Focus on\na single window", at: "top" } },
         { take: take("new-windows-square"), bars: 2, caption: { text: "New windows\ntile automatically" } },

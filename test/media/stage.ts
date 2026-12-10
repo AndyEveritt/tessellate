@@ -368,13 +368,14 @@ export class Clip {
      * keys first, then the press is recorded until the screen settles, and
      * the result held for `holdMs`. With `times`, it is pressed that many
      * times under the one cue (which shows the count), each result held
-     * `betweenMs` before the next press.
+     * `betweenMs` before the next press. With `forMs`, each press is
+     * recorded for that long (playback ms) instead (act says why).
      */
-    async press(key: string | number, modifiers: Modifier[] = [], holdMs = this.holdMs, opts: { times?: number; betweenMs?: number } = {}): Promise<void> {
+    async press(key: string | number, modifiers: Modifier[] = [], holdMs = this.holdMs, opts: { times?: number; betweenMs?: number; forMs?: number } = {}): Promise<void> {
         const name = typeof key === "number" ? (KEY_NAMES[key] ?? String(key)) : key;
         const times = opts.times ?? 1;
         await this.cue({ keys: [...modifiers, name].join("+"), ...(times > 1 ? { times } : {}) });
-        for (let i = 1; i <= times; i++) await this.act(() => this.stage.key(key, modifiers), i < times ? (opts.betweenMs ?? BETWEEN_MS) : holdMs);
+        for (let i = 1; i <= times; i++) await this.act(() => this.stage.key(key, modifiers), i < times ? (opts.betweenMs ?? BETWEEN_MS) : holdMs, opts.forMs);
     }
 
     /** The pointer glides to `at`, the cue says "Click", then the click, recorded until the screen settles. */
@@ -441,12 +442,19 @@ export class Clip {
         await this.hold(this.cueMs);
     }
 
-    /** Records `action` and what follows until the screen has settled, then holds the result for `holdMs`. */
-    async act(action: () => Promise<void>, holdMs = this.holdMs): Promise<void> {
+    /**
+     * Records `action` and what follows until the screen has settled, then
+     * holds the result for `holdMs`. With `forMs`, it records for that long
+     * (playback ms) after the action instead, whether or not the screen has
+     * settled: for a step whose layout settles while something else still
+     * moves, such as Plasma's OSD fading out, which the next step needn't wait for.
+     */
+    async act(action: () => Promise<void>, holdMs = this.holdMs, forMs?: number): Promise<void> {
         const recording = this.stage.recorder.record(this.area, this.dir, { cursor: this.cursor });
         try {
             await action();
-            await untilStill(recording.frames, QUIET_MS * this.stage.slowdown);
+            if (forMs === undefined) await untilStill(recording.frames, QUIET_MS * this.stage.slowdown);
+            else await sleep(forMs * this.stage.slowdown);
         } finally {
             await recording.stop();
         }
