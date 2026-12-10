@@ -34,7 +34,7 @@ export async function cueImage(cue: Cue, scale = 1): Promise<{ file: string; wid
     if (!existsSync(file)) {
         mkdirSync(path.dirname(file), { recursive: true });
         await execFileP(resolveQmlRuntime(), [CUE_QML, "--", ...args, `--out=${file}`], {
-            env: { ...process.env, QT_QPA_PLATFORM: "offscreen", QT_QUICK_BACKEND: "software", QT_SCALE_FACTOR: String(scale) }, timeout: 20_000,
+            env: { ...process.env, QT_QPA_PLATFORM: "offscreen", QT_QUICK_BACKEND: "software", ...(scale === 1 ? {} : { QT_SCALE_FACTOR: String(scale) }) }, timeout: 20_000,
         });
     }
     const png = readFileSync(file);
@@ -66,15 +66,18 @@ export interface FramesOptions {
 export async function framesWithCues(frames: string, shown: Shown[], cues: ShownCue[], width: number, height: number, opts: FramesOptions = {}): Promise<{ inputs: string[]; graph: string[]; seconds: number }> {
     const scale = opts.scale ?? 1;
     // The concat demuxer takes each file's duration; the last file is listed twice, or its duration is lost.
-    // Each file read at 1000 frames a second, so durations keep their milliseconds: at the default 25, 20 ms becomes 10 and 30.
-    // Each duration is the step between rounded running totals, so durations that aren't whole milliseconds don't add up to drift.
+    // Each file read at 100 frames a second, so durations keep their hundredths: at the default 25, 20 ms becomes 10 and 30.
+    // With `opts.fps`, frames last fractions of a millisecond (16.67 ms at 60): each is read at 1000 frames a second, and its
+    // duration is the step between rounded running totals, so they keep their milliseconds and don't add up to drift.
+    const rate = opts.fps === undefined ? 100 : 1000;
     let total = 0;
     const list = shown.flatMap((f) => {
         const from = Math.round(total);
         total += f.ms;
-        return [`file '${f.hash}.ppm'`, "option framerate 1000", `duration ${((Math.round(total) - from) / 1000).toFixed(3)}`];
+        const ms = opts.fps === undefined ? f.ms : Math.round(total) - from;
+        return [`file '${f.hash}.ppm'`, `option framerate ${rate}`, `duration ${(ms / 1000).toFixed(3)}`];
     });
-    list.push(`file '${shown.at(-1)!.hash}.ppm'`, "option framerate 1000");
+    list.push(`file '${shown.at(-1)!.hash}.ppm'`, `option framerate ${rate}`);
     const listFile = path.join(frames, `${opts.name ?? "list"}.ffconcat`);
     writeFileSync(listFile, ["ffconcat version 1.0", ...list, ""].join("\n"));
     const seconds = total / 1000;
