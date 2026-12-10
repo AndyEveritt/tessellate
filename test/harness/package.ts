@@ -8,7 +8,7 @@
 // archive. tools/kwinscript.py also swaps a new package in atomically.
 
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gvString } from "./dbus.js";
@@ -133,6 +133,15 @@ export async function installPackage(dataHome: string): Promise<string> {
         await run("kpackagetool6", ["--type=KWin/Script", "--install", PACKAGE_ARCHIVE], { ...held, XDG_DATA_HOME: dataHome });
     });
     return path.join(dataHome, "kwin/scripts/tessellate/contents/ui/main.qml");
+}
+
+/** Copies the script's package (`make package`, unless fresh) into `dir`, as a user's download. */
+export async function downloadPackage(dir: string): Promise<void> {
+    await withPackageLock(async () => {
+        await packageIfStale();
+        mkdirSync(dir, { recursive: true });
+        copyFileSync(PACKAGE_ARCHIVE, path.join(dir, path.basename(PACKAGE_ARCHIVE)));
+    });
 }
 
 /**
