@@ -5,7 +5,10 @@
 // (stage.ts), sets it up, and films stills and clips with real windows, key
 // presses and drags. A take's name is its file's in docs/images/.
 
-import { addToPanel, windowByCaption, type Modifier, type ProbeWindow, type Rect } from "../harness/index.js";
+import {
+    A11Y_ENV, a11yApp, a11yBus, addToPanel, eventually, extentsOf, findA11y, showing, windowByCaption,
+    type A11yNode, type Modifier, type ProbeWindow, type Rect,
+} from "../harness/index.js";
 import { APPLET_ID } from "../harness/package.js";
 import { SETTINGS_PAGE } from "../../src/applet/main.js";
 import type { DemoWindowOptions } from "./demo.js";
@@ -400,6 +403,86 @@ export const SCENARIOS: Scenario[] = [
                 await clip.press("Y", ["Meta"], 1000);
                 await clip.press("Y", ["Meta"], 1200);
             });
+        },
+    },
+    {
+        // The README's Installing and Turning it on sections. Tessellate is
+        // downloaded but not installed. The clip opens System Settings from the
+        // application launcher and goes to the KWin Scripts page. There it
+        // installs the file from ~/Downloads, ticks Tessellate and applies,
+        // and every window tiles, System Settings too.
+        name: "installing",
+        takes: ["installing"],
+        stage: {
+            name: "installing", width: 1024, height: 800, plasma: true, tessellate: false, downloaded: true,
+            // The accessibility bus finds the controls to click. Without the
+            // Plasma session's variables, the apps don't use Plasma's dialogs
+            // and the KWin Scripts list draws no checkboxes.
+            extraEnv: { ...A11Y_ENV, XDG_CURRENT_DESKTOP: "KDE", KDE_FULL_SESSION: "true", KDE_SESSION_VERSION: "6" },
+            // A blinking text cursor in the search fields would keep the screen from settling.
+            kdeglobals: ["[KDE]", "CursorBlinkRate=0"],
+        },
+        async run(stage) {
+            await stage.open({ ...EDITOR, width: 440, height: 340 });
+            await stage.open({ ...TERMINAL, width: 400, height: 260 });
+            const a11y = await a11yBus(stage.session);
+            const app = async (name: string): Promise<A11yNode> => {
+                let found: A11yNode | undefined;
+                await eventually(`${name} on the accessibility bus`, async () => (found = await a11yApp(a11y, name)) !== undefined, 60_000);
+                return found!;
+            };
+            // A control's rectangle on screen. Its extents are relative to the
+            // client area of its window, except for plasmashell's, which
+            // knows where its windows are.
+            const control = async (what: string, from: A11yNode, match: (n: A11yNode) => boolean, window?: (w: ProbeWindow) => boolean): Promise<Rect> => {
+                let found: A11yNode | undefined;
+                await eventually(what, async () => (found = await findA11y(a11y, from, (n) => match(n) && showing(n), { under: showing })) !== undefined, 30_000);
+                const e = await extentsOf(a11y, found!);
+                const client = window === undefined ? { x: 0, y: 0 } : stage.probe.latest().windows.find(window)!.client;
+                return { x: Math.round(client.x) + e.x, y: Math.round(client.y) + e.y, width: e.width, height: e.height };
+            };
+            const named = (role: string, name: string) => (n: A11yNode) => n.role === role && n.name === name;
+            const find = (from: A11yNode, role: string, name: string, window?: (w: ProbeWindow) => boolean) => control(`${role} "${name}"`, from, named(role, name), window);
+            const centre = (r: Rect) => ({ x: r.x + Math.round(r.width / 2), y: r.y + Math.round(r.height / 2) });
+            const isSettings = (w: ProbeWindow) => w.resourceClass === "systemsettings";
+            const isDialog = (w: ProbeWindow) => isSettings(w) && w.caption.startsWith("Import KWin Script");
+            const main = (w: ProbeWindow) => isSettings(w) && !isDialog(w);
+            const shell = await app("plasmashell");
+            const launcher = await control("the application launcher", shell, (n) => n.name === "Application Launcher");
+            await stage.clip("installing", stage.screen, async (clip) => {
+                await clip.hold(600);
+                await clip.click(centre(launcher), 400);
+                await clip.type("settings", 400);
+                await clip.press("Return", [], 0);
+                await stage.until((s) => s.windows.some((w) => isSettings(w) && w.caption.endsWith("System Settings")), "System Settings");
+                await stage.settle();
+                await clip.hold(500);
+                const settings = await app("systemsettings");
+                // Window Management is further down the sidebar.
+                const sidebar = await find(settings, "list item", "Keyboard", main);
+                await clip.scroll(centre(sidebar), 5, 400);
+                // The list items scrolled into view aren't on the accessibility
+                // bus, but their section's heading is: Window Management is the
+                // third item under it, each item as tall as Keyboard's.
+                const heading = await control("the heading Apps & Windows", settings, (n) => n.role === "heading" && n.name.replace(/\s+/g, " ") === "Apps Windows", main);
+                await clip.click({ x: sidebar.x + Math.round(sidebar.width / 2), y: heading.y + heading.height + Math.round(2.5 * sidebar.height) }, 500);
+                await clip.click(centre(await find(settings, "list item", "KWin Scripts", main)), 500);
+                await clip.click(centre(await find(settings, "push button", "Install from File…", main)), 500);
+                await stage.until((s) => s.windows.some(isDialog), "the file dialog");
+                // The dialog opens in the home folder. Return opens the selected Downloads folder.
+                await clip.click(centre(await find(settings, "tree item", "Downloads", isDialog)), 300);
+                await clip.press("Return", [], 400);
+                await clip.click(centre(await find(settings, "tree item", "tessellate.kwinscript", isDialog)), 400);
+                await clip.click(centre(await find(settings, "push button", "Open", isDialog)), 800);
+                // The checkbox is at the start of Tessellate's row.
+                const row = await find(settings, "check box", "Tessellate", main);
+                await clip.click({ x: row.x + 20, y: row.y + Math.round(row.height / 2) }, 500);
+                // Every window tiles, System Settings too, and the clip ends once all of them have settled.
+                await clip.click(centre(await find(settings, "push button", "Apply", main)), 0);
+                await stage.until((s) => s.windows.filter((w) => w.normal && w.tile).length === 3, "all three windows tiled");
+                await stage.settle();
+                await clip.hold(2000);
+            }, { cursor: true });
         },
     },
     {
