@@ -37,6 +37,9 @@ export interface WindowFacts {
     resizeable: boolean;
     /** An input method's panel (a virtual keyboard). */
     inputMethod: boolean;
+    /** Kept out of the taskbar and out of the window switcher (Alt+Tab): both for a shell surface such as Plasma's panel settings (KWIN-NOTES.md 208). */
+    skipTaskbar: boolean;
+    skipSwitcher: boolean;
     /** 0 to 1; an X11 client's _NET_WM_WINDOW_OPACITY, known when the window is added (KWIN-NOTES.md 171). */
     opacity: number;
 }
@@ -91,6 +94,8 @@ export function classify(f: WindowFacts, floatingClasses: readonly string[] = []
     if (f.dialog) return { kind: "float", why: "a dialog" };
     // Wayland dialogs are never dialog-type; they are transient (KWIN-NOTES.md 18).
     if (f.transient) return { kind: "float", why: "transient for another window" };
+    // Plasma's panel settings is a normal toplevel with no parent KWin knows, placed by plasmashell over its panel (KWIN-NOTES.md 208). Both flags, as an app may hide from one of them alone.
+    if (f.skipTaskbar && f.skipSwitcher) return { kind: "float", why: "kept out of the taskbar and the window switcher: a shell surface (Plasma's panel settings)" };
     if (!f.normalWindow) return { kind: "float", why: "not a normal window (utility, menu, ...)" };
     if (isFixedSize(f)) return { kind: "float", why: "fixed size" };
     // The engine keeps a window in one tree per activity (PLAN.md, Activities).
@@ -129,6 +134,8 @@ export function factsOf(w: Window): WindowFacts {
         moveableAcrossScreens: w.moveableAcrossScreens,
         resizeable: w.resizeable,
         inputMethod: w.inputMethod,
+        skipTaskbar: w.skipTaskbar,
+        skipSwitcher: w.skipSwitcher,
         opacity: w.opacity,
     };
 }

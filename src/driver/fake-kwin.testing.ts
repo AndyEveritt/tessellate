@@ -146,6 +146,9 @@ export interface FakeWindowType {
     moveableAcrossScreens: boolean;
     resizeable: boolean;
     inputMethod: boolean;
+    /** Kept out of the taskbar and the window switcher: both for Plasma's panel settings (KWIN-NOTES.md 208). */
+    skipTaskbar: boolean;
+    skipSwitcher: boolean;
 }
 
 const NORMAL_WINDOW: FakeWindowType = {
@@ -153,6 +156,7 @@ const NORMAL_WINDOW: FakeWindowType = {
     transient: false, specialWindow: false, popupWindow: false, minSize: { width: 150, height: 150 },
     maxSize: { width: 2147483647, height: 2147483647 }, pid: 1000, resourceClass: "fake", resourceName: "fake",
     moveable: true, moveableAcrossScreens: true, resizeable: true, inputMethod: false,
+    skipTaskbar: false, skipSwitcher: false,
 };
 
 /** The lock screen's greeter: a client KWin started itself, on every desktop, placed by KWin (KWIN-NOTES.md 164). */
@@ -181,6 +185,8 @@ class FakeWindow {
     readonly transientChanged = new FakeSignal<() => void>();
     readonly opacityChanged = new FakeSignal<(window: Window, oldOpacity: number) => void>();
     readonly decorationPolicyChanged = new FakeSignal<() => void>();
+    readonly skipTaskbarChanged = new FakeSignal<() => void>();
+    readonly skipSwitcherChanged = new FakeSignal<() => void>();
     /** The height of the title bar KWin draws for it (FakeWindowOptions.titleBar); 0: none (it draws its own, or none). */
     titleBar = 0;
     /** The client size the client takes for one asked for (FakeWindowOptions.keeps); null: the one asked for. */
@@ -193,6 +199,8 @@ class FakeWindow {
     private keepAboveValue = false;
     private keepBelowValue = false;
     private opacityValue = 1;
+    private skipTaskbarValue = false;
+    private skipSwitcherValue = false;
     /** During an interactive move or resize (KWIN-NOTES.md 30). */
     move = false;
     resize = false;
@@ -268,6 +276,20 @@ class FakeWindow {
         const old = this.opacityValue;
         this.opacityValue = Math.min(Math.max(o, 0), 1);
         if (this.opacityValue !== old) this.opacityChanged.emit(this.api, old);
+    }
+
+    /** Window::setSkipTaskbar and setSkipSwitcher: the client's hint or the user's choice, with a signal on a change. */
+    get skipTaskbar(): boolean { return this.skipTaskbarValue; }
+    set skipTaskbar(b: boolean) {
+        if (b === this.skipTaskbarValue) return;
+        this.skipTaskbarValue = b;
+        this.skipTaskbarChanged.emit();
+    }
+    get skipSwitcher(): boolean { return this.skipSwitcherValue; }
+    set skipSwitcher(b: boolean) {
+        if (b === this.skipSwitcherValue) return;
+        this.skipSwitcherValue = b;
+        this.skipSwitcherChanged.emit();
     }
 
     get frameGeometry(): QRect { return this.frame.toQRect(); }

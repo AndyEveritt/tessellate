@@ -554,6 +554,9 @@ export class Controller {
         on(w.outputChanged, "outputChanged", () => this.place(t));
         on(w.desktopsChanged, "desktopsChanged", () => this.place(t));
         on(w.activitiesChanged, "activitiesChanged", () => this.place(t));
+        // Either flag can float or tile it (rules.ts: a shell surface), set by its client after it maps or by the user.
+        on(w.skipTaskbarChanged, "skipTaskbarChanged", () => this.place(t));
+        on(w.skipSwitcherChanged, "skipSwitcherChanged", () => this.place(t));
         // A tab shows its member's caption (the tick sends it to the bar).
         on(w.captionChanged, "captionChanged", () => {});
         // What keeps floating windows above tiled ones depends on these (layers.ts).
