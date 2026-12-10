@@ -36,6 +36,8 @@ const SCALE = 1.5;
 const HOLD_MS = 300;
 /** Where the chaos take's snap starts, in ms of playback: on a bar (promo.ts cuts on it). */
 export const SNAP_MS = 2500;
+/** Where the teaser's stacks clip presses Meta+S, ms of playback: its second shot starts there. */
+export const STACK_MS = 4000;
 /** How long a cue shows before its input, in playback ms: shorter than the README's clips (the cue stays up through the result). */
 const CUE_MS = 300;
 /** Every clip's pace. */
@@ -148,20 +150,43 @@ async function stacks(stage: Stage, name: string, move: "Right" | "Up"): Promise
         const alone = leaves(stage.probe.latest()).find((l) => !l.includes("+"))!;
         const other = stage.probe.latest().windows.find((w) => w.caption.endsWith(` ${alone}`))!;
         const tab = { x: Math.round(bar.x + (bar.width * 5) / 6), y: Math.round(bar.y + bar.height / 2) };
-        await clip.drag(tab, [{ x: centre(other.frame).x, y: Math.round(other.frame.y + other.frame.height * 0.8) }], 900, { dropAfterMs: 700 });
+        await clip.drag(tab, [{ x: centre(other.frame).x, y: Math.round(other.frame.y + other.frame.height * 0.8) }], 900);
         // Two tabs left, and two windows tiled on their own.
         await stage.until((s) => leaves(s).map((l) => l.split("+").length).sort().join() === "1,1,2", "a tab dragged out beside the stack");
     }, { ...PACE, cursor: true });
     await stage.park();
 }
 
-/** Monocle on (Plasma's OSD says which window of how many), then unless `short`, the next window and monocle off again. */
+/**
+ * The teaser's short stacks: Meta+U twice, under one cue, selects the active window's group
+ * of two, then of three; Meta+S, on the bar at STACK_MS, stacks them, and
+ * Meta+/ twice shows the other tabs. One clip, cut in two at STACK_MS.
+ */
+async function quickStacks(stage: Stage, name: string): Promise<void> {
+    await stage.clip(take(name), stage.screen, async (clip) => {
+        // Both presses under one cue: Plasma's "windows selected" message takes a while to fade after each.
+        await clip.press("U", ["Meta"], 300, { times: 2, betweenMs: 600 });
+        const wait = STACK_MS - CUE_MS - playback(clip, stage);
+        if (wait < 0) throw new Error(`the selection took ${-wait} ms too long before the stack`);
+        await clip.hold(wait);
+        await clip.press("S", ["Meta"], 500);
+        await stage.until((s) => leaves(s).map((l) => l.split("+").length).sort().join() === "1,3", "three windows stacked, the fourth beside them");
+        for (let i = 0; i < 2; i++) await clip.press(SLASH, ["Meta"], 700);
+    }, PACE);
+}
+
+/**
+ * Monocle on (Plasma's OSD says which window of how many), then unless
+ * `short`, the previous window (Meta+?) and monocle off again. Previous, not
+ * next: the floating shot floats the window it ends on, and Meta+F tiles that
+ * window again beside the one focused before it, which should have room.
+ */
 async function monocle(stage: Stage, name: string, short = false): Promise<void> {
     await stage.clip(take(name), stage.screen, async (clip) => {
         await clip.hold(200);
         await clip.press("M", ["Meta"], 700);
         if (short) return;
-        await clip.press(SLASH, ["Meta"], 600);
+        await clip.press(SLASH, ["Meta", "Shift"], 600);
         await clip.press("M", ["Meta"], 500);
     }, PACE);
 }
@@ -236,7 +261,7 @@ const DESKTOP: PromoScene = {
             const moved = stage.window(FILES.title);
             const target = stage.window(TERMINAL.title);
             const to = { x: Math.round(target.frame.x + target.frame.width * 0.8), y: centre(target.frame).y };
-            await clip.drag(titleBar(moved), [to], 500, { dropAfterMs: 400 });
+            await clip.drag(titleBar(moved), [to], 500);
             await layout("row[col[Editor, row[Terminal, Files]], Notes]");
             await stage.settle();
             // The border between the left column and the Notes, dragged right: the column grows, the Notes shrinks.
@@ -255,9 +280,13 @@ const DESKTOP: PromoScene = {
 
         await stage.clip(take("floating"), stage.screen, async (clip) => {
             await clip.hold(200);
+            const s0 = stage.probe.latest();
             await clip.press("F", ["Meta"], 400);
             await clip.press("Left", ["Meta", "Shift"], HOLD_MS, { times: 3, betweenMs: 80 });
             await clip.press("F", ["Meta"], 500);
+            // Tiled again with room: no window under a quarter of the screen's width.
+            const floated = s0.activeWindow;
+            await stage.until((s) => tiled(s).some((w) => w.id === floated) && tiled(s).every((w) => w.frame.width >= stage.screen.width / 4), "the window tiled again, every tiled window at least a quarter of the screen wide");
         }, PACE);
 
         await stage.clip(take("title-bars"), stage.screen, async (clip) => {
@@ -402,11 +431,11 @@ const ULTRAWIDE: PromoScene = {
 /** The teaser's session, square: chaos and the snap, stacks, monocle on (and left on), and new windows on desktop 2. */
 const SQUARE_DESKTOP: PromoScene = {
     name: "square",
-    takes: ["chaos-square", "stacks-square-select", "stacks-square", "monocle-square", "new-windows-square"].map(take),
+    takes: ["chaos-square", "stacks-square", "monocle-square", "new-windows-square"].map(take),
     stage: { name: take("square"), ...SQUARE, scale: SCALE, plasma: true, desktops: 2, kwinrc: NO_MINIMISE_ANIMATION },
     async run(stage) {
         await chaos(stage, "chaos-square");
-        await stacks(stage, "stacks-square", "Up");
+        await quickStacks(stage, "stacks-square");
         await monocle(stage, "monocle-square", true);
         await newDesktop(stage, "new-windows-square", [SECOND_TERMINAL, SECOND_NOTES]);
     },
