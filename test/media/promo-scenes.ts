@@ -29,8 +29,8 @@ const SCALE = 1.5;
 const HOLD_MS = 300;
 /** Where the chaos clip's snap starts, in ms of playback: on a bar (promo.ts cuts on it). */
 export const SNAP_MS = 4000;
-/** How long a cue shows before its input (stage.ts's CUE_MS). */
-const CUE_MS = 450;
+/** How long a cue shows before its input, in playback ms: shorter than the README's clips (the cue stays up through the result). */
+const CUE_MS = 300;
 
 const SECOND_TERMINAL: DemoWindowOptions = { kind: "terminal", title: "~/tessellate/src — Terminal" };
 const SECOND_NOTES: DemoWindowOptions = { kind: "notes", title: "Ideas — Notes" };
@@ -90,7 +90,7 @@ function chaos(name: string, size: { width: number; height: number }): PromoScen
             await stage.clip(clipName, stage.screen, async (clip) => {
                 await clip.hold(SNAP_MS - CUE_MS);
                 await clip.press("Y", ["Meta"], 1500);
-            });
+            }, { cueMs: CUE_MS });
         },
     };
 }
@@ -104,8 +104,8 @@ function tiling(name: string, size: { width: number; height: number }, windows: 
             await stage.clip(clipName, stage.screen, async (clip) => {
                 await clip.hold(300);
                 for (const w of windows) await newWindow(clip, stage, w, 150);
-                await clip.hold(600);
-            }, { holdMs: HOLD_MS });
+                await clip.hold(300);
+            }, { holdMs: HOLD_MS, cueMs: CUE_MS });
         },
     };
 }
@@ -134,12 +134,12 @@ function stacks(name: string, size: { width: number; height: number }, drop: boo
                     // The Files by its title bar onto the stack's middle: it becomes the stack's third tab.
                     const notes = stage.window(NOTES.title).frame;
                     const middle = { x: Math.round(notes.x + notes.width / 2), y: Math.round(notes.y + notes.height / 2) };
-                    await clip.drag(titleBar(stage.window(FILES.title)), [middle], HOLD_MS, { dropAfterMs: 400 });
+                    await clip.drag(titleBar(stage.window(FILES.title)), [middle], HOLD_MS, { dropAfterMs: 300 });
                     await stage.park();
                 }
-                await clip.press("M", ["Meta"], 900);
-                await clip.press("M", ["Meta"], 600);
-            }, { holdMs: HOLD_MS, cursor: drop });
+                await clip.press("M", ["Meta"], 700);
+                await clip.press("M", ["Meta"], 400);
+            }, { holdMs: HOLD_MS, cueMs: CUE_MS, cursor: drop });
         },
     };
 }
@@ -163,7 +163,7 @@ export const PROMO_SCENES: PromoScene[] = [
                 await clip.press("Right", ["Meta", "Shift"]);
                 await clip.press("O", ["Meta"]);
                 await clip.press("Right", resize, HOLD_MS, { times: 2, betweenMs: 150 });
-            }, { holdMs: HOLD_MS });
+            }, { holdMs: HOLD_MS, cueMs: CUE_MS });
         },
     },
     {
@@ -181,8 +181,8 @@ export const PROMO_SCENES: PromoScene[] = [
                 // The split between the Editor and the Notes, dragged to the left.
                 const [left, right] = [stage.window(EDITOR.title).frame, stage.window(NOTES.title).frame];
                 const edge = { x: Math.round((left.x + left.width + right.x) / 2), y: Math.round(right.y + right.height * 0.6) };
-                await clip.drag(edge, [{ x: edge.x - 160, y: edge.y }], 600, { steps: 16, stepMs: 35 });
-            }, { holdMs: HOLD_MS, cursor: true });
+                await clip.drag(edge, [{ x: edge.x - 160, y: edge.y }], 400, { steps: 16, stepMs: 35 });
+            }, { holdMs: HOLD_MS, cueMs: CUE_MS, cursor: true });
         },
     },
     stacks("stacks", WIDE, true),
@@ -196,8 +196,8 @@ export const PROMO_SCENES: PromoScene[] = [
                 await clip.hold(300);
                 await clip.press("F", ["Meta"], 400);
                 await clip.press("Left", ["Meta", "Shift"], HOLD_MS, { times: 3, betweenMs: 120 });
-                await clip.press("F", ["Meta"], 700);
-            }, { holdMs: HOLD_MS });
+                await clip.press("F", ["Meta"], 500);
+            }, { holdMs: HOLD_MS, cueMs: CUE_MS });
         },
     },
     {
@@ -219,7 +219,7 @@ export const PROMO_SCENES: PromoScene[] = [
                 await clip.hold(300);
                 await clip.press("Right", ["Meta", "Shift"], 500);
                 await clip.press("Left", ["Meta", "Shift"], 500);
-            }, { holdMs: HOLD_MS });
+            }, { holdMs: HOLD_MS, cueMs: CUE_MS });
         },
     },
     {
@@ -231,7 +231,7 @@ export const PROMO_SCENES: PromoScene[] = [
                 await clip.hold(300);
                 for (const w of [EDITOR, TERMINAL, NOTES]) await newWindow(clip, stage, w, 150);
                 await clip.hold(500);
-            }, { holdMs: HOLD_MS });
+            }, { holdMs: HOLD_MS, cueMs: CUE_MS });
         },
     },
     {
@@ -255,8 +255,8 @@ export const PROMO_SCENES: PromoScene[] = [
                 await clip.click(at, 500);
                 await tiled(3);
                 await stage.park();
-                await clip.press("J", ["Meta", "Alt"], 1500);
-            }, { holdMs: HOLD_MS, cursor: true });
+                await clip.press("J", ["Meta", "Alt"], 1200);
+            }, { holdMs: HOLD_MS, cueMs: CUE_MS, cursor: true });
         },
     },
     chaos("chaos-square", SQUARE),

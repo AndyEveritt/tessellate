@@ -326,11 +326,11 @@ export class Stage {
     }
 
     /** Films a clip of the area: `body` holds frames and records actions on the Clip it is given. */
-    async clip(name: string, area: Rect, body: (clip: Clip) => Promise<void>, opts: { cursor?: boolean; holdMs?: number } = {}): Promise<void> {
+    async clip(name: string, area: Rect, body: (clip: Clip) => Promise<void>, opts: { cursor?: boolean; holdMs?: number; cueMs?: number } = {}): Promise<void> {
         if (this.recordingClip) throw new Error("clips don't nest");
         this.recordingClip = true;
         rmSync(path.join(WORK_DIR, name), { recursive: true, force: true });
-        const clip = new Clip(this, name, area, opts.cursor ?? false, opts.holdMs ?? HOLD_MS);
+        const clip = new Clip(this, name, area, opts.cursor ?? false, opts.holdMs ?? HOLD_MS, opts.cueMs ?? CUE_MS);
         try {
             await this.settle(area);
             await body(clip);
@@ -351,6 +351,8 @@ export class Clip {
         private readonly stage: Stage, readonly name: string, readonly area: Rect, private readonly cursor: boolean,
         /** How long a step's result shows before the next cue, unless the step says. */
         readonly holdMs = HOLD_MS,
+        /** How long a cue shows before its input. */
+        readonly cueMs = CUE_MS,
     ) {
         this.dir = path.join(WORK_DIR, name, "frames");
     }
@@ -432,11 +434,11 @@ export class Clip {
     /**
      * Shows at the bottom of the screen what causes the next change, instead
      * of any cue before (make.ts lays cue.qml's picture over the frames),
-     * and holds CUE_MS before it.
+     * and holds the clip's cueMs (CUE_MS unless it says) before it.
      */
     async cue(cue: Cue): Promise<void> {
         this.segments.push({ kind: "cue", cue });
-        await this.hold(CUE_MS);
+        await this.hold(this.cueMs);
     }
 
     /** Records `action` and what follows until the screen has settled, then holds the result for `holdMs`. */

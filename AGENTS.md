@@ -31,6 +31,7 @@ The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`; to l
 | `make dev` | Builds and (re)loads Tessellate into the running `make session` | seconds |
 | `make shortcuts-doc` | Regenerates `docs/plasma-shortcuts.md`, Plasma's default shortcuts, from a headless Plasma session (spike S5) | ~1 min |
 | `make media` | Films the README's screenshots and GIFs, `docs/images/`, in headless KWin sessions (below); `ONLY=stacks` for one | ~4 min |
+| `make promo` | Films and cuts the release video into `test-artifacts/promo/` (`test/media/promo.ts`): `tessellate-1.0.mp4` and a square teaser, cut on a 120 BPM grid; `ONLY=scene` films just that scene, `REUSE=1` only cuts again | ~8 min |
 | `make hw-check` | Guided checks on a real Plasma desktop, outside the container (below) | ~20 min |
 | `make clean` | Removes `build/`, `test-artifacts/` and `node_modules/` | seconds |
 
