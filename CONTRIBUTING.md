@@ -36,6 +36,8 @@ make install   # the Node packages
 make ci        # everything CI runs: typecheck, lint, package, unit and integration tests
 ```
 
+The container also fetches KWin's source for its KWin, and `make kwin-source` prints its folder, fetching it first if it is missing. Its `src/scripting/*.h` files say what a KWin script can do, more completely than the `kwin-api` typings.
+
 ## Make targets
 
 The ones you use most; [AGENTS.md](AGENTS.md#commands) lists them all.

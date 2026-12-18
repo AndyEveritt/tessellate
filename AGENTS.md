@@ -11,6 +11,8 @@ Tessellate is a COSMIC-style tiling KWin script for Plasma 6.7+ (`docs/kde-versi
 
 Work inside the devcontainer (`.devcontainer/`). It has KWin, Qt 6, Node and everything the tests need. Outside it, integration tests are skipped; inside it (`TESSELLATE_REQUIRE_KWIN=1`) a missing KWin is a failure. Older Plasma versions run in roots of their own inside it (Older Plasma versions, below).
 
+KWin's source for the installed KWin is in the checkout's `test-artifacts/.build/kwin-src/v<version>/` (for example `v6.8.3`), shared by its worktrees. The container fetches it when it is created, and `make kwin-source` fetches it if it is missing and prints the folder (in an older Plasma's root, `python3 tools/plasma_root.py run 6.7 -- python3 tools/kwin_source.py` fetches that KWin's). Its `src/scripting/*.h` files, above all `workspace_wrapper.h`, are the authority on what a script can do. The `kwin-api` typings in `node_modules` are incomplete and sometimes wrong, so a member missing from them is no evidence that KWin lacks it. Check the header, and cite the source at the installed version's tag in `KWIN-NOTES.md`.
+
 The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`; to load it at boot, add `udmabuf` to `/etc/modules-load.d/udmabuf.conf`). Without it KWin finds no render device and quits at startup.
 
 ## Commands
@@ -33,6 +35,7 @@ The host needs the `udmabuf` kernel module loaded (`sudo modprobe udmabuf`; to l
 | `make media` | Films the README's screenshots and GIFs, `docs/images/`, in headless KWin sessions (below); `ONLY=stacks` for one | ~4 min |
 | `make promo` | Films and cuts the release video into `test-artifacts/promo/` (`test/media/promo.ts`): `tessellate-1.0.mp4` and a square teaser, cut on a 120 BPM grid; `ONLY=scene` films just that scene, `REUSE=1` only cuts again, and `MUSIC=1` adds four music tracks to both videos, in `promo/music/` (`test/media/music.ts`, with fluidsynth) | ~8 min |
 | `make hw-check` | Guided checks on a real Plasma desktop, outside the container (below) | ~20 min |
+| `make kwin-source` | Fetches KWin's source for the installed KWin, if it is missing, and prints its folder (Environment, above) | seconds |
 | `make clean` | Removes `build/`, `test-artifacts/` and `node_modules/` | seconds |
 
 Run `make test` and `make lint` after every change and `make itest` before opening a PR. A change that touches only documentation or CI workflows (`.github/`) needs only `make lint`, because it can't change what the tests see. This doesn't cover `docs/plasma-shortcuts.md`, which tests read. Any other change needs the tests too.

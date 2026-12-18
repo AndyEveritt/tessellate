@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Installs the Node dependencies and reports the toolchain (postCreateCommand)."""
+"""Installs the Node dependencies, fetches KWin's source for the installed KWin
+(tools/kwin_source.py) and reports the toolchain (postCreateCommand)."""
 
 import subprocess
 import sys
@@ -24,14 +25,26 @@ def version(*command: str) -> str:
     return done.stdout.strip()
 
 
+def kwin_source() -> str:
+    """The folder of KWin's source, fetched if needed. Without the network the
+    container is still usable, so a failure is only a warning."""
+    done = subprocess.run([sys.executable, str(REPO / "tools/kwin_source.py")], stdout=subprocess.PIPE, text=True, check=False)
+    if done.returncode != 0:
+        print("Warning: KWin's source wasn't fetched (see above); 'make kwin-source' tries again.", file=sys.stderr)
+        return "NOT FETCHED"
+    return done.stdout.strip()
+
+
 def main() -> None:
     lock = REPO / "package-lock.json"
     subprocess.run(["npm", "ci" if lock.is_file() else "install"], cwd=REPO, check=True)
+    source = kwin_source()
 
     print()
     print("Toolchain:")
     print(f"  node        {version('node')}")
     print(f"  kwin        {version('kwin_wayland')}")
+    print(f"  kwin source {source}")
     print(f"  qml runtime {resolve_qml() or 'NOT FOUND'}")
     print()
     print("Next: 'make test' (unit), 'make itest' (headless KWin), 'npm run session -- --probe' (manual session).")
