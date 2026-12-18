@@ -465,6 +465,16 @@ soon as the page saves them (contents/ui/Config.qml).
        </widget>
       </item>
       <item row="11" column="1">
+       <widget class="QCheckBox" name="kcfg_dynamicDesktops">
+        <property name="text">
+         <string>Moving a window past the edge of the desktop grid adds &amp;new desktops</string>
+        </property>
+        <property name="toolTip">
+         <string>Meta+Ctrl+Shift+arrows with no desktop that way: a new column or row of desktops is added on that side, and the window goes to the new desktop. Added on the left or top, the desktops are numbered again from there.</string>
+        </property>
+       </widget>
+      </item>
+      <item row="12" column="1">
        <widget class="QCheckBox" name="kcfg_pointerFollowsFocus">
         <property name="text">
          <string>Move the &amp;pointer to the focused window</string>
@@ -474,7 +484,7 @@ soon as the page saves them (contents/ui/Config.qml).
         </property>
        </widget>
       </item>
-      <item row="12" column="1">
+      <item row="13" column="1">
        <widget class="QCheckBox" name="kcfg_hideTitleBars">
         <property name="text">
          <string>Hide the &amp;title bars of tiled windows</string>
@@ -484,7 +494,7 @@ soon as the page saves them (contents/ui/Config.qml).
         </property>
        </widget>
       </item>
-      <item row="13" column="1">
+      <item row="14" column="1">
        <widget class="QLabel" name="titleBarsNote">
         <property name="text">
          <string>Without a title bar, Meta+drag still moves a window, and the focus border shows which one is active. Windows that draw their own title bar keep it.</string>

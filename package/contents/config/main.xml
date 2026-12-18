@@ -67,6 +67,10 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <label>Moving a window past the edge of the layout moves it to the next screen</label>
             <default>false</default>
         </entry>
+        <entry name="dynamicDesktops" type="Bool">
+            <label>Moving a window past the edge of the desktop grid adds a column or row of desktops</label>
+            <default>false</default>
+        </entry>
         <entry name="pointerFollowsFocus" type="Bool">
             <label>Move the pointer to the focused window</label>
             <default>false</default>

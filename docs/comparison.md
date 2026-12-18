@@ -35,6 +35,7 @@ Each of these is a KWin script: you install it in System Settings → Window Man
 | Rearranging with the mouse | Drag a window by its title bar: the others make room as you go, Escape cancels | Drag a window by its title bar; a setting picks whether it then tiles, retiles or floats | Drag a window by its title bar, with an optional preview | Dragging floats the window |
 | Resizing | Keys, or drag the edge between windows | Keys, or the Meta+T editor | Keys, or drag a window's edge | Column width and window height with keys, preset widths |
 | Floating windows | Meta+F; dialogs and fixed-size windows float by default; float apps by class; move and resize with keys | Toggle per window; float by class or title, with regular expressions | Toggle per window or all; float by class, title or role; float size and placement options | Toggle per window; window rules |
+| Adding desktops as you need them | An option: moving a window past the edge of the desktop grid adds a column or row of desktops there (empty ones aren't removed yet) | Not documented | Not documented | Not documented |
 | Several screens | Yes; focus and windows cross screens | Yes | Yes; windows that don't fit can overflow to another screen or desktop | No: one screen at a time |
 | Focus highlight | Its own border, in your accent colour with Breeze's corners, or dim the other windows, or both | No | No | Off-screen windows can be dimmed |
 | Hiding title bars | Yes, for tiled windows (tabs included); each gets its title bar back as it floats, when tiling goes off and when Tessellate stops | Yes, by tiled, active or floating windows | Yes, for tiled windows | No |
@@ -57,6 +58,7 @@ Each of these is a KWin script: you install it in System Settings → Window Man
 - Its own focus border, matching your accent colour and Breeze's corners.
 - Asking before it takes Plasma's keys, and keeping Plasma's quick tiling on those keys wherever Tessellate isn't tiling.
 - Putting back your own Meta+T tile layouts when it stops.
+- Adding desktops as you move windows past the last one, an option.
 
 ### What the others do that Tessellate doesn't
 
@@ -80,6 +82,7 @@ These aren't Plasma add-ons: each is a whole desktop, or a compositor or window 
 | How it tiles | Automatic: a new window splits the active one | Automatic, turned on per workspace: a new window splits the active one | Automatic, with the dwindle or master layout; plugins add others | By hand: you choose where the next window splits | By hand, as Sway | Scrollable columns |
 | Tabs | Stacks | Stacks | Groups, with a tab bar | Tabbed and stacked containers | Tabbed and stacked containers | Tabbed columns |
 | Floating windows | Yes | Yes | Yes | Yes, and a scratchpad | Yes, and a scratchpad | Yes |
+| Workspaces added as you need them | An option: moving a window past the edge of the desktop grid adds desktops; empty ones aren't removed yet | Yes, and empty ones are removed | Yes, and empty ones are removed | Yes, and empty ones are removed | Yes, and empty ones are removed | Yes, always one empty at the end |
 | Drag and drop to rearrange | Yes, with a preview | Yes, with a preview | Yes | Yes | Yes | Yes |
 | Animations | With the Geometry Change effect | Yes | Yes, highly configurable | No | No | Yes |
 | Configured with | System Settings and a panel applet | Its settings app | A text file | A text file | A text file | A text file |

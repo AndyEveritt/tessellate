@@ -4,7 +4,7 @@
 // The shortcut table and the KWin direction rules it relies on.
 
 import { describe, expect, it } from "vitest";
-import { desktopInDirection, outputInDirection } from "./directions.js";
+import { desktopInDirection, gridGrowth, outputInDirection } from "./directions.js";
 import { SHORTCUTS } from "./shortcuts.js";
 
 describe("SHORTCUTS", () => {
@@ -63,5 +63,36 @@ describe("desktopInDirection (KWin's VirtualDesktopManager::toLeft and the rest)
         // From 3, down is the empty cell under it: KWin keeps going, and wraps back to 3, so nowhere.
         expect([desktopInDirection(d, 3, "3", "down", false), desktopInDirection(d, 3, "3", "down", true)]).toEqual([null, null]);
         expect(desktopInDirection(["1"], 1, "1", "left", true)).toBe(null);
+    });
+});
+
+describe("gridGrowth (dynamic desktops: a new column or row of Plasma's grid)", () => {
+    /** The grid after the growth: the old desktops (letters) where they were, the new ones as "+", row by row. */
+    const grown = (rows: string[], dir: "left" | "right" | "up" | "down"): string[] | null => {
+        const old = rows.join("").split("");
+        const g = gridGrowth(old.length, { width: rows[0]!.length, height: rows.length }, dir, 25);
+        if (!g) return null;
+        const list = old.slice();
+        for (const at of g.positions) list.splice(at, 0, "+");
+        const width = list.length / g.rows;
+        return Array.from({ length: g.rows }, (_, r) => list.slice(r * width, (r + 1) * width).join(""));
+    };
+
+    it("adds a desktop at the end or start of each row, or a whole row at the bottom or top, every desktop keeping its place", () => {
+        expect(grown(["abc"], "right")).toEqual(["abc+"]);
+        expect(grown(["abcd"], "down")).toEqual(["abcd", "++++"]);
+        expect(grown(["abc", "def"], "right")).toEqual(["abc+", "def+"]);
+        expect(grown(["abc", "def"], "left")).toEqual(["+abc", "+def"]);
+        expect(grown(["abc", "def"], "up")).toEqual(["+++", "abc", "def"]);
+        expect(grown(["a"], "down")).toEqual(["a", "+"]);
+        expect(grown(["a"], "left")).toEqual(["+a"]);
+        expect(gridGrowth(6, { width: 3, height: 2 }, "right", 25)).toEqual({ positions: [3, 7], rows: 2 });
+    });
+
+    it("adds nothing to a grid that isn't full, or past the most desktops KWin has", () => {
+        expect(gridGrowth(5, { width: 3, height: 2 }, "right", 25)).toBe(null);
+        // KWin's rows can outnumber the rows its desktops fill: 4 desktops in 3 rows are 2 wide, the third row empty.
+        expect(gridGrowth(4, { width: 2, height: 3 }, "down", 25)).toBe(null);
+        expect([gridGrowth(24, { width: 12, height: 2 }, "right", 25), gridGrowth(24, { width: 24, height: 1 }, "right", 25)]).toEqual([null, { positions: [24], rows: 1 }]);
     });
 });

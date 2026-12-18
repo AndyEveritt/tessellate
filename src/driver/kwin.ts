@@ -7,7 +7,7 @@
 // surface, and so is the controller, which imports the driver; the lint rule for tile writes (eslint.config.js) still sees these
 // members as kwin-api's.
 
-import type { LayoutDirection, MaximizeMode, Window } from "kwin-api";
+import type { LayoutDirection, MaximizeMode, VirtualDesktop, Window } from "kwin-api";
 import type { QSize, Signal } from "kwin-api/qt";
 
 declare module "kwin-api" {
@@ -61,5 +61,9 @@ declare module "kwin-api/qml" {
         constrain(below: Window, above: Window): void;
         /** Removes that pair's constraint, whoever made it (141). */
         unconstrain(below: Window, above: Window): void;
+        /** The desktop grid's rows; a write lays the grid out again at once, but KWin doesn't save it (KWIN-NOTES.md 210). */
+        desktopGridHeight: number;
+        /** Moves a desktop to position in the desktop list (KWIN-NOTES.md 209). */
+        moveDesktop(desktop: VirtualDesktop, position: number): void;
     }
 }

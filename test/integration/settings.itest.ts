@@ -79,7 +79,7 @@ describeWithKWin("the settings page", () => {
         const values = Object.fromEntries(Object.entries(loaded.widgets).map(([k, w]) => [k, w.value]));
         expect(values).toEqual({
             gap: 8, highlight: 0, borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", matchWindowCorners: true,
-            borderRadius: 8, hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: "", keyboardResizeStep: 48,
+            borderRadius: 8, hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, dynamicDesktops: false, pointerFollowsFocus: false, floatingClasses: "", keyboardResizeStep: 48,
             minimumWindowWidth: 360, minimumWindowWidthUnit: 0, minimumWindowWidthPercent: 25, minimumWindowHeight: 240, minimumWindowHeightUnit: 0, minimumWindowHeightPercent: 25,
             limitWindowWidth: false, maxWindowWidth: 1600, maxWindowWidthUnit: 0, maxWindowWidthPercent: 50,
             limitWindowHeight: false, maxWindowHeight: 1200, maxWindowHeightUnit: 0, maxWindowHeightPercent: 100, debug: false,

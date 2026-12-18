@@ -79,7 +79,10 @@ export interface ProbeState {
     screens: { name: string; geometry: Rect; scale: number }[];
     activeScreen: string | null;
     currentDesktop: string | null;
+    /** In order: Plasma's desktop grid fills its rows with them, row by row. */
     desktops: { id: string; name: string }[];
+    /** Plasma's desktop grid (workspace.desktopGridSize). */
+    desktopGrid: { columns: number; rows: number };
     currentActivity: string;
     activities: string[];
     activeWindow: string | null;
@@ -283,6 +286,8 @@ export interface ProbeActions extends OverlayActions {
     /** Returns the new desktop's id. Default position: the end. */
     createDesktop: { position?: number; name: string };
     removeDesktop: { desktop: string };
+    /** workspace.desktopGridHeight: the desktop grid's rows. */
+    setDesktopRows: { rows: number };
     setDesktop: { desktop: string };
     /** Put a window on these desktops (ids) only; [] = all desktops. */
     setWindowDesktops: { caption: string; desktops: string[] };

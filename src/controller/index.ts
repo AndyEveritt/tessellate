@@ -13,6 +13,7 @@ import { Engine, wsKey, type Command, type EngineOptions, type Extent, type Layo
 import { DEFAULT_HEADER_HEIGHT, Driver, parseHeld, parseHiders, serialiseHeld, type Hiders } from "../driver/index.js";
 import { NO_UI, type Rect, type Ui } from "../ui/index.js";
 import { Actions } from "./actions.js";
+import { DesktopGrid } from "./desktopgrid.js";
 import { Drag, outputAt, type DragHost } from "./drag.js";
 import { DimInactive, dimsInactive, showsBorder, type Effects } from "./highlight.js";
 import { MoveIndicator } from "./indicator.js";
@@ -138,6 +139,8 @@ export class Controller {
     private readonly places: Places;
     private readonly guard: Guard;
     private readonly actions: Actions;
+    /** The desktops the dynamicDesktops setting added (desktopgrid.ts). */
+    private readonly desktopGrid: DesktopGrid;
     private readonly tabBars: TabBarSync;
     private readonly indicator: MoveIndicator;
     private readonly pointer: PointerFollow;
@@ -222,6 +225,7 @@ export class Controller {
         this.engine.setOptions(engineOptions(this.settings));
         this.dim = this.dimFor(this.settings);
         this.places = new Places(workspace);
+        this.desktopGrid = new DesktopGrid(workspace);
         this.clock = options.clock ?? { now: () => Date.now(), after: () => {} };
         this.memory = new Memory(options.store ?? null, log);
         const read = (key: string, what: string): string => {
@@ -275,6 +279,7 @@ export class Controller {
             },
             wrapDesktops: () => options.wrapDesktops?.() ?? false,
             moveCrossesScreens: () => this.settings.moveCrossesScreens,
+            growDesktops: (dir) => this.settings.dynamicDesktops && this.desktopGrid.grow(dir),
             resizeStep: () => this.settings.keyboardResizeStep,
             keepingFocus: (f) => this.keepingFocus(f),
             osd: (message) => this.guard.run("osd", () => ui.osd.show(message)),

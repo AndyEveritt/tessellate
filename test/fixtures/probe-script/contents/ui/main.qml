@@ -132,6 +132,7 @@ Item {
             activeScreen: ws.activeScreen ? ws.activeScreen.name : null,
             currentDesktop: ws.currentDesktop ? ws.currentDesktop.id : null,
             desktops: toArray(ws.desktops).map(d => ({ id: d.id, name: d.name })),
+            desktopGrid: { columns: ws.desktopGridSize.width, rows: ws.desktopGridSize.height },
             currentActivity: ws.currentActivity,
             activities: toArray(ws.activities),
             activeWindow: ws.activeWindow ? String(ws.activeWindow.internalId) : null,
@@ -324,6 +325,8 @@ Item {
             return ids().find(id => before.indexOf(id) < 0) || null;
         },
         removeDesktop: a => KWin.Workspace.removeDesktop(desktopById(a.desktop)),
+        // Plasma's desktop grid rows, as the Virtual Desktops page sets them (KWIN-NOTES.md 210).
+        setDesktopRows: a => { KWin.Workspace.desktopGridHeight = a.rows; },
         setDesktop: a => { KWin.Workspace.currentDesktop = desktopById(a.desktop); },
         // Puts a window (an overlay too) on these desktops only; [] = all desktops.
         setWindowDesktops: a => { windowByCaption(a.caption).desktops = a.desktops.map(desktopById); },
@@ -951,6 +954,7 @@ Item {
         function onWindowActivated(window) { root.schedule("windowActivated"); }
         function onCurrentDesktopChanged() { root.schedule("currentDesktopChanged"); }
         function onDesktopsChanged() { root.schedule("desktopsChanged"); }
+        function onDesktopLayoutChanged() { root.schedule("desktopLayoutChanged"); }
         function onCurrentActivityChanged() { root.schedule("currentActivityChanged"); }
         function onActivitiesChanged() { root.schedule("activitiesChanged"); }
         function onScreensChanged() { root.schedule("screensChanged"); }

@@ -15,6 +15,7 @@ function state(seq: number, reason = "change", captions: string[] = []): ProbeSt
         activeScreen: null,
         currentDesktop: null,
         desktops: [],
+        desktopGrid: { columns: 1, rows: 1 },
         currentActivity: "",
         activities: [],
         activeWindow: null,
