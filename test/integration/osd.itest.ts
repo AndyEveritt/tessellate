@@ -68,7 +68,7 @@ describeWithKWin("OSD messages on Plasma's OSD", () => {
         expect(messagesFromPackage(session)).toEqual([]);
     });
 
-    it("with plasmashell, shows tiling on and off, monocle's place, and the selection's size", { timeout: 240_000 }, async () => {
+    it("with plasmashell, shows tiling on and off, monocle's place, the selection's size, and the desktop swapped with", { timeout: 240_000 }, async () => {
         await session.startActivityManager();
         session.spawnClient("plasmashell", []);
         const deadline = Date.now() + 60_000;
@@ -100,6 +100,12 @@ describeWithKWin("OSD messages on Plasma's OSD", () => {
         await shows(SLASH, ["Meta"], "view-fullscreen", "Monocle 1 of 3");
         await screenshot(session, "3-monocle-1-of-3");
         await shows("M", ["Meta"], "view-restore", "Monocle off");
+        // Swap Desktop has no key: triggered as KGlobalAccel would, it names the desktop it swapped with.
+        await probe.invoke("createDesktop", { name: "Desktop 2" });
+        await probe.waitFor((s) => s.desktops.length === 2, { description: "two desktops" });
+        const since = osd.signals.length;
+        await session.invokeShortcut("Tessellate Swap Desktop Right");
+        await osd.waitFor((s) => s.member === "org.kde.osdService.osdText" && s.args[0] === "virtual-desktops" && s.args[1] === "Swapped with Desktop 2", { since, timeoutMs: 30_000, description: 'osdText virtual-desktops "Swapped with Desktop 2"' });
         expect(messagesFromPackage(session)).toEqual([]);
     });
 });
