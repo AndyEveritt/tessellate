@@ -328,6 +328,8 @@ Item {
         // Plasma's desktop grid rows, as the Virtual Desktops page sets them (KWIN-NOTES.md 210).
         setDesktopRows: a => { KWin.Workspace.desktopGridHeight = a.rows; },
         setDesktop: a => { KWin.Workspace.currentDesktop = desktopById(a.desktop); },
+        // With per-output desktops, one screen's current desktop only.
+        setDesktopForScreen: a => { KWin.Workspace.setCurrentDesktopForScreen(desktopById(a.desktop), toArray(KWin.Workspace.screens).find(s => s.name === a.screen)); },
         // Puts a window (an overlay too) on these desktops only; [] = all desktops.
         setWindowDesktops: a => { windowByCaption(a.caption).desktops = a.desktops.map(desktopById); },
         setActivity: a => { KWin.Workspace.currentActivity = a.activity; },

@@ -289,6 +289,8 @@ export interface ProbeActions extends OverlayActions {
     /** workspace.desktopGridHeight: the desktop grid's rows. */
     setDesktopRows: { rows: number };
     setDesktop: { desktop: string };
+    /** workspace.setCurrentDesktopForScreen: with per-output desktops, that screen's only. */
+    setDesktopForScreen: { desktop: string; screen: string };
     /** Put a window on these desktops (ids) only; [] = all desktops. */
     setWindowDesktops: { caption: string; desktops: string[] };
     setActivity: { activity: string };
