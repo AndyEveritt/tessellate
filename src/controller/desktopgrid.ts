@@ -73,7 +73,7 @@ export class DesktopGrid {
 
     /**
      * The name KWin's own Add Desktop gives a new desktop, "Desktop <count +
-     * 1>" (KWIN-NOTES.md 209), or, if a desktop has that name already, the
+     * 1>" (KWIN-NOTES.md 209, 218), or, if a desktop has that name already, the
      * first of "Desktop <count + 2>", … that none has (docs/questions.md Q41).
      */
     private freeName(): string {

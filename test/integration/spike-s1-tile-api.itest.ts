@@ -8,7 +8,7 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-    contains, gvString, KWinSession, openTestWindow, Probe, windowByCaption,
+    contains, eventually, gvString, KWinSession, openTestWindow, Probe, windowByCaption,
     type ProbeState, type ProbeTile, type Rect, type TestWindow,
 } from "../harness/index.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
@@ -359,6 +359,55 @@ describeWithKWin("spike S1: KWin custom-tile API", () => {
             await open("s1-desktop");
             expect(await probe.invoke("manage", { desktop: two, at: [0], caption: "s1-desktop" })).toBe(false);
             await probe.invoke("reset", { desktop: two });
+        });
+
+        it("a tile changed while its desktop isn't current resizes none of its windows, then or once the desktop is shown; a hidden Qt client acks a frame written meanwhile without taking it (KWIN-NOTES.md 215)", async () => {
+            const start = await probe.dump();
+            const one = start.currentDesktop!;
+            const two = start.desktops.find((d) => d.id !== one)!.id;
+            await split([], "h");
+            expect(await split([1], "v")).toEqual([[1, 0], [1, 1]]);
+            const a = await openTestWindow(session, { title: "s1-hidden-a", width: 300, height: 200, trace: true }, probe);
+            windows.push(a);
+            await open("s1-hidden-b");
+            await open("s1-hidden-c");
+            await manage("s1-hidden-a", [0]);
+            await manage("s1-hidden-b", [1, 0]);
+            await manage("s1-hidden-c", [1, 1]);
+            const before = await probe.dump();
+            const frame = (caption: string, s: ProbeState) => windowByCaption(s, caption)!.frame;
+            expect(frame("s1-hidden-a", before)).toEqual({ x: 4, y: 4, width: 794, height: 892 });
+            await probe.invoke("activate", { caption: "s1-hidden-a" });
+            await probe.invoke("setDesktop", { desktop: two });
+            await probe.waitFor((s) => s.currentDesktop === two, { description: "desktop two shown" });
+
+            // Desktop one's left column grows to 0.75 while desktop two is shown.
+            await probe.invoke("setGeometry", { desktop: one, at: [0], rel: col(0, 0.75) });
+            expect((await tree({ desktop: one })).children[0]!.rel.width).toBeCloseTo(0.75, 6);
+            // A frame write sends the hidden window's client a configure for the new size, which it acks
+            // without drawing: it isn't shown (168).
+            const wide = { x: 4, y: 4, width: 1194, height: 892 };
+            await probe.invoke("setFrame", { caption: "s1-hidden-a", rect: wide });
+            await eventually("the configure for the new size", async () => a.configures.some((c) => c.width === wide.width), 10_000);
+            const sent = a.configures.length;
+
+            // Shown again, desktop one's tiles move no window, and KWin's next configure for a, as it
+            // activates it, has the old size: the hidden ack gave the window that size.
+            await probe.invoke("setDesktop", { desktop: one });
+            await probe.waitFor((s) => s.currentDesktop === one, { description: "desktop one shown" });
+            await eventually("a's next configure", async () => a.configures.length > sent, 10_000);
+            expect([...new Set(a.configures.slice(sent).map((c) => c.width))]).toEqual([794]);
+            const shown = await probe.dump();
+            const captions = ["s1-hidden-a", "s1-hidden-b", "s1-hidden-c"];
+            expect(captions.map((c) => frame(c, shown))).toEqual(captions.map((c) => frame(c, before)));
+            expect(shown.tiles[shown.activeScreen!]!.children[0]!.rel.width).toBeCloseTo(0.75, 6);
+
+            // A tile change while the desktop is current moves its windows: b and c take their tiles,
+            // the 0.75 edge included. a, whose tile didn't change, keeps the size it had.
+            await setRel([1, 0], { x: 0.75, y: 0, width: 0.25, height: 0.4 });
+            await placed("s1-hidden-b", [1, 0], { x: 1202, y: 4, width: 394, height: 354 });
+            await placed("s1-hidden-c", [1, 1], { x: 1202, y: 362, width: 394, height: 534 });
+            expect(frame("s1-hidden-a", await probe.dump())).toEqual(frame("s1-hidden-a", before));
         });
 
         it("root tiles are shared by all activities: rootTile(output, desktop) takes no activity", async () => {
