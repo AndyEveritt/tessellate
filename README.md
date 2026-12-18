@@ -59,6 +59,10 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![Meta+Ctrl+Shift+Right moves the Notes window to desktop 2, where it fills the screen, and Meta+Ctrl+Shift+Left brings it back; Meta+U selects the right column and Meta+Ctrl+Shift+Right moves it to desktop 2; the panel's pager shows each desktop's windows](docs/images/desktops.gif)
 
+With the dynamic desktops setting on, the pager grows and shrinks as a window moves past the edge of the grid and back. Here the panel is at the top and taller than usual, so the pager is easy to read.
+
+![Dynamic desktops on, three desktops in a row: the Editor and Terminal on desktop 1, the Notes on 2 and the Files alone on 3. Meta+Ctrl+Shift+Right moves the Files to a new desktop on the right, and the pager shows four desktops in a row; Meta+Ctrl+Shift+Down moves it to a new row below, and the pager shows two rows of four, the Files on the last desktop; Meta+Ctrl+Shift+Left moves it one desktop to the left, and the empty column on the right is removed, two rows of three; Meta+Ctrl+Shift+Up moves it back to desktop 3, and the empty row is removed, three desktops in a row again](docs/images/dynamic-desktops.gif)
+
 **Drag and drop** a window by its title bar onto another, no key held. Once the pointer has left the window's place for half a second, the others close up, and as it rests on a spot for a moment they make room there, and the window you drag takes the shape of the space; a quick pass over a spot doesn't move them. Release to drop it where the pointer is, even before they have made room, or press Escape to put everything back.
 
 ![The Terminal dragged by its title bar onto the Editor's left part: the Notes closes up and the Editor moves right to make room on the left, the Terminal taking the shape of the space, then it is dropped there](docs/images/drag-drop.gif)

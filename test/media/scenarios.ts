@@ -6,7 +6,7 @@
 // presses and drags. A take's name is its file's in docs/images/.
 
 import {
-    A11Y_ENV, a11yApp, a11yBus, addToPanel, eventually, extentsOf, findA11y, showing, windowByCaption,
+    A11Y_ENV, a11yApp, a11yBus, addToPanel, evaluatePlasmaScript, eventually, extentsOf, findA11y, showing, windowByCaption,
     type A11yNode, type Modifier, type ProbeWindow, type Rect,
 } from "../harness/index.js";
 import { APPLET_ID } from "../harness/package.js";
@@ -382,6 +382,54 @@ export const SCENARIOS: Scenario[] = [
                 // The selected column goes over, keeping its shape; the pager shows each desktop's windows.
                 await clip.press("U", ["Meta"]);
                 await clip.press("Right", ["Meta", "Ctrl", "Shift"], 1500);
+            });
+        },
+    },
+    {
+        // The dynamicDesktops setting: the pager grows a column, then a row, as
+        // the Files moves past the grid's edge, and shrinks back as it returns.
+        name: "dynamic-desktops",
+        takes: ["dynamic-desktops"],
+        stage: { name: "dynamic-desktops", plasma: true, desktops: 3, kwinrc: ["[Script-tessellate]", "dynamicDesktops=true"] },
+        async run(stage) {
+            // The pager is the clip's subject. In the default panel a grid of
+            // two rows is too small to read, and a taller panel at the bottom
+            // would put the pager under the cues. So the panel goes to the top
+            // and is made taller, as its edit mode can do.
+            await evaluatePlasmaScript(stage.session, "var p = panels()[0]; p.location = 'top'; p.height = 64;");
+            await stage.until((s) => s.windows.some((w) => w.resourceClass === "plasmashell" && w.frame.y < 20 && w.frame.height >= 60), "the panel at the top");
+            await stage.settle();
+            // The Editor and Terminal on desktop 1, the Notes on 2, and the Files alone on 3, so each desktop it leaves is empty.
+            const show = async (n: number) => {
+                const desktop = stage.probe.latest().desktops[n - 1]!.id;
+                await stage.probe.invoke("setDesktop", { desktop });
+                await stage.until((s) => s.currentDesktop === desktop, `desktop ${n} shown`);
+            };
+            await stage.open(EDITOR);
+            await stage.open(TERMINAL);
+            await show(2);
+            await stage.open(NOTES);
+            await show(3);
+            await stage.open(FILES);
+            // The grid has `columns` and `rows`, and the Files is on its desktop `n`, shown.
+            const grid = (columns: number, rows: number, n: number) => stage.until((s) => {
+                const files = windowByCaption(s, FILES.title);
+                return s.desktopGrid.columns === columns && s.desktopGrid.rows === rows && s.desktops.length === columns * rows
+                    && files?.desktops.join() === s.desktops[n - 1]!.id && s.currentDesktop === s.desktops[n - 1]!.id;
+            }, `${columns}x${rows} desktops, the Files on desktop ${n}`);
+            await grid(3, 1, 3);
+            await stage.clip("dynamic-desktops", stage.screen, async (clip) => {
+                await clip.hold(800);
+                // A column on the right, then a row below: the Files on desktop 4, then 8.
+                await clip.press("Right", ["Meta", "Ctrl", "Shift"], 1200);
+                await grid(4, 1, 4);
+                await clip.press("Down", ["Meta", "Ctrl", "Shift"], 1200);
+                await grid(4, 2, 8);
+                // Back left to desktop 7, which is 6 once the empty column on the right goes; then up to desktop 3, and the empty row goes.
+                await clip.press("Left", ["Meta", "Ctrl", "Shift"], 1200);
+                await grid(3, 2, 6);
+                await clip.press("Up", ["Meta", "Ctrl", "Shift"], 1500);
+                await grid(3, 1, 3);
             });
         },
     },
