@@ -66,6 +66,9 @@ python3 tools/dist.py install --destdir %{buildroot} --datadir %{_datadir}
 %{_datadir}/plasma/plasmoids/org.tessellate.toggle/
 
 %changelog
+* Fri Dec 18 2026 AndyEveritt <38423143+AndyEveritt@users.noreply.github.com> - 1.1.1-1
+- New: Meta+Ctrl+Shift with the keypad's arrow keys swaps the current desktop with the desktop next to it in the desktop grid. You stay on your desktop, which moves to its new place with its windows and layout. Past the edge of the grid it swaps with the desktop at the other end of the row or column. Desktops that have their default names keep them in order, so the pager still reads Desktop 1, 2, 3. Plasma's on-screen display names the desktop it swapped with. Rebind the keys in System Settings → Shortcuts, under "Tessellate: Swap Desktop".
+
 * Fri Dec 18 2026 AndyEveritt <38423143+AndyEveritt@users.noreply.github.com> - 1.1.0-1
 - New setting: dynamic desktops. Moving a window past the edge of the desktop grid with Meta+Ctrl+Shift+arrows adds a column or row of desktops on that side, and the window goes to the new desktop. A column or row at the edge of the grid is removed again once its desktops are empty. The other desktops keep their places. It is off by default.
 - After a window goes to another desktop or screen with Plasma's own actions, or its monitor is unplugged and plugged back in, Tessellate's keys act on that window again instead of on the window that had focus there before.
