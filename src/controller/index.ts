@@ -1444,7 +1444,28 @@ export class Controller {
             if (any) this.actions.changed(changed);
             if (any) this.drag?.changed();
         });
+        if (cmd.kind === "add" && this.focusArrived(cmd.win)) any = true;
         return any;
+    }
+
+    /**
+     * KWin's active window, added to a workspace, is the focused window
+     * there, as an activation would make it, unless the engine already has
+     * it first in the focus history of each workspace it is on (so a
+     * selection stays). KWin keeps a window active as it goes to another
+     * desktop or screen (KWIN-NOTES.md 88, 167) and as it comes back, and
+     * sends no windowActivated for a window that is active already (89).
+     * Without this, the engine's focus there stays on the window focused
+     * before it, and the keys act on that window. Not while an action's
+     * desktop switch runs (keepingFocus), whose activations aren't the
+     * user's. Whether a layout changed.
+     */
+    private focusArrived(ref: WinRef): boolean {
+        if (this.focusKept) return false;
+        const { state } = this.engine;
+        const behind = (state.windows.get(ref) ?? []).some((m) => state.workspaces.get(m.ws)?.focusHistory[0] !== ref);
+        const active = behind ? this.workspace.activeWindow : null;
+        return !!active && refOf(active) === ref && this.run({ kind: "focus", win: ref });
     }
 
     /**

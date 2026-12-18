@@ -813,3 +813,71 @@ describe("shortcuts: before KWin has caught up with a move to another screen", (
         expect([portrait.output.name, a!.output.name, t.tree(0)]).toEqual(["Virtual-2", "Virtual-0", "a"]);
     });
 });
+
+describe("shortcuts: a window that stays active as it changes workspace", () => {
+    // KWin sends no windowActivated for a window that is already active (KWIN-NOTES.md 88, 89): the keys must still act on it.
+
+    it("floating, taken to another desktop by Plasma's action and back, then tiled: the keys move it, not the window focused before it", () => {
+        const t = keys({ desktops: 2 });
+        const [one, two] = t.kwin.desktops;
+        const [, b] = t.openAll(["a", "b"]);
+        t.press("Tessellate Toggle Float");
+        t.press("Tessellate Move to Desktop Right");
+        expect([t.kwin.plasma, b!.desktops.map((d) => d.id), t.active()]).toEqual([["slotWindowToDesktopRight"], [two!.id], "b"]);
+        t.press("Tessellate Move to Desktop Left");
+        expect([b!.desktops.map((d) => d.id), t.active()]).toEqual([[one!.id], "b"]);
+        t.press("Tessellate Toggle Float");
+        expect([t.tree(0, one), t.active()]).toEqual(["row[a, b]", "b"]);
+        t.press("Tessellate Move to Desktop Right");
+        expect([t.kwin.currentDesktop.id, b!.desktops.map((d) => d.id), t.tree(0, two), t.active()]).toEqual([two!.id, [two!.id], "b", "b"]);
+    });
+
+    it("tiled, taken to another desktop by Plasma's own action: the keys act on it there", () => {
+        const t = keys({ desktops: 2 });
+        const [one, two] = t.kwin.desktops;
+        const [, b] = t.openAll(["a", "b"]);
+        t.kwin.windowToDesktop(1, 0);
+        t.settle();
+        expect([t.kwin.currentDesktop.id, t.tree(0, two), t.active()]).toEqual([two!.id, "b", "b"]);
+        t.press("Tessellate Move to Desktop Left");
+        expect([t.kwin.currentDesktop.id, b!.desktops.map((d) => d.id), t.tree(0, one), t.active()]).toEqual([one!.id, [one!.id], "row[a, b]", "b"]);
+    });
+
+    it("tiled, sent to another screen by KWin's Window to Screen: the keys act on it there", () => {
+        const t = keys();
+        const [, b] = t.openAll(["a", "b"]);
+        t.openAll(["c"], 1);
+        t.kwin.activate(b!);
+        t.settle();
+        t.kwin.sendToOutput(b!, t.kwin.outputs[1]!);
+        t.settle();
+        expect([t.tree(0), t.tree(1), t.active()]).toEqual(["a", "row[c, b]", "b"]);
+        t.press("Tessellate Move Left");
+        expect([t.tree(1), t.active()]).toEqual(["row[b, c]", "b"]);
+    });
+
+    it("tiled on a screen unplugged and plugged in again, which Tessellate sends it back to: the keys act on it there", () => {
+        const t = keys();
+        const right = t.kwin.outputs[1]!;
+        t.openAll(["a"]);
+        const [b] = t.openAll(["b", "c"], 1);
+        t.kwin.activate(b!);
+        t.settle();
+        t.kwin.unplug(right);
+        t.settle();
+        t.kwin.plug(right);
+        t.settle();
+        expect([t.tree(0), t.tree(1), b!.output.name, t.active()]).toEqual(["a", "row[b, c]", "Virtual-1", "b"]);
+        t.press("Tessellate Move Right");
+        expect([t.tree(1), t.active()]).toEqual(["row[c, b]", "b"]);
+    });
+
+    it("floated and tiled again on its desktop: the keys still act on it", () => {
+        const t = keys();
+        t.openAll(["a", "b"]);
+        t.press("Tessellate Toggle Float");
+        t.press("Tessellate Toggle Float");
+        t.press("Tessellate Move Left");
+        expect([t.tree(), t.active()]).toEqual(["row[b, a]", "b"]);
+    });
+});

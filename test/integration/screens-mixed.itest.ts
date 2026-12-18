@@ -74,12 +74,15 @@ describeWithKWin("Tessellate on screens at scales 1, 1.5 and 2, one of them vert
         await screenshot(session, "1-three-scales");
     });
 
-    it("KWin's own Window to Next Screen moves a tiled window into the next screen's tree (#3)", async () => {
+    it("KWin's own Window to Next Screen moves a tiled window into the next screen's tree (#3), where the keys act on it", async () => {
         await activate("d");
         await session.invokeShortcut("Window to Next Screen");
         await probe.waitFor((x) => windowByCaption(x, "d")?.output === TWO, { description: "d on the portrait screen" });
         // Beside the window focused there last, as any window arriving on a screen.
         await settled(probe, open, { trees: `${ONE}: row[a, b] | ${HALF}: c | ${TWO}: column[e, row[f, d]]` });
+        // KWin kept d active with no windowActivated (KWIN-NOTES.md 167, 89): the keys act on d there, not on f.
+        await session.invokeShortcut("Tessellate Move Left");
+        await settled(probe, open, { trees: `${ONE}: row[a, b] | ${HALF}: c | ${TWO}: column[e, row[d, f]]` });
         await session.invokeShortcut("Window to Previous Screen");
         await probe.waitFor((x) => windowByCaption(x, "d")?.output === HALF, { description: "d back" });
         await settled(probe, open, { trees: `${ONE}: row[a, b] | ${HALF}: row[c, d] | ${TWO}: column[e, f]` });
