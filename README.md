@@ -236,7 +236,7 @@ Rebind any of them under System Settings → Shortcuts → KWin, where they are 
 | Meta+Ctrl+Shift+arrows \* | Move the window or selection to the desktop in that direction, and go there |
 | Meta+Alt+Shift+arrows | Resize the window or selection (a floating window too) |
 | Meta+Ctrl+Alt+Shift+arrows | Swap the window or selection with the window in that direction |
-| Meta+Ctrl+Shift+keypad arrows † | Swap the current desktop with the desktop in that direction |
+| Meta+Ctrl+Shift+keypad arrows | Swap the current desktop with the desktop in that direction |
 | Meta+U / Meta+Shift+U | Select more / less of the layout |
 | Meta+S | Stack or unstack the window or selection |
 | Meta+/ / Meta+Shift+/ | Next / previous tab, or window in monocle |
@@ -245,8 +245,6 @@ Rebind any of them under System Settings → Shortcuts → KWin, where they are 
 | Meta+O / Meta+Shift+O | Rotate the group a quarter turn clockwise / counterclockwise, as a picture turns: windows side by side end up one above the other, and the left one on top clockwise, at the bottom counterclockwise |
 
 \* Only with the [tiling keys](#the-tiling-keys) applied. Until then these actions have no key; you can give them your own.
-
-† The keypad's 4, 6, 8 and 2, with NumLock off, as Plasma starts by default. You stay on your desktop, with its windows and layout, and it trades places in the desktop grid with the desktop next to it, so it moves to its new place in the pager. Past the edge of the grid it swaps with the desktop at the other end of the row or column. If both desktops have their default names ("Desktop 2"), the names stay in order, so the pager still reads Desktop 1, 2, 3; a name you gave a desktop goes with it. Plasma's on-screen display names the desktop it swapped with. With NumLock on they work on some keyboards and not on others. If they don't work for you with NumLock on, give "Swap Desktop with the Desktop to the Left" and the others keys of your own in System Settings, such as Meta+Ctrl and the keypad's digits.
 
 Two more actions have no key: "Apply Tiling Keys…" and "Restore Plasma Shortcuts" (KRunner runs them by name).
 

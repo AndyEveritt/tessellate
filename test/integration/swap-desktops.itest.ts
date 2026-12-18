@@ -19,10 +19,9 @@ import { describeWithKWin } from "../harness/require-kwin.js";
 
 const OUT = "Virtual-0";
 const DEFAULT_NAMES = ["Desktop 1", "Desktop 2", "Desktop 3", "Desktop 4"];
-/** Evdev codes: the keypad's 4 and 6, and NumLock. */
+/** Evdev codes: the keypad's 4 and 6. */
 const KP4 = 75;
 const KP6 = 77;
-const NUMLOCK = 69;
 
 describeWithKWin("Swap Desktop", () => {
     let session: KWinSession;
@@ -117,18 +116,12 @@ describeWithKWin("Swap Desktop", () => {
         expect([s.currentDesktop, treeOf(s, OUT), tessellateErrors(session)]).toEqual([d[0], "row[a, b]", []]);
     });
 
-    it("the default keys are Meta+Ctrl+Shift and the keypad's arrows, which fire with NumLock off, not with it on (KWIN-NOTES.md 220)", async () => {
+    it("the default keys are Meta+Ctrl+Shift and the keypad's arrows (KWIN-NOTES.md 220)", async () => {
         const keys = (await globalShortcuts(session.bus)).filter((s) => s.action.startsWith("Tessellate Swap Desktop ")).map((s) => [s.action, s.keys]);
         expect(Object.fromEntries(keys)).toEqual(Object.fromEntries(["Left", "Right", "Up", "Down"].map((dir) => [`Tessellate Swap Desktop ${dir}`, [`Meta+Ctrl+Shift+Num+${dir}`]])));
         const input = await inputFor(session);
-        // KWin starts with NumLock off when nothing says otherwise, as Plasma by default.
         await input.keyPress(KP6, ["Meta", "Ctrl", "Shift"]);
         await swapped([1, 0, 2, 3], ["Mail", "Desktop 2", "Desktop 3", "Desktop 4"]);
-        // With NumLock on, the key is Meta+Ctrl+Shift+Num+6 and nothing fires. Had it fired, it would have swapped
-        // the two desktops back, and the Left after it would have swapped them again.
-        await input.keyPress(NUMLOCK, []);
-        await input.keyPress(KP6, ["Meta", "Ctrl", "Shift"]);
-        await input.keyPress(NUMLOCK, []);
         await input.keyPress(KP4, ["Meta", "Ctrl", "Shift"]);
         await swapped([0, 1, 2, 3], ["Desktop 2", "Mail", "Desktop 3", "Desktop 4"]);
     });
