@@ -80,6 +80,8 @@ export interface SessionOptions {
     extraArgs?: string[];
     /** Appended to the session's kdeglobals: a colour scheme's groups, say, as System Settings writes them. */
     kdeglobals?: string;
+    /** The session's kxkbrc, the keyboard layout and options as System Settings' keyboard page writes them; none by default. */
+    kxkbrc?: string;
     /**
      * Let Tessellate open its key preset's consent dialog on start, as on a
      * first run. Default false: the session's tessellaterc says it was
@@ -539,6 +541,7 @@ function writeTestConfig(dirs: SessionDirs, opts: SessionOptions): void {
         ...(opts.kwinrc ?? []),
         "",
     ].join("\n"));
+    if (opts.kxkbrc) writeFileSync(path.join(dirs.config, "kxkbrc"), `${opts.kxkbrc}\n`);
     if (!opts.keyPresetDialog) writeFileSync(path.join(dirs.config, "tessellaterc"), "[KeyPreset]\nanswered=true\n");
 }
 
