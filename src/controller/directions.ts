@@ -12,7 +12,9 @@
 // "Window One Desktop to the Left" actions, so Tessellate's keys go where
 // Plasma's would. Ported from KWin 6.8.3: Workspace::findOutput
 // (src/workspace.cpp) and VirtualDesktopManager::toLeft/toRight/above/below
-// (src/virtualdesktops.cpp). Pure: plain rectangles and lists in.
+// (src/virtualdesktops.cpp). Also where a new column or row of desktops goes
+// in that grid (the dynamicDesktops setting, desktopgrid.ts). Pure: plain
+// rectangles and lists in.
 
 import type { Direction, Rect } from "../engine/index.js";
 
@@ -67,4 +69,33 @@ export function desktopInDirection<T>(desktops: readonly T[], columns: number, f
         // KWin loops until it finds a desktop: back at `from`, that is where it stops.
         if (d !== undefined) return d === from ? null : d;
     }
+}
+
+/** A new column or row of desktops: where each new desktop goes in the desktop list, ascending, and the grid's rows then. */
+export interface GridGrowth {
+    positions: number[];
+    rows: number;
+}
+
+/**
+ * Where a new column (left, right) or row (up, down) of desktops goes on
+ * that side of Plasma's grid of `count` desktops, `size` columns by rows,
+ * filled row by row (VirtualDesktopGrid::update), so that every desktop
+ * keeps its place in the grid: a column puts a desktop at the start or end
+ * of each row, a row a whole row at the top or bottom. Null if the grid
+ * isn't full (a short or empty last row), or if the new desktops would take
+ * the count past `maximum` (KWIN-NOTES.md 211).
+ */
+export function gridGrowth(count: number, size: { width: number; height: number }, dir: Direction, maximum: number): GridGrowth | null {
+    const { width, height } = size;
+    if (width < 1 || height < 1 || width * height !== count) return null;
+    const across = dir === "left" || dir === "right";
+    const added = across ? height : width;
+    if (count + added > maximum) return null;
+    const positions: number[] = [];
+    for (let i = 0; i < added; i++) {
+        if (across) positions.push(i * (width + 1) + (dir === "right" ? width : 0));
+        else positions.push((dir === "down" ? count : 0) + i);
+    }
+    return { positions, rows: across ? height : height + 1 };
 }

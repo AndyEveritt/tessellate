@@ -41,7 +41,7 @@ describe("settings", () => {
     it("default to main.xml's defaults", () => {
         expect(DEFAULT_SETTINGS).toEqual({
             gap: 8, highlight: "Border", borderWidth: 3, useAccentColor: true, borderColor: "#3daee9", matchWindowCorners: true,
-            borderRadius: 8, hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, pointerFollowsFocus: false, floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360,
+            borderRadius: 8, hideTitleBars: false, joinActiveStack: true, moveCrossesScreens: false, dynamicDesktops: false, pointerFollowsFocus: false, floatingClasses: [], keyboardResizeStep: 48, minimumWindowWidth: 360,
             minimumWindowHeight: 240, maxWindowWidth: 0, maxWindowHeight: 0, debug: false,
         });
     });
@@ -50,13 +50,13 @@ describe("settings", () => {
         const kwinrc: Record<string, unknown> = {
             gap: "12", highlight: "diminactive", borderWidth: 4, useAccentColor: "false", borderColor: "#E91E63", matchWindowCorners: "false",
             borderRadius: "0", hideTitleBars: "yes", joinActiveStack: "False",
-            moveCrossesScreens: "true", pointerFollowsFocus: "yes", floatingClasses: "Steam\norg.kde.kcalc", keyboardResizeStep: "100",
+            moveCrossesScreens: "true", dynamicDesktops: "true", pointerFollowsFocus: "yes", floatingClasses: "Steam\norg.kde.kcalc", keyboardResizeStep: "100",
             minimumWindowWidth: "400", minimumWindowHeight: 300, limitWindowWidth: "true", maxWindowWidth: "1200", limitWindowHeight: true, maxWindowHeight: 900,
             debug: true,
         };
         expect(readSettings((k) => kwinrc[k])).toEqual({
             gap: 12, highlight: "DimInactive", borderWidth: 4, useAccentColor: false, borderColor: "#e91e63", matchWindowCorners: false,
-            borderRadius: 0, hideTitleBars: true, joinActiveStack: false, moveCrossesScreens: true, pointerFollowsFocus: true,
+            borderRadius: 0, hideTitleBars: true, joinActiveStack: false, moveCrossesScreens: true, dynamicDesktops: true, pointerFollowsFocus: true,
             floatingClasses: ["steam", "org.kde.kcalc"], keyboardResizeStep: 100, minimumWindowWidth: 400, minimumWindowHeight: 300,
             maxWindowWidth: 1200, maxWindowHeight: 900, debug: true,
         });

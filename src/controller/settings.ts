@@ -30,6 +30,8 @@ export interface Settings {
     joinActiveStack: boolean;
     /** Meta+Shift+arrow at the edge of the layout goes on to the screen that way (PLAN.md D8). */
     moveCrossesScreens: boolean;
+    /** Move to Desktop past the edge of Plasma's desktop grid adds a column or row of desktops there (desktopgrid.ts). */
+    dynamicDesktops: boolean;
     /** After a keyboard action focuses a window or moves the focused one, a desktop switch, or focus going to another screen, the pointer goes to the focused window's centre (pointer.ts). */
     pointerFollowsFocus: boolean;
     /** Window classes (Wayland app ids) or resource names that float by default (Meta+F tiles them), in lower case. */
@@ -61,7 +63,7 @@ export interface Settings {
 /** The window sizes, each with a unit (<key>Unit) choosing between <key> (px) and <key>Percent. */
 type SizeKey = "minimumWindowWidth" | "minimumWindowHeight" | "maxWindowWidth" | "maxWindowHeight";
 type IntKey = "gap" | "borderWidth" | "borderRadius" | "keyboardResizeStep" | SizeKey | `${SizeKey}Percent`;
-type BoolKey = "useAccentColor" | "matchWindowCorners" | "hideTitleBars" | "joinActiveStack" | "moveCrossesScreens" | "pointerFollowsFocus" | "limitWindowWidth" | "limitWindowHeight" | "debug";
+type BoolKey = "useAccentColor" | "matchWindowCorners" | "hideTitleBars" | "joinActiveStack" | "moveCrossesScreens" | "dynamicDesktops" | "pointerFollowsFocus" | "limitWindowWidth" | "limitWindowHeight" | "debug";
 
 /** A window size's units (main.xml's choices): logical px, or a percentage of the screen's work area. */
 const SIZE_UNITS = ["Pixels", "Percent"] as const;
@@ -81,6 +83,7 @@ export const SETTINGS = {
     hideTitleBars: { type: "Bool", default: false },
     joinActiveStack: { type: "Bool", default: true },
     moveCrossesScreens: { type: "Bool", default: false },
+    dynamicDesktops: { type: "Bool", default: false },
     pointerFollowsFocus: { type: "Bool", default: false },
     floatingClasses: { type: "String", default: "" },
     keyboardResizeStep: { type: "Int", default: 48, min: 8, max: 400 },
@@ -186,6 +189,7 @@ export function readSettings(read: (key: string) => unknown): Settings {
         hideTitleBars: bool("hideTitleBars", read("hideTitleBars")),
         joinActiveStack: bool("joinActiveStack", read("joinActiveStack")),
         moveCrossesScreens: bool("moveCrossesScreens", read("moveCrossesScreens")),
+        dynamicDesktops: bool("dynamicDesktops", read("dynamicDesktops")),
         pointerFollowsFocus: bool("pointerFollowsFocus", read("pointerFollowsFocus")),
         floatingClasses: classesFor(read("floatingClasses")),
         keyboardResizeStep: int("keyboardResizeStep", read("keyboardResizeStep")),

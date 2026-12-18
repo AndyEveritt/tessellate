@@ -8,6 +8,7 @@
 import type { Window } from "kwin-api";
 import { describe, expect, it } from "vitest";
 import { wsKey } from "../engine/index.js";
+import type { ControllerOptions } from "./index.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 import { setup } from "./setup.testing.js";
 
@@ -23,9 +24,13 @@ const THREE_OUTPUTS = [
     { name: "Virtual-2", geometry: { x: 3440, y: 175, width: 1080, height: 1920 } },
 ];
 
-/** A controller on two outputs side by side, or `outputs` (and `desktops` desktops), and press(name) to trigger a shortcut and settle. */
-function keys(opts: { desktops?: number; outputs?: typeof TWO_OUTPUTS } = {}) {
-    const t = setup({ outputs: opts.outputs ?? TWO_OUTPUTS, desktops: opts.desktops ?? 1 });
+/**
+ * A controller on two outputs side by side, or `outputs` (and `desktops`
+ * desktops in `desktopRows` rows, and the controller's `options`), and
+ * press(name) to trigger a shortcut and settle.
+ */
+function keys(opts: { desktops?: number; desktopRows?: number; outputs?: typeof TWO_OUTPUTS; options?: Partial<ControllerOptions> } = {}) {
+    const t = setup({ outputs: opts.outputs ?? TWO_OUTPUTS, desktops: opts.desktops ?? 1, desktopRows: opts.desktopRows }, () => {}, opts.options);
     const press = (name: string): void => {
         t.controller.trigger(name);
         t.settle();
@@ -382,6 +387,78 @@ describe("shortcuts: moving", () => {
         t.settle();
         t.press("Tessellate Move to Desktop Left");
         expect(t.kwin.plasma).toEqual(["slotWindowToDesktopLeft"]);
+    });
+});
+
+describe("shortcuts: move to desktop with dynamic desktops", () => {
+    const dynamic = (desktops: number, desktopRows = 1, wrap = false) =>
+        keys({ desktops, desktopRows, options: { settings: { dynamicDesktops: true }, wrapDesktops: () => wrap } });
+    /** The desktops, row by row, each by its number in the fake ("desktop-<n>"), the window's desktop marked with *. */
+    const grid = (t: ReturnType<typeof keys>, w: Window) => {
+        const { width, height } = t.kwin.workspace.desktopGridSize;
+        const names = t.kwin.desktops.map((d) => d.id.replace("desktop-", "") + (w.desktops.indexOf(d) >= 0 ? "*" : ""));
+        return Array.from({ length: height }, (_, r) => names.slice(r * width, (r + 1) * width).join(" "));
+    };
+
+    it("past the right edge adds a column, then past the bottom a row, and the window goes there, shown, even with Navigation wraps around", () => {
+        const t = dynamic(3, 1, true);
+        t.kwin.setCurrentDesktop(t.kwin.desktops[2]!);
+        const [, b] = t.openAll(["a", "b"]);
+        t.press("Tessellate Move to Desktop Right");
+        expect([grid(t, b!), t.kwin.currentDesktop.id, t.tree(0), t.active()]).toEqual([["1 2 3 4*"], "desktop-4", "b", "b"]);
+        t.press("Tessellate Move to Desktop Down");
+        expect([grid(t, b!), t.kwin.currentDesktop.id, t.kwin.savedRows, t.active()]).toEqual([["1 2 3 4", "5 6 7 8*"], "desktop-8", 2, "b"]);
+        // Desktops that are there already are where the window goes.
+        t.press("Tessellate Move to Desktop Left");
+        expect([grid(t, b!), t.kwin.currentDesktop.id]).toEqual([["1 2 3 4", "5 6 7* 8"], "desktop-7"]);
+    });
+
+    it("past the left or top edge adds the column or row at the start, every desktop keeping its place", () => {
+        const t = dynamic(4, 2);
+        const [, b] = t.openAll(["a", "b"]);
+        t.press("Tessellate Move to Desktop Left");
+        expect([grid(t, b!), t.kwin.currentDesktop.id]).toEqual([["5* 1 2", "6 3 4"], "desktop-5"]);
+        t.press("Tessellate Move to Desktop Up");
+        expect([grid(t, b!), t.kwin.currentDesktop.id, t.kwin.savedRows]).toEqual([["7* 8 9", "5 1 2", "6 3 4"], "desktop-7", 3]);
+    });
+
+    it("one column given a row below still has KWin save its rows", () => {
+        const t = dynamic(1);
+        const [, b] = t.openAll(["a", "b"]);
+        t.press("Tessellate Move to Desktop Down");
+        expect([grid(t, b!), t.kwin.savedRows]).toEqual([["1", "2*"], 2]);
+    });
+
+    it("adds nothing with the setting off, to a grid that isn't full, or past KWin's 25 desktops", () => {
+        const off = keys({ desktops: 2 });
+        const [, b] = off.openAll(["a", "b"]);
+        off.press("Tessellate Move to Desktop Right");
+        off.press("Tessellate Move to Desktop Right");
+        expect(grid(off, b!)).toEqual(["1 2*"]);
+        const short = dynamic(3, 2);
+        const [, c] = short.openAll(["a", "c"]);
+        short.press("Tessellate Move to Desktop Right");
+        short.press("Tessellate Move to Desktop Right");
+        expect(grid(short, c!)).toEqual(["1 2*", "3"]);
+        const full = dynamic(25, 1, true);
+        full.kwin.setCurrentDesktop(full.kwin.desktops[24]!);
+        const [, d] = full.openAll(["a", "d"]);
+        full.press("Tessellate Move to Desktop Right");
+        // Wrapped round, as without the setting.
+        expect([full.kwin.desktops.length, d!.desktops.map((x) => x.id)]).toEqual([25, ["desktop-1"]]);
+    });
+
+    it("adds the column for a window Tessellate doesn't tile, then Plasma's action moves it there", () => {
+        const t = dynamic(2);
+        t.kwin.setCurrentDesktop(t.kwin.desktops[1]!);
+        t.openAll(["a"]);
+        t.open("dialog", { type: { transient: true } });
+        t.settle();
+        t.press("Tessellate Move to Desktop Right");
+        expect([t.kwin.desktops.map((d) => d.id), t.kwin.plasma]).toEqual([["desktop-1", "desktop-2", "desktop-3"], ["slotWindowToDesktopRight"]]);
+        // Not at the edge: only Plasma's action.
+        t.press("Tessellate Move to Desktop Left");
+        expect([t.kwin.desktops.length, t.kwin.plasma]).toEqual([3, ["slotWindowToDesktopRight", "slotWindowToDesktopLeft"]]);
     });
 });
 

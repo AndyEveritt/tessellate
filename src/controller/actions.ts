@@ -78,6 +78,8 @@ export interface ActionHost {
     wrapDesktops(): boolean;
     /** Whether Meta+Shift+arrow past the edge of the tree goes on to the screen that way (PLAN.md D8: the moveCrossesScreens setting, off by default). */
     moveCrossesScreens(): boolean;
+    /** With the dynamicDesktops setting on, adds a column (left, right) or row (up, down) of desktops on that side of Plasma's grid (desktopgrid.ts); whether it did. */
+    growDesktops(dir: Direction): boolean;
     /** The keyboard resize step in logical px (PLAN.md D6), and a floating window's nudge (D12): the keyboardResizeStep setting, 48 by default. */
     resizeStep(): number;
     /** Runs f, after which the window that had focus keeps it if it is shown (KWin activates a window of a desktop it shows). */
@@ -370,17 +372,34 @@ export class Actions {
     /**
      * Meta+Ctrl+Shift+arrow: the selection or tiled window to the desktop
      * that way in Plasma's grid, then that desktop is shown (PLAN.md,
-     * Decisions log). Plasma's Window One Desktop for any other window.
+     * Decisions log). Plasma's Window One Desktop for any other window,
+     * which goes from the desktop its screen shows (KWIN-NOTES.md 84). Past
+     * the grid's edge, desktopTo may add desktops there first, for either.
      */
     private moveToDesktop(c: Context, dir: Direction): void {
-        if (!c.acting) return this.plasma(TO_DESKTOP[dir]);
         const { workspace } = this.host;
+        if (!c.acting) {
+            if (c.active) this.desktopTo(workspace.currentDesktopForScreen(c.active.output), dir);
+            return this.plasma(TO_DESKTOP[dir]);
+        }
         const output = workspace.screens.find((o) => o.name === c.key.output);
         const from = workspace.desktops.find((d) => d.id === c.key.desktop);
-        const desktop = from && desktopInDirection(workspace.desktops, workspace.desktopGridSize.width, from, dir, this.host.wrapDesktops());
+        const desktop = from && this.desktopTo(from, dir);
         if (!output || !desktop) return;
         this.moveTo(c.key, { ...c.key, desktop: desktop.id }, dir, { desktop });
         this.host.keepingFocus(() => workspace.setCurrentDesktopForScreen(desktop, output));
+    }
+
+    /**
+     * The desktop that way from `from` in Plasma's grid. Past its edge, a
+     * column or row of desktops is added there first if the host's setting
+     * says so, even where KWin's navigation would wrap around; else the
+     * other end with wrapping, or none.
+     */
+    private desktopTo(from: VirtualDesktop, dir: Direction): VirtualDesktop | null {
+        const { workspace } = this.host;
+        const next = (wrap: boolean) => desktopInDirection(workspace.desktops, workspace.desktopGridSize.width, from, dir, wrap);
+        return next(false) ?? (this.host.growDesktops(dir) ? next(false) : next(this.host.wrapDesktops()));
     }
 
     /**

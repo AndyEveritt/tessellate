@@ -938,8 +938,8 @@ export interface FakeKWinOptions {
     desktops?: number;
     /** Activity ids; default one, "activity-1". The first is current. */
     activities?: string[];
-    /** Columns of Plasma's desktop grid (workspace.desktopGridSize.width); default: every desktop in one row. */
-    desktopColumns?: number;
+    /** Rows of Plasma's desktop grid (workspace.desktopGridHeight); default 1: every desktop in one row. */
+    desktopRows?: number;
     /**
      * split() beside a parent's only child gives the parent its direction,
      * as KWin 6.7.5 and later do; false models 6.7.0 to 6.7.4, which leave
@@ -1007,10 +1007,18 @@ class FakeWorkspace extends WorkspaceSignals {
     set activeWindow(w: Window | null) { if (w !== this.kwin.active) this.kwin.activate(w); }
     /** KWin's active output: the pointer's once it has moved, else the last activated window's (KWIN-NOTES.md 94). */
     get activeScreen(): Output { return this.kwin.activeOutput ?? this.kwin.active?.output ?? this.kwin.outputs[0]!; }
+    /** KWin keeps the rows, at most one per desktop, and fills them row by row, as many columns as that takes (VirtualDesktopManager::updateLayout). */
     get desktopGridSize(): QSize {
-        const width = this.kwin.desktopColumns;
-        return { width, height: Math.ceil(this.kwin.desktops.length / width) };
+        const height = Math.min(this.kwin.desktopRows, this.kwin.desktops.length);
+        return { width: Math.ceil(this.kwin.desktops.length / height), height };
     }
+    get desktopGridHeight(): number { return this.desktopGridSize.height; }
+    /** setRows: ignored if 0, more than the desktops, or the same; KWin doesn't save it (KWIN-NOTES.md 210). */
+    set desktopGridHeight(rows: number) {
+        if (rows > 0 && rows <= this.kwin.desktops.length && rows !== this.kwin.desktopRows) this.kwin.desktopRows = rows;
+    }
+    createDesktop(position: number, name: string): void { this.kwin.createDesktop(position, name); }
+    moveDesktop(desktop: VirtualDesktop, position: number): void { this.kwin.moveDesktop(desktop, position); }
     currentDesktopForScreen(_output: Output): VirtualDesktop { return this.kwin.currentDesktop; }
     /** Desktops are not per output: every output switches (virtualdesktops.cpp setCurrent). */
     setCurrentDesktopForScreen(desktop: VirtualDesktop, _output: Output): void { this.kwin.setCurrentDesktop(desktop); }
@@ -1088,8 +1096,11 @@ export class FakeKWin {
     cursor: QPoint = { x: 0, y: 0 };
     /** KWin's outline (workspace.showOutline) while it is shown, else null. */
     outline: QRect | null = null;
-    /** @internal */
-    readonly desktopColumns: number;
+    /** @internal VirtualDesktopManager::m_rows: the desktop grid's rows. */
+    desktopRows: number;
+    /** kwinrc's [Desktops] Rows as KWin last saved it: on each desktop created or moved, not on a script's desktopGridHeight write (KWIN-NOTES.md 210). */
+    savedRows: number;
+    private nextDesktop = 1;
     /** @internal Tiles removed since the last flush. */
     readonly removedTiles: FakeTile[] = [];
     private readonly fakeOutputs: FakeOutput[];
@@ -1118,11 +1129,10 @@ export class FakeKWin {
         this.fakeOutputs = specs.map((o) => ({ name: o.name, geometry: o.geometry, workArea: o.workArea ?? o.geometry, devicePixelRatio: o.scale ?? 1, geometryChanged: new FakeSignal() }));
         this.outputs = this.fakeOutputs.map((o) => guarded<Output>(o, `Output "${o.name}"`));
         this.desktops = [];
-        for (let i = 1; i <= (opts.desktops ?? 1); i++) {
-            this.desktops.push(guarded<VirtualDesktop>({ id: `desktop-${i}`, name: `Desktop ${i}`, x11DesktopNumber: i }, `VirtualDesktop ${i}`));
-        }
+        this.desktopRows = opts.desktopRows ?? 1;
+        this.savedRows = this.desktopRows;
+        for (let i = 1; i <= (opts.desktops ?? 1); i++) this.addDesktop(i - 1, "");
         this.current = this.desktops[0]!;
-        this.desktopColumns = opts.desktopColumns ?? this.desktops.length;
         this.activities = (opts.activities ?? ["activity-1"]).slice();
         this.activity = this.activities[0]!;
         this.workspaceImpl = new FakeWorkspace(this);
@@ -1132,6 +1142,43 @@ export class FakeKWin {
 
     get currentDesktop(): VirtualDesktop {
         return this.current;
+    }
+
+    /**
+     * workspace.createDesktop: a new desktop at position (clamped to the
+     * list), named KWin's default for that position when name is empty, the
+     * later ones renumbered; nothing past KWin's 25 desktops. KWin saves
+     * then (KWIN-NOTES.md 209-211; virtualdesktops.cpp createVirtualDesktop).
+     */
+    createDesktop(position: number, name: string): void {
+        if (this.desktops.length === 25) return;
+        this.addDesktop(position, name);
+        this.savedRows = this.desktopRows;
+        this.signals.desktopsChanged.emit();
+    }
+
+    /** workspace.moveDesktop: to position, if that is another place in the list; KWin saves then (moveVirtualDesktop). */
+    moveDesktop(desktop: VirtualDesktop, position: number): void {
+        const from = this.desktops.indexOf(desktop);
+        if (from < 0 || position < 0 || position >= this.desktops.length || position === from) return;
+        this.desktops.splice(from, 1);
+        this.desktops.splice(position, 0, desktop);
+        this.renumber();
+        this.savedRows = this.desktopRows;
+        this.signals.desktopsChanged.emit();
+    }
+
+    private addDesktop(position: number, name: string): void {
+        const at = Math.max(0, Math.min(position, this.desktops.length));
+        const n = this.nextDesktop++;
+        this.desktops.splice(at, 0, guarded<VirtualDesktop>({ id: `desktop-${n}`, name: name || `Desktop ${at + 1}`, x11DesktopNumber: at + 1 }, `VirtualDesktop ${n}`));
+        this.renumber();
+    }
+
+    private renumber(): void {
+        this.desktops.forEach((d, i) => {
+            (d as { x11DesktopNumber: number }).x11DesktopNumber = i + 1;
+        });
     }
 
     /**
