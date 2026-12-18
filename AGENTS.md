@@ -64,6 +64,7 @@ To try a build on your own Plasma session, with no logout: run `make package` in
 
 ```sh
 python3 tools/kwinscript.py load     # load build/tessellate/, replacing any running Tessellate
+python3 tools/kwinscript.py load --upgrade   # the same, after upgrading the installed script and applet to the build
 python3 tools/kwinscript.py unload   # stop it; nothing of it stays loaded
 ```
 
@@ -71,7 +72,7 @@ python3 tools/kwinscript.py unload   # stop it; nothing of it stays loaded
 
 ### Installing it
 
-To use a build day to day, install `make package`'s `build/tessellate.kwinscript` and `build/tessellate-toggle.plasmoid` as `README.md` says for a downloaded file; its Turning it on, Updating and Uninstalling sections cover the rest, for every channel. An upgraded installed copy takes effect only after a logout, as KWin keeps running the version it loaded first from that path (`KWIN-NOTES.md` 56); `load` and `unload` don't have this problem. The script logs `Tessellate started` and `Tessellate stopped` to KWin's output, which a Plasma session sends to the journal (`journalctl --user -b -g Tessellate`): `load` and `make dev` wait for it.
+To use a build day to day, install `make package`'s `build/tessellate.kwinscript` and `build/tessellate-toggle.plasmoid` as `README.md` says for a downloaded file; its Turning it on, Updating and Uninstalling sections cover the rest, for every channel. An upgraded installed copy takes effect only after a logout, as KWin keeps running the version it loaded first from that path (`KWIN-NOTES.md` 56); `load` and `unload` don't have this problem. After that first install, `load --upgrade` upgrades the installed script and applet to the build with `kpackagetool6 --upgrade` and then loads the build, so the session runs it at once and the next login starts it too. It upgrades only copies installed in your data home (`~/.local/share`), and prints the command to install any that isn't. A copy installed there would hide a distro package's, and an installed applet stops `applet` from showing the build. The script logs `Tessellate started` and `Tessellate stopped` to KWin's output, which a Plasma session sends to the journal (`journalctl --user -b -g Tessellate`): `load` and `make dev` wait for it.
 
 ### Distro packages
 

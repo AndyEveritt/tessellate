@@ -10,7 +10,9 @@ script into a running KWin.
            build/tessellate-toggle/ and build/tessellate-toggle.plasmoid, from
            applet/ and build/applet.mjs. KPlugin.Version is version().
   load     loads the built script into the KWin of this session (your desktop:
-           no logout needed), in place of any Tessellate running there.
+           no logout needed), in place of any Tessellate running there. With
+           --upgrade, first upgrades the script and the panel applet installed
+           in your data home (kpackagetool6's) to the build, for the next login.
   unload   unloads Tessellate from this session and removes the loaded copies.
   dev      packages, then loads the package into the headless KWin of a running
            `make session` (its session.json), as `load` does.
@@ -69,6 +71,12 @@ APPLET_STAGE = BUILD / APPLET
 APPLET_ARCHIVE = BUILD / f"{APPLET}.plasmoid"
 APPLET_ID = "org.tessellate.toggle"
 APPLET_COPY_PREFIX = "tessellate-applet-dev-"
+# What `load --upgrade` upgrades: each package's kpackagetool6 type, its archive in build/, and where
+# kpackagetool6 installs it in the data home.
+INSTALLABLE = (
+    ("KWin/Script", ARCHIVE, Path("kwin/scripts") / PLUGIN),
+    ("Plasma/Applet", APPLET_ARCHIVE, Path("plasma/plasmoids") / APPLET_ID),
+)
 # Overrides package.json's version for a build (version()).
 VERSION_ENV = "TESSELLATE_VERSION"
 # MAJOR.MINOR.PATCH and an optional pre-release, as semver writes it but with no build metadata (`+`): the
@@ -381,8 +389,35 @@ def runtime_dir() -> Path:
     return Path(os.environ["XDG_RUNTIME_DIR"])
 
 
-def load() -> None:
+def upgrade_installed() -> None:
+    """Upgrades the script and the applet installed in the data home (with kpackagetool6) to the build. One that
+    isn't installed there is left alone: the command to install it is printed. KWin and Plasma's shell keep
+    running the version they loaded first (KWIN-NOTES.md 56), so an upgrade takes effect at the next login."""
+    with package_lock():
+        for kind, archive, folder in INSTALLABLE:
+            if not (data_home() / folder).is_dir():
+                print(
+                    f"{folder.name} is not installed in {data_home()}, so it was not upgraded. To install it:\n"
+                    f"  kpackagetool6 --type={kind} --install {archive}"
+                )
+                continue
+            command = ["kpackagetool6", f"--type={kind}", "--upgrade", str(archive)]
+            done = subprocess.run(command, capture_output=True, text=True, check=False)
+            if done.returncode != 0:
+                sys.exit(f"kpackagetool6 could not upgrade {folder.name}:\n{done.stdout}{done.stderr}")
+            if kind == "KWin/Script":
+                print(f"Upgraded the installed {folder.name}; KWin runs it from the next login.")
+            else:
+                print(
+                    f"Upgraded the installed {folder.name}; to use it now, restart Plasma's shell:\n"
+                    "  systemctl --user restart plasma-plasmashell"
+                )
+
+
+def load(upgrade: bool = False) -> None:
     check_built()
+    if upgrade:
+        upgrade_installed()
     # The cursor of the newest entry, printed after it; later entries follow the load.
     head = journal("--lines=1", "--show-cursor") or ""
     cursor = head.rpartition("-- cursor: ")[2].strip() if "-- cursor: " in head else None
@@ -472,7 +507,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("package", help="build build/tessellate.kwinscript")
-    commands.add_parser("load", help="load the built package into this session's KWin")
+    load_parser = commands.add_parser("load", help="load the built package into this session's KWin")
+    load_parser.add_argument("--upgrade", action="store_true", help="first upgrade the installed script and applet to the build")
     commands.add_parser("unload", help="unload Tessellate from this session's KWin")
     commands.add_parser("applet", help="show the built panel applet in a window, until it is closed")
     commands.add_parser("nightly-version", help=f"print a nightly build's version for HEAD, for {VERSION_ENV}")
@@ -484,7 +520,7 @@ def main() -> None:
             case "package":
                 package()
             case "load":
-                load()
+                load(args.upgrade)
             case "unload":
                 unload()
             case "applet":

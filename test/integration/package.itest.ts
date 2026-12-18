@@ -12,7 +12,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileS
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { KWinSession, LOGGING_RULES, Probe, REPO_ROOT } from "../harness/index.js";
-import { installPackage, withPackageLock, messagesFromPackage as fromPackage, run, scripting as call, STARTED, STOPPED, until as waitUntil } from "../harness/package.js";
+import { APPLET_ARCHIVE, PACKAGE_ARCHIVE, installPackage, withPackageLock, messagesFromPackage as fromPackage, run, scripting as call, STARTED, STOPPED, until as waitUntil } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 describeWithKWin("the installable KWin script", () => {
@@ -48,8 +48,8 @@ describeWithKWin("the installable KWin script", () => {
         await scripting("start");
     }
     /** tools/kwinscript.py as on a desktop: no session file, the session's bus and folders from the environment. */
-    const hostTool = (command: "load" | "unload", env: Record<string, string> = {}): Promise<string> =>
-        run("python3", ["tools/kwinscript.py", command], { ...session.clientEnv, ...env });
+    const hostTool = (command: "load" | "unload", env: Record<string, string> = {}, args: string[] = []): Promise<string> =>
+        run("python3", ["tools/kwinscript.py", command, ...args], { ...session.clientEnv, ...env });
 
     beforeAll(async () => {
         rmSync(data, { recursive: true, force: true });
@@ -217,6 +217,50 @@ describeWithKWin("the installable KWin script", () => {
         expect(await hostTool("load", journal(""))).toContain("; it started.");
         await expect(hostTool("load", journal(STOPPED))).rejects.toThrow("KWin has unloaded Tessellate since it loaded it");
         await hostTool("unload");
+        expect(messagesFromPackage()).toEqual([]);
+    });
+
+    it("`load --upgrade` upgrades the script and applet installed in the data home, and only those", async () => {
+        const home = mkdtempSync(path.join(session.dirs.root, "data-"));
+        const env = { XDG_DATA_HOME: home };
+        const script = path.join(home, "kwin/scripts/tessellate");
+        const applet = path.join(home, "plasma/plasmoids/org.tessellate.toggle");
+        const versionOf = (folder: string): unknown => JSON.parse(readFileSync(path.join(folder, "metadata.json"), "utf8")).KPlugin.Version;
+        const built = versionOf(path.join(REPO_ROOT, "build/tessellate"));
+
+        // Nothing installed: it says how to install each, installs nothing, and loads the build.
+        const none = await hostTool("load", env, ["--upgrade"]);
+        expect(none).toContain("tessellate is not installed");
+        expect(none).toContain("org.tessellate.toggle is not installed");
+        expect(none).toContain("Loaded Tessellate");
+        expect(readdirSync(home)).toEqual([]);
+
+        // An older script installed, and no applet: the script is upgraded to the build, the applet left out.
+        await withPackageLock(() => run("kpackagetool6", ["--type=KWin/Script", "--install", PACKAGE_ARCHIVE], { ...env, TESSELLATE_PACKAGE_LOCK: "" }));
+        const metadata = path.join(script, "metadata.json");
+        writeFileSync(metadata, readFileSync(metadata, "utf8").replace(`"Version": "${built}"`, `"Version": "0.0.1"`));
+        expect(versionOf(script)).toBe("0.0.1");
+        const upgraded = await hostTool("load", env, ["--upgrade"]);
+        expect(upgraded).toContain("Upgraded the installed tessellate");
+        expect(upgraded).toContain("org.tessellate.toggle is not installed");
+        expect(upgraded).toContain("Loaded Tessellate");
+        expect(versionOf(script)).toBe(built);
+        expect(readdirSync(home).sort()).toEqual(["kwin"]);
+
+        // Both installed: both are upgraded.
+        await withPackageLock(() => run("kpackagetool6", ["--type=Plasma/Applet", "--install", APPLET_ARCHIVE], { ...env, TESSELLATE_PACKAGE_LOCK: "" }));
+        const both = await hostTool("load", env, ["--upgrade"]);
+        expect(both).toContain("Upgraded the installed tessellate");
+        expect(both).toContain("Upgraded the installed org.tessellate.toggle");
+        expect(versionOf(applet)).toBe(built);
+
+        // Without --upgrade, nothing installed changes.
+        writeFileSync(metadata, readFileSync(metadata, "utf8").replace(`"Version": "${built}"`, `"Version": "0.0.1"`));
+        expect(await hostTool("load", env)).not.toContain("Upgraded");
+        expect(versionOf(script)).toBe("0.0.1");
+
+        await hostTool("unload", env);
+        rmSync(home, { recursive: true, force: true });
         expect(messagesFromPackage()).toEqual([]);
     });
 });
