@@ -66,6 +66,11 @@ python3 tools/dist.py install --destdir %{buildroot} --datadir %{_datadir}
 %{_datadir}/plasma/plasmoids/org.tessellate.toggle/
 
 %changelog
+* Fri Dec 18 2026 AndyEveritt <38423143+AndyEveritt@users.noreply.github.com> - 1.1.0-1
+- New setting: dynamic desktops. Moving a window past the edge of the desktop grid with Meta+Ctrl+Shift+arrows adds a column or row of desktops on that side, and the window goes to the new desktop. A column or row at the edge of the grid is removed again once its desktops are empty. The other desktops keep their places. It is off by default.
+- After a window goes to another desktop or screen with Plasma's own actions, or its monitor is unplugged and plugged back in, Tessellate's keys act on that window again instead of on the window that had focus there before.
+- For builds from source: `tools/kwinscript.py load --upgrade` updates the installed script and panel applet and loads the build in one step.
+
 * Thu Dec 10 2026 AndyEveritt <38423143+AndyEveritt@users.noreply.github.com> - 1.0.0-1
 - Tessellate needs Plasma 6.7 or later on Wayland. On an older Plasma or on X11 it doesn't start, and says why on screen.
 - New setting: hide the title bars of tiled windows. Floating windows keep theirs, and every window gets its title bar back when it leaves the layout or Tessellate stops.
