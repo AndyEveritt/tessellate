@@ -37,6 +37,8 @@ QtObject {
             return ["view-fullscreen", message.count > 0 ? i18nd("tessellate", "Monocle %1 of %2", message.index, message.count) : i18nd("tessellate", "Monocle on")];
         case "selected":
             return ["edit-select", i18ndp("tessellate", "%1 window selected", "%1 windows selected", message.count)];
+        case "desktopSwapped":
+            return ["virtual-desktops", i18nd("tessellate", "Swapped with %1", message.name)];
         case "keyPreset":
             switch (message.result) {
             case "applied":

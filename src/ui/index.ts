@@ -145,6 +145,8 @@ export type OsdMessage =
     | { readonly kind: "monocle"; readonly on: false }
     /** The selection holds count windows (1: back to the focused window alone). */
     | { readonly kind: "selected"; readonly count: number }
+    /** The current desktop swapped places with another, named `name` before the swap (Swap Desktop). */
+    | { readonly kind: "desktopSwapped"; readonly name: string }
     /** How applying or restoring the key preset went (KeyPreset.qml shows these itself; "busy" shows nothing). */
     | { readonly kind: "keyPreset"; readonly result: "applied" | "already" | "restored" | "nothing" | "failed" | "busy" }
     /** Why Tessellate doesn't start here (src/controller/support.ts), shown as it is: main.qml sends it, not the controller. */

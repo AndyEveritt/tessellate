@@ -61,7 +61,8 @@ describe("shortcutRows", () => {
         expect(rows).toContainEqual({ text: "Previous Tab or Monocle Window", keys: ["Meta+?"] });
         expect(rows.slice(-2)).toEqual([{ text: "Apply Tiling Keys…", keys: [] }, { text: "Restore Plasma Shortcuts", keys: [] }]);
         expect(rows.every((r) => !r.text.startsWith("Tessellate"))).toBe(true);
-        const groups = 6;
+        expect(rows).toContainEqual({ text: "Swap Desktop with the Desktop in That Direction", keys: [] });
+        const groups = 7;
         expect(rows).toHaveLength(SHORTCUTS.length - groups * 3 + 2);
     });
 

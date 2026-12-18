@@ -80,6 +80,8 @@ export interface ActionHost {
     moveCrossesScreens(): boolean;
     /** With the dynamicDesktops setting on, adds a column (left, right) or row (up, down) of desktops on that side of Plasma's grid (desktopgrid.ts); whether it did. */
     growDesktops(dir: Direction): boolean;
+    /** Swap Desktop: a and b trade places in Plasma's desktop grid, and their default names with them (desktopgrid.ts). */
+    swapDesktops(a: VirtualDesktop, b: VirtualDesktop): void;
     /** The keyboard resize step in logical px (PLAN.md D6), and a floating window's nudge (D12): the keyboardResizeStep setting, 48 by default. */
     resizeStep(): number;
     /** Runs f, after which the window that had focus keeps it if it is shown (KWin activates a window of a desktop it shows). */
@@ -157,6 +159,8 @@ export class Actions {
                 return this.moveToScreen(c, action.dir);
             case "moveToDesktop":
                 return this.moveToDesktop(c, action.dir);
+            case "swapDesktop":
+                return this.swapDesktop(c, action.dir);
             case "float":
                 return this.float(c);
         }
@@ -400,6 +404,26 @@ export class Actions {
         const { workspace } = this.host;
         const next = (wrap: boolean) => desktopInDirection(workspace.desktops, workspace.desktopGridSize.width, from, dir, wrap);
         return next(false) ?? (this.host.growDesktops(dir) ? next(false) : next(this.host.wrapDesktops()));
+    }
+
+    /**
+     * Swap Desktop: the desktop the keys act on trades places in Plasma's
+     * grid with the desktop that way, whether tiling is on there or not.
+     * Past the grid's edge it swaps with the desktop at the other end of the
+     * row or column, whatever KWin's rollOverDesktops says, and it never
+     * adds desktops. With no other desktop that way (one desktop, or the
+     * only desktop in its column), nothing. The desktop stays
+     * shown, now in its new place, and the OSD names the desktop it swapped
+     * with, as it was named before. The opposite arrow swaps them back.
+     */
+    private swapDesktop(c: Context, dir: Direction): void {
+        const { workspace } = this.host;
+        const from = workspace.desktops.find((d) => d.id === c.key.desktop);
+        const to = from && desktopInDirection(workspace.desktops, workspace.desktopGridSize.width, from, dir, true);
+        if (!from || !to) return;
+        const name = to.name;
+        this.host.swapDesktops(from, to);
+        this.host.osd({ kind: "desktopSwapped", name });
     }
 
     /**

@@ -102,6 +102,7 @@ const GROUPS: { [prefix: string]: string } = {
     "Tessellate Move to Desktop": "Move Window or Selection to the Desktop in That Direction",
     "Tessellate Resize": "Resize Window or Selection",
     "Tessellate Swap": "Swap Window or Selection with the Window in That Direction",
+    "Tessellate Swap Desktop": "Swap Desktop with the Desktop in That Direction",
 };
 
 /**

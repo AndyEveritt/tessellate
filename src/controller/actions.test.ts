@@ -656,6 +656,106 @@ describe("shortcuts: swap (PLAN.md D14)", () => {
     });
 });
 
+describe("shortcuts: swap desktop", () => {
+    /** The desktops' ids in KWin's order, each by its number in the fake ("desktop-<n>"). */
+    const ids = (t: ReturnType<typeof keys>) => t.kwin.desktops.map((d) => d.id.replace("desktop-", "")).join(" ");
+    const names = (t: ReturnType<typeof keys>) => t.kwin.desktops.map((d) => d.name);
+    const swapped = (t: ReturnType<typeof keys>) => t.ui.osd.shown.filter((m) => m.kind === "desktopSwapped");
+    const DEFAULT_NAMES = ["Desktop 1", "Desktop 2", "Desktop 3", "Desktop 4"];
+
+    it("swaps the current desktop with its neighbour in the grid, which stays shown; default names follow the places; the opposite arrow swaps back", () => {
+        const t = keys({ desktops: 4, desktopRows: 2 });
+        const one = t.kwin.desktops[0]!;
+        t.openAll(["a"]);
+        t.press("Tessellate Swap Desktop Right");
+        expect([ids(t), names(t), t.kwin.currentDesktop, t.active()]).toEqual(["2 1 3 4", DEFAULT_NAMES, one, "a"]);
+        t.press("Tessellate Swap Desktop Left");
+        expect([ids(t), names(t), t.kwin.currentDesktop]).toEqual(["1 2 3 4", DEFAULT_NAMES, one]);
+        t.press("Tessellate Swap Desktop Down");
+        expect([ids(t), names(t), t.kwin.currentDesktop]).toEqual(["3 2 1 4", DEFAULT_NAMES, one]);
+        t.press("Tessellate Swap Desktop Up");
+        expect([ids(t), names(t)]).toEqual(["1 2 3 4", DEFAULT_NAMES]);
+        // Each names the other desktop as it was named before the swap.
+        expect(swapped(t)).toEqual(["Desktop 2", "Desktop 1", "Desktop 3", "Desktop 1"].map((name) => ({ kind: "desktopSwapped", name })));
+        expect(t.log).toEqual([]);
+    });
+
+    it("past the grid's edge swaps with the other end of the row or column, even with KWin's wrapping off, and never adds desktops", () => {
+        const t = keys({ desktops: 3, options: { settings: { dynamicDesktops: true }, wrapDesktops: () => false } });
+        t.kwin.setCurrentDesktop(t.kwin.desktops[2]!);
+        t.openAll(["a"]);
+        t.press("Tessellate Swap Desktop Right");
+        expect([ids(t), names(t), t.kwin.currentDesktop.id]).toEqual(["3 2 1", DEFAULT_NAMES.slice(0, 3), "desktop-3"]);
+        t.press("Tessellate Swap Desktop Left");
+        expect(ids(t)).toBe("1 2 3");
+        // One row: no other desktop above or below.
+        t.press("Tessellate Swap Desktop Up");
+        t.press("Tessellate Swap Desktop Down");
+        expect([ids(t), swapped(t).length]).toEqual(["1 2 3", 2]);
+    });
+
+    it("skips the empty cells of a short last row as KWin's navigation does; nothing where the desktop is alone in its column, or with one desktop", () => {
+        const t = keys({ desktops: 5, desktopRows: 2 });
+        // [1 2 3 / 4 5]: from 3, down has only 3 itself.
+        t.kwin.setCurrentDesktop(t.kwin.desktops[2]!);
+        t.press("Tessellate Swap Desktop Down");
+        expect([ids(t), swapped(t)]).toEqual(["1 2 3 4 5", []]);
+        // From 5, down wraps round to 2; up from 2's old place goes past the empty cell back to 5.
+        t.kwin.setCurrentDesktop(t.kwin.desktops[4]!);
+        t.press("Tessellate Swap Desktop Down");
+        expect([ids(t), t.kwin.currentDesktop.id]).toEqual(["1 5 3 4 2", "desktop-5"]);
+        t.press("Tessellate Swap Desktop Up");
+        expect(ids(t)).toBe("1 2 3 4 5");
+        const alone = keys();
+        const move = vi.spyOn(alone.kwin, "moveDesktop");
+        for (const dir of ["Left", "Right", "Up", "Down"]) alone.press(`Tessellate Swap Desktop ${dir}`);
+        expect([move.mock.calls, alone.ui.osd.shown]).toEqual([[], []]);
+    });
+
+    it("keeps both names when either isn't KWin's default for its place: a name then goes with its desktop", () => {
+        const t = keys({ desktops: 3 });
+        t.kwin.desktops[1]!.name = "Work";
+        t.press("Tessellate Swap Desktop Right");
+        expect([ids(t), names(t), swapped(t)]).toEqual(["2 1 3", ["Work", "Desktop 1", "Desktop 3"], [{ kind: "desktopSwapped", name: "Work" }]]);
+        // Desktop 1 is in the second place now, so its name is no longer that place's default.
+        t.press("Tessellate Swap Desktop Right");
+        expect([ids(t), names(t)]).toEqual(["2 3 1", ["Work", "Desktop 3", "Desktop 1"]]);
+    });
+
+    it("each desktop keeps its windows, tiles, tiling state and monocle; it acts with tiling off too", () => {
+        const t = keys({ desktops: 2 });
+        const [one, two] = t.kwin.desktops;
+        const [a] = t.openAll(["a", "b"]);
+        t.kwin.setCurrentDesktop(two!);
+        t.openAll(["c", "d"]);
+        t.press("Tessellate Toggle Monocle");
+        t.kwin.setCurrentDesktop(one!);
+        t.kwin.activate(a!);
+        t.press("Tessellate Toggle Tiling");
+        t.press("Tessellate Swap Desktop Right");
+        const ws = (d: typeof one) => t.controller.engine.state.workspaces.get(wsKey({ activity: "activity-1", output: "Virtual-0", desktop: d!.id }));
+        expect([ids(t), t.kwin.currentDesktop, t.tree(0, one), t.tree(0, two), ws(one)?.tiling, ws(two)?.monocle]).toEqual(["2 1", one, "empty", "c+d", false, true]);
+        t.press("Tessellate Toggle Tiling");
+        expect([t.tree(0, one), t.active()]).toEqual(["row[a, b]", "a"]);
+        expect(t.log).toEqual([]);
+    });
+
+    it("with dynamic desktops, a desktop the swap leaves empty at the grid's edge goes, as any other", () => {
+        const t = keys({ desktops: 3, options: { settings: { dynamicDesktops: true } } });
+        const [one, two] = t.kwin.desktops;
+        t.kwin.setCurrentDesktop(two!);
+        const [x] = t.openAll(["x"]);
+        t.kwin.setCurrentDesktop(one!);
+        t.openAll(["a"]);
+        // Desktop 2 has held a window, and is empty once it closes, but in the middle it stays.
+        x!.closeWindow();
+        t.settle();
+        expect(ids(t)).toBe("1 2 3");
+        t.press("Tessellate Swap Desktop Right");
+        expect([ids(t), t.kwin.currentDesktop, t.tree(0, one), t.log]).toEqual(["1 3", one, "a", []]);
+    });
+});
+
 describe("shortcuts: float at the window's own size", () => {
     it("a window KWin kept a tile's size for (moved to another screen while tiled) floats at its own size", () => {
         const t = keys();

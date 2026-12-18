@@ -72,6 +72,28 @@ export class DesktopGrid {
     }
 
     /**
+     * Swap Desktop: a and b trade places in the desktop list, and so in
+     * Plasma's grid. Each keeps its id, and with it its windows, tiles and
+     * everything Tessellate keeps for it; the current desktop stays current
+     * (KWIN-NOTES.md 209). Moving a to b's place shifts the desktops between
+     * them by one, b included, and moving b to a's old place shifts them
+     * back. If both have KWin's default name for their place, each takes the
+     * default name of its new place, so the pager still reads Desktop 1, 2,
+     * 3… in order; else both keep their names (216, 218).
+     */
+    swap(a: VirtualDesktop, b: VirtualDesktop): void {
+        const ws = this.workspace;
+        const [i, j] = [ws.desktops.indexOf(a), ws.desktops.indexOf(b)];
+        if (i < 0 || j < 0 || i === j) return;
+        const defaults = a.name === this.name(i + 1) && b.name === this.name(j + 1);
+        ws.moveDesktop(a, j);
+        ws.moveDesktop(b, i);
+        if (!defaults) return;
+        a.name = this.name(j + 1);
+        b.name = this.name(i + 1);
+    }
+
+    /**
      * The name KWin's own Add Desktop gives a new desktop, "Desktop <count +
      * 1>" (KWIN-NOTES.md 209, 218), or, if a desktop has that name already, the
      * first of "Desktop <count + 2>", … that none has (docs/questions.md Q41).
