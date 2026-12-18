@@ -80,6 +80,12 @@ export interface ControllerOptions {
      * only on a step of the pointer after its delay (drag.ts).
      */
     clock?: Clock;
+    /**
+     * The name KWin gives the nth desktop by default, in the user's language:
+     * main.qml passes i18nd("kwin", "Desktop %1", n), which only QML can call
+     * (KWIN-NOTES.md 122, 218). Default "Desktop <n>", KWin's untranslated.
+     */
+    desktopName?(n: number): string;
     /** KWin's MoveMouseToFocus and MoveMouseToCenter (main.qml's Pointer.qml), through which the pointer follows focus (pointer.ts); without them, it never moves. */
     pointer?: PointerWarp;
 }
@@ -229,7 +235,7 @@ export class Controller {
         this.engine.setOptions(engineOptions(this.settings));
         this.dim = this.dimFor(this.settings);
         this.places = new Places(workspace);
-        this.desktopGrid = new DesktopGrid(workspace);
+        this.desktopGrid = new DesktopGrid(workspace, options.desktopName ?? ((n) => `Desktop ${n}`));
         this.clock = options.clock ?? { now: () => Date.now(), after: () => {} };
         this.memory = new Memory(options.store ?? null, log);
         const read = (key: string, what: string): string => {

@@ -159,7 +159,9 @@ Item {
             pointer: pointer,
             store: stateFile,
             wrapDesktops: () => KWinComponents.Options.rollOverDesktops,
-            borderlessMaximized: () => KWinComponents.Options.borderlessMaximizedWindows
+            borderlessMaximized: () => KWinComponents.Options.borderlessMaximizedWindows,
+            // KWin's own name for a new desktop, translated (KWIN-NOTES.md 218).
+            desktopName: n => i18nd("kwin", "Desktop %1", n)
         });
     }
     Component.onDestruction: {

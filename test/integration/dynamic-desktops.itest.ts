@@ -14,7 +14,7 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { gvString, KWinSession, openTestWindow, Probe, REPO_ROOT, tessellateErrors, treeOf, windowByCaption, type ProbeState } from "../harness/index.js";
+import { DesktopOrder, gvString, KWinSession, openTestWindow, Probe, REPO_ROOT, tessellateErrors, treeOf, windowByCaption, type ProbeState } from "../harness/index.js";
 import { installPackage, run, STARTED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
@@ -25,7 +25,7 @@ const OUT = "Virtual-0";
  * windows a and b tiled on the first screen, and what the tests use in it.
  */
 function stage(name: string, outputs: number, kwinrc: string[], activities = false) {
-    const t = { session: null as unknown as KWinSession, probe: null as unknown as Probe };
+    const t = { session: null as unknown as KWinSession, probe: null as unknown as Probe, order: null as unknown as DesktopOrder };
     /** A short name for each desktop the tests have seen, by id. */
     const labels = new Map<string, string>();
     /** The id of the desktop labelled `label` last: new desktops take the labels of removed ones. */
@@ -43,12 +43,18 @@ function stage(name: string, outputs: number, kwinrc: string[], activities = fal
         const b = windowByCaption(s, "b");
         return !!b && b.id === s.activeWindow && b.desktops.length === 1 && s.currentDesktop === b.desktops[0] && (floating ? b.tile === null : b.tiled && b.tile !== null);
     };
-    /** Waits until the grid is `want`, with b's desktop shown; then labels the new desktops, in order. */
+    /**
+     * Waits until the grid is `want`, with b's desktop shown; then labels the
+     * new desktops, in order. Each desktop has a name of its own, and Plasma
+     * has the desktops in KWin's order: libtaskmanager, which its pager
+     * draws from, once it knows each (KWIN-NOTES.md 209).
+     */
     const until_ = async (want: string, fresh: string[] = [], floating = false): Promise<ProbeState> => {
         const s = await t.probe.waitFor((x) => grid(x) === want && shown(x, floating), { description: want });
         s.desktops.filter((d) => !labels.has(d.id)).forEach((d, i) => labels.set(d.id, fresh[i] ?? "?"));
-        // Each desktop has a name of its own (KWIN-NOTES.md 209).
         expect(new Set(s.desktops.map((d) => d.name)).size).toBe(s.desktops.length);
+        const plasma = await t.order.settled(s.desktops.length);
+        expect(plasma.ids.map((d) => labels.get(d) ?? d), `Plasma's order at ${want}`).toEqual(s.desktops.map((d) => labels.get(d.id) ?? d.id));
         return s;
     };
     /** Triggers Move to Desktop that way and waits as until_ does. */
@@ -91,6 +97,7 @@ function stage(name: string, outputs: number, kwinrc: string[], activities = fal
         if (activities) await t.probe.waitFor((s) => s.currentActivity !== "", { description: "an activity" });
         await t.session.loadScript(mainQml, "tessellate");
         await until(t.session, STARTED, () => t.session.lines.some((l) => l.endsWith(STARTED)));
+        t.order = await DesktopOrder.start(t.session);
         (await t.probe.dump()).desktops.forEach((d, i) => labels.set(d.id, String(i + 1)));
         for (const title of ["a", "b"]) await openTestWindow(t.session, { title, app: `${title}.test`, width: 400, height: 300 }, t.probe);
         await t.probe.waitFor((x) => treeOf(x, OUT) === "row[a, b]" && windowByCaption(x, "b")?.id === x.activeWindow, { description: "row[a, b], b active" });
@@ -130,6 +137,25 @@ describeWithKWin("dynamic desktops: one screen, growing from one desktop", () =>
         expect(await kwinrc("Desktops", "Rows")).toBe("2");
     });
 
+    it("a script can rename a desktop, and KWin then saves its desktops, the rows a script set included (KWIN-NOTES.md 216, 217)", async () => {
+        const rename = (name: string) => t.probe.invoke("evalQml", {
+            qml: `import QtQuick\nimport org.kde.kwin as KWin\nQtObject { property var value: (function () { const d = KWin.Workspace.desktops[1]; d.name = ${JSON.stringify(name)}; return d.name; })() }`,
+        });
+        expect(await rename("Renamed")).toBe("Renamed");
+        expect([await kwinrc("Desktops", "Name_2"), await kwinrc("Desktops", "Rows")]).toEqual(["Renamed", "1"]);
+        expect(await rename("Desktop 2")).toBe("Desktop 2");
+        expect((await t.probe.dump()).desktops.map((d) => d.name)).toEqual(["Desktop 1", "Desktop 2"]);
+    });
+
+    it("i18nd(\"kwin\", \"Desktop %1\", n) in a script's QML is the name KWin gives a new desktop at place n - 1 (KWIN-NOTES.md 218)", async () => {
+        const value = await t.probe.invoke("evalQml", {
+            qml: "import QtQuick\nimport org.kde.kwin as KWin\nQtObject { property var value: (function () { const ws = KWin.Workspace; ws.createDesktop(ws.desktops.length, \"\"); "
+                + "const d = ws.desktops[ws.desktops.length - 1]; const names = [d.name, i18nd(\"kwin\", \"Desktop %1\", ws.desktops.length)]; ws.removeDesktop(d); return JSON.stringify(names); })() }",
+        });
+        expect(JSON.parse(String(value))).toEqual(["Desktop 3", "Desktop 3"]);
+        await reach("1 D*");
+    });
+
     it("right adds a column, down a row; left from the new row and up again remove them, and KWin saves the rows", async () => {
         await move("Right", "1 D +*", ["C"]);
         await move("Right", "1 D C +*", ["X"]);
@@ -150,6 +176,17 @@ describeWithKWin("dynamic desktops: one screen, growing from one desktop", () =>
         expect(await kwinrc("Desktops", "Rows")).toBe("2");
         const s = await move("Down", "1*");
         expect([treeOf(s, OUT), await kwinrc("Desktops", "Rows")]).toEqual(["row[a, b]", "1"]);
+    });
+
+    it("adds a column to a grid of two rows, and a row at the top, each desktop created in its place: Plasma has them in order at once", async () => {
+        await move("Down", "1 / +*", ["N"]);
+        await move("Right", "1 + / N +*", ["R", "S"]);
+        await move("Up", "1 R*");
+        await move("Up", "+ +* / 1 R", ["T", "U"]);
+        expect(await kwinrc("Desktops", "Rows")).toBe("2");
+        await move("Down", "1 R*");
+        await move("Left", "1*");
+        expect(await kwinrc("Desktops", "Rows")).toBe("1");
     });
 
     it("leaves a grid that isn't full alone, until it is full again", async () => {

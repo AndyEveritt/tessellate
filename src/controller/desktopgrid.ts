@@ -30,45 +30,57 @@ export class DesktopGrid {
     /** The ids of the desktops update() last found. */
     private known: string[] = [];
 
-    constructor(private readonly workspace: Workspace) {}
+    /**
+     * `name(n)`: the name KWin gives the nth desktop by default, translated:
+     * main.qml's i18nd("kwin", "Desktop %1", n) (KWIN-NOTES.md 218).
+     */
+    constructor(private readonly workspace: Workspace, private readonly name: (n: number) => string) {}
 
     /**
      * Adds a column (left, right) or row (up, down) of desktops on that side
      * of a full grid; whether it did. Nothing past KWin's most desktops.
+     * Each desktop is created in its place, in ascending order: one created
+     * elsewhere and moved there in the same turn is in the wrong place in
+     * Plasma's pager until KWin next ends a batch of desktop changes, such
+     * as at the next desktop switch (KWIN-NOTES.md 209).
      */
     grow(dir: Direction): boolean {
         const ws = this.workspace;
         const plan = gridGrowth(ws.desktops.length, ws.desktopGridSize, dir, MAX_DESKTOPS);
         if (!plan) return false;
-        // KWin saves the grid's rows when a desktop is created or moved, but not when a
-        // script sets them (KWIN-NOTES.md 210), so they are set as soon as there are
-        // enough desktops for them, and if KWin saved nothing after that (one column
-        // given a row at the bottom), the last desktop is moved away and back.
-        let saved = true;
-        let last: { desktop: VirtualDesktop; at: number } | null = null;
-        for (const at of plan.positions) {
+        let last: { desktop: VirtualDesktop; name: string } | null = null;
+        for (let i = 0; i < plan.positions.length; i++) {
+            // KWin saves the grid's rows when a desktop is created or renamed, but not when a script
+            // sets them (KWIN-NOTES.md 210), so they are set as soon as there are enough desktops
+            // for them, before a creation that saves them.
+            if (ws.desktopGridSize.height !== plan.rows && ws.desktops.length >= plan.rows) ws.desktopGridHeight = plan.rows;
+            const name = this.freeName();
+            // The last one, if the rows can only be set after it (one column given a row), is
+            // created under another name and given its own after the rows, which saves them (217).
+            const later = i === plan.positions.length - 1 && ws.desktopGridSize.height !== plan.rows;
             const before = new Set(ws.desktops.map((d) => d.id));
-            // At the end, so KWin names it as its own Add Desktop does, then moved into its place (209).
-            ws.createDesktop(ws.desktops.length, "");
+            ws.createDesktop(plan.positions[i]!, later ? `${name} (new)` : name);
             const desktop = ws.desktops.find((d) => !before.has(d.id));
             if (!desktop) break;
-            saved = true;
             this.added.add(desktop.id);
-            if (ws.desktopGridSize.height !== plan.rows && ws.desktops.length >= plan.rows) {
-                ws.desktopGridHeight = plan.rows;
-                saved = false;
-            }
-            if (ws.desktops.findIndex((d) => d.id === desktop.id) !== at) {
-                ws.moveDesktop(desktop, at);
-                saved = true;
-            }
-            last = { desktop, at };
+            last = { desktop, name };
         }
-        if (!saved && last) {
-            ws.moveDesktop(last.desktop, last.at > 0 ? last.at - 1 : last.at + 1);
-            ws.moveDesktop(last.desktop, last.at);
-        }
-        return last !== null;
+        if (!last) return false;
+        if (ws.desktopGridSize.height !== plan.rows) ws.desktopGridHeight = plan.rows;
+        if (last.desktop.name !== last.name) last.desktop.name = last.name;
+        return true;
+    }
+
+    /**
+     * The name KWin's own Add Desktop gives a new desktop, "Desktop <count +
+     * 1>" (KWIN-NOTES.md 209, 218), or, if a desktop has that name already, the
+     * first of "Desktop <count + 2>", … that none has (docs/questions.md Q41).
+     */
+    private freeName(): string {
+        const taken = new Set(this.workspace.desktops.map((d) => d.name));
+        let n = this.workspace.desktops.length + 1;
+        while (taken.has(this.name(n))) n++;
+        return this.name(n);
     }
 
     /**
