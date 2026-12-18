@@ -979,6 +979,29 @@ export interface FakeWindowOptions {
 }
 
 /** workspace's signals (kwin-api BaseWorkspace), emitted by the fake's own changes. */
+/**
+ * A VirtualDesktop. Its name is writable from a script (KWIN-NOTES.md
+ * 216), and a new name makes KWin save its desktops, the grid's rows
+ * included (217).
+ */
+class FakeDesktop {
+    private desktopName: string;
+
+    constructor(private readonly kwin: FakeKWin, readonly id: string, name: string, public x11DesktopNumber: number) {
+        this.desktopName = name;
+    }
+
+    get name(): string {
+        return this.desktopName;
+    }
+
+    set name(name: string) {
+        if (name === this.desktopName) return;
+        this.desktopName = name;
+        this.kwin.savedRows = this.kwin.desktopRows;
+    }
+}
+
 class WorkspaceSignals {
     readonly windowAdded = new FakeSignal<(window: Window) => void>();
     readonly windowRemoved = new FakeSignal<(window: Window) => void>();
@@ -1106,7 +1129,7 @@ export class FakeKWin {
     outline: QRect | null = null;
     /** @internal VirtualDesktopManager::m_rows: the desktop grid's rows. */
     desktopRows: number;
-    /** kwinrc's [Desktops] Rows as KWin last saved it: on each desktop created or moved, not on a script's desktopGridHeight write (KWIN-NOTES.md 210). */
+    /** kwinrc's [Desktops] Rows as KWin last saved it: on each desktop created, moved, removed or renamed, not on a script's desktopGridHeight write (KWIN-NOTES.md 210). */
     savedRows: number;
     private nextDesktop = 1;
     /** @internal Tiles removed since the last flush. */
@@ -1222,7 +1245,7 @@ export class FakeKWin {
     private addDesktop(position: number, name: string): void {
         const at = Math.max(0, Math.min(position, this.desktops.length));
         const n = this.nextDesktop++;
-        this.desktops.splice(at, 0, guarded<VirtualDesktop>({ id: `desktop-${n}`, name: name || `Desktop ${at + 1}`, x11DesktopNumber: at + 1 }, `VirtualDesktop ${n}`));
+        this.desktops.splice(at, 0, guarded<VirtualDesktop>(new FakeDesktop(this, `desktop-${n}`, name || `Desktop ${at + 1}`, at + 1), `VirtualDesktop ${n}`));
         this.renumber();
     }
 

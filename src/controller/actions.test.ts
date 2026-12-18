@@ -6,7 +6,7 @@
 // own action instead (recorded by the fake as FakeKWin.plasma).
 
 import type { Window } from "kwin-api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { wsKey } from "../engine/index.js";
 import type { ControllerOptions } from "./index.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
@@ -422,13 +422,34 @@ describe("shortcuts: move to desktop with dynamic desktops", () => {
         expect([grid(t, b!), t.kwin.currentDesktop.id]).toEqual([["5* 1 2", "6 3 4"], "desktop-5"]);
         t.press("Tessellate Move to Desktop Up");
         expect([grid(t, b!), t.kwin.currentDesktop.id, t.kwin.savedRows]).toEqual([["7* 8 9", "5 1 2", "6 3 4"], "desktop-7", 3]);
+        // Each named as KWin's Add Desktop names it, for the count then: every name stays unique.
+        expect(t.kwin.desktops.map((d) => d.name.replace("Desktop ", ""))).toEqual(["7", "8", "9", "5", "1", "2", "6", "3", "4"]);
     });
 
-    it("one column given a row below still has KWin save its rows", () => {
+    it("creates each new desktop in its place, never moving one, so Plasma's pager has them in order (KWIN-NOTES.md 209)", () => {
+        const t = dynamic(4, 2);
+        t.kwin.setCurrentDesktop(t.kwin.desktops[1]!);
+        t.openAll(["a", "b"]);
+        const create = vi.spyOn(t.kwin, "createDesktop");
+        const move = vi.spyOn(t.kwin, "moveDesktop");
+        t.press("Tessellate Move to Desktop Right");
+        expect([create.mock.calls, move.mock.calls]).toEqual([[[2, "Desktop 5"], [5, "Desktop 6"]], []]);
+    });
+
+    it("one column given a row below still has KWin save its rows: the new desktop gets its name after them", () => {
         const t = dynamic(1);
         const [, b] = t.openAll(["a", "b"]);
         t.press("Tessellate Move to Desktop Down");
-        expect([grid(t, b!), t.kwin.savedRows]).toEqual([["1", "2*"], 2]);
+        expect([grid(t, b!), t.kwin.savedRows, t.kwin.desktops.map((d) => d.name)]).toEqual([["1", "2*"], 2, ["Desktop 1", "Desktop 2"]]);
+    });
+
+    it("skips a name a desktop has already: the user's, or one left from a column removed", () => {
+        const t = dynamic(2);
+        t.kwin.desktops[0]!.name = "Desktop 3";
+        t.kwin.setCurrentDesktop(t.kwin.desktops[1]!);
+        t.openAll(["a"]);
+        t.press("Tessellate Move to Desktop Right");
+        expect(t.kwin.desktops.map((d) => d.name)).toEqual(["Desktop 3", "Desktop 2", "Desktop 4"]);
     });
 
     it("adds nothing with the setting off, to a grid that isn't full, or past KWin's 25 desktops", () => {
