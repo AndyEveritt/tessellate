@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tessellate contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-.PHONY: install typecheck lint build package dist dev test itest ci session shortcuts-doc media promo hw-check clean
+.PHONY: install typecheck lint build package dist dev test itest ci session shortcuts-doc media promo hw-check kwin-source clean
 
 # Installs exactly what package-lock.json pins. Use `npm install` yourself
 # when changing dependencies.
@@ -99,6 +99,12 @@ promo: package
 # Options go in ARGS, e.g. make hw-check ARGS='--only s4-blink'.
 hw-check:
 	python3 test/hw-check/run.py $(ARGS)
+
+# KWin's source for the installed KWin, to read: src/scripting/*.h says what a
+# script can do (AGENTS.md, Environment). Cloned once into the checkout's
+# test-artifacts/.build/kwin-src/v<version>/; prints the folder.
+kwin-source:
+	python3 tools/kwin_source.py
 
 # Older Plasma versions' roots are root's: plasma_root.py deletes them with sudo.
 clean:
