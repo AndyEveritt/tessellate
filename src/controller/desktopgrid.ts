@@ -77,9 +77,10 @@ export class DesktopGrid {
      * everything Tessellate keeps for it; the current desktop stays current,
      * and Plasma's pager has the new order at once (KWIN-NOTES.md 209, 219).
      * Moving a to b's place shifts the desktops between them by one, b
-     * included, and moving b to a's old place shifts them back. If both have KWin's default name for their place, each takes the
-     * default name of its new place, so the pager still reads Desktop 1, 2,
-     * 3… in order; else both keep their names (216, 218).
+     * included, and moving b to a's old place shifts them back. If both
+     * have KWin's default name for their place, each takes the default name
+     * of its new place, so the pager still reads Desktop 1, 2, 3… in order;
+     * else both keep their names (216, 218).
      */
     swap(a: VirtualDesktop, b: VirtualDesktop): void {
         const ws = this.workspace;
