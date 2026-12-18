@@ -74,10 +74,10 @@ export class DesktopGrid {
     /**
      * Swap Desktop: a and b trade places in the desktop list, and so in
      * Plasma's grid. Each keeps its id, and with it its windows, tiles and
-     * everything Tessellate keeps for it; the current desktop stays current
-     * (KWIN-NOTES.md 209). Moving a to b's place shifts the desktops between
-     * them by one, b included, and moving b to a's old place shifts them
-     * back. If both have KWin's default name for their place, each takes the
+     * everything Tessellate keeps for it; the current desktop stays current,
+     * and Plasma's pager has the new order at once (KWIN-NOTES.md 209, 219).
+     * Moving a to b's place shifts the desktops between them by one, b
+     * included, and moving b to a's old place shifts them back. If both have KWin's default name for their place, each takes the
      * default name of its new place, so the pager still reads Desktop 1, 2,
      * 3… in order; else both keep their names (216, 218).
      */
