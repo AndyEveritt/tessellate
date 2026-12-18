@@ -30,6 +30,13 @@ describe("Engine", () => {
         expect(engine.rects(key)).toEqual(new Map([["a", { x: 0, y: 0, width: 250, height: 500 }], ["b", right], ["c", right]]));
         expect(engine.rects({ ...key, desktop: "none" }).size).toBe(0);
     });
+    it("forgets a workspace whose desktop is gone only once it holds no window", () => {
+        const { engine, key } = scenario("row[a, b]", { floating: ["f"] });
+        const empty = { ...key, desktop: "gone" };
+        engine.apply([{ kind: "setArea", ws: empty, area: { x: 0, y: 0, width: 100, height: 100 }, output: { x: 0, y: 0, width: 100, height: 100 } }]);
+        expect(engine.apply([{ kind: "forget", ws: key }, { kind: "forget", ws: empty }]).size).toBe(0);
+        expect([engine.state.workspaces.has(wsKey(key)), engine.state.workspaces.has(wsKey(empty))]).toEqual([true, false]);
+    });
     it("records focus, most recent first, and activating a stack member selects its tab", () => {
         const { engine, key, ws } = scenario("row[a, stack[+b, c]]", { floating: ["f"] });
         expect(engine.apply([{ kind: "focus", win: "a" }, { kind: "focus", win: "f" }, { kind: "focus", win: "b" }]).size).toBe(0);

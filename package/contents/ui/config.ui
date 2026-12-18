@@ -467,10 +467,10 @@ soon as the page saves them (contents/ui/Config.qml).
       <item row="11" column="1">
        <widget class="QCheckBox" name="kcfg_dynamicDesktops">
         <property name="text">
-         <string>Moving a window past the edge of the desktop grid adds &amp;new desktops</string>
+         <string>Moving a window past the edge of the desktop grid adds &amp;new desktops; empty ones are removed</string>
         </property>
         <property name="toolTip">
-         <string>Meta+Ctrl+Shift+arrows with no desktop that way: a new column or row of desktops is added on that side, and the window goes to the new desktop. Added on the left or top, the desktops are numbered again from there.</string>
+         <string>Meta+Ctrl+Shift+arrows with no desktop that way: a new column or row of desktops is added on that side, and the window goes to the new desktop. A column or row at the grid's edge is removed again once its desktops are empty and not shown, if Tessellate added them or they held a window since it started. Added or removed on the left or top, the desktops are numbered again from there.</string>
         </property>
        </widget>
       </item>

@@ -358,3 +358,33 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - C. Name the desktops Tessellate adds itself, with numbers no other desktop uses. Difficulty: medium: the name must match KWin's translated "Desktop %1", which a script can't read. Fragility: medium.
 
 **Assumed for now:** A.
+
+## Q42. Which desktops count as shown, for dynamic desktops' removal
+
+**Context:** dynamic desktops never remove a desktop that is shown. KWin remembers, for each activity and screen, the desktop that screen last showed in that activity, and shows it again when you switch back to the activity (`KWIN-NOTES.md` 214). A script can read each screen's current desktop (`currentDesktopForScreen`), but only in the current activity.
+
+**Options:**
+- A. Shown means current on a screen in the current activity. A desktop that only another activity remembers can be removed once it is empty; switching back to that activity then keeps the screen on the desktop it shows. Difficulty: none (built: `DesktopGrid.update` in `src/controller/desktopgrid.ts`). Fragility: low.
+- B. Also keep the desktops other activities remember. Difficulty: high: a script can't ask KWin for them, and reading them from kwinrc (`[Activities][PerOutputLastVirtualDesktop]`) needs each screen's uuid, which scripts don't get. Fragility: high: it depends on KWin's private config format.
+
+**Assumed for now:** A.
+
+## Q43. Since when Tessellate watches which desktops held a window
+
+**Context:** a desktop that was never added by Tessellate is removed only if it held a window "since this Tessellate started", so desktops that wait for session restore stay. Tessellate could note which desktops hold a window all the time, or only while the setting is on.
+
+**Options:**
+- A. All the time, from the moment Tessellate starts, setting on or off: turning the setting on later can remove an empty edge column that held a window earlier in the session. Difficulty: none (built). Fragility: low.
+- B. Only while the setting is on: turning it on removes only desktops added or used from then on. Difficulty: low. Fragility: low, but turning the setting on then seems to do nothing until windows move.
+
+**Assumed for now:** A, as the rule says "since this Tessellate started".
+
+## Q44. What Tessellate keeps for a desktop that is gone
+
+**Context:** Tessellate keeps state per desktop: each workspace's tree in the engine, the saved trees and tiling and monocle flags in `state.ini`, and the custom-tile layouts it took over (`layouts`). KWin gives a new desktop a new id, so a removed desktop's id never comes back.
+
+**Options:**
+- A. Forget all of it as soon as the desktop is gone, whoever removed it (dynamic desktops, the pager, System Settings): the engine's workspaces once they hold no window, the saved entries and the held layouts at once. Difficulty: low (built: `Controller.updateDesktops`, `Memory.forgetDesktops`, `Driver.forgetDesktops`). Fragility: low.
+- B. Forget only what dynamic desktops removed, keeping the rest until the next login. Difficulty: low. Fragility: low, but `state.ini` keeps entries that can never match again.
+
+**Assumed for now:** A.

@@ -83,7 +83,7 @@ export function classify(f: WindowFacts, floatingClasses: readonly string[] = []
     if (!f.managed || f.deleted) return { kind: "ignore", why: "not a managed client" };
     if (f.outline) return { kind: "ignore", why: "an outline" };
     if (f.desktopWindow || f.dock) return { kind: "ignore", why: "the desktop or a panel" };
-    if (f.pid < 0 && f.resourceClass === "") return { kind: "float", why: "a KWin internal window" };
+    if (isInternal(f)) return { kind: "float", why: "a KWin internal window" };
     if (f.inputMethod) return { kind: "ignore", why: "an input method's panel" };
     // Session-level windows nobody arranges (KWin's internal windows, Tessellate's own among them, float above): no focus frame, no layer, nothing saved.
     if (f.pid >= 0 && f.resourceName === KWIN_OWN_CLIENT) return LOCK_SCREEN;
@@ -102,6 +102,14 @@ export function classify(f: WindowFacts, floatingClasses: readonly string[] = []
     if (f.desktops !== 1) return { kind: "float", why: "on several desktops" };
     if (floatingClasses.length > 0 && (floatingClasses.indexOf(f.resourceClass.toLowerCase()) >= 0 || floatingClasses.indexOf(f.resourceName.toLowerCase()) >= 0)) return FLOATING_CLASS;
     return { kind: "tile", why: "a normal window" };
+}
+
+/**
+ * One of KWin's internal windows (Tessellate's own frames and tab bars among
+ * them): KWin's process, no class (Window::pid's -1, KWIN-NOTES.md 212).
+ */
+export function isInternal(f: Pick<WindowFacts, "pid" | "resourceClass">): boolean {
+    return f.pid < 0 && f.resourceClass === "";
 }
 
 /** Minimum and maximum size equal: KWin can't resize it, and Tile.manage refuses it (tile.cpp). 0 means no maximum. */

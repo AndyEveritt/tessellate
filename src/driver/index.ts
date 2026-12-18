@@ -148,6 +148,19 @@ export class Driver {
         }
     }
 
+    /** These desktops are gone (removed): their roots are forgotten, as their ids never come back. */
+    forgetDesktops(ids: readonly string[]): void {
+        const gone = (key: string) => ids.indexOf((JSON.parse(key) as string[])[1]!) >= 0;
+        for (const map of [this.built, this.snapshots, this.held]) {
+            map.forEach((_, key) => {
+                if (gone(key)) map.delete(key);
+            });
+        }
+        this.regap.forEach((key) => {
+            if (gone(key)) this.regap.delete(key);
+        });
+    }
+
     /** The roots to keep in the state file (held.ts). */
     heldRoots(): Held[] {
         return [...this.held.values()];

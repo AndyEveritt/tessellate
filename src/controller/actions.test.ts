@@ -400,7 +400,7 @@ describe("shortcuts: move to desktop with dynamic desktops", () => {
         return Array.from({ length: height }, (_, r) => names.slice(r * width, (r + 1) * width).join(" "));
     };
 
-    it("past the right edge adds a column, then past the bottom a row, and the window goes there, shown, even with Navigation wraps around", () => {
+    it("past the right edge adds a column, then past the bottom a row, and the window goes there, shown, even with Navigation wraps around; moving back removes them", () => {
         const t = dynamic(3, 1, true);
         t.kwin.setCurrentDesktop(t.kwin.desktops[2]!);
         const [, b] = t.openAll(["a", "b"]);
@@ -408,9 +408,11 @@ describe("shortcuts: move to desktop with dynamic desktops", () => {
         expect([grid(t, b!), t.kwin.currentDesktop.id, t.tree(0), t.active()]).toEqual([["1 2 3 4*"], "desktop-4", "b", "b"]);
         t.press("Tessellate Move to Desktop Down");
         expect([grid(t, b!), t.kwin.currentDesktop.id, t.kwin.savedRows, t.active()]).toEqual([["1 2 3 4", "5 6 7 8*"], "desktop-8", 2, "b"]);
-        // Desktops that are there already are where the window goes.
+        // Desktops that are there already are where the window goes; the column it left, empty, goes.
         t.press("Tessellate Move to Desktop Left");
-        expect([grid(t, b!), t.kwin.currentDesktop.id]).toEqual([["1 2 3 4", "5 6 7* 8"], "desktop-7"]);
+        expect([grid(t, b!), t.kwin.currentDesktop.id, t.kwin.savedRows]).toEqual([["1 2 3", "5 6 7*"], "desktop-7", 2]);
+        t.press("Tessellate Move to Desktop Up");
+        expect([grid(t, b!), t.kwin.currentDesktop.id, t.kwin.savedRows, t.tree(0), t.log]).toEqual([["1 2 3*"], "desktop-3", 1, "column[a, b]", []]);
     });
 
     it("past the left or top edge adds the column or row at the start, every desktop keeping its place", () => {
@@ -456,9 +458,50 @@ describe("shortcuts: move to desktop with dynamic desktops", () => {
         t.settle();
         t.press("Tessellate Move to Desktop Right");
         expect([t.kwin.desktops.map((d) => d.id), t.kwin.plasma]).toEqual([["desktop-1", "desktop-2", "desktop-3"], ["slotWindowToDesktopRight"]]);
-        // Not at the edge: only Plasma's action.
+        // Not at the edge: only Plasma's action; the desktop the dialog left, empty, goes again.
         t.press("Tessellate Move to Desktop Left");
-        expect([t.kwin.desktops.length, t.kwin.plasma]).toEqual([3, ["slotWindowToDesktopRight", "slotWindowToDesktopLeft"]]);
+        expect([t.kwin.desktops.length, t.kwin.plasma]).toEqual([2, ["slotWindowToDesktopRight", "slotWindowToDesktopLeft"]]);
+    });
+
+    it("removes the column or row at the start too, and forgets each desktop gone", () => {
+        const t = dynamic(4, 2);
+        const [, b] = t.openAll(["a", "b"]);
+        t.press("Tessellate Move to Desktop Left");
+        t.press("Tessellate Move to Desktop Up");
+        expect(grid(t, b!)).toEqual(["7* 8 9", "5 1 2", "6 3 4"]);
+        t.press("Tessellate Move to Desktop Down");
+        expect([grid(t, b!), t.kwin.savedRows]).toEqual([["5* 1 2", "6 3 4"], 2]);
+        t.press("Tessellate Move to Desktop Right");
+        expect([grid(t, b!), t.kwin.savedRows, t.tree(0), t.log]).toEqual([["1* 2", "3 4"], 2, "row[a, b]", []]);
+        const desktops = Array.from(t.controller.engine.state.workspaces.values()).map((ws) => ws.key.desktop);
+        expect(desktops.filter((d) => t.kwin.desktops.every((x) => x.id !== d))).toEqual([]);
+    });
+
+    it("keeps a desktop that has held no window since Tessellate started, or holds a minimised one, or is shown; nothing with the setting off", () => {
+        const t = dynamic(3);
+        t.kwin.setCurrentDesktop(t.kwin.desktops[2]!);
+        const [, b, c] = t.openAll(["a", "b", "c"]);
+        t.press("Tessellate Move to Desktop Right");
+        // c's desktop, the fourth, is new; desktops 1 and 2 have held no window.
+        expect(grid(t, c!)).toEqual(["1 2 3 4*"]);
+        c!.minimized = true;
+        t.kwin.setCurrentDesktop(t.kwin.desktops[0]!);
+        t.settle();
+        expect(t.kwin.desktops.length).toBe(4);
+        // Closed, c leaves its desktop empty, but shown it stays.
+        t.kwin.setCurrentDesktop(t.kwin.desktops[3]!);
+        t.settle();
+        c!.closeWindow();
+        t.settle();
+        expect(t.kwin.desktops.length).toBe(4);
+        t.controller.configure({ ...DEFAULT_SETTINGS, dynamicDesktops: false });
+        t.kwin.setCurrentDesktop(t.kwin.desktops[0]!);
+        t.settle();
+        expect(t.kwin.desktops.length).toBe(4);
+        // Turned on, the setting removes the fourth only: the first is empty too, but since before.
+        t.controller.configure({ ...DEFAULT_SETTINGS, dynamicDesktops: true });
+        t.settle();
+        expect([t.kwin.desktops.map((d) => d.id), b!.desktops.map((d) => d.id), t.log]).toEqual([["desktop-1", "desktop-2", "desktop-3"], ["desktop-3"], []]);
     });
 });
 

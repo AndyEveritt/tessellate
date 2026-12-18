@@ -65,5 +65,7 @@ declare module "kwin-api/qml" {
         desktopGridHeight: number;
         /** Moves a desktop to position in the desktop list (KWIN-NOTES.md 209). */
         moveDesktop(desktop: VirtualDesktop, position: number): void;
+        /** Removes a desktop (KWIN-NOTES.md 213); kwin-api's removeDestkop(position) is misspelt and wrongly typed. */
+        removeDesktop(desktop: VirtualDesktop): void;
     }
 }

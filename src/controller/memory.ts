@@ -53,6 +53,8 @@ export class Memory {
     private readonly flags = new Set<string>();
     /** The text last read or written, so that an unchanged state is never written again. */
     private written: string;
+    /** Saved workspaces forgotten since the last write (forgetDesktops). */
+    private forgot = false;
 
     constructor(private readonly store: MemoryFile | null, log: (message: string) => void) {
         let raw: unknown = null;
@@ -81,6 +83,22 @@ export class Memory {
     outputsGone(outputs: string[]): void {
         this.saved.forEach((ws, k) => {
             if (ws.layout && outputs.indexOf(ws.output) >= 0) this.pending.add(k);
+        });
+    }
+
+    /** These desktops are gone (removed): what is saved for them is forgotten, as their ids never come back. */
+    forgetDesktops(ids: readonly string[]): void {
+        const gone = (k: string) => ids.indexOf((JSON.parse(k) as string[])[2]!) >= 0;
+        for (const set of [this.pending, this.flagsBack, this.trees, this.flags]) {
+            set.forEach((k) => {
+                if (gone(k)) set.delete(k);
+            });
+        }
+        this.saved.forEach((_, k) => {
+            if (gone(k)) {
+                this.saved.delete(k);
+                this.forgot = true;
+            }
         });
     }
 
@@ -136,7 +154,8 @@ export class Memory {
 
     /** Writes what changed since the last write, if anything did. */
     save(engine: Engine, appOf: AppOf): void {
-        if (this.trees.size === 0 && this.flags.size === 0) return;
+        if (this.trees.size === 0 && this.flags.size === 0 && !this.forgot) return;
+        this.forgot = false;
         const entry = (k: string, key: WorkspaceKey): SavedWorkspace => this.saved.get(k) ?? { activity: key.activity, output: key.output, desktop: key.desktop };
         this.trees.forEach((k) => {
             const ws = engine.state.workspaces.get(k);

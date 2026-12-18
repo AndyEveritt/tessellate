@@ -4,13 +4,15 @@
 // Dynamic desktops (the dynamicDesktops setting; PLAN.md, Keyboard
 // shortcuts): Move to Desktop past the edge of Plasma's desktop grid adds a
 // column or row of desktops on that side first, so the window has
-// somewhere to go. Every desktop keeps its place in the grid
-// (directions.ts gridGrowth plans where the new ones go).
+// somewhere to go, and empty columns and rows at the grid's edges go again.
+// Every other desktop keeps its place in the grid (directions.ts
+// gridGrowth and gridShrink plan which desktops come and go).
 
 import type { VirtualDesktop } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Direction } from "../engine/index.js";
-import { gridGrowth } from "./directions.js";
+import { gridGrowth, gridShrink } from "./directions.js";
+import { isInternal } from "./rules.js";
 
 /** The most desktops KWin has (VirtualDesktopManager::maximum, KWIN-NOTES.md 211). */
 const MAX_DESKTOPS = 25;
@@ -18,10 +20,15 @@ const MAX_DESKTOPS = 25;
 export class DesktopGrid {
     /**
      * The ids of the desktops Tessellate added since it started. Only those,
-     * and desktops that held a window while it watched, may be removed again
-     * once empty, so desktops waiting for session restore never are.
+     * and desktops that held a window while it watched (held), may be
+     * removed again once empty, so desktops waiting for session restore to
+     * bring their windows back never are.
      */
     readonly added = new Set<string>();
+    /** The ids of the desktops that have held a window since Tessellate started, as update() found them. */
+    private readonly held = new Set<string>();
+    /** The ids of the desktops update() last found. */
+    private known: string[] = [];
 
     constructor(private readonly workspace: Workspace) {}
 
@@ -62,5 +69,45 @@ export class DesktopGrid {
             ws.moveDesktop(last.desktop, last.at);
         }
         return last !== null;
+    }
+
+    /**
+     * Notes which desktops hold a window; then, if `remove`, removes the
+     * columns and rows at the edges of a full grid whose desktops are all
+     * empty, shown on no screen, and were added by Tessellate or held a
+     * window since it started. Returns the ids of the desktops gone since
+     * the last call, removed here or by anyone else.
+     */
+    update(remove: boolean): string[] {
+        const ws = this.workspace;
+        // A window on every desktop holds none of them, nor does one of KWin's own (an outline, Tessellate's
+        // frames and tab bars, KWIN-NOTES.md 212); minimised, floating and other activities' windows do.
+        const occupied = new Set<string>();
+        for (const w of ws.windows) {
+            if (w.deleted || w.onAllDesktops || w.outline || isInternal(w)) continue;
+            for (const d of w.desktops) occupied.add(d.id);
+        }
+        occupied.forEach((id) => this.held.add(id));
+        if (remove) this.shrink(occupied);
+        const now = ws.desktops.map((d) => d.id);
+        const gone = this.known.filter((id) => now.indexOf(id) < 0);
+        this.known = now;
+        for (const id of gone) {
+            this.added.delete(id);
+            this.held.delete(id);
+        }
+        return gone;
+    }
+
+    private shrink(occupied: Set<string>): void {
+        const ws = this.workspace;
+        const shown = new Set(ws.screens.map((o) => ws.currentDesktopForScreen(o).id));
+        const desktops = ws.desktops;
+        const removable = desktops.map((d) => !occupied.has(d.id) && !shown.has(d.id) && (this.added.has(d.id) || this.held.has(d.id)));
+        const plan = gridShrink(removable, ws.desktopGridSize);
+        if (!plan) return;
+        // The rows first: KWin saves them with each desktop removed after (KWIN-NOTES.md 210, 213).
+        if (plan.rows !== ws.desktopGridSize.height) ws.desktopGridHeight = plan.rows;
+        for (const d of plan.positions.map((i) => desktops[i]!)) ws.removeDesktop(d);
     }
 }

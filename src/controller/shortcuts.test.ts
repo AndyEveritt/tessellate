@@ -4,7 +4,7 @@
 // The shortcut table and the KWin direction rules it relies on.
 
 import { describe, expect, it } from "vitest";
-import { desktopInDirection, gridGrowth, outputInDirection } from "./directions.js";
+import { desktopInDirection, gridGrowth, gridShrink, outputInDirection } from "./directions.js";
 import { SHORTCUTS } from "./shortcuts.js";
 
 describe("SHORTCUTS", () => {
@@ -94,5 +94,36 @@ describe("gridGrowth (dynamic desktops: a new column or row of Plasma's grid)", 
         // KWin's rows can outnumber the rows its desktops fill: 4 desktops in 3 rows are 2 wide, the third row empty.
         expect(gridGrowth(4, { width: 2, height: 3 }, "down", 25)).toBe(null);
         expect([gridGrowth(24, { width: 12, height: 2 }, "right", 25), gridGrowth(24, { width: 24, height: 1 }, "right", 25)]).toEqual([null, { positions: [24], rows: 1 }]);
+    });
+});
+
+describe("gridShrink (dynamic desktops: empty columns and rows at the grid's edges)", () => {
+    /** The grid left ("a b / c d"), from rows of desktops where "." marks a removable one. */
+    const shrunk = (rows: string[]): string | null => {
+        const cells = rows.join(" ").split(" ");
+        const g = gridShrink(cells.map((c) => c.startsWith(".")), { width: rows[0]!.split(" ").length, height: rows.length });
+        if (!g) return null;
+        const left = cells.filter((_, i) => g.positions.indexOf(i) < 0);
+        const width = left.length / g.rows;
+        return Array.from({ length: g.rows }, (_, r) => left.slice(r * width, (r + 1) * width).join(" ")).join(" / ");
+    };
+
+    it("removes the edge columns and rows whose desktops are all removable, again until none is", () => {
+        // The maintainer's example: D and H empty, then the whole second row.
+        expect(shrunk(["A B C .D", "E F G* .H"])).toBe("A B C / E F G*");
+        expect(shrunk(["A B C*", ".E .F .G"])).toBe("A B C*");
+        expect(shrunk([".a b c", ".d e f"])).toBe("b c / e f");
+        expect(shrunk([".a .b", "c d"])).toBe("c d");
+        // A column, then the row that was left removable once it went.
+        expect(shrunk(["a .b", ".c .d"])).toBe("a");
+        expect(gridShrink([false, false, true, false, true, false], { width: 3, height: 2 })).toEqual(null);
+        expect(gridShrink([false, false, true, false, false, true], { width: 3, height: 2 })).toEqual({ positions: [2, 5], rows: 2 });
+    });
+
+    it("never removes the last column or row, nor anything from a grid that isn't full", () => {
+        expect(shrunk([".a"])).toBe(null);
+        expect(shrunk([".a .b .c"])).toBe(".a");
+        expect(shrunk([".a", ".b"])).toBe(".a");
+        expect(gridShrink([true, true, true], { width: 2, height: 2 })).toBe(null);
     });
 });

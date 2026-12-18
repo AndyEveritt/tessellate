@@ -165,6 +165,10 @@ export class Controller {
     private areasSent = false;
     /** A desktop or activity became current: apply every workspace on screen. */
     private screensDirty = false;
+    /** A window came, went or moved, or the desktops changed: check for desktops to remove and gone (updateDesktops). */
+    private desktopsDirty = true;
+    /** Desktops gone whose engine workspaces still hold a window (KWin moves them on). */
+    private readonly goneDesktops = new Set<string>();
     /** The outputs' names at the last tick that sent areas: those gone since are unplugged. */
     private outputs: string[] = [];
     /** The windows each unplugged output had, by output name, until it comes back. */
@@ -370,6 +374,7 @@ export class Controller {
                 this.dim?.start();
             }
             if (JSON.stringify(before.floatingClasses) !== JSON.stringify(settings.floatingClasses)) this.tracked.forEach((t) => this.place(t));
+            if (before.dynamicDesktops !== settings.dynamicDesktops) this.desktopsDirty = true;
             this.request();
         });
     }
@@ -478,10 +483,12 @@ export class Controller {
                 this.request();
             }));
         on(ws.windowAdded, "windowAdded", (w: Window) => {
+            this.desktopsDirty = true;
             this.track(w);
             if (this.tracked.has(refOf(w))) this.opened.add(refOf(w));
         });
         on(ws.windowRemoved, "windowRemoved", (w: Window) => {
+            this.desktopsDirty = true;
             this.untrack(w);
             if (this.greeters.delete(refOf(w)) && this.greeters.size === 0) this.whenUnlocked();
         });
@@ -520,7 +527,10 @@ export class Controller {
     private dirty(screens: boolean, places = false): void {
         this.areasDirty = true;
         if (screens) this.screensDirty = true;
-        if (places) this.tracked.forEach((t) => this.place(t));
+        if (places) {
+            this.desktopsDirty = true;
+            this.tracked.forEach((t) => this.place(t));
+        }
     }
 
     // ---- Windows ----------------------------------------------------------
@@ -553,12 +563,19 @@ export class Controller {
                 this.request();
             }));
         on(w.closed, "closed", () => {
+            this.desktopsDirty = true;
             this.untrack(w);
             this.refocusNow();
         });
         on(w.outputChanged, "outputChanged", () => this.place(t));
-        on(w.desktopsChanged, "desktopsChanged", () => this.place(t));
-        on(w.activitiesChanged, "activitiesChanged", () => this.place(t));
+        on(w.desktopsChanged, "desktopsChanged", () => {
+            this.desktopsDirty = true;
+            this.place(t);
+        });
+        on(w.activitiesChanged, "activitiesChanged", () => {
+            this.desktopsDirty = true;
+            this.place(t);
+        });
         // Either flag can float or tile it (rules.ts: a shell surface), set by its client after it maps or by the user.
         on(w.skipTaskbarChanged, "skipTaskbarChanged", () => this.place(t));
         on(w.skipSwitcherChanged, "skipSwitcherChanged", () => this.place(t));
@@ -1113,6 +1130,10 @@ export class Controller {
         const areas = this.drain() || this.areasSent;
         this.areasSent = false;
         this.readBack();
+        if (this.desktopsDirty) {
+            this.desktopsDirty = false;
+            this.guard.run("dynamic desktops", () => this.updateDesktops());
+        }
         this.guard.run("restoring saved trees", () => this.memory.restoreTrees(this.engine, this.appOf).forEach((cmd) => this.run(cmd)));
         this.unmaximise();
         this.checkSuspects();
@@ -1166,6 +1187,30 @@ export class Controller {
         this.activeAtTick = active ? refOf(active) : null;
         this.guard.run("saving state", () => this.memory.save(this.engine, this.appOf));
         this.guard.run("saving the user's layouts", () => this.saveKept());
+    }
+
+    /**
+     * Removes the empty desktops at the grid's edges (with dynamicDesktops,
+     * desktopgrid.ts), then forgets what Tessellate kept for each desktop
+     * gone, however it went: the engine's workspaces once they hold no
+     * window, the saved state and the driver's roots.
+     */
+    private updateDesktops(): void {
+        const gone = this.desktopGrid.update(this.settings.dynamicDesktops);
+        if (gone.length > 0) {
+            this.memory.forgetDesktops(gone);
+            this.driver.forgetDesktops(gone);
+            gone.forEach((id) => this.goneDesktops.add(id));
+        }
+        const left = new Set<string>();
+        Array.from(this.engine.state.workspaces.values()).forEach((ws) => {
+            if (!this.goneDesktops.has(ws.key.desktop)) return;
+            this.run({ kind: "forget", ws: ws.key });
+            if (this.engine.state.workspaces.has(wsKey(ws.key))) left.add(ws.key.desktop);
+        });
+        this.goneDesktops.forEach((id) => {
+            if (!left.has(id)) this.goneDesktops.delete(id);
+        });
     }
 
     /**

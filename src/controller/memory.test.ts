@@ -259,3 +259,24 @@ describe("the user's custom-tile layouts (driver/held.ts)", () => {
         expect(t.log).toEqual(["Tessellate: saved layouts: not JSON; what can't be read is forgotten"]);
     });
 });
+
+describe("desktops removed (dynamic desktops, or the user)", () => {
+    it("are forgotten: their saved flags and the roots the driver held there", () => {
+        const store = memoryStore();
+        const t = setup({ desktops: 2 }, () => {}, { store });
+        for (const d of t.kwin.desktops) {
+            t.kwin.setCurrentDesktop(d);
+            t.open(`a ${d.id}`, { type: { resourceClass: "A" } });
+            t.settle();
+            t.controller.trigger("Tessellate Toggle Monocle");
+            t.settle();
+        }
+        const saved = () => (store.last() as { workspaces: { desktop: string }[] }).workspaces.map((ws) => ws.desktop);
+        const held = () => (JSON.parse(store.held) as { roots: { desktop: string }[] }).roots.map((r) => r.desktop);
+        expect([saved(), held()]).toEqual([["desktop-1", "desktop-2"], ["desktop-1", "desktop-2"]]);
+        // KWin moves its window to the desktop left.
+        t.kwin.removeDesktop(t.kwin.desktops[1]!);
+        t.settle();
+        expect([saved(), held(), Array.from(t.controller.engine.state.workspaces.values()).map((ws) => ws.key.desktop), t.log]).toEqual([["desktop-1"], ["desktop-1"], ["desktop-1"], []]);
+    });
+});

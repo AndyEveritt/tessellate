@@ -264,6 +264,15 @@ export interface RestoreLayoutCommand {
     layout: Shape;
 }
 
+/**
+ * ws's desktop is gone (removed in KWin): the engine forgets the workspace,
+ * if it holds no window. One that still does stays as it is.
+ */
+export interface ForgetCommand {
+    kind: "forget";
+    ws: WorkspaceKey;
+}
+
 export type Command =
     | SetAreaCommand
     | AddCommand
@@ -285,7 +294,8 @@ export type Command =
     | MoveToCommand
     | SwapCommand
     | DropCommand
-    | RestoreLayoutCommand;
+    | RestoreLayoutCommand
+    | ForgetCommand;
 
 type Handlers = { [K in Command["kind"]]: (state: EngineState, cmd: Extract<Command, { kind: K }>) => string[] };
 
@@ -328,6 +338,14 @@ const handlers: Handlers = {
     swap,
     drop,
     restoreLayout,
+    forget: (state, cmd) => {
+        const k = wsKey(cmd.ws);
+        const ws = state.workspaces.get(k);
+        if (!ws || ws.root || ws.floating.size > 0 || ws.parked.size > 0) return [];
+        state.workspaces.delete(k);
+        if (state.selection?.ws === k) state.selection = null;
+        return [];
+    },
 };
 
 /**
