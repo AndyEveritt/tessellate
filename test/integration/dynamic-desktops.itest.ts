@@ -200,20 +200,25 @@ describeWithKWin("dynamic desktops: one screen, growing from one desktop", () =>
         expect(await kwinrc("Desktops", "Rows")).toBe("1");
     });
 
-    it("a window Tessellate doesn't tile goes to the new desktop with Plasma's own action, and back", async () => {
+    it("a window Tessellate doesn't tile goes to the new desktop with Plasma's own action, and back; tiled again, it is the window the keys move", async () => {
         await t.session.invokeShortcut("Tessellate Toggle Float");
         await t.probe.waitFor((s) => windowByCaption(s, "b")?.tile === null, { description: "b floating" });
         await move("Right", "1 +*", ["R"], true);
         await move("Left", "1*", [], true);
+        // Tiled again, it is still the window the keys act on, though KWin kept it active all along (KWIN-NOTES.md 88, 89).
+        await t.session.invokeShortcut("Tessellate Toggle Float");
+        await reach("1*");
+        await move("Right", "1 +*", ["R"]);
+        await move("Left", "1*");
     });
 
     it("adds nothing past KWin's 25 desktops", async () => {
         for (let i = 1; i <= 23; i++) await t.probe.invoke("createDesktop", { name: `P${i}` });
         await t.probe.invoke("setDesktopRows", { rows: 4 });
-        await reach("1* + + + + + / + + + + + + / + + + + + + / + + + + + +", Array.from({ length: 23 }, (_, i) => `P${i + 1}`), true);
+        await reach("1* + + + + + / + + + + + + / + + + + + + / + + + + + +", Array.from({ length: 23 }, (_, i) => `P${i + 1}`));
         // A column would take 4 more.
         await t.session.invokeShortcut("Tessellate Move to Desktop Left");
-        await move("Right", "1 P1* P2 P3 P4 P5 / P6 P7 P8 P9 P10 P11 / P12 P13 P14 P15 P16 P17 / P18 P19 P20 P21 P22 P23", [], true);
+        await move("Right", "1 P1* P2 P3 P4 P5 / P6 P7 P8 P9 P10 P11 / P12 P13 P14 P15 P16 P17 / P18 P19 P20 P21 P22 P23");
         expect(tessellateErrors(t.session)).toEqual([]);
     });
 });
@@ -256,6 +261,7 @@ describeWithKWin("dynamic desktops: two screens with a desktop each, and Activit
         await t.probe.waitFor((s) => windowByCaption(s, "b")?.minimized === true, { description: "b minimised" });
         expect(grid(await show(OUT, "1"))).toBe("1 2 3 / 4* 5 6");
         await t.probe.invoke("setWindowDesktops", { caption: "b", desktops: [id("1")] });
+        // Minimised, b lost focus to a: the user restores it, which activates it.
         await t.probe.invoke("activate", { caption: "b" });
         await reach("1* 2 3");
     });
@@ -270,6 +276,7 @@ describeWithKWin("dynamic desktops: two screens with a desktop each, and Activit
         expect(grid(await show(OUT, "1"))).toBe("1 2 3 / 4* 5 6");
         await t.probe.invoke("setProps", { caption: "b", props: { activities: [first] } });
         await t.probe.invoke("setWindowDesktops", { caption: "b", desktops: [id("1")] });
+        // b lost focus to a as it left the activity: the user activates it again.
         await t.probe.invoke("activate", { caption: "b" });
         await reach("1* 2 3");
     });
@@ -278,6 +285,7 @@ describeWithKWin("dynamic desktops: two screens with a desktop each, and Activit
         await move("Down", "1 2 3 / +* + +", ["4", "5", "6"]);
         const c = await openTestWindow(t.session, { title: "c", app: "c.test", width: 400, height: 300 }, t.probe);
         await t.probe.waitFor((s) => windowByCaption(s, "c")?.tile !== null, { description: "c tiled" });
+        // c took focus as it opened: the user activates b again.
         await t.probe.invoke("activate", { caption: "b" });
         await reach("1 2 3 / 4* 5 6");
         await move("Up", "1* 2 3 / 4 5 6");
