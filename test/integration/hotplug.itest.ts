@@ -72,9 +72,10 @@ describeWithKWin("Tessellate through monitor hotplug, scale and rotation changes
         await kscreen(session, `output.${TALL}.enable`);
         await settled(probe, open, { trees: `${WIDE}: row[a, b] | ${TALL}: column[c, row[d, e]]` });
         await screenshot(session, "3-plugged-in");
-        // Still tiling there (Polonium #190: after a monitor came back, new windows opened over the old ones).
+        // Still tiling there (Polonium #190: after a monitor came back, new windows opened over the old ones), and
+        // e, active all along, is still the focused window there: f goes beside it, as before the unplug.
         await openWindow("f", TALL);
-        await settled(probe, open, { trees: `${WIDE}: row[a, b] | ${TALL}: column[column[c, row[d, e]], f]` });
+        await settled(probe, open, { trees: `${WIDE}: row[a, b] | ${TALL}: column[c, row[d, column[e, f]]]` });
     });
 
     it("unplugging the monitor with the active window and the selection on it, then the other way round", async () => {
@@ -85,18 +86,19 @@ describeWithKWin("Tessellate through monitor hotplug, scale and rotation changes
         await kscreen(session, `output.${TALL}.disable`);
         await settled(probe, open, { screens: [WIDE], description: "every window tiled on the landscape screen" });
         await kscreen(session, `output.${TALL}.enable`);
-        await settled(probe, open, { trees: `${WIDE}: row[a, b] | ${TALL}: column[column[c, row[d, e]], f]` });
+        await settled(probe, open, { trees: `${WIDE}: row[a, b] | ${TALL}: column[c, row[d, column[e, f]]]` });
         await key("Shrink Selection");
         // The first screen goes: its windows join the portrait one's, and come back.
         await kscreen(session, `output.${WIDE}.disable`);
         const s = await settled(probe, open, { screens: [TALL], description: "every window tiled on the portrait screen" });
-        expect(treeOf(s, TALL)).toContain("column[c, row[d, e]]");
+        // a and b go beside e, the window focused there.
+        expect(treeOf(s, TALL)).toMatch(/^column\[c, row\[d, column\[.*\be\b.*, f\]\]\]$/);
         await kscreen(session, `output.${WIDE}.enable`);
-        await settled(probe, open, { trees: `${WIDE}: row[a, b] | ${TALL}: column[column[c, row[d, e]], f]` });
+        await settled(probe, open, { trees: `${WIDE}: row[a, b] | ${TALL}: column[c, row[d, column[e, f]]]` });
     });
 
     it("scale changes at runtime (1.5 and 2) keep every layout, each window filling its tile", async () => {
-        const trees = `${WIDE}: row[a, b] | ${TALL}: column[column[c, row[d, e]], f]`;
+        const trees = `${WIDE}: row[a, b] | ${TALL}: column[c, row[d, column[e, f]]]`;
         await kscreen(session, `output.${WIDE}.scale.1.5`, `output.${TALL}.scale.2`);
         await probe.waitFor((s) => s.screens.map((o) => o.scale).join() === "1.5,2", { description: "scales 1.5 and 2" });
         await settled(probe, open, { trees, description: "every window in its tile at scales 1.5 and 2" });
@@ -107,7 +109,7 @@ describeWithKWin("Tessellate through monitor hotplug, scale and rotation changes
     });
 
     it("rotation at runtime keeps each tree, every window filling its tile on the turned screen", async () => {
-        const trees = `${WIDE}: row[a, b] | ${TALL}: column[column[c, row[d, e]], f]`;
+        const trees = `${WIDE}: row[a, b] | ${TALL}: column[c, row[d, column[e, f]]]`;
         const turned = (s: ProbeState) => s.screens[0]!.geometry.height > s.screens[0]!.geometry.width;
         await kscreen(session, `output.${WIDE}.rotation.left`);
         await probe.waitFor(turned, { description: "the landscape screen turned" });
@@ -128,14 +130,14 @@ describeWithKWin("Tessellate through monitor hotplug, scale and rotation changes
         await key("Toggle Stack");
         await activate("a");
         await key("Toggle Monocle");
-        const trees = `${WIDE}: a+b | ${TALL}: column[column[c, column[_, d+e]], f]`;
-        await settled(probe, open, { trees, hidden: ["b", "e"] });
+        const trees = `${WIDE}: a+b | ${TALL}: column[c, column[_, d+e+f]]`;
+        await settled(probe, open, { trees, hidden: ["b", "e", "f"] });
         await kscreen(session, `output.${TALL}.disable`);
         // Monocle there: one tile, the window arriving last shown (as a new one is), the others hidden.
         const s = await settled(probe, open, { screens: [WIDE], trees: `${WIDE}: a+b+c+d+e+f`, hidden: open, description: "every window in monocle on the screen left" });
         expect(open.filter((c) => !windowByCaption(s, c)?.minimized)).toHaveLength(1);
         await kscreen(session, `output.${TALL}.enable`);
-        await settled(probe, open, { trees, hidden: ["b", "e"] });
+        await settled(probe, open, { trees, hidden: ["b", "e", "f"] });
     });
 
     it("Tessellate kept running through it all, with nothing in KWin's log", () => {
