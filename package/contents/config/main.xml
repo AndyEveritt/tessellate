@@ -68,7 +68,7 @@ src/controller/settings.ts, whose SETTINGS must agree with this file
             <default>false</default>
         </entry>
         <entry name="dynamicDesktops" type="Bool">
-            <label>Moving a window past the edge of the desktop grid adds a column or row of desktops</label>
+            <label>Moving a window past the edge of the desktop grid adds a column or row of desktops; empty columns and rows at its edges are removed</label>
             <default>false</default>
         </entry>
         <entry name="pointerFollowsFocus" type="Bool">

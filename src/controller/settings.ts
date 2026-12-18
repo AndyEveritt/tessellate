@@ -30,7 +30,7 @@ export interface Settings {
     joinActiveStack: boolean;
     /** Meta+Shift+arrow at the edge of the layout goes on to the screen that way (PLAN.md D8). */
     moveCrossesScreens: boolean;
-    /** Move to Desktop past the edge of Plasma's desktop grid adds a column or row of desktops there (desktopgrid.ts). */
+    /** Move to Desktop past the edge of Plasma's desktop grid adds a column or row of desktops there, and empty edge columns and rows go again (desktopgrid.ts). */
     dynamicDesktops: boolean;
     /** After a keyboard action focuses a window or moves the focused one, a desktop switch, or focus going to another screen, the pointer goes to the focused window's centre (pointer.ts). */
     pointerFollowsFocus: boolean;
