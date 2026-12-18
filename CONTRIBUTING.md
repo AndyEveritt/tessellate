@@ -54,7 +54,7 @@ The ones you use most; [AGENTS.md](AGENTS.md#commands) lists them all.
 
 A change that touches only documentation or CI workflows (`.github/`) needs only `make lint`, because it can't change what the tests see. This doesn't cover `docs/plasma-shortcuts.md`, which tests read. Any other change needs the tests too.
 
-To try a build on your own desktop with no logout, run `make package` in the container, then on the host `python3 tools/kwinscript.py load`, and `unload` to stop it ([AGENTS.md](AGENTS.md#trying-it-on-your-desktop)).
+To try a build on your own desktop with no logout, run `make package` in the container, then on the host `python3 tools/kwinscript.py load`, and `unload` to stop it ([AGENTS.md](AGENTS.md#trying-it-on-your-desktop)). If you also have Tessellate installed, `load --upgrade` upgrades the installed script and applet to the build first, so the next login starts it too.
 
 ## How work is organised
 

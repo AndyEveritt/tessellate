@@ -208,14 +208,16 @@ To go back to releases: remove the downloaded files ([Uninstalling](#uninstallin
 
 - **KDE Store:** System Settings → Window Management → KWin Scripts → Get New… offers an Update for Tessellate; for the applet, Add or Manage Widgets… → Get New Widgets….
 - **Fedora (COPR):** `sudo dnf upgrade`.
-- **Downloaded file or build:** the same commands as installing, with `--upgrade`:
+- **Downloaded file:** the same commands as installing, with `--upgrade`:
 
   ```sh
   kpackagetool6 --type=KWin/Script --upgrade tessellate.kwinscript
   kpackagetool6 --type=Plasma/Applet --upgrade tessellate-toggle.plasmoid
   ```
 
-An update takes effect when you next log in: KWin keeps running the version it started with, even if you turn Tessellate off and on. For the applet, restarting Plasma's shell is enough: `systemctl --user restart plasma-plasmashell`. Settings, layouts and keys are kept.
+- **From a build:** after `make package`, run `python3 tools/kwinscript.py load --upgrade` in the repository, in a terminal of your Plasma session. It upgrades the installed script and applet to the build, and also loads the build into the running session, so you don't have to log out to use it. It upgrades only copies you installed with kpackagetool6 or Install from File…, and prints the command to install any that isn't installed.
+
+Apart from `load --upgrade`, an update takes effect when you next log in: KWin keeps running the version it started with, even if you turn Tessellate off and on. For the applet, restarting Plasma's shell is enough: `systemctl --user restart plasma-plasmashell`. Settings, layouts and keys are kept.
 
 ## Shortcuts
 
