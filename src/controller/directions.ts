@@ -13,8 +13,8 @@
 // Plasma's would. Ported from KWin 6.8.3: Workspace::findOutput
 // (src/workspace.cpp) and VirtualDesktopManager::toLeft/toRight/above/below
 // (src/virtualdesktops.cpp). Also where a new column or row of desktops goes
-// in that grid (the dynamicDesktops setting, desktopgrid.ts). Pure: plain
-// rectangles and lists in.
+// in that grid, and which empty ones at its edges go (the dynamicDesktops
+// setting, desktopgrid.ts). Pure: plain rectangles and lists in.
 
 import type { Direction, Rect } from "../engine/index.js";
 
@@ -71,8 +71,12 @@ export function desktopInDirection<T>(desktops: readonly T[], columns: number, f
     }
 }
 
-/** A new column or row of desktops: where each new desktop goes in the desktop list, ascending, and the grid's rows then. */
-export interface GridGrowth {
+/**
+ * Columns or rows of desktops added or removed: the positions of those
+ * desktops in the desktop list, ascending (once added; before they are
+ * removed), and the grid's rows then.
+ */
+export interface GridChange {
     positions: number[];
     rows: number;
 }
@@ -86,7 +90,7 @@ export interface GridGrowth {
  * isn't full (a short or empty last row), or if the new desktops would take
  * the count past `maximum` (KWIN-NOTES.md 211).
  */
-export function gridGrowth(count: number, size: { width: number; height: number }, dir: Direction, maximum: number): GridGrowth | null {
+export function gridGrowth(count: number, size: { width: number; height: number }, dir: Direction, maximum: number): GridChange | null {
     const { width, height } = size;
     if (width < 1 || height < 1 || width * height !== count) return null;
     const across = dir === "left" || dir === "right";
@@ -98,4 +102,31 @@ export function gridGrowth(count: number, size: { width: number; height: number 
         else positions.push((dir === "down" ? count : 0) + i);
     }
     return { positions, rows: across ? height : height + 1 };
+}
+
+/**
+ * The columns and rows at the edges of Plasma's grid (`size` columns by
+ * rows, filled row by row) whose every desktop is `removable` (by position
+ * in the desktop list), again and again until none is: right, bottom, left,
+ * then top first. Never the last column or row, and nothing in a grid that
+ * isn't full. Null if there is nothing to remove.
+ */
+export function gridShrink(removable: readonly boolean[], size: { width: number; height: number }): GridChange | null {
+    if (size.width < 1 || size.height < 1 || size.width * size.height !== removable.length) return null;
+    // The grid's cells as positions in the desktop list, row by row.
+    let grid = Array.from({ length: size.height }, (_, y) => Array.from({ length: size.width }, (_, x) => y * size.width + x));
+    const all = (cells: number[]) => cells.every((i) => removable[i]);
+    for (let changed = true; changed; ) {
+        const width = grid[0]!.length;
+        const height = grid.length;
+        changed = true;
+        if (width > 1 && all(grid.map((row) => row[width - 1]!))) grid = grid.map((row) => row.slice(0, -1));
+        else if (height > 1 && all(grid[height - 1]!)) grid = grid.slice(0, -1);
+        else if (width > 1 && all(grid.map((row) => row[0]!))) grid = grid.map((row) => row.slice(1));
+        else if (height > 1 && all(grid[0]!)) grid = grid.slice(1);
+        else changed = false;
+    }
+    const kept = new Set(([] as number[]).concat(...grid));
+    const positions = removable.map((_, i) => i).filter((i) => !kept.has(i));
+    return positions.length > 0 ? { positions, rows: grid.length } : null;
 }

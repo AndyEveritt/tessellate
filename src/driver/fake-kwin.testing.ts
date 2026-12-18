@@ -1019,6 +1019,7 @@ class FakeWorkspace extends WorkspaceSignals {
     }
     createDesktop(position: number, name: string): void { this.kwin.createDesktop(position, name); }
     moveDesktop(desktop: VirtualDesktop, position: number): void { this.kwin.moveDesktop(desktop, position); }
+    removeDesktop(desktop: VirtualDesktop): void { this.kwin.removeDesktop(desktop); }
     currentDesktopForScreen(_output: Output): VirtualDesktop { return this.kwin.currentDesktop; }
     /** Desktops are not per output: every output switches (virtualdesktops.cpp setCurrent). */
     setCurrentDesktopForScreen(desktop: VirtualDesktop, _output: Output): void { this.kwin.setCurrentDesktop(desktop); }
@@ -1046,17 +1047,24 @@ class FakeWorkspace extends WorkspaceSignals {
     get windows(): Window[] { return this.kwin.windows; }
 }
 
-/** KWin's own actions a script can call (workspace_wrapper.h slots): the fake only records the call, in FakeKWin.plasma. */
+/**
+ * KWin's own actions a script can call (workspace_wrapper.h slots): the fake
+ * records the call, in FakeKWin.plasma, and carries out only the Window to
+ * Desktop ones.
+ */
 const PLASMA_ACTIONS = [
     "slotWindowQuickTileLeft", "slotWindowQuickTileRight", "slotWindowQuickTileTop", "slotWindowQuickTileBottom",
     "slotWindowToPrevScreen", "slotWindowToNextScreen",
     "slotWindowToDesktopLeft", "slotWindowToDesktopRight", "slotWindowToDesktopUp", "slotWindowToDesktopDown",
     "slotSwitchToLeftScreen", "slotSwitchToRightScreen", "slotSwitchToAboveScreen", "slotSwitchToBelowScreen",
 ] as const;
+const DESKTOP_STEPS = { slotWindowToDesktopLeft: [-1, 0], slotWindowToDesktopRight: [1, 0], slotWindowToDesktopUp: [0, -1], slotWindowToDesktopDown: [0, 1] } as const;
 for (const name of PLASMA_ACTIONS) {
     Object.defineProperty(FakeWorkspace.prototype, name, {
         value(this: { kwin: FakeKWin }) {
             this.kwin.plasma.push(name);
+            const step = DESKTOP_STEPS[name as keyof typeof DESKTOP_STEPS];
+            if (step) this.kwin.windowToDesktop(step[0], step[1]);
         },
     });
 }
@@ -1166,6 +1174,49 @@ export class FakeKWin {
         this.renumber();
         this.savedRows = this.desktopRows;
         this.signals.desktopsChanged.emit();
+    }
+
+    /**
+     * workspace.removeDesktop, as KWin does it (KWIN-NOTES.md 213): never the
+     * last desktop; the later ones renumbered; where it was current, the
+     * desktop now at its place (or the last) is; the rows clamped to the
+     * count, and saved; then each window on it moves to that desktop, or
+     * just leaves it if it is on others too.
+     */
+    removeDesktop(desktop: VirtualDesktop): void {
+        const at = this.desktops.indexOf(desktop);
+        if (at < 0 || this.desktops.length === 1) return;
+        this.desktops.splice(at, 1);
+        this.renumber();
+        const next = this.desktops[Math.min(at, this.desktops.length - 1)]!;
+        if (this.current === desktop) {
+            this.current = next;
+            for (const output of this.outputs) this.signals.currentDesktopChanged.emit(desktop, next, output);
+        }
+        this.desktopRows = Math.min(this.desktopRows, this.desktops.length);
+        this.savedRows = this.desktopRows;
+        for (const w of this.fakeWindows) {
+            const on = w.desktops;
+            if (on.indexOf(desktop) >= 0) w.desktops = on.length > 1 ? on.filter((d) => d !== desktop) : [next];
+        }
+        this.signals.desktopsChanged.emit();
+    }
+
+    /**
+     * KWin's Window to Desktop <direction> (useractions.cpp windowToDesktop):
+     * the current desktop goes to the next one in the grid that way, always
+     * wrapping round, taking the active window with it.
+     */
+    windowToDesktop(dx: number, dy: number): void {
+        const w = this.active;
+        const { width, height } = this.workspace.desktopGridSize;
+        const at = this.desktops.indexOf(this.current);
+        const x = (at % width + dx + width) % width;
+        const y = (Math.floor(at / width) + dy + height) % height;
+        const d = this.desktops[y * width + x];
+        if (!w || !d || d === this.current) return;
+        this.impl(w).desktops = [d];
+        this.setCurrentDesktop(d);
     }
 
     private addDesktop(position: number, name: string): void {
