@@ -388,3 +388,14 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - B. Forget only what dynamic desktops removed, keeping the rest until the next login. Difficulty: low. Fragility: low, but `state.ini` keeps entries that can never match again.
 
 **Assumed for now:** A.
+
+## Q45. Which key string Swap Desktop's default keys use
+
+**Context:** The maintainer chose Meta+Ctrl+Shift with the keypad's arrow keys (4, 6, 8, 2) for Swap Desktop. A script's shortcut has one key sequence, and KWin's report of that press depends on NumLock (`KWIN-NOTES.md` 220). With xkeyboard-config's default keymap it is `Meta+Ctrl+Shift+Num+Right` with NumLock off and `Meta+Ctrl+Shift+Num+6` with NumLock on. A Plasma session starts with NumLock off unless the user sets "NumLock on startup" in System Settings, and System Settings recorded the maintainer's own key as `Meta+Ctrl+Shift+Num+Right`.
+
+**Options:**
+- A. The arrows, `Meta+Ctrl+Shift+Num+Left` and so on: they fire with NumLock off (Plasma's default) and, with the numpad:microsoft option, with NumLock on too. With NumLock on they don't fire, and System Settings' recorder can't record the shifted digit (it drops Shift), so those users bind Meta+Ctrl+keypad digits instead. Difficulty: low (built). Fragility: low.
+- B. The digits, `Meta+Ctrl+Shift+Num+6` and so on: they fire with NumLock on and the default keymap, never with NumLock off, and a user who rebinds them in System Settings with NumLock on gets a key without Shift. Difficulty: low. Fragility: medium.
+- C. Both, as two keys of each action, which a script's ShortcutHandler can't register: Tessellate would have to set the second key through KGlobalAccel's D-Bus interface itself. Difficulty: medium. Fragility: medium.
+
+**Assumed for now:** A.

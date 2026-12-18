@@ -61,6 +61,8 @@ export const PLAN_BINDINGS: PlanBinding[] = [
     // Only the Minimize All script's Minimize All Other Windows, off by default.
     free("Meta+Shift+O", "Rotate group counterclockwise"),
     ...arrows("Meta+Ctrl+Alt+Shift", "Swap with the window in that direction"),
+    // The keypad's arrow keys with NumLock off (KWIN-NOTES.md 220).
+    ...arrows("Meta+Ctrl+Shift+Num", "Swap the desktop with the desktop in that direction"),
 ];
 
 /** "component/action" of every shortcut whose active keys include `key`. */

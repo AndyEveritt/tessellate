@@ -75,8 +75,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
     ...directional("moveToDesktop", "Tessellate Move to Desktop", (_, place) => `Move Window or Selection to the Desktop ${place}`, "", "Meta+Ctrl+Shift"),
     ...directional("resize", "Tessellate Resize", (word) => `Resize Window or Selection ${word}`, "Meta+Alt+Shift"),
     ...directional("swap", "Tessellate Swap", (_, place) => `Swap Window or Selection with the Window ${place}`, "Meta+Ctrl+Alt+Shift"),
-    // No key: users bind them in System Settings (PLAN.md, Decisions log).
-    ...directional("swapDesktop", "Tessellate Swap Desktop", (_, place) => `Swap Desktop with the Desktop ${place}`),
+    // The keypad's arrow keys, as KWin reports them with NumLock off, as Plasma starts it by default
+    // (KWIN-NOTES.md 220): with NumLock on, the keypad's digits don't fire them.
+    ...directional("swapDesktop", "Tessellate Swap Desktop", (_, place) => `Swap Desktop with the Desktop ${place}`, "Meta+Ctrl+Shift+Num"),
     { name: "Tessellate Grow Selection", text: "Tessellate: Grow Selection", key: "Meta+U", action: { kind: "grow" } },
     { name: "Tessellate Shrink Selection", text: "Tessellate: Shrink Selection", key: "Meta+Shift+U", action: { kind: "shrink" } },
     { name: "Tessellate Toggle Monocle", text: "Tessellate: Toggle Monocle on This Screen", key: "Meta+M", action: { kind: "monocle" } },

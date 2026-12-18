@@ -9,6 +9,7 @@ const META = 0x10000000;
 const SHIFT = 0x02000000;
 const CTRL = 0x04000000;
 const ALT = 0x08000000;
+const KEYPAD = 0x20000000;
 const LEFT = 0x01000012;
 
 describe("keyText", () => {
@@ -20,6 +21,7 @@ describe("keyText", () => {
         expect(keyText(META | 0x01000030)).toBe("Meta+F1");
         expect(keyText(ALT | 0x20)).toBe("Alt+Space");
         expect(keyText(0x01000016)).toBe("PgUp");
+        expect(keyText(META | CTRL | SHIFT | KEYPAD | LEFT)).toBe("Meta+Ctrl+Shift+Num+Left");
     });
 
     it("gives nothing for no key or one it can't name", () => {
@@ -61,7 +63,7 @@ describe("shortcutRows", () => {
         expect(rows).toContainEqual({ text: "Previous Tab or Monocle Window", keys: ["Meta+?"] });
         expect(rows.slice(-2)).toEqual([{ text: "Apply Tiling Keys…", keys: [] }, { text: "Restore Plasma Shortcuts", keys: [] }]);
         expect(rows.every((r) => !r.text.startsWith("Tessellate"))).toBe(true);
-        expect(rows).toContainEqual({ text: "Swap Desktop with the Desktop in That Direction", keys: [] });
+        expect(rows).toContainEqual({ text: "Swap Desktop with the Desktop in That Direction", keys: ["Meta+Ctrl+Shift+Num+arrows"] });
         const groups = 7;
         expect(rows).toHaveLength(SHORTCUTS.length - groups * 3 + 2);
     });
@@ -78,7 +80,7 @@ describe("shortcutRows", () => {
 
 /** "Meta+Alt+Shift+Left" as a Qt key code, for the defaults' keys. */
 function keyCode(text: string): number {
-    const bits: { [m: string]: number } = { Meta: META, Ctrl: CTRL, Alt: ALT, Shift: SHIFT };
+    const bits: { [m: string]: number } = { Meta: META, Ctrl: CTRL, Alt: ALT, Shift: SHIFT, Num: KEYPAD };
     const parts = text.split("+");
     const key = parts.pop()!;
     const keys: { [k: string]: number } = { Left: LEFT, Up: 0x01000013, Right: 0x01000014, Down: 0x01000015 };

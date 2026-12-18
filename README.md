@@ -55,7 +55,7 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![Two screens side by side: Meta+Right moves the focus to the window on the right screen and Meta+Left back; Meta+U selects the left screen's right column, Meta+Ctrl+Alt+Right moves it to the right screen, Meta+S stacks it there, and Meta+Ctrl+Alt+Left brings the stack back](docs/images/screens.gif)
 
-**Between desktops**: Meta+Ctrl+Shift+arrows move a window, a selection or a stack to the next desktop, and the desktop switches with them; the panel's pager shows where it went. With the dynamic desktops [setting](#settings) on, moving past the last desktop that way adds a new column or row of desktops there, and empty columns and rows at the edge of the grid are removed again. The Swap Desktop actions, which have no key until you give them one, move the current desktop itself to another place in the grid ([Shortcuts](#shortcuts)).
+**Between desktops**: Meta+Ctrl+Shift+arrows move a window, a selection or a stack to the next desktop, and the desktop switches with them; the panel's pager shows where it went. With the dynamic desktops [setting](#settings) on, moving past the last desktop that way adds a new column or row of desktops there, and empty columns and rows at the edge of the grid are removed again. Meta+Ctrl+Shift with the keypad's arrow keys moves the current desktop itself to another place in the grid ([Shortcuts](#shortcuts)).
 
 ![Meta+Ctrl+Shift+Right moves the Notes window to desktop 2, where it fills the screen, and Meta+Ctrl+Shift+Left brings it back; Meta+U selects the right column and Meta+Ctrl+Shift+Right moves it to desktop 2; the panel's pager shows each desktop's windows](docs/images/desktops.gif)
 
@@ -236,6 +236,7 @@ Rebind any of them under System Settings → Shortcuts → KWin, where they are 
 | Meta+Ctrl+Shift+arrows \* | Move the window or selection to the desktop in that direction, and go there |
 | Meta+Alt+Shift+arrows | Resize the window or selection (a floating window too) |
 | Meta+Ctrl+Alt+Shift+arrows | Swap the window or selection with the window in that direction |
+| Meta+Ctrl+Shift+keypad arrows † | Swap the current desktop with the desktop in that direction |
 | Meta+U / Meta+Shift+U | Select more / less of the layout |
 | Meta+S | Stack or unstack the window or selection |
 | Meta+/ / Meta+Shift+/ | Next / previous tab, or window in monocle |
@@ -245,7 +246,9 @@ Rebind any of them under System Settings → Shortcuts → KWin, where they are 
 
 \* Only with the [tiling keys](#the-tiling-keys) applied. Until then these actions have no key; you can give them your own.
 
-Six more actions have no key: "Apply Tiling Keys…" and "Restore Plasma Shortcuts" (KRunner runs them by name), and "Swap Desktop with the Desktop to the Left", "to the Right", "Above" and "Below". Give the swaps keys of your own in System Settings. Each one makes the current desktop trade places in the desktop grid with the desktop next to it. You stay on your desktop, with its windows and layout, and it moves to its new place in the pager. Past the edge of the grid it swaps with the desktop at the other end of the row or column. If both desktops have their default names ("Desktop 2"), the names stay in order, so the pager still reads Desktop 1, 2, 3; a name you gave a desktop goes with it. Plasma's on-screen display names the desktop it swapped with.
+† The keypad's 4, 6, 8 and 2, with NumLock off, as Plasma starts by default. You stay on your desktop, with its windows and layout, and it trades places in the desktop grid with the desktop next to it, so it moves to its new place in the pager. Past the edge of the grid it swaps with the desktop at the other end of the row or column. If both desktops have their default names ("Desktop 2"), the names stay in order, so the pager still reads Desktop 1, 2, 3; a name you gave a desktop goes with it. Plasma's on-screen display names the desktop it swapped with. With NumLock on, the keypad gives digits instead of arrows, so these shortcuts don't fire. If you keep NumLock on, record your own keys for "Swap Desktop with the Desktop to the Left" and the others in System Settings, without Shift: the recorder drops Shift from a keypad digit, so Meta+Ctrl+Shift+keypad 6 would be saved as a key that never fires.
+
+Two more actions have no key: "Apply Tiling Keys…" and "Restore Plasma Shortcuts" (KRunner runs them by name).
 
 ## Settings
 

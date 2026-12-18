@@ -13,12 +13,16 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { DesktopOrder, KWinSession, openTestWindow, Probe, REPO_ROOT, tessellateErrors, treeOf, windowByCaption, type ProbeState } from "../harness/index.js";
+import { DesktopOrder, globalShortcuts, inputFor, KWinSession, openTestWindow, Probe, REPO_ROOT, tessellateErrors, treeOf, windowByCaption, type ProbeState } from "../harness/index.js";
 import { installPackage, STARTED, until } from "../harness/package.js";
 import { describeWithKWin } from "../harness/require-kwin.js";
 
 const OUT = "Virtual-0";
 const DEFAULT_NAMES = ["Desktop 1", "Desktop 2", "Desktop 3", "Desktop 4"];
+/** Evdev codes: the keypad's 4 and 6, and NumLock. */
+const KP4 = 75;
+const KP6 = 77;
+const NUMLOCK = 69;
 
 describeWithKWin("Swap Desktop", () => {
     let session: KWinSession;
@@ -41,6 +45,10 @@ describeWithKWin("Swap Desktop", () => {
      */
     const swap = async (dir: "Left" | "Right" | "Up" | "Down", want: number[], names: string[]): Promise<ProbeState> => {
         await session.invokeShortcut(`Tessellate Swap Desktop ${dir}`);
+        return swapped(want, names);
+    };
+    /** Waits as swap does, after a swap made some other way. */
+    const swapped = async (want: number[], names: string[]): Promise<ProbeState> => {
         const s = await probe.waitFor((x) => places(x).join() === want.join() && x.desktops.map((y) => y.name).join() === names.join(), {
             description: `desktops ${want.join(" ")} named ${names.join(", ")}`,
         });
@@ -107,5 +115,21 @@ describeWithKWin("Swap Desktop", () => {
         await probe.waitFor((x) => x.desktops[0]?.name === "Mail", { description: "the second desktop named Mail" });
         const s = await swap("Left", [0, 1, 2, 3], ["Desktop 2", "Mail", "Desktop 3", "Desktop 4"]);
         expect([s.currentDesktop, treeOf(s, OUT), tessellateErrors(session)]).toEqual([d[0], "row[a, b]", []]);
+    });
+
+    it("the default keys are Meta+Ctrl+Shift and the keypad's arrows, which fire with NumLock off, not with it on (KWIN-NOTES.md 220)", async () => {
+        const keys = (await globalShortcuts(session.bus)).filter((s) => s.action.startsWith("Tessellate Swap Desktop ")).map((s) => [s.action, s.keys]);
+        expect(Object.fromEntries(keys)).toEqual(Object.fromEntries(["Left", "Right", "Up", "Down"].map((dir) => [`Tessellate Swap Desktop ${dir}`, [`Meta+Ctrl+Shift+Num+${dir}`]])));
+        const input = await inputFor(session);
+        // KWin starts with NumLock off when nothing says otherwise, as Plasma by default.
+        await input.keyPress(KP6, ["Meta", "Ctrl", "Shift"]);
+        await swapped([1, 0, 2, 3], ["Mail", "Desktop 2", "Desktop 3", "Desktop 4"]);
+        // With NumLock on, the key is Meta+Ctrl+Shift+Num+6 and nothing fires. Had it fired, it would have swapped
+        // the two desktops back, and the Left after it would have swapped them again.
+        await input.keyPress(NUMLOCK, []);
+        await input.keyPress(KP6, ["Meta", "Ctrl", "Shift"]);
+        await input.keyPress(NUMLOCK, []);
+        await input.keyPress(KP4, ["Meta", "Ctrl", "Shift"]);
+        await swapped([0, 1, 2, 3], ["Desktop 2", "Mail", "Desktop 3", "Desktop 4"]);
     });
 });

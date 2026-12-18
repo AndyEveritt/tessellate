@@ -60,6 +60,10 @@ KWin itself registers `kwin`, `KDE Keyboard Layout Switcher` and, through its sc
 | `Meta+Ctrl+Alt+Shift+Right` | Swap with the window in that direction | free | — |
 | `Meta+Ctrl+Alt+Shift+Up` | Swap with the window in that direction | free | — |
 | `Meta+Ctrl+Alt+Shift+Down` | Swap with the window in that direction | free | — |
+| `Meta+Ctrl+Shift+Num+Left` | Swap the desktop with the desktop in that direction | free | — |
+| `Meta+Ctrl+Shift+Num+Right` | Swap the desktop with the desktop in that direction | free | — |
+| `Meta+Ctrl+Shift+Num+Up` | Swap the desktop with the desktop in that direction | free | — |
+| `Meta+Ctrl+Shift+Num+Down` | Swap the desktop with the desktop in that direction | free | — |
 
 ## Every binding that involves Meta
 
