@@ -297,3 +297,64 @@ Decisions waiting for you. Work carries on with the assumption shown; answer her
 - B. Follow only when focus also changed screens: the newly focused window's screen differs from both the pointer's and the previously focused window's. Difficulty: low (the controller keeps the previous active window, `activeAtTick`). Fragility: medium: a window just moved to another screen, by a slow client still reported on the one it left (`KWIN-NOTES.md` 93), makes "the previous screen" unreliable.
 
 **Answered:** A, the maintainer's choice on 4 Dec 2026 (as built).
+
+## Q36. Dynamic desktops and Navigation wraps around
+
+**Context:** with `dynamicDesktops` on, Move to Desktop past the edge of Plasma's desktop grid adds a column or row of desktops there (PLAN.md, Keyboard shortcuts). Plasma's "Navigation wraps around" (`rollOverDesktops`) instead sends a move past the edge to the other end of the row or column. Both can't happen.
+
+**Options:**
+- A. Adding wins at every edge: with the setting on, a move never wraps. Difficulty: none (built: `desktopTo` in `src/controller/actions.ts`). Fragility: low.
+- B. Wrapping wins: with Navigation wraps around on, the setting adds nothing. Difficulty: low. Fragility: low, but the setting then does nothing for users who have both on, with no sign why.
+
+**Assumed for now:** A.
+
+## Q37. Dynamic desktops in a grid that isn't full
+
+**Context:** Plasma's grid can have a short last row, such as 5 desktops in 2 rows (3 and 2). A new column there would either leave the short row shorter still or move desktops between rows, which the maintainer ruled out ("I never want desktops to rearrange their position in a layout").
+
+**Options:**
+- A. The setting does nothing in such a grid: the move behaves as without it (wraps or stops at the edge). Difficulty: none (built: `gridGrowth` in `src/controller/directions.ts`). Fragility: low.
+- B. Fill the short row first (a move right from its last desktop adds a desktop after it), then add columns once the grid is full. Difficulty: medium. Fragility: medium: moving right from the last desktop of the short row is the only edge where that works without moving any other desktop.
+
+**Assumed for now:** A.
+
+## Q38. Dynamic desktops at KWin's most desktops
+
+**Context:** KWin has at most 25 desktops (`KWIN-NOTES.md` 211). A new column adds one desktop per row and a new row one per column, so the grid can be too big to grow long before 25 (4 rows of 6 can't take another column).
+
+**Options:**
+- A. Add nothing if the whole column or row doesn't fit; the move behaves as without the setting. Difficulty: none (built). Fragility: low.
+- B. As A, and say so on Plasma's OSD. Difficulty: low (a new OSD message). Fragility: low.
+
+**Assumed for now:** A.
+
+## Q39. Dynamic desktops for a window Tessellate doesn't tile
+
+**Context:** Move to Desktop falls back to Plasma's own Window One Desktop action for a window Tessellate doesn't tile (a floating window, or any window on a desktop with tiling off). That action moves the active window from the desktop its screen shows and shows the desktop it goes to (`KWIN-NOTES.md` 84).
+
+**Options:**
+- A. At the edge, add the column or row first, then run Plasma's action, which then finds the new desktop and takes the window there, showing it. Difficulty: low (built). Fragility: low: it relies on Plasma's action finding its desktop from the screen's, as Tessellate's check does.
+- B. Add desktops only for windows Tessellate tiles. Difficulty: none. Fragility: low, but the same key then behaves differently for a floating window.
+
+**Assumed for now:** A.
+
+## Q40. Which new desktop the window goes to
+
+**Context:** a new column has a desktop in every row, a new row one in every column. The window has to go to one of them.
+
+**Options:**
+- A. The one in the window's own row (left, right) or column (up, down), as a move to an existing desktop would. Difficulty: none (built). Fragility: low.
+- B. Always the first new desktop (the top of a new column, the left of a new row). Difficulty: none. Fragility: low, but the window then jumps rows.
+
+**Assumed for now:** A.
+
+## Q41. The names of the desktops dynamic desktops adds
+
+**Context:** given an empty name, KWin names a new desktop "Desktop N" after the place it is added at (`KWIN-NOTES.md` 209). Added anywhere but the end (a column on the left, or in a grid of two rows or more), that repeats the name of a desktop that has its default name: [Desktop 1, Desktop 2] with a column on the left would be [Desktop 1, Desktop 1, Desktop 2]. KWin's own ways of adding a desktop (Overview's add button, Move to New Desktop) always add it at the end, as "Desktop <count + 1>".
+
+**Options:**
+- A. Add each desktop at the end, named by KWin as its own add button names it, then move it into place. The names stay unique as long as the user hasn't named desktops "Desktop N" themselves, but they are no longer in grid order: a column on the left of [Desktop 1, Desktop 2] gives [Desktop 3, Desktop 1, Desktop 2]. Difficulty: low (built: `src/controller/desktopgrid.ts`). Fragility: low.
+- B. Add each desktop in its place with an empty name, so KWin names it after that place. Difficulty: none. Fragility: low, but names repeat.
+- C. Name the desktops Tessellate adds itself, with numbers no other desktop uses. Difficulty: medium: the name must match KWin's translated "Desktop %1", which a script can't read. Fragility: medium.
+
+**Assumed for now:** A.
