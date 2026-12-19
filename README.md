@@ -53,7 +53,7 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 **Between screens**: past the layout's edge, Meta+arrows go on to the next screen. Meta+Ctrl+Alt+arrows move a window or a selection there, keeping its layout. A stack's tab goes on its own; select the stack with Meta+U first to move it whole.
 
-![Two screens side by side: Meta+Right moves the focus to the window on the right screen and Meta+Left back; Meta+U selects the left screen's right column, Meta+Ctrl+Alt+Right moves it to the right screen, Meta+S stacks it there, and Meta+U and Meta+Ctrl+Alt+Left bring the whole stack back](docs/images/screens.gif)
+![Two screens side by side: Meta+Right moves the focus to the window on the right screen and Meta+Left back; Meta+U selects the left screen's right column, Meta+Ctrl+Alt+Right moves it to the right screen, Meta+S stacks it there, and Meta+Ctrl+Alt+Left brings the stack back](docs/images/screens.gif)
 
 **Between desktops**: Meta+Ctrl+Shift+arrows move a window or a selection to the next desktop (a stack's tab on its own, or the whole stack selected with Meta+U), and the desktop switches with them; the panel's pager shows where it went. With the dynamic desktops [setting](#settings) on, moving past the last desktop that way adds a new column or row of desktops there, and empty columns and rows at the edge of the grid are removed again. Meta+Ctrl+Shift with the keypad's arrow keys moves the current desktop itself to another place in the grid ([Shortcuts](#shortcuts)).
 
@@ -71,7 +71,7 @@ With the dynamic desktops setting on, the pager grows and shrinks as a window mo
 
 ![Meta+S makes the Terminal a stack, then two new windows join it; a click on the first tab and Meta+/ switch tabs; the Files tab dragged out of the bar onto the Editor's lower part, the Editor moving up to make room below it, then dropped there](docs/images/stacks.gif)
 
-With a group selected, Meta+S stacks every window in it. Meta+Shift+arrows move a window into a stack beside it, when the two are alone in their group, and out again: past the first or last tab, or up or down.
+With a group selected, Meta+S stacks every window in it. A new stack is selected, so moves take all of it until you focus a window. Meta+Shift+arrows move a window into a stack beside it, when the two are alone in their group, and out again: past the first or last tab, or up or down.
 
 ![Meta+U selects the right column and Meta+S stacks it; Meta+Left focuses the Editor, Meta+Shift+Right moves it into the stack as its first tab, and Meta+Shift+Down takes it out again, below the stack](docs/images/stacks-move.gif)
 

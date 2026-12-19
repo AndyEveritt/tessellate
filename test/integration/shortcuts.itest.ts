@@ -256,8 +256,12 @@ describeWithKWin("Tessellate's shortcuts in a real KWin", () => {
         await activate("c");
         await press("U", ["Meta"]);
         await press("S", ["Meta"]);
+        // The new stack is selected (D19), though KWin's focus went from c to b: it moves whole.
+        await probe.waitFor((x) => /^row\[a, column\[_, (b\+c|c\+b)\]\]$/.test(treeOf(x, "Virtual-0") ?? "") && windowByCaption(x, "b")?.id === x.activeWindow && highlight(x), { description: "stack[b, c] selected, b shown" });
+        await session.invokeShortcut("Tessellate Move Left");
+        await probe.waitFor((x) => /^row\[column\[_, (b\+c|c\+b)\], a\]$/.test(treeOf(x, "Virtual-0") ?? "") && highlight(x), { description: "the whole stack on the left, still selected" });
+        await session.invokeShortcut("Tessellate Move Right");
         await tree("row[a, column[_, b+c]]");
-        await activate("b");
         await press(SLASH, ["Meta"]);
         await active("c");
         await session.invokeShortcut("Tessellate Focus Left");

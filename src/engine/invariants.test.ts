@@ -223,14 +223,18 @@ describe("property: commands keep the invariants", () => {
                     expect([layouts(), engine.state.selection]).toEqual(settled);
                     engine.state.workspaces.forEach((ws) => engine.apply(Array.from({ length: 4 }, () => rotate(ws.key, "clockwise"))));
                     expect([layouts(), engine.state.selection]).toEqual(settled);
-                    // Stack and unstack each workspace's focused window (item 13): the same trees and selection.
+                    // Stack and unstack each workspace's focused window (item 13): the same trees, and no selection
+                    // (the new stack's, D19, replaces one on another workspace, so that is put back for what follows).
                     engine.state.workspaces.forEach((ws) => {
                         if (selectedNode(engine.state, ws)?.node.kind !== "leaf") return;
                         engine.apply([{ kind: "toggleStack", ws: ws.key }]);
                         expect(checkInvariants(engine.state)).toEqual([]);
+                        expect(engine.state.selection?.ws).toBe(wsKey(ws.key));
                         engine.apply([{ kind: "toggleStack", ws: ws.key }]);
+                        expect(engine.state.selection).toBeNull();
                     });
-                    expect([layouts(), engine.state.selection]).toEqual(settled);
+                    engine.state.selection = settled[1] as EngineState["selection"];
+                    expect(layouts()).toEqual(settled[0]);
                     // Monocle on leaves every tree as it is, and on then off gives back the same layouts (item 8).
                     const trees = () => [...engine.state.workspaces.values()].map((ws) => JSON.stringify([ws.root, ws.focusHistory]));
                     const [treesBefore, flags] = [trees(), [...engine.state.workspaces.values()].map((ws) => ws.monocle)];

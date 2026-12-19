@@ -406,6 +406,8 @@ T6   row[column[a, stack[b, c]]*:0.4, x:0.6]
 T7   row[column[a, b*], x] then Out   —Stack→  row[stack[a*, b], x]                     a active, not b
 ```
 
+**Tessellate** leaves a stack made this way selected whole (T1, T6 and T7 differ only in that): PLAN.md D19.
+
 ## 9. Parking (minimise and restore), for reference
 
 Sources: `unmap` [mod.rs L1308–L1381](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L1308-L1381), `remap` [mod.rs L438–L549](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L438-L549), `maximize_request` [shell/mod.rs L4637–L4681](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/mod.rs#L4637-L4681).

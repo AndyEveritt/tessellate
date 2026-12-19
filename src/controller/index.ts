@@ -504,7 +504,8 @@ export class Controller {
             this.pointer.activated(w);
             const t = w && this.tracked.get(refOf(w));
             this.actions.activated(t ? t.ref : null);
-            if (t) this.queue.push({ kind: "focus", win: t.ref });
+            // The driver giving focus to a stack's shown member, which the engine has focused: not the user's, so a selection stays.
+            if (t && (!this.driver.applying || this.behind(t.ref))) this.queue.push({ kind: "focus", win: t.ref });
         });
         on(ws.currentDesktopChanged, "currentDesktopChanged", (_previous: VirtualDesktop, _current: VirtualDesktop, output: Output | null) => {
             if (!this.focusKept) this.pointer.switched(output);
@@ -1463,10 +1464,14 @@ export class Controller {
      */
     private focusArrived(ref: WinRef): boolean {
         if (this.focusKept) return false;
-        const { state } = this.engine;
-        const behind = (state.windows.get(ref) ?? []).some((m) => state.workspaces.get(m.ws)?.focusHistory[0] !== ref);
-        const active = behind ? this.workspace.activeWindow : null;
+        const active = this.behind(ref) ? this.workspace.activeWindow : null;
         return !!active && refOf(active) === ref && this.run({ kind: "focus", win: ref });
+    }
+
+    /** Whether the engine's focus on a workspace ref is on is another window. */
+    private behind(ref: WinRef): boolean {
+        const { state } = this.engine;
+        return (state.windows.get(ref) ?? []).some((m) => state.workspaces.get(m.ws)?.focusHistory[0] !== ref);
     }
 
     /**
