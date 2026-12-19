@@ -9,7 +9,7 @@
 
 import type { MoveCommand, MoveToCommand } from "./commands.js";
 import { place, wrap } from "./placement.js";
-import { detach } from "./removal.js";
+import { detach, takeWindow } from "./removal.js";
 import { undoes } from "./retrace.js";
 import { selectedNode } from "./selection.js";
 import { findNode, insertChild, normalise, removeChild, renormalise, treeWindows, type Location } from "./tree.js";
@@ -57,7 +57,7 @@ function climb(ws: Workspace, from: Location, dir: Direction): Step {
     return from.parent && from.parent.children.length >= 3 ? { kind: "regroup", root: from.parent } : { kind: "edge" };
 }
 
-/** §3 S: a focused stack with several members (not one whole-selected) moves its active window, never past the edge. */
+/** §3 S: from a focused stack with several members (not one whole-selected), move and moveTo take the active window alone. */
 export function tabbed(state: EngineState, ws: Workspace, loc: Location): loc is Location & { node: Stack } {
     return loc.node.kind === "stack" && loc.node.windows.length > 1 && state.selection?.ws !== wsKey(ws.key);
 }
@@ -170,9 +170,11 @@ function enter(state: EngineState, ws: Workspace, d: Node, n: Node, dir: Directi
 }
 
 /**
- * Moves from's selected node, whole, to workspace to, where it wraps the
- * root on cmd.side (§3 "Arriving on the other side"); from's tree closes
- * up as after a removal. The windows' memberships and focus history go
+ * Moves from's selected node to workspace to, where it wraps the root on
+ * cmd.side (§3 "Arriving on the other side"); from's tree closes up as
+ * after a removal. The node goes whole, except that a focused tab leaves
+ * its stack and goes alone, as with move (tabbed): the whole stack goes
+ * when it is selected. The windows' memberships and focus history go
  * with it, so the window focused before stays focused, and a selection
  * moves too, to another screen or desktop alike (PLAN.md D9), so the next
  * command takes the same node. A window is in one tree per activity, so
@@ -184,10 +186,14 @@ export function moveTo(state: EngineState, cmd: MoveToCommand): string[] {
     const from = state.workspaces.get(fromKey);
     const loc = from && selectedNode(state, from);
     if (!from || !loc || fromKey === toKey || cmd.from.activity !== cmd.to.activity) return [];
-    detach(from, loc);
-    const to = workspace(state, cmd.to);
-    place(state, to, loc.node, cmd.side);
-    transfer(state, fromKey, toKey, treeWindows(loc.node));
+    let node = loc.node;
+    if (tabbed(state, from, loc)) {
+        const win = loc.node.windows[loc.node.active] as WinRef;
+        takeWindow(from, loc, win);
+        node = leaf(state, win);
+    } else detach(from, loc);
+    place(state, workspace(state, cmd.to), node, cmd.side);
+    transfer(state, fromKey, toKey, treeWindows(node));
     const sel = state.selection;
     if (sel?.ws === fromKey) state.selection = { ...sel, ws: toKey };
     return [fromKey, toKey];

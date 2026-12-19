@@ -230,6 +230,8 @@ export interface SwapCommand {
  *   (PLAN.md D3; Meta+Shift+arrow past the edge of the tree only if a
  *   setting asks for it, D8);
  * - Meta+Ctrl+Shift+arrow: the adjacent desktop of the same screen.
+ * A focused tab leaves its stack and goes alone, as with move; a selected
+ * stack goes whole.
  * from and to are on one activity. The controller then sends the windows
  * there, as expected arrivals that need no placement.
  */

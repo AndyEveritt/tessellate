@@ -16,14 +16,14 @@ export type MovingCommand = "move" | "swap" | "moveTo";
 
 /**
  * The windows `command` would carry on ws: the selected node's (the
- * selection, else the focused leaf or stack), in tree order; for a move, a
- * focused stack's active member alone, which moves as a tab (§3 S). Empty
- * with nothing tiled selected.
+ * selection, else the focused leaf or stack), in tree order; for a move or
+ * moveTo, a focused stack's active member alone (tabbed, §3 S). Empty with
+ * nothing tiled selected.
  */
 export function movingWindows(state: EngineState, ws: Workspace, command: MovingCommand): WinRef[] {
     const loc = selectedNode(state, ws);
     if (!loc) return [];
-    if (command === "move" && tabbed(state, ws, loc)) return [loc.node.windows[loc.node.active] as WinRef];
+    if (command !== "swap" && tabbed(state, ws, loc)) return [loc.node.windows[loc.node.active] as WinRef];
     return treeWindows(loc.node);
 }
 

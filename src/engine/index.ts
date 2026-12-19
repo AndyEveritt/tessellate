@@ -171,9 +171,9 @@ export class Engine {
 
     /**
      * The windows a move (Meta+Shift+arrow), swap or moveTo on this
-     * workspace would carry: the selected node's; for a move, a focused
-     * stack's active member alone (it moves as a tab). Asked before the
-     * command, for destination() after it.
+     * workspace would carry: the selected node's; for a move or moveTo, a
+     * focused stack's active member alone. Asked before the command, for
+     * destination() after it.
      */
     moving(key: WorkspaceKey | string, command: MovingCommand): WinRef[] {
         const ws = this.find(key);

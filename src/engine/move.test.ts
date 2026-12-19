@@ -211,10 +211,27 @@ describe("moving to another workspace (rules doc §3, Arriving on the other side
         expect(checkInvariants(s.engine.state)).toEqual([]);
         expect([s.marked(), s.tree()]).toEqual([canonMarked("row[a*, z]"), canonMarked("row[row[x:0.4, y:0.6], b]")]);
     });
-    it("moves a focused stack whole, and its members with it", () => {
-        const s = twoTrees("row[x, stack[a, b*]]", "z");
+    it.each([
+        ["another screen", (key: WorkspaceKey) => ({ ...key, output: "o2" })],
+        ["another desktop", (key: WorkspaceKey) => ({ ...key, desktop: "2" })],
+    ])("takes a focused tab alone out of its stack to %s, and the opposite move puts it back in", (_where, to) => {
+        const s = twoTrees("row[x, stack[a, b*, c]]", "z", to);
+        expect(s.engine.moving(s.key, "moveTo")).toEqual(["b"]);
         s.engine.apply([{ kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
-        expect([s.tree(), s.marked()]).toEqual(["x", canonMarked("row[stack[a, b*], z]")]);
+        expect(checkInvariants(s.engine.state)).toEqual([]);
+        expect([s.tree(), s.marked()]).toEqual([canonMarked("row[x, stack[a, +c]]"), canonMarked("row[b*, z]")]);
+        s.engine.apply([{ kind: "moveTo", from: s.toKey, to: s.key, side: "right" }]);
+        expect([s.tree(), s.marked()]).toEqual([canonMarked("row[x, stack[a, +b, c]]"), "z"]);
+    });
+    it("moves a stack whole when it is selected, or has one member", () => {
+        const s = twoTrees("row[x, stack[a, b*]]", "z");
+        s.engine.apply([{ kind: "selectOut", ws: s.key }]);
+        expect(s.engine.moving(s.key, "moveTo")).toEqual(["a", "b"]);
+        s.engine.apply([{ kind: "moveTo", from: s.key, to: s.toKey, side: "left" }]);
+        expect([s.tree(), s.marked()]).toEqual(["x", canonMarked("row[stack[a, +b]*, z]")]);
+        const one = twoTrees("row[x, stack[a*]]", "z");
+        one.engine.apply([{ kind: "moveTo", from: one.key, to: one.toKey, side: "left" }]);
+        expect([one.tree(), one.marked()]).toEqual(["x", canonMarked("row[stack[a*], z]")]);
     });
     it("keeps the selection on another screen, so the next move takes the same node", () => {
         const s = twoTrees("row[x, column[a*, b]]", "z");

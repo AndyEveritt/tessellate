@@ -182,6 +182,8 @@ The axis matches from here on.
 
 A window is moved with `move_window`, which calls `TilingLayout::map` with the direction (placement rule 3, §1). A selected group is moved with `move_tree` ([mod.rs L699–L838](https://github.com/pop-os/cosmic-comp/blob/6f95d214e706df341bf3a056ad837a3301b8711e/src/shell/layout/tiling/mod.rs#L699-L838)), which copies the subtree (structure, orientations and sizes kept) and wraps the target tree's *focused node* (`currently_focused_node` on the target tree, falling back to the root) with it, axis from the direction, index 0 for Right/Down and 1 otherwise. Since keyboard focus is still on the moved node, the target's focused node is normally not found and **the root is wrapped**, the same as for a window. **Unconfirmed:** that keyboard focus can never be inside the target tree at that moment. On the source side the subtree is removed with the normal removal rules.
 
+**Tessellate** moves a focused tab alone, out of its stack (as S2 within the screen), unless the whole stack is selected or has one member.
+
 ### Test cases
 
 ```
