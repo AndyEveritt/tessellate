@@ -1073,21 +1073,25 @@ class FakeWorkspace extends WorkspaceSignals {
 /**
  * KWin's own actions a script can call (workspace_wrapper.h slots): the fake
  * records the call, in FakeKWin.plasma, and carries out only the Window to
- * Desktop ones.
+ * Desktop and Switch One Desktop ones.
  */
 const PLASMA_ACTIONS = [
     "slotWindowQuickTileLeft", "slotWindowQuickTileRight", "slotWindowQuickTileTop", "slotWindowQuickTileBottom",
     "slotWindowToPrevScreen", "slotWindowToNextScreen",
     "slotWindowToDesktopLeft", "slotWindowToDesktopRight", "slotWindowToDesktopUp", "slotWindowToDesktopDown",
+    "slotSwitchDesktopLeft", "slotSwitchDesktopRight", "slotSwitchDesktopUp", "slotSwitchDesktopDown",
     "slotSwitchToLeftScreen", "slotSwitchToRightScreen", "slotSwitchToAboveScreen", "slotSwitchToBelowScreen",
 ] as const;
 const DESKTOP_STEPS = { slotWindowToDesktopLeft: [-1, 0], slotWindowToDesktopRight: [1, 0], slotWindowToDesktopUp: [0, -1], slotWindowToDesktopDown: [0, 1] } as const;
+const SWITCH_STEPS = { slotSwitchDesktopLeft: [-1, 0], slotSwitchDesktopRight: [1, 0], slotSwitchDesktopUp: [0, -1], slotSwitchDesktopDown: [0, 1] } as const;
 for (const name of PLASMA_ACTIONS) {
     Object.defineProperty(FakeWorkspace.prototype, name, {
         value(this: { kwin: FakeKWin }) {
             this.kwin.plasma.push(name);
             const step = DESKTOP_STEPS[name as keyof typeof DESKTOP_STEPS];
             if (step) this.kwin.windowToDesktop(step[0], step[1]);
+            const way = SWITCH_STEPS[name as keyof typeof SWITCH_STEPS];
+            if (way) this.kwin.switchDesktop(way[0], way[1]);
         },
     });
 }
@@ -1127,6 +1131,8 @@ export class FakeKWin {
     cursor: QPoint = { x: 0, y: 0 };
     /** KWin's outline (workspace.showOutline) while it is shown, else null. */
     outline: QRect | null = null;
+    /** KWin's "Navigation wraps around" (rollOverDesktops), for Switch One Desktop. */
+    wrapDesktops = false;
     /** @internal VirtualDesktopManager::m_rows: the desktop grid's rows. */
     desktopRows: number;
     /** kwinrc's [Desktops] Rows as KWin last saved it: on each desktop created, moved, removed or renamed, not on a script's desktopGridHeight write (KWIN-NOTES.md 210). */
@@ -1239,6 +1245,26 @@ export class FakeKWin {
         const d = this.desktops[y * width + x];
         if (!w || !d || d === this.current) return;
         this.impl(w).desktops = [d];
+        this.setCurrentDesktop(d);
+    }
+
+    /**
+     * KWin's Switch One Desktop <direction> (VirtualDesktopManager::moveTo):
+     * shows the next desktop in the grid that way, past the empty cells of a
+     * short last row; at the edge the other end if wrapDesktops, else the
+     * same desktop, which changes nothing (KWIN-NOTES.md 221).
+     */
+    switchDesktop(dx: number, dy: number): void {
+        const { width, height } = this.workspace.desktopGridSize;
+        const at = this.desktops.indexOf(this.current);
+        let [x, y] = [at % width, Math.floor(at / width)];
+        let d: VirtualDesktop | undefined;
+        do {
+            [x, y] = [x + dx, y + dy];
+            if (!this.wrapDesktops && (x < 0 || x >= width || y < 0 || y >= height)) return;
+            [x, y] = [(x + width) % width, (y + height) % height];
+            d = this.desktops[y * width + x];
+        } while (!d);
         this.setCurrentDesktop(d);
     }
 

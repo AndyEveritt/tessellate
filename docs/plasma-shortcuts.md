@@ -43,6 +43,10 @@ KWin itself registers `kwin`, `KDE Keyboard Layout Switcher` and, through its sc
 | `Meta+Ctrl+Shift+Right` | Move to adjacent desktop | kwin: Window One Desktop to the Right (`Window One Desktop to the Right`) | yes |
 | `Meta+Ctrl+Shift+Up` | Move to adjacent desktop | kwin: Window One Desktop Up (`Window One Desktop Up`) | yes |
 | `Meta+Ctrl+Shift+Down` | Move to adjacent desktop | kwin: Window One Desktop Down (`Window One Desktop Down`) | yes |
+| `Meta+Ctrl+Left` | Switch to adjacent desktop | kwin: Switch One Desktop to the Left (`Switch One Desktop to the Left`) | yes |
+| `Meta+Ctrl+Right` | Switch to adjacent desktop | kwin: Switch One Desktop to the Right (`Switch One Desktop to the Right`) | yes |
+| `Meta+Ctrl+Up` | Switch to adjacent desktop | kwin: Switch One Desktop Up (`Switch One Desktop Up`) | yes |
+| `Meta+Ctrl+Down` | Switch to adjacent desktop | kwin: Switch One Desktop Down (`Switch One Desktop Down`) | yes |
 | `Meta+Alt+Shift+Left` | Resize window or selection | free | — |
 | `Meta+Alt+Shift+Right` | Resize window or selection | free | — |
 | `Meta+Alt+Shift+Up` | Resize window or selection | free | — |

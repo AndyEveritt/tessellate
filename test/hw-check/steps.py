@@ -1177,8 +1177,8 @@ def ui_key_preset(c: Check) -> None:
         'Plasma\'s OSD said "Tiling keys applied". Click a window, then try: Meta+Left and Meta+Right move',
         "the focus between the two windows; Meta+Shift+Left swaps them; Meta+G still opens Overview's",
         "grid. With tiling off (Meta+Y), Meta+Left quick-tiles as before. In System Settings, Shortcuts,",
-        "KWin (reopen it): Tessellate's focus, move and move to desktop actions have the keys, and the",
-        "Plasma actions you noted don't.",
+        "KWin (reopen it): Tessellate's focus, move, move to desktop and switch desktop actions have the",
+        "keys, and the Plasma actions you noted don't.",
     )
     c.ui.ask("ui-key-preset-keys", "Each key does what it says, and System Settings shows the new bindings")
     c.ui.say(
@@ -1190,8 +1190,8 @@ def ui_key_preset(c: Check) -> None:
     c.key_preset = False
     c.ui.say(
         "Reopen System Settings, Shortcuts, KWin: every action you noted has its keys back, exactly as",
-        "before, and Tessellate's focus, move and move to desktop actions have none. Meta+Left",
-        "quick-tiles again.",
+        "before, and Tessellate's focus, move, move to desktop and switch desktop actions have none.",
+        "Meta+Left quick-tiles again.",
     )
     c.ui.ask("ui-key-preset-restored", "Every shortcut is back as it was before the check applied the preset")
 

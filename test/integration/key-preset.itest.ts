@@ -31,6 +31,7 @@ const TAKEN_FROM = [
     "Window Quick Tile Left", "Window Quick Tile Right", "Window Quick Tile Top", "Window Quick Tile Bottom",
     "Window to Previous Screen", "Window to Next Screen",
     "Window One Desktop to the Left", "Window One Desktop to the Right", "Window One Desktop Up", "Window One Desktop Down",
+    "Switch One Desktop to the Left", "Switch One Desktop to the Right", "Switch One Desktop Up", "Switch One Desktop Down",
 ].map((a) => `kwin/${a}`);
 const PRESET = SHORTCUTS.filter((s) => s.preset);
 
@@ -126,7 +127,7 @@ describeWithKWin("the key preset with Plasma's real shortcuts", () => {
         );
     });
 
-    it("then the keys work as real key presses: focus, move and float", { timeout: 60_000 }, async () => {
+    it("then the keys work as real key presses: focus, move, switch desktop and float", { timeout: 60_000 }, async () => {
         for (const title of ["a", "b"]) await openTestWindow(session, { title, width: 400, height: 300 }, probe);
         await probe.waitFor((s) => s.windows.filter((w) => w.tile).length === 2, { description: "a and b tiled" });
         await active("b");
@@ -137,6 +138,12 @@ describeWithKWin("the key preset with Plasma's real shortcuts", () => {
         const x = (caption: string) => windowByCaption(probe.latest(), caption)!.frame.x;
         await press("Left", ["Meta", "Shift"]);
         await probe.waitFor(() => x("b") < x("a"), { description: "b moved left of a" });
+        const second = (await probe.invoke("createDesktop", { name: "Desktop 2" })) as string;
+        const first = probe.latest().currentDesktop;
+        await press("Right", ["Meta", "Ctrl"]);
+        await probe.waitFor((s) => s.currentDesktop === second, { description: "the second desktop shown" });
+        await press("Left", ["Meta", "Ctrl"]);
+        await probe.waitFor((s) => s.currentDesktop === first && windowByCaption(s, "b")?.id === s.activeWindow, { description: "the first desktop shown, b active" });
         await press("F", ["Meta"]);
         await probe.waitFor((s) => windowByCaption(s, "b")?.tile === null, { description: "b floating" });
         await press("F", ["Meta"]);

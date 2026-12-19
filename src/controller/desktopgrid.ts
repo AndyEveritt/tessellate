@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Dynamic desktops (the dynamicDesktops setting; PLAN.md, Keyboard
-// shortcuts): Move to Desktop past the edge of Plasma's desktop grid adds a
-// column or row of desktops on that side first, so the window has
-// somewhere to go, and empty columns and rows at the grid's edges go again.
+// shortcuts): Move to Desktop or Switch Desktop past the edge of Plasma's
+// desktop grid adds a column or row of desktops on that side first, so
+// there is somewhere to go, and empty columns and rows at the grid's edges
+// go again.
 // Every other desktop keeps its place in the grid (directions.ts
 // gridGrowth and gridShrink plan which desktops come and go).
 
 import type { VirtualDesktop } from "kwin-api";
 import type { Workspace } from "kwin-api/qml";
 import type { Direction } from "../engine/index.js";
-import { gridGrowth, gridShrink } from "./directions.js";
+import { gridEdge, gridGrowth, gridShrink } from "./directions.js";
 import { isInternal } from "./rules.js";
 
 /** The most desktops KWin has (VirtualDesktopManager::maximum, KWIN-NOTES.md 211). */
@@ -71,6 +72,13 @@ export class DesktopGrid {
         return true;
     }
 
+    /** Whether a window is on a desktop of the column (left, right) or row (up, down) at that edge of the grid. */
+    edgeOccupied(dir: Direction): boolean {
+        const { desktops, desktopGridSize } = this.workspace;
+        const occupied = this.occupied();
+        return gridEdge(desktops.length, desktopGridSize, dir).some((i) => occupied.has(desktops[i]!.id));
+    }
+
     /**
      * Swap Desktop: a and b trade places in the desktop list, and so in
      * Plasma's grid. Each keeps its id, and with it its windows, tiles and
@@ -115,13 +123,7 @@ export class DesktopGrid {
      */
     update(remove: boolean): string[] {
         const ws = this.workspace;
-        // A window on every desktop holds none of them, nor does one of KWin's own (an outline, Tessellate's
-        // frames and tab bars, KWIN-NOTES.md 212); minimised, floating and other activities' windows do.
-        const occupied = new Set<string>();
-        for (const w of ws.windows) {
-            if (w.deleted || w.onAllDesktops || w.outline || isInternal(w)) continue;
-            for (const d of w.desktops) occupied.add(d.id);
-        }
+        const occupied = this.occupied();
         occupied.forEach((id) => this.held.add(id));
         if (remove) this.shrink(occupied);
         const now = ws.desktops.map((d) => d.id);
@@ -132,6 +134,21 @@ export class DesktopGrid {
             this.held.delete(id);
         }
         return gone;
+    }
+
+    /**
+     * The ids of the desktops that hold a window. A window on every desktop
+     * holds none of them, nor does one of KWin's own (an outline,
+     * Tessellate's frames and tab bars, KWIN-NOTES.md 212); minimised,
+     * floating and other activities' windows do.
+     */
+    private occupied(): Set<string> {
+        const occupied = new Set<string>();
+        for (const w of this.workspace.windows) {
+            if (w.deleted || w.onAllDesktops || w.outline || isInternal(w)) continue;
+            for (const d of w.desktops) occupied.add(d.id);
+        }
+        return occupied;
     }
 
     private shrink(occupied: Set<string>): void {

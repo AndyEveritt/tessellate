@@ -29,6 +29,7 @@ export type PlasmaAction =
     | "slotWindowQuickTileLeft" | "slotWindowQuickTileRight" | "slotWindowQuickTileTop" | "slotWindowQuickTileBottom"
     | "slotWindowToPrevScreen" | "slotWindowToNextScreen"
     | "slotWindowToDesktopLeft" | "slotWindowToDesktopRight" | "slotWindowToDesktopUp" | "slotWindowToDesktopDown"
+    | "slotSwitchDesktopLeft" | "slotSwitchDesktopRight" | "slotSwitchDesktopUp" | "slotSwitchDesktopDown"
     | "slotSwitchToLeftScreen" | "slotSwitchToRightScreen" | "slotSwitchToAboveScreen" | "slotSwitchToBelowScreen";
 
 /** Plasma's action on the key Tessellate's focus takes in the preset: Quick Tile Window (Meta+arrows). */
@@ -40,6 +41,10 @@ const TO_SCREEN: Partial<Record<Direction, PlasmaAction>> = { left: "slotWindowT
 /** On move to desktop's keys (Meta+Ctrl+Shift+arrows): Window One Desktop to the Left and so on. */
 const TO_DESKTOP: Record<Direction, PlasmaAction> = {
     left: "slotWindowToDesktopLeft", right: "slotWindowToDesktopRight", up: "slotWindowToDesktopUp", down: "slotWindowToDesktopDown",
+};
+/** What switch desktop does (Meta+Ctrl+arrows): Switch One Desktop to the Left and so on. */
+const SWITCH_DESKTOP: Record<Direction, PlasmaAction> = {
+    left: "slotSwitchDesktopLeft", right: "slotSwitchDesktopRight", up: "slotSwitchDesktopUp", down: "slotSwitchDesktopDown",
 };
 /** Focus past the edge onto a screen with no window: KWin's Switch to Screen, which focuses the desktop there. */
 const SWITCH_SCREEN: Record<Direction, PlasmaAction> = {
@@ -80,6 +85,8 @@ export interface ActionHost {
     moveCrossesScreens(): boolean;
     /** With the dynamicDesktops setting on, adds a column (left, right) or row (up, down) of desktops on that side of Plasma's grid (desktopgrid.ts); whether it did. */
     growDesktops(dir: Direction): boolean;
+    /** Whether a window is on a desktop of the column (left, right) or row (up, down) at that edge of Plasma's grid (desktopgrid.ts). */
+    edgeOccupied(dir: Direction): boolean;
     /** Swap Desktop: a and b trade places in Plasma's desktop grid, and their default names with them (desktopgrid.ts). */
     swapDesktops(a: VirtualDesktop, b: VirtualDesktop): void;
     /** The keyboard resize step in logical px (PLAN.md D6), and a floating window's nudge (D12): the keyboardResizeStep setting, 48 by default. */
@@ -159,6 +166,8 @@ export class Actions {
                 return this.moveToScreen(c, action.dir);
             case "moveToDesktop":
                 return this.moveToDesktop(c, action.dir);
+            case "switchDesktop":
+                return this.switchDesktop(action.dir);
             case "swapDesktop":
                 return this.swapDesktop(c, action.dir);
             case "float":
@@ -401,9 +410,31 @@ export class Actions {
      * other end with wrapping, or none.
      */
     private desktopTo(from: VirtualDesktop, dir: Direction): VirtualDesktop | null {
-        const { workspace } = this.host;
-        const next = (wrap: boolean) => desktopInDirection(workspace.desktops, workspace.desktopGridSize.width, from, dir, wrap);
+        const next = (wrap: boolean) => this.nextDesktop(from, dir, wrap);
         return next(false) ?? (this.host.growDesktops(dir) ? next(false) : next(this.host.wrapDesktops()));
+    }
+
+    /** The desktop that way from `from` in Plasma's grid; past its edge, the other end if `wrap`, else none. */
+    private nextDesktop(from: VirtualDesktop, dir: Direction, wrap: boolean): VirtualDesktop | null {
+        const { workspace } = this.host;
+        return desktopInDirection(workspace.desktops, workspace.desktopGridSize.width, from, dir, wrap);
+    }
+
+    /**
+     * Meta+Ctrl+arrow: Plasma's Switch One Desktop that way, on the active
+     * screen, whatever is focused and whether tiling is on or not. Where
+     * that would go nowhere, past the grid's edge without KWin's wrapping
+     * (KWIN-NOTES.md 221), a column or row of desktops is added there first
+     * if the host's setting says so, and Plasma's action then goes to it.
+     * Not from an edge that holds no window, such as one just added: a held
+     * key would add empty desktops up to KWin's most. Unlike desktopTo,
+     * wrapping wins: a switch that has somewhere to go adds nothing.
+     */
+    private switchDesktop(dir: Direction): void {
+        const { workspace } = this.host;
+        const from = workspace.currentDesktopForScreen(workspace.activeScreen);
+        if (!this.host.wrapDesktops() && !this.nextDesktop(from, dir, false) && this.host.edgeOccupied(dir)) this.host.growDesktops(dir);
+        this.plasma(SWITCH_DESKTOP[dir]);
     }
 
     /**
@@ -419,7 +450,7 @@ export class Actions {
     private swapDesktop(c: Context, dir: Direction): void {
         const { workspace } = this.host;
         const from = workspace.desktops.find((d) => d.id === c.key.desktop);
-        const to = from && desktopInDirection(workspace.desktops, workspace.desktopGridSize.width, from, dir, true);
+        const to = from && this.nextDesktop(from, dir, true);
         if (!from || !to) return;
         const name = to.name;
         this.host.swapDesktops(from, to);

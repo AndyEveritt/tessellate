@@ -70,7 +70,7 @@ describeWithKWin("the key preset's consent dialog", () => {
         const dialog = (await waitForKWinWindow(a11y, TITLE))!;
         await screenshot(session, "1-first-run");
         const text = labels(dialog);
-        for (const t of ["Meta+Left", "Quick Tile Window to the Left", "Focus the Window to the Left", "Meta+Shift+Left", "Move Window to Previous Screen", "Move Window or Selection Left", "Meta+Shift+Up"]) {
+        for (const t of ["Meta+Left", "Quick Tile Window to the Left", "Focus the Window to the Left", "Meta+Shift+Left", "Move Window to Previous Screen", "Move Window or Selection Left", "Meta+Shift+Up", "Meta+Ctrl+Left", "Switch One Desktop to the Left", "Switch to the Desktop to the Left"]) {
             expect(text, t).toContain(t);
         }
         expect(button(dialog, "Don't Ask Again")).toBeDefined();

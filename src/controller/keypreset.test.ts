@@ -23,6 +23,8 @@ function plasma(): Binding[] {
         bind("kwin", "Window to Previous Screen", "Meta+Shift+Left"), bind("kwin", "Window to Next Screen", "Meta+Shift+Right"),
         bind("kwin", "Window One Desktop to the Left", "Meta+Ctrl+Shift+Left"), bind("kwin", "Window One Desktop to the Right", "Meta+Ctrl+Shift+Right"),
         bind("kwin", "Window One Desktop Up", "Meta+Ctrl+Shift+Up"), bind("kwin", "Window One Desktop Down", "Meta+Ctrl+Shift+Down"),
+        bind("kwin", "Switch One Desktop to the Left", "Meta+Ctrl+Left"), bind("kwin", "Switch One Desktop to the Right", "Meta+Ctrl+Right"),
+        bind("kwin", "Switch One Desktop Up", "Meta+Ctrl+Up"), bind("kwin", "Switch One Desktop Down", "Meta+Ctrl+Down"),
         bind("kwin", "Grid View", "Meta+G"),
         ...PRESET.map((p) => bind("kwin", p.action)),
     ];
@@ -57,13 +59,13 @@ describe("sequencesFrom", () => {
 
 describe("planApply", () => {
     it("takes exactly the preset's arrow keys from Plasma's actions and gives them to Tessellate's, nothing else", () => {
-        const map = [...plasma(), bind("kwin", "Overview", "Meta+W"), bind("kwin", "Switch One Desktop to the Left", "Meta+Ctrl+Left")];
+        const map = [...plasma(), bind("kwin", "Overview", "Meta+W")];
         const plan = planApply(map);
-        expect(plan.changes).toHaveLength(10 + 12);
+        expect(plan.changes).toHaveLength(14 + 16);
         expect(plan.takings.every((t) => t.blocked === null)).toBe(true);
         const next = after(map, plan.changes);
         for (const p of PRESET) expect(keysOf(next, p.action)).toEqual([[p.key]]);
-        for (const a of ["Window Quick Tile Left", "Window to Next Screen", "Window One Desktop Up"]) expect(keysOf(next, a)).toEqual([]);
+        for (const a of ["Window Quick Tile Left", "Window to Next Screen", "Window One Desktop Up", "Switch One Desktop to the Left"]) expect(keysOf(next, a)).toEqual([]);
         expect(keysOf(next, "Overview")).toEqual([k("Meta+W")]);
         expect(keysOf(next, "Grid View")).toEqual([k("Meta+G")]);
         expect(plan.changes.map((c) => c.id.action)).not.toContain("Grid View");

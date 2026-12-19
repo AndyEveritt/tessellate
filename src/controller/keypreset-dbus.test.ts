@@ -82,6 +82,8 @@ function setup() {
         .add("kwin", "Window to Previous Screen", "Meta+Shift+Left").add("kwin", "Window to Next Screen", "Meta+Shift+Right")
         .add("kwin", "Window One Desktop to the Left", "Meta+Ctrl+Shift+Left").add("kwin", "Window One Desktop to the Right", "Meta+Ctrl+Shift+Right")
         .add("kwin", "Window One Desktop Up", "Meta+Ctrl+Shift+Up").add("kwin", "Window One Desktop Down", "Meta+Ctrl+Shift+Down")
+        .add("kwin", "Switch One Desktop to the Left", "Meta+Ctrl+Left").add("kwin", "Switch One Desktop to the Right", "Meta+Ctrl+Right")
+        .add("kwin", "Switch One Desktop Up", "Meta+Ctrl+Up").add("kwin", "Switch One Desktop Down", "Meta+Ctrl+Down")
         .add("kwin", "Grid View", "Meta+G").add("kwin", "Overview", "Meta+W");
     for (const p of PRESET) accel.add("kwin", p.action);
     const store = new FakeStore(accel.events);
@@ -102,7 +104,7 @@ function setup() {
 describe("KeyPreset", () => {
     it("applies: records first, then takes each preset key from Plasma for Tessellate, and marks the record complete", () => {
         const { accel, store, preset, apply } = setup();
-        expect(apply()).toMatchObject({ kind: "applied", changed: 22 });
+        expect(apply()).toMatchObject({ kind: "applied", changed: 30 });
         expect(accel.events[0]).toBe(`write ${RECORD_KEY}`);
         expect(accel.events.at(-1)).toBe(`write ${RECORD_KEY}`);
         expect(accel.keysOf("Tessellate Focus Left")).toEqual(["Meta+Left"]);
@@ -124,6 +126,24 @@ describe("KeyPreset", () => {
         expect(store.read(RECORD_KEY)).toBe(record);
     });
 
+    it("applied by a version whose preset had fewer keys, then again: takes only the new keys, keeps the originals, and Restore gives back all of them", () => {
+        const { accel, store, apply, restore } = setup();
+        accel.actions.find((a) => a.id.action === "Window Quick Tile Left")!.keys.push([keyCode("Ctrl+Alt+Left")]);
+        const before = accel.snapshot();
+        // 1.1's preset, without Switch Desktop's keys.
+        new KeyPreset(accel, store, () => {}, PRESET.filter((p) => !p.action.startsWith("Tessellate Switch Desktop "))).apply(() => {});
+        accel.flush();
+        expect([accel.keysOf("Switch One Desktop Up"), accel.keysOf("Tessellate Switch Desktop Up")]).toEqual([["Meta+Ctrl+Up"], []]);
+        const events = accel.events.length;
+        expect(apply()).toMatchObject({ kind: "applied", changed: 8 });
+        const set = accel.events.slice(events).filter((e) => e.startsWith("set"));
+        expect(set).toHaveLength(8);
+        expect(set.every((e) => e.includes("Switch"))).toBe(true);
+        expect([accel.keysOf("Switch One Desktop Up"), accel.keysOf("Tessellate Switch Desktop Up"), accel.keysOf("Tessellate Focus Left")]).toEqual([[], ["Meta+Ctrl+Up"], ["Meta+Left"]]);
+        expect(restore()).toMatchObject({ kind: "restored", changed: 30 });
+        expect([accel.snapshot(), store.read(RECORD_KEY)]).toEqual([before, ""]);
+    });
+
     it("writes no record when there is nothing to change", () => {
         const { accel, store, preset, apply } = setup();
         for (const p of PRESET) accel.actions.find((a) => a.id.action === p.action)!.keys = [[p.key]];
@@ -139,7 +159,7 @@ describe("KeyPreset", () => {
         const before = accel.snapshot();
         apply();
         expect(accel.keysOf("Window Quick Tile Left")).toEqual(["Ctrl+Alt+Left"]);
-        expect(restore()).toMatchObject({ kind: "restored", changed: 22 });
+        expect(restore()).toMatchObject({ kind: "restored", changed: 30 });
         expect(accel.snapshot()).toBe(before);
         expect(store.read(RECORD_KEY)).toBe("");
         expect(preset.applied).toBe(false);

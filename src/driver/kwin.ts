@@ -53,6 +53,11 @@ declare module "kwin-api/qml" {
         slotWindowToDesktopRight(): void;
         slotWindowToDesktopUp(): void;
         slotWindowToDesktopDown(): void;
+        // Switch One Desktop <direction>, on the active screen (221).
+        slotSwitchDesktopLeft(): void;
+        slotSwitchDesktopRight(): void;
+        slotSwitchDesktopUp(): void;
+        slotSwitchDesktopDown(): void;
         slotSwitchToLeftScreen(): void;
         slotSwitchToRightScreen(): void;
         slotSwitchToAboveScreen(): void;

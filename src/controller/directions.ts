@@ -72,6 +72,21 @@ export function desktopInDirection<T>(desktops: readonly T[], columns: number, f
 }
 
 /**
+ * The positions in the desktop list, ascending, of the column (left, right)
+ * or row (up, down) at that edge of Plasma's grid of `count` desktops,
+ * `size` columns by rows, filled row by row. A short last row has no desktop
+ * in the columns past its end.
+ */
+export function gridEdge(count: number, size: { width: number; height: number }, dir: Direction): number[] {
+    const { width, height } = size;
+    const at = (i: number) =>
+        dir === "left" ? i % width === 0
+        : dir === "right" ? i % width === width - 1
+        : Math.floor(i / width) === (dir === "up" ? 0 : height - 1);
+    return Array.from({ length: count }, (_, i) => i).filter(at);
+}
+
+/**
  * Columns or rows of desktops added or removed: the positions of those
  * desktops in the desktop list, ascending (once added; before they are
  * removed), and the grid's rows then.
