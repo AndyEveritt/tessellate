@@ -55,7 +55,7 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![Two screens side by side: Meta+Right moves the focus to the window on the right screen and Meta+Left back; Meta+U selects the left screen's right column, Meta+Ctrl+Alt+Right moves it to the right screen, Meta+S stacks it there, and Meta+Ctrl+Alt+Left brings the stack back](docs/images/screens.gif)
 
-**Between desktops**: Meta+Ctrl+Shift+arrows move a window or a selection to the next desktop (a stack's tab on its own, or the whole stack selected with Meta+U), and the desktop switches with them; the panel's pager shows where it went. With the dynamic desktops [setting](#settings) on, moving past the last desktop that way adds a new column or row of desktops there, and empty columns and rows at the edge of the grid are removed again. Meta+Ctrl+Shift with the keypad's arrow keys moves the current desktop itself to another place in the grid ([Shortcuts](#shortcuts)).
+**Between desktops**: Meta+Ctrl+Shift+arrows move a window or a selection to the next desktop (a stack's tab on its own, or the whole stack selected with Meta+U), and the desktop switches with them; the panel's pager shows where it went. Meta+Ctrl+arrows switch to the next desktop without a window. With the dynamic desktops [setting](#settings) on, going past the last desktop that way, with either, adds a new column or row of desktops there, and empty columns and rows at the edge of the grid are removed again. Meta+Ctrl+Shift with the keypad's arrow keys moves the current desktop itself to another place in the grid ([Shortcuts](#shortcuts)).
 
 ![Meta+Ctrl+Shift+Right moves the Notes window to desktop 2, where it fills the screen, and Meta+Ctrl+Shift+Left brings it back; Meta+U selects the right column and Meta+Ctrl+Shift+Right moves it to desktop 2; the panel's pager shows each desktop's windows](docs/images/desktops.gif)
 
@@ -163,11 +163,13 @@ Minimising a window yourself then hides it at once, everywhere, not only with Te
 
 ### The tiling keys
 
-Plasma already uses Meta+arrows (quick tiling), Meta+Shift+arrows (window to another screen) and Meta+Ctrl+Shift+arrows (window to another desktop), so Tessellate doesn't take them unasked. The first time it starts, it opens a "Tiling Keys" dialog listing each key, what it does now and what it will do. Press **Apply** to give those keys to Tessellate, **Not Now** to be asked at the next start, or **Don't Ask Again**.
+Plasma already uses Meta+arrows (quick tiling), Meta+Shift+arrows (window to another screen), Meta+Ctrl+Shift+arrows (window to another desktop) and Meta+Ctrl+arrows (switch desktop), so Tessellate doesn't take them unasked. The first time it starts, it opens a "Tiling Keys" dialog listing each key, what it does now and what it will do. Press **Apply** to give those keys to Tessellate, **Not Now** to be asked at the next start, or **Don't Ask Again**.
 
 ![The Tiling Keys dialog: each key, what it does in Plasma now, and what it will do](docs/images/tiling-keys.png)
 
-With the tiling keys applied, whenever Tessellate has nothing to do (tiling is off, or the window isn't tiled) the keys still do what Plasma's did: quick tile, move to the next screen or desktop.
+With the tiling keys applied, whenever Tessellate has nothing to do (tiling is off, or the window isn't tiled) the keys still do what Plasma's did: quick tile, move to the next screen or desktop. Meta+Ctrl+arrows always switch desktop as Plasma's did; Tessellate needs them only so that dynamic desktops can add a desktop when you go past the last one.
+
+**If you applied the tiling keys in Tessellate 1.1.1 or earlier**, Meta+Ctrl+arrows are still Plasma's. To give them to Tessellate too, run **Apply Tiling Keys…** again: it changes only those keys, and Restore Plasma Shortcuts still puts everything back.
 
 To undo it, run **Restore Plasma Shortcuts**: from the applet's popup, or from KRunner (type "Restore Plasma"). Every shortcut it changed goes back as it was, keeping any change you made since. To see the dialog again, use the applet's **Apply Tiling Keys…**, or type "Apply Tiling Keys" in KRunner.
 
@@ -221,7 +223,7 @@ To go back to releases: remove the downloaded files ([Uninstalling](#uninstallin
 
 - **From a build:** after `make package`, run `python3 tools/kwinscript.py load --upgrade` in the repository, in a terminal of your Plasma session. It upgrades the installed script and applet to the build, and also loads the build into the running session, so you don't have to log out to use it. It upgrades only copies you installed with kpackagetool6 or Install from File…, and prints the command to install any that isn't installed.
 
-Apart from `load --upgrade`, an update takes effect when you next log in: KWin keeps running the version it started with, even if you turn Tessellate off and on. For the applet, restarting Plasma's shell is enough: `systemctl --user restart plasma-plasmashell`. Settings, layouts and keys are kept.
+Apart from `load --upgrade`, an update takes effect when you next log in: KWin keeps running the version it started with, even if you turn Tessellate off and on. For the applet, restarting Plasma's shell is enough: `systemctl --user restart plasma-plasmashell`. Settings, layouts and keys are kept. If an update adds [tiling keys](#the-tiling-keys), they stay Plasma's until you run Apply Tiling Keys… again.
 
 ## Shortcuts
 
@@ -234,6 +236,7 @@ Rebind any of them under System Settings → Shortcuts → KWin, where they are 
 | Meta+Shift+arrows \* | Move the window or selection within its screen; a floating window is nudged |
 | Meta+Ctrl+Alt+arrows | Move the window or selection to the screen in that direction |
 | Meta+Ctrl+Shift+arrows \* | Move the window or selection to the desktop in that direction, and go there |
+| Meta+Ctrl+arrows \* | Switch to the desktop in that direction |
 | Meta+Alt+Shift+arrows | Resize the window or selection (a floating window too) |
 | Meta+Ctrl+Alt+Shift+arrows | Swap the window or selection with the window in that direction |
 | Meta+Ctrl+Shift+keypad arrows | Swap the current desktop with the desktop in that direction |
@@ -244,7 +247,7 @@ Rebind any of them under System Settings → Shortcuts → KWin, where they are 
 | Meta+F | Float or tile the window or selection |
 | Meta+O / Meta+Shift+O | Rotate the group a quarter turn clockwise / counterclockwise, as a picture turns: windows side by side end up one above the other, and the left one on top clockwise, at the bottom counterclockwise |
 
-\* Only with the [tiling keys](#the-tiling-keys) applied. Until then these actions have no key; you can give them your own.
+\* Only with the [tiling keys](#the-tiling-keys) applied. Until then these actions have no key (Meta+Ctrl+arrows switch desktop anyway: they are Plasma's); you can give them your own.
 
 Two more actions have no key: "Apply Tiling Keys…" and "Restore Plasma Shortcuts" (KRunner runs them by name).
 
@@ -262,7 +265,7 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 | Largest tiled window, a checkbox and a size each way, 100 to 16384 px or 5 to 100% of the screen (never less than the smallest), off by default: for wide screens, the layout takes at most this much room per window, centred: one window is this size, two side by side twice as wide, and enough of them fill the screen; monocle shows its window at this size, and a maximised window still fills the screen. Resizing with the keyboard or by dragging the edge between two windows still works, and can make a window larger than this; the layout's outer edges stay where they are. A percentage is of the screen less its panels, as a window's share with its gap: at most 50% wide, two windows fill the screen, on each screen alike | `limitWindowWidth`, `limitWindowHeight`; `maxWindowWidth`, `maxWindowHeight`; `maxWindowWidthUnit`, `maxWindowHeightUnit` (`Pixels`, `Percent`); `maxWindowWidthPercent`, `maxWindowHeightPercent` | `false`, `false`; 1600, 1200; `Pixels`; 50, 100 |
 | New windows join the active stack | `joinActiveStack` | `true` |
 | Moving a window past the layout's edge moves it to the next screen | `moveCrossesScreens` | `false` |
-| Moving a window past the edge of the desktop grid adds new desktops; empty ones are removed: Meta+Ctrl+Shift+arrows with no desktop that way add a column or row of desktops on that side, and the window goes to the new one. The other desktops keep their places. A column or row at the edge of the grid is removed again once each of its desktops is empty and not shown on any screen, if Tessellate added it or it held a window since Tessellate started (so desktops that wait for their windows after a login stay). A window counts wherever it is: minimised, floating or on another activity. Swap Desktop never adds desktops, but an empty desktop it moves to the edge of the grid can be removed there. Added or removed on the left or at the top, every desktop's number changes, so "Switch to Desktop 1" then goes to another desktop. Nothing is added or removed while the grid's last row is short, and nothing is added past KWin's 25 desktops | `dynamicDesktops` | `false` |
+| Going past the edge of the desktop grid adds new desktops; empty ones are removed: Meta+Ctrl+Shift+arrows with no desktop that way add a column or row of desktops on that side, and the window goes to the new one. Meta+Ctrl+arrows, once they are [tiling keys](#the-tiling-keys), do the same without a window, if the column or row you leave holds a window and Plasma's Navigation wraps around is off (System Settings → Virtual Desktops). Touchpad swipes, Meta+Alt+scroll and the pager add nothing. The other desktops keep their places. A column or row at the edge of the grid is removed again once each of its desktops is empty and not shown on any screen, if Tessellate added it or it held a window since Tessellate started (so desktops that wait for their windows after a login stay). A window counts wherever it is: minimised, floating or on another activity. Swap Desktop never adds desktops, but an empty desktop it moves to the edge of the grid can be removed there. Added or removed on the left or at the top, every desktop's number changes, so "Switch to Desktop 1" then goes to another desktop. Nothing is added or removed while the grid's last row is short, and nothing is added past KWin's 25 desktops | `dynamicDesktops` | `false` |
 | Move the pointer to the focused window: after Tessellate's keys focus another window or move the focused one, after any desktop switch, and when focus goes to a window on another screen (Alt+Tab, Switch to Screen, a new window), the pointer goes to its centre, unless it is over it already; with no window to focus there, to the screen's centre, unless it is on that screen already (a click never moves it) | `pointerFollowsFocus` | `false` |
 | Hide the title bars of tiled windows (floating windows, and windows on desktops with tiling off, keep theirs; Meta+drag still moves a window, and the border shows the active one) | `hideTitleBars` | `false` |
 | Highlight: border round the active window, dim the other windows (KWin's Dim Inactive effect, which dims every desktop), both, or none | `highlight`: `Border`, `DimInactive`, `Both`, `Off` | `Border` |

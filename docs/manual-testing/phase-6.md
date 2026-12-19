@@ -91,7 +91,8 @@ System Settings → Window Management → KWin Scripts → Tessellate → Config
 ### Tiling keys
 
 - [ ] The dialog lists each key, what it does now and what it will do. It says "Tiling Keys" and never mentions COSMIC.
-- [ ] After Apply: Meta+arrows focus, Meta+Shift+arrows move, Meta+Ctrl+Shift+arrows move to the next desktop.
+- [ ] After Apply: Meta+arrows focus, Meta+Shift+arrows move, Meta+Ctrl+Shift+arrows move to the next desktop, Meta+Ctrl+arrows switch desktop.
+- [ ] With dynamic desktops on and Navigation wraps around off, Meta+Ctrl+arrow past the last desktop adds one and slides to it, stops there while it is empty, and going back removes it.
 - [ ] With tiling off (Meta+Y), or on a window Tessellate doesn't tile, the same keys still quick-tile and move windows as Plasma does.
 - [ ] Meta+F floats and tiles. Meta+G still shows Overview's grid.
 - [ ] KRunner → "Restore Plasma": every shortcut is back as before. Check a binding you had customised.
