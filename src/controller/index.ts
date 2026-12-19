@@ -290,6 +290,7 @@ export class Controller {
             wrapDesktops: () => options.wrapDesktops?.() ?? false,
             moveCrossesScreens: () => this.settings.moveCrossesScreens,
             growDesktops: (dir) => this.settings.dynamicDesktops && this.desktopGrid.grow(dir),
+            edgeOccupied: (dir) => this.desktopGrid.edgeOccupied(dir),
             swapDesktops: (a, b) => this.desktopGrid.swap(a, b),
             resizeStep: () => this.settings.keyboardResizeStep,
             keepingFocus: (f) => this.keepingFocus(f),

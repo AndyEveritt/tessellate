@@ -526,6 +526,101 @@ describe("shortcuts: move to desktop with dynamic desktops", () => {
     });
 });
 
+describe("shortcuts: switch desktop", () => {
+    const dynamic = (desktops: number, desktopRows = 1, wrap = false, dynamicDesktops = true) => {
+        const t = keys({ desktops, desktopRows, options: { settings: { dynamicDesktops }, wrapDesktops: () => wrap } });
+        t.kwin.wrapDesktops = wrap;
+        return t;
+    };
+    /** The desktops, row by row, each by its number in the fake ("desktop-<n>"), the one shown marked with *. */
+    const grid = (t: ReturnType<typeof keys>) => {
+        const { width, height } = t.kwin.workspace.desktopGridSize;
+        const names = t.kwin.desktops.map((d) => d.id.replace("desktop-", "") + (d === t.kwin.currentDesktop ? "*" : ""));
+        return Array.from({ length: height }, (_, r) => names.slice(r * width, (r + 1) * width).join(" "));
+    };
+
+    it("is Plasma's Switch One Desktop, with tiling on or off, a floating window focused or none, and moves no window", () => {
+        const t = dynamic(4, 2, false, false);
+        const [a] = t.openAll(["a"]);
+        t.press("Tessellate Switch Desktop Right");
+        expect([grid(t), t.active(), a!.desktops.map((d) => d.id)]).toEqual([["1 2*", "3 4"], undefined, ["desktop-1"]]);
+        t.press("Tessellate Switch Desktop Down");
+        t.press("Tessellate Switch Desktop Left");
+        t.press("Tessellate Switch Desktop Up");
+        expect([grid(t), t.active(), t.tree()]).toEqual([["1* 2", "3 4"], "a", "a"]);
+        t.press("Tessellate Toggle Float");
+        t.press("Tessellate Switch Desktop Right");
+        t.press("Tessellate Switch Desktop Left");
+        t.press("Tessellate Toggle Tiling");
+        t.press("Tessellate Switch Desktop Down");
+        expect([grid(t), a!.desktops.map((d) => d.id)]).toEqual([["1 2", "3* 4"], ["desktop-1"]]);
+        expect(t.kwin.plasma).toEqual(["Right", "Down", "Left", "Up", "Right", "Left", "Down"].map((d) => `slotSwitchDesktop${d}`));
+    });
+
+    it("past the edge of a column or row that holds a window adds one there and shows it; back, it goes again", () => {
+        const t = dynamic(1);
+        t.openAll(["a"]);
+        for (const [there, back, want] of [["Right", "Left", ["1 2*"]], ["Left", "Right", ["3* 1"]], ["Down", "Up", ["1", "4*"]], ["Up", "Down", ["5*", "1"]]] as const) {
+            t.press(`Tessellate Switch Desktop ${there}`);
+            expect(grid(t), there).toEqual(want);
+            t.press(`Tessellate Switch Desktop ${back}`);
+            expect([grid(t), t.active(), t.kwin.savedRows], back).toEqual([["1*"], "a", 1]);
+        }
+        expect(t.log).toEqual([]);
+    });
+
+    it("stops at an edge whose column or row holds no window, such as the one it just added; a window opened there lets it go on", () => {
+        const t = dynamic(1);
+        t.openAll(["a"]);
+        for (let i = 0; i < 3; i++) t.press("Tessellate Switch Desktop Right");
+        expect(grid(t)).toEqual(["1 2*"]);
+        t.openAll(["b"]);
+        t.press("Tessellate Switch Desktop Right");
+        expect(grid(t)).toEqual(["1 2 3*"]);
+        // The row holds a and b, if not on the desktop shown: a row below is added.
+        t.press("Tessellate Switch Desktop Down");
+        expect(grid(t)).toEqual(["1 2 3", "4 5 6*"]);
+    });
+
+    it("counts a minimised window, not one on all desktops, as removal does", () => {
+        const t = dynamic(1);
+        const all = t.open("all");
+        all.desktops = [];
+        t.settle();
+        t.press("Tessellate Switch Desktop Right");
+        expect(grid(t)).toEqual(["1*"]);
+        const [a] = t.openAll(["a"]);
+        a!.minimized = true;
+        t.settle();
+        t.press("Tessellate Switch Desktop Right");
+        expect(grid(t)).toEqual(["1 2*"]);
+    });
+
+    it("with Navigation wraps around, wraps and adds nothing, while a moved window still does", () => {
+        const t = dynamic(2, 1, true);
+        t.openAll(["a", "b"]);
+        t.press("Tessellate Switch Desktop Left");
+        expect(grid(t)).toEqual(["1 2*"]);
+        t.openAll(["c"]);
+        t.press("Tessellate Switch Desktop Right");
+        expect(grid(t)).toEqual(["1* 2"]);
+        t.press("Tessellate Move to Desktop Left");
+        expect(grid(t)).toEqual(["3* 1 2"]);
+    });
+
+    it("adds nothing with the setting off, to a grid that isn't full, or past KWin's 25 desktops", () => {
+        const off = dynamic(1, 1, false, false);
+        const short = dynamic(3, 2);
+        const full = dynamic(25);
+        for (const t of [off, short, full]) {
+            t.openAll(["a"]);
+            t.press("Tessellate Switch Desktop Left");
+            expect(t.kwin.currentDesktop).toBe(t.kwin.desktops[0]);
+        }
+        expect([off, short, full].map((t) => t.kwin.desktops.length)).toEqual([1, 3, 25]);
+    });
+});
+
 describe("shortcuts: selection, rotation, resize, stack, float", () => {
     it("grows and shrinks the selection, highlighting it instead of the focused window; focus elsewhere ends it", () => {
         const t = keys();

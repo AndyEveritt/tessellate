@@ -48,6 +48,10 @@ export const PLAN_BINDINGS: PlanBinding[] = [
         Left: "kwin/Window One Desktop to the Left", Right: "kwin/Window One Desktop to the Right",
         Up: "kwin/Window One Desktop Up", Down: "kwin/Window One Desktop Down",
     }),
+    ...arrows("Meta+Ctrl", "Switch to adjacent desktop", {
+        Left: "kwin/Switch One Desktop to the Left", Right: "kwin/Switch One Desktop to the Right",
+        Up: "kwin/Switch One Desktop Up", Down: "kwin/Switch One Desktop Down",
+    }),
     ...arrows("Meta+Alt+Shift", "Resize window or selection"),
     free("Meta+U", "Grow selection"),
     free("Meta+Shift+U", "Shrink selection"),

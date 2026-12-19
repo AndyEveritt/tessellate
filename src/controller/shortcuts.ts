@@ -26,7 +26,7 @@ export interface Shortcut {
      * The key it is bound to the first time it is registered (Qt's portable
      * text), or "" for none. Only keys no Plasma 6.8 default uses
      * (docs/plasma-shortcuts.md); the arrow keys that would take one of
-     * Plasma's (focus, move, move to desktop) are left for the opt-in preset
+     * Plasma's (focus, move, move to and switch desktop) are left for the opt-in preset
      * (keypreset.ts), and users can bind them meanwhile.
      */
     readonly key: string;
@@ -39,7 +39,7 @@ export interface Shortcut {
     readonly action: Action;
 }
 
-type Directional = "focus" | "move" | "moveToScreen" | "moveToDesktop" | "resize" | "swap" | "swapDesktop";
+type Directional = "focus" | "move" | "moveToScreen" | "moveToDesktop" | "switchDesktop" | "resize" | "swap" | "swapDesktop";
 
 /** Each direction's word in names and keys, and the place it names in text. */
 const DIRECTIONS: [Direction, string, string][] = [
@@ -73,6 +73,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     ...directional("move", "Tessellate Move", (word) => `Move Window or Selection ${word}`, "", "Meta+Shift"),
     ...directional("moveToScreen", "Tessellate Move to Screen", (_, place) => `Move Window or Selection to the Screen ${place}`, "Meta+Ctrl+Alt"),
     ...directional("moveToDesktop", "Tessellate Move to Desktop", (_, place) => `Move Window or Selection to the Desktop ${place}`, "", "Meta+Ctrl+Shift"),
+    ...directional("switchDesktop", "Tessellate Switch Desktop", (_, place) => `Switch to the Desktop ${place}`, "", "Meta+Ctrl"),
     ...directional("resize", "Tessellate Resize", (word) => `Resize Window or Selection ${word}`, "Meta+Alt+Shift"),
     ...directional("swap", "Tessellate Swap", (_, place) => `Swap Window or Selection with the Window ${place}`, "Meta+Ctrl+Alt+Shift"),
     // The keypad's arrow keys (KWIN-NOTES.md 220).

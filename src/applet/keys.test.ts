@@ -64,8 +64,19 @@ describe("shortcutRows", () => {
         expect(rows.slice(-2)).toEqual([{ text: "Apply Tiling Keys…", keys: [] }, { text: "Restore Plasma Shortcuts", keys: [] }]);
         expect(rows.every((r) => !r.text.startsWith("Tessellate"))).toBe(true);
         expect(rows).toContainEqual({ text: "Swap Desktop with the Desktop in That Direction", keys: ["Meta+Ctrl+Shift+Num+arrows"] });
-        const groups = 7;
+        expect(rows).toContainEqual({ text: "Switch to the Desktop in That Direction", keys: [] });
+        const groups = 8;
         expect(rows).toHaveLength(SHORTCUTS.length - groups * 3 + 2);
+    });
+
+    it("shows the tiling keys once they are applied, each action's four arrows as one row", () => {
+        const applied = keysByAction(SHORTCUTS.filter((s) => s.preset).map((s) => info(s.name, [keyCode(s.preset!)])));
+        expect(shortcutRows(applied).filter((r) => r.keys.length > 0)).toEqual([
+            { text: "Focus the Window in That Direction", keys: ["Meta+arrows"] },
+            { text: "Move Window or Selection", keys: ["Meta+Shift+arrows"] },
+            { text: "Move Window or Selection to the Desktop in That Direction", keys: ["Meta+Ctrl+Shift+arrows"] },
+            { text: "Switch to the Desktop in That Direction", keys: ["Meta+Ctrl+arrows"] },
+        ]);
     });
 
     it("shows a rebound key, and each direction on its own when one differs", () => {

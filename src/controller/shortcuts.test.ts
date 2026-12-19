@@ -4,7 +4,7 @@
 // The shortcut table and the KWin direction rules it relies on.
 
 import { describe, expect, it } from "vitest";
-import { desktopInDirection, gridGrowth, gridShrink, outputInDirection } from "./directions.js";
+import { desktopInDirection, gridEdge, gridGrowth, gridShrink, outputInDirection } from "./directions.js";
 import { SHORTCUTS } from "./shortcuts.js";
 
 describe("SHORTCUTS", () => {
@@ -12,7 +12,7 @@ describe("SHORTCUTS", () => {
         const names = SHORTCUTS.map((s) => s.name);
         expect(new Set(names).size).toBe(names.length);
         expect(SHORTCUTS.every((s) => s.name.startsWith("Tessellate ") && s.text.startsWith("Tessellate: "))).toBe(true);
-        expect(SHORTCUTS.length).toBe(1 + 7 * 4 + 9);
+        expect(SHORTCUTS.length).toBe(1 + 8 * 4 + 9);
     });
 
     it("binds only the keys no Plasma 6.8 default uses (docs/plasma-shortcuts.md), and leaves the colliding ones unbound", () => {
@@ -20,7 +20,7 @@ describe("SHORTCUTS", () => {
         const free = ["Meta+Y", "Meta+F", ...arrows("Meta+Ctrl+Alt"), ...arrows("Meta+Alt+Shift"), ...arrows("Meta+Ctrl+Alt+Shift"), ...arrows("Meta+Ctrl+Shift+Num"), "Meta+U", "Meta+Shift+U", "Meta+M", "Meta+/", "Meta+?", "Meta+S", "Meta+O", "Meta+Shift+O"];
         expect(SHORTCUTS.map((s) => s.key).filter((k) => k !== "").sort()).toEqual(free.sort());
         const unbound = SHORTCUTS.filter((s) => s.key === "").map((s) => s.action.kind);
-        expect([...new Set(unbound)].sort()).toEqual(["focus", "move", "moveToDesktop"]);
+        expect([...new Set(unbound)].sort()).toEqual(["focus", "move", "moveToDesktop", "switchDesktop"]);
     });
 
     it("gives the key preset's arrow keys (PLAN.md) to exactly the unbound actions: no HJKL", () => {
@@ -30,6 +30,8 @@ describe("SHORTCUTS", () => {
             "Tessellate Move Left": "Meta+Shift+Left", "Tessellate Move Right": "Meta+Shift+Right", "Tessellate Move Up": "Meta+Shift+Up", "Tessellate Move Down": "Meta+Shift+Down",
             "Tessellate Move to Desktop Left": "Meta+Ctrl+Shift+Left", "Tessellate Move to Desktop Right": "Meta+Ctrl+Shift+Right",
             "Tessellate Move to Desktop Up": "Meta+Ctrl+Shift+Up", "Tessellate Move to Desktop Down": "Meta+Ctrl+Shift+Down",
+            "Tessellate Switch Desktop Left": "Meta+Ctrl+Left", "Tessellate Switch Desktop Right": "Meta+Ctrl+Right",
+            "Tessellate Switch Desktop Up": "Meta+Ctrl+Up", "Tessellate Switch Desktop Down": "Meta+Ctrl+Down",
         });
         expect(SHORTCUTS.filter((s) => s.preset).every((s) => s.key === "")).toBe(true);
     });
@@ -63,6 +65,15 @@ describe("desktopInDirection (KWin's VirtualDesktopManager::toLeft and the rest)
         // From 3, down is the empty cell under it: KWin keeps going, and wraps back to 3, so nowhere.
         expect([desktopInDirection(d, 3, "3", "down", false), desktopInDirection(d, 3, "3", "down", true)]).toEqual([null, null]);
         expect(desktopInDirection(["1"], 1, "1", "left", true)).toBe(null);
+    });
+});
+
+describe("gridEdge (the column or row at an edge of Plasma's grid)", () => {
+    it("gives the desktops of that column or row, a short last row's where it has any", () => {
+        const edges = (count: number, width: number, height: number) => (["left", "right", "up", "down"] as const).map((dir) => gridEdge(count, { width, height }, dir));
+        expect(edges(6, 3, 2)).toEqual([[0, 3], [2, 5], [0, 1, 2], [3, 4, 5]]);
+        expect(edges(5, 3, 2)).toEqual([[0, 3], [2], [0, 1, 2], [3, 4]]);
+        expect(edges(1, 1, 1)).toEqual([[0], [0], [0], [0]]);
     });
 });
 

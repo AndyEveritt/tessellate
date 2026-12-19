@@ -121,7 +121,7 @@ Window {
             color: Kirigami.Theme.textColor
             width: parent.width
             wrapMode: Text.WordWrap
-            text: i18nd("tessellate", "Tessellate can move the focus and the windows with Meta and the arrow keys. Plasma uses these keys now, so they stay Plasma's unless you apply them. Applying changes these shortcuts:")
+            text: i18nd("tessellate", "Tessellate can move the focus and the windows, and switch desktops, with Meta and the arrow keys. Plasma uses these keys now, so they stay Plasma's unless you apply them. Applying changes these shortcuts:")
         }
 
         Flickable {
@@ -195,7 +195,7 @@ Window {
             color: Kirigami.Theme.textColor
             width: parent.width
             wrapMode: Text.WordWrap
-            text: i18nd("tessellate", "Where Tessellate has nothing to do (tiling off, or a window it doesn't tile), these keys still quick-tile windows and move them to other screens and desktops, as now.")
+            text: i18nd("tessellate", "Where Tessellate has nothing to do (tiling off, or a window it doesn't tile), these keys still quick-tile windows and move them to other screens and desktops, as now. Switching desktops works as it does now.")
         }
 
         QQC2.Label {
