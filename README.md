@@ -51,11 +51,11 @@ The keys below are the [tiling keys](#the-tiling-keys); each clip shows them at 
 
 ![Meta+O twice turns the Terminal and Notes column into a row and then a column upside down; Meta+Shift+O twice turns it back; Meta+U selects the column and Meta+O turns the layout around it, the Editor above it, and Meta+Shift+O turns it back](docs/images/rotate.gif)
 
-**Between screens**: past the layout's edge, Meta+arrows go on to the next screen. Meta+Ctrl+Alt+arrows move a window, a selection or a stack there, keeping its layout.
+**Between screens**: past the layout's edge, Meta+arrows go on to the next screen. Meta+Ctrl+Alt+arrows move a window or a selection there, keeping its layout. A stack's tab goes on its own; select the stack with Meta+U first to move it whole.
 
-![Two screens side by side: Meta+Right moves the focus to the window on the right screen and Meta+Left back; Meta+U selects the left screen's right column, Meta+Ctrl+Alt+Right moves it to the right screen, Meta+S stacks it there, and Meta+Ctrl+Alt+Left brings the stack back](docs/images/screens.gif)
+![Two screens side by side: Meta+Right moves the focus to the window on the right screen and Meta+Left back; Meta+U selects the left screen's right column, Meta+Ctrl+Alt+Right moves it to the right screen, Meta+S stacks it there, and Meta+U and Meta+Ctrl+Alt+Left bring the whole stack back](docs/images/screens.gif)
 
-**Between desktops**: Meta+Ctrl+Shift+arrows move a window, a selection or a stack to the next desktop, and the desktop switches with them; the panel's pager shows where it went. With the dynamic desktops [setting](#settings) on, moving past the last desktop that way adds a new column or row of desktops there, and empty columns and rows at the edge of the grid are removed again. Meta+Ctrl+Shift with the keypad's arrow keys moves the current desktop itself to another place in the grid ([Shortcuts](#shortcuts)).
+**Between desktops**: Meta+Ctrl+Shift+arrows move a window or a selection to the next desktop (a stack's tab on its own, or the whole stack selected with Meta+U), and the desktop switches with them; the panel's pager shows where it went. With the dynamic desktops [setting](#settings) on, moving past the last desktop that way adds a new column or row of desktops there, and empty columns and rows at the edge of the grid are removed again. Meta+Ctrl+Shift with the keypad's arrow keys moves the current desktop itself to another place in the grid ([Shortcuts](#shortcuts)).
 
 ![Meta+Ctrl+Shift+Right moves the Notes window to desktop 2, where it fills the screen, and Meta+Ctrl+Shift+Left brings it back; Meta+U selects the right column and Meta+Ctrl+Shift+Right moves it to desktop 2; the panel's pager shows each desktop's windows](docs/images/desktops.gif)
 

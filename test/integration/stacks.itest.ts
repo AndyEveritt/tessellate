@@ -177,6 +177,40 @@ describeWithKWin("stacks and monocle in a real KWin", () => {
         await probe.waitFor((s) => minimised(s).join() === "d" && windowByCaption(s, "a")!.frame.width === 788 + 48, { description: "a back in its tile" });
     });
 
+    it("the shown tab moved to another desktop goes alone, and back into its stack; Meta+U first takes the whole stack", async () => {
+        const one = probe.latest().currentDesktop!;
+        const two = (await probe.invoke("createDesktop", { name: "Two" })) as string;
+        const on = (s: ProbeState, c: string) => windowByCaption(s, c)?.desktops.join();
+        const move = (dir: string) => session.invokeShortcut(`Tessellate Move to Desktop ${dir}`);
+        const at = (desktop: string, want: string) => probe.waitFor((s) => s.currentDesktop === desktop && treeOf(s) === want, { description: `${want} on ${desktop === one ? "desktop one" : "desktop Two"}, shown` });
+        await move("Right");
+        await at(two, "c");
+        await probe.waitFor((s) => on(s, "c") === two && on(s, "d") === one && caption(s) === "c", { description: "c moved alone, with focus" });
+        await move("Left");
+        await at(one, "row[a, column[_, c+d]]");
+        await shown("c", ["c", "d"]);
+        // The whole stack, selected.
+        await press("U", ["Meta"]);
+        await probe.waitFor((s) => !!windowByCaption(s, "Tessellate selection"), { description: "the stack selected" });
+        await move("Right");
+        await at(two, "column[_, c+d]");
+        await move("Left");
+        await at(one, "row[a, column[_, c+d]]");
+        await press("U", ["Meta", "Shift"]);
+        await shown("c", ["c", "d"]);
+        // The stack a tab leaves shows its next tab, once its desktop is shown again (KWIN-NOTES.md 215).
+        await open("y");
+        await shown("y", ["c", "d", "y"]);
+        await move("Right");
+        await at(two, "y");
+        await probe.invoke("setDesktop", { desktop: one });
+        await at(one, "row[a, column[_, c+d]]");
+        await probe.waitFor((s) => minimised(s).join() === "c", { description: "d shown in the stack y left" });
+        await close("y");
+        await probe.invoke("activate", { caption: "c" });
+        await shown("c", ["c", "d"]);
+    });
+
     it("Meta+Y and unloading leave nothing minimised that the user didn't minimise", async () => {
         await open("x");
         await tree("row[a, column[_, c+d+x]]");

@@ -360,10 +360,11 @@ export const SCENARIOS: Scenario[] = [
                 // Past the layout's edge the focus goes on to the other screen, and back.
                 await clip.press("Right", ["Meta"]);
                 await clip.press("Left", ["Meta"]);
-                // The selected column over, keeping its shape; stacked there, and the stack back.
+                // The selected column over, keeping its shape; stacked there, and the stack, selected, back.
                 await clip.press("U", ["Meta"]);
                 await clip.press("Right", ["Meta", "Ctrl", "Alt"], 800);
                 await clip.press("S", ["Meta"], 800);
+                await clip.press("U", ["Meta"]);
                 await clip.press("Left", ["Meta", "Ctrl", "Alt"], 1200);
             });
         },

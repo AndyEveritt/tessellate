@@ -17,8 +17,8 @@ const TWO_OUTPUTS = [
     { name: "Virtual-1", geometry: { x: 1600, y: 0, width: 1600, height: 900 } },
 ];
 
-function harness(outputs = TWO_OUTPUTS.slice(0, 1)) {
-    const t = setup({ outputs });
+function harness(outputs = TWO_OUTPUTS.slice(0, 1), desktops = 1) {
+    const t = setup({ outputs, desktops });
     const press = (name: string): void => {
         t.controller.trigger(name);
         t.settle();
@@ -34,8 +34,8 @@ function harness(outputs = TWO_OUTPUTS.slice(0, 1)) {
 }
 
 /** stack[a, b, +c]: a stacked with Meta+S, then b and c join it as they open (PLAN.md D4). */
-function stacked(outputs = TWO_OUTPUTS.slice(0, 1)) {
-    const t = harness(outputs);
+function stacked(outputs = TWO_OUTPUTS.slice(0, 1), desktops = 1) {
+    const t = harness(outputs, desktops);
     t.open("a");
     t.settle();
     t.press("Tessellate Toggle Stack");
@@ -138,6 +138,22 @@ describe("stacks: one member shown", () => {
         t.press("Tessellate Grow Selection");
         t.press("Tessellate Move to Screen Right");
         expect([t.tree(0), t.tree(1), t.shown(), shownOnce]).toEqual(["empty", "column[_, a+b+c]", ["c"], []]);
+    });
+
+    it("the shown tab moved to another desktop goes alone, and back in as the shown tab; the stack it leaves shows its next tab", () => {
+        const t = stacked(undefined, 2);
+        const [one, two] = t.kwin.desktops;
+        const where = () => ["a", "b", "c"].map((c) => t.win(c).desktops.map((d) => d.id).join());
+        t.press("Tessellate Move to Desktop Right");
+        expect([t.kwin.currentDesktop.id, t.tree(0, two), where(), t.active()]).toEqual([two!.id, "c", [one!.id, one!.id, two!.id], "c"]);
+        t.press("Tessellate Move to Desktop Left");
+        expect([t.kwin.currentDesktop.id, t.tree(0, one), where()]).toEqual([one!.id, "column[_, a+b+c]", [one!.id, one!.id, one!.id]]);
+        expect([t.shown(), t.active()]).toEqual([["c"], "c"]);
+        // The desktop left is laid out once it is shown again (KWIN-NOTES.md 215).
+        t.press("Tessellate Move to Desktop Right");
+        t.kwin.setCurrentDesktop(one!);
+        t.settle();
+        expect([t.tree(0, one), t.tree(0, two), t.shown()]).toEqual(["column[_, a+b]", "c", ["b", "c"]]);
     });
 
     it("a stack narrowed from its left edge keeps its hidden members, whose old-size frames KWin reports on the next screen", () => {

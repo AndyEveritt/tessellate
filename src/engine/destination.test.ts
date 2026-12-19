@@ -42,6 +42,8 @@ describe("where a move put the moved node (the move indicator)", () => {
         ["row[stack[a*, b], c]", "swap", "right", ["a", "b"], "row[c, stack[+a, b]]", ["c", "a", "b"]],
         // To another workspace: its new parent there.
         ["row[a, b*]", "moveTo", "right", ["b"], "row[b, x]", ["b", "x"]],
+        // A focused tab goes there alone.
+        ["stack[a, b*]", "moveTo", "right", ["b"], "row[b, x]", ["b", "x"]],
     ];
 
     it.each(cases)("%s, %s %s: carries %j, giving %s, into the node holding %j", (before, kind, dir, moving, tree, into) => {

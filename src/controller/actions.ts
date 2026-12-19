@@ -456,8 +456,8 @@ export class Actions {
     }
 
     /**
-     * moveTo: the engine moves the selected node whole, then each of its
-     * windows goes there in KWin, as an expected arrival (no placement
+     * moveTo: the engine moves the selected node whole (a focused tab
+     * alone, out of its stack), then each window it moved goes there in KWin, as an expected arrival (no placement
      * when KWin reports it there): to the output, or onto the desktop. The
      * active window goes last: each window sent to a desktop goes to the
      * front of its focus chain, and showing that desktop activates the
