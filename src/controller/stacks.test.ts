@@ -156,6 +156,26 @@ describe("stacks: one member shown", () => {
         expect([t.tree(0, one), t.tree(0, two), t.shown()]).toEqual(["column[_, a+b]", "c", ["b", "c"]]);
     });
 
+    it("a new stack is selected (D19), also when its first window takes focus from a window it hides, so it moves whole", () => {
+        const t = harness(undefined, 2);
+        const [, two] = t.kwin.desktops;
+        for (const c of ["a", "b", "c"]) {
+            t.open(c);
+            t.settle();
+        }
+        t.press("Tessellate Grow Selection");
+        t.press("Tessellate Toggle Stack");
+        // c had focus: the driver gives it to b, the first window, before it hides c.
+        expect([t.tree().replace("c+b", "b+c"), t.active(), t.shown()]).toEqual(["row[a, column[_, b+c]]", "b", ["a", "b"]]);
+        expect(t.ui.selection.shown?.above.map((w) => w.caption)).toEqual(["b"]);
+        t.press("Tessellate Move to Desktop Right");
+        expect(["a", "b", "c"].map((c) => t.win(c).desktops[0] === two)).toEqual([false, true, true]);
+        // The user's own activation ends the selection.
+        t.kwin.activate(t.win("c"));
+        t.settle();
+        expect([t.active(), t.ui.selection.shown]).toEqual(["c", null]);
+    });
+
     it("a stack narrowed from its left edge keeps its hidden members, whose old-size frames KWin reports on the next screen", () => {
         const t = harness(TWO_OUTPUTS);
         t.open("x");

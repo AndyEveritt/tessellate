@@ -104,7 +104,8 @@ export interface RotateCommand {
 
 /**
  * Meta+S on the active workspace ws: stack the selected node, or unstack it
- * if it is a stack (rules doc §8). Tab cycling is a query: Engine.cycleTarget.
+ * if it is a stack (rules doc §8). The new stack is selected (PLAN.md D19).
+ * Tab cycling is a query: Engine.cycleTarget.
  */
 export interface ToggleStackCommand {
     kind: "toggleStack";

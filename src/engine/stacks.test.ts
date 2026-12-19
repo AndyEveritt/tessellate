@@ -20,15 +20,15 @@ function run(before: string, steps: Step[], output?: [number, number]) {
     return { ...s, changed };
 }
 
-// docs/cosmic-tiling-rules.md §8: [id, before, actions, after].
+// docs/cosmic-tiling-rules.md §8, with a new stack left selected (PLAN.md D19): [id, before, actions, after].
 const cases: [string, string, Step[], string][] = [
-    ["T1", "row[a*, b]", ["Stack"], "row[stack[a*], b]"],
+    ["T1", "row[a*, b]", ["Stack"], "row[stack[+a]*, b]"],
     ["T2", "row[stack[a*], b]", ["Stack"], "row[a*, b]"],
     ["T3", "row[stack[a*, b, c], x]", ["Stack"], "row[column[a, column[b, c]]*, x]"],
     ["T4", "stack[a*, b, c]", ["Stack"], "row[a, column[b, c]]*"],
     ["T5", "stack[a*, b, c, d]", ["Stack"], "row[a, column[b, column[c, d]]]*"],
-    ["T6", "row[column[a, stack[b, c]]*:0.4, x:0.6]", ["Stack"], "row[stack[a*, b, c]:0.4, x:0.6]"],
-    ["T7", "row[column[a, b*], x]", ["Out", "Stack"], "row[stack[a*, b], x]"],
+    ["T6", "row[column[a, stack[b, c]]*:0.4, x:0.6]", ["Stack"], "row[stack[+a, b, c]*:0.4, x:0.6]"],
+    ["T7", "row[column[a, b*], x]", ["Out", "Stack"], "row[stack[+a, b]*, x]"],
 ];
 
 describe("toggle stack (rules doc §8)", () => {
@@ -48,7 +48,13 @@ describe("toggle stack (rules doc §8)", () => {
         expect(run("row[a, stack[b, c*]]", ["Out", "Stack"]).marked()).toBe(canonMarked("row[a, column[b, c]*]"));
     });
     it("stacks a selection's nested stacks member by member in tab order, not active first", () => {
-        expect(run("row[column[stack[b, +c], a]*, x]", ["Stack"]).marked()).toBe(canonMarked("row[stack[b*, c, a], x]"));
+        expect(run("row[column[stack[b, +c], a]*, x]", ["Stack"]).marked()).toBe(canonMarked("row[stack[+b, c, a]*, x]"));
+    });
+    it("D19: In from a new stack goes to its first window; a new window joins it and ends the selection", () => {
+        expect(run("row[column[a, b*], x]", ["Out", "Stack", "In"]).marked()).toBe(canonMarked("row[stack[a*, b], x]"));
+        const { engine, key, marked } = run("row[a*, x]", ["Stack"]);
+        engine.apply([{ kind: "add", ws: key, win: "n" }, { kind: "focus", win: "n" }]);
+        expect(marked()).toBe(canonMarked("row[stack[a, n*], x]"));
     });
     it("keeps the node's id between a window and its stack, so toggling twice gives back the same tree", () => {
         const { engine, key, ws } = run("row[a*, b]", []);

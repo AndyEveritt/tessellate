@@ -19,6 +19,8 @@ import { leaf, stack, workspacesOf, wsKey, type EngineState, type Group, type Le
  * - a selected group becomes one stack in its slot holding every window
  *   below it in tree order, nested stacks' members in tab order. The first
  *   window is active and gets focus, as in COSMIC and PLAN.md (T6, T7).
+ * A new stack, of one window or more, is whole-selected, as Meta+U would
+ * select it (PLAN.md D19), so the next command takes all of it.
  * A leaf and a stack converted into each other keep the node's id, as COSMIC
  * converts its tree node in place: the layout slot stays the same slot, and
  * toggling a window twice gives back the same tree.
@@ -29,12 +31,13 @@ export function toggleStack(state: EngineState, cmd: ToggleStackCommand): string
     const loc = ws && selectedNode(state, ws);
     if (!ws || !loc) return [];
     const { node } = loc;
-    if (node.kind === "leaf") put(ws, loc, { kind: "stack", id: node.id, windows: [node.window], active: 0 });
-    else if (node.kind === "stack") unstack(state, ws, loc, node);
+    if (node.kind === "stack") unstack(state, ws, loc, node);
     else {
         const windows = treeWindows(node);
-        put(ws, loc, stack(state, windows));
-        focusWindow(state, { kind: "focus", win: windows[0] as WinRef });
+        const made: Stack = node.kind === "leaf" ? { kind: "stack", id: node.id, windows, active: 0 } : stack(state, windows);
+        put(ws, loc, made);
+        if (node.kind === "group") focusWindow(state, { kind: "focus", win: windows[0] as WinRef });
+        state.selection = { ws: key, focus: made.id, path: [made.id] };
     }
     return [key];
 }
